@@ -168,7 +168,8 @@ Feature: hand-over — a pinned process runs on its pin
     Then the last commit subject is "gtd(agent): checking → gtd:unpin"
     When I run the unpin beat
     Then it succeeds
-    And the last commit subject is "gtd(check): gtd:unpin → idle"
+    And the last commit subject is "chore: add gtd.config.ts"
+    And a ref exists under "refs/gtd/history/"
 
   @live
   Scenario: a pin in a format this gtd does not know is refused

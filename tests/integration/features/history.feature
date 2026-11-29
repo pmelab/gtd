@@ -95,7 +95,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And stdout contains "gtd history fetch | sh"
 
   @live
-  Scenario: gtd abandon writes no history ref
+  Scenario: gtd abandon keeps the abandoned tip at a history ref
     Given a file "NOTE.md" with:
       """
       Build a thing.
@@ -103,7 +103,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And gtd lands "gtd(human): idle → building"
     When I run gtd with args "abandon"
     Then it succeeds
-    And no ref under "refs/gtd/history/" was created
+    And a ref exists under "refs/gtd/history/"
 
   @live
   Scenario: a ref replays by entry hash prefix and by branch name after its branch is deleted
@@ -160,7 +160,8 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
 
   @live
   Scenario: a ref written by another gtd version warns and still prints the trail
-    Given a file "NOTE.md" with:
+    Given a new branch "feat/thing" is checked out
+    And a file "NOTE.md" with:
       """
       Build a thing.
       """
@@ -175,19 +176,19 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And I run the unpin beat
     When I run in the shell:
       """
-      git log -1 --format=%B | sed 's/^Gtd-Version: .*/Gtd-Version: 0.0.1 (dev)/' > "$(git rev-parse --git-dir)/gtd-msg"
-      git commit -q --amend -F "$(git rev-parse --git-dir)/gtd-msg"
-      git update-ref "refs/gtd/history/$(git rev-parse entry)" HEAD
+      ref=$(git for-each-ref --format='%(refname)' refs/gtd/history/)
+      git log -1 --format=%B "$ref" | sed 's/^Gtd-Version: .*/Gtd-Version: 0.0.1 (dev)/' > "$(git rev-parse --git-dir)/gtd-msg"
+      git update-ref "$ref" "$(git commit-tree "$ref^{tree}" -p "$ref^" -F "$(git rev-parse --git-dir)/gtd-msg")"
       """
-    And I run gtd with args "history show main"
+    And I run gtd with args "history show feat/thing"
     Then it succeeds
     And stdout contains "gtd(agent): building → gtd:unpin"
     And stderr contains "0.0.1"
     And stderr contains the gtd version under test
-    When I run gtd with args "history show main --json"
+    When I run gtd with args "history show feat/thing --json"
     Then it succeeds
     And stdout contains "\"versionWarning\""
-    When I run gtd with args "history show main --json=version.recorded"
+    When I run gtd with args "history show feat/thing --json=version.recorded"
     Then it succeeds
     And stdout is:
       """
