@@ -115,9 +115,9 @@ export const runHistoryShowCommand = (
     const lines = [`${entry.ref} (branch ${entry.branch ?? "-"}, tip ${seven(entry.tip)})`]
     for (const step of trail.steps) {
       lines.push(`${seven(step.hash)} ${step.subject}`)
-      if (step.shipped !== undefined) {
+      if (step.committed !== undefined) {
         lines.push(
-          `  shipped ${seven(step.shipped.hash)}${step.shipped.subject === undefined ? "" : ` ${step.shipped.subject}`}`,
+          `  committed ${seven(step.committed.hash)}${step.committed.subject === undefined ? "" : ` ${step.committed.subject}`}`,
         )
       }
       for (const v of step.verdicts) lines.push(`  judge ${v.id} = ${v.answer} (p=${v.p})`)

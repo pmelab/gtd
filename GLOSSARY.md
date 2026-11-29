@@ -150,9 +150,9 @@ session
 
 **Process branch**: The branch `gtd/<b>` a process runs on, beside the user's
 branch `<b>`. Its first-parent history is the process's history. Each
-[ship](#ship) is a parent of the process branch, so the process branch holds the
-link to every ship and `<b>` holds no link back. _Avoid_: background branch,
-shadow branch
+[commit step](#commit-step)'s commit is a parent of the process branch, so the
+process branch holds the link to every such commit and `<b>` holds no link back.
+_Avoid_: background branch, shadow branch
 
 **Episode**: The commits one run of the flow answers — first-parent history
 since the episode began. It ends when the flow returns or calls `restart()`; the
@@ -169,9 +169,9 @@ and the process rests at the step the new workflow reached there, on HEAD's tree
 — or ends, when the flow ended there. _Avoid_: migration, rebase, checkpoint
 
 **History format**: The version of everything replay reads back out of git —
-subject, `Gtd-*` trailers, committed steering files, the retained tip, a ship
-landing's second parent — written as `Gtd-Format: <n>` on every gtd commit, 1
-when absent. A history in a format gtd does not read is refused as such, never
+subject, `Gtd-*` trailers, committed steering files, the retained tip, a commit
+step landing's second parent — written as `Gtd-Format: <n>` on every gtd commit,
+1 when absent. A history in a format gtd does not read is refused as such, never
 as divergence. Independent of the package version. _Avoid_: schema version, gtd
 version
 
@@ -261,12 +261,12 @@ thing it says to the human. _Avoid_: planning step, doc step
 steering file. The next steering step integrates it into the document and
 removes it; it is never answered in place. _Avoid_: thread, comment, note
 
-**Ship**: A `ship()` step: one commit on the user's branch `<b>` carrying the
-process's tree minus `.gtd/` and the workflow's message, made while the process
-keeps every turn on `gtd/<b>`. gtd never rewrites history — the ship is a new
-commit, and the turns stay reachable through the process's history ref. The ship
-leaves no [trace](#trace). _Avoid_: squash (no commit is rewritten), merge,
-release
+**Commit step**: A `commit()` step (formerly `ship()`): one commit on the user's
+branch `<b>` carrying the process's tree minus `.gtd/` and the workflow's
+message, made while the process keeps every turn on `gtd/<b>`. gtd never
+rewrites history — the commit is a new commit, and the turns stay reachable
+through the process's history ref. The commit leaves no [trace](#trace).
+_Avoid_: ship, squash (no commit is rewritten), merge, release
 
 **Trace**: Anything gtd leaves where someone other than the user would see it —
 a commit, trailer or file on the user's branch, a pushed ref, a pull request.

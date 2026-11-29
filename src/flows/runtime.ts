@@ -129,8 +129,8 @@ export type WaitOptions = SteeringCommon &
     readonly timeout?: string | undefined
   }
 
-/** A ship step rests on no steering file. */
-export type ShipOptions = SteeringCommon & NoSteeringFile
+/** A commit step rests on no steering file. */
+export type CommitOptions = SteeringCommon & NoSteeringFile
 
 export type JudgePrimitive = "noul" | "choice" | "score"
 
@@ -249,10 +249,10 @@ export type StepRequest =
     }
   | { readonly kind: "wait"; readonly name: string; readonly options: WaitOptions }
   | {
-      readonly kind: "ship"
+      readonly kind: "commit"
       readonly name: string
       readonly message: string
-      readonly options: ShipOptions
+      readonly options: CommitOptions
     }
   | {
       readonly kind: "judge"
@@ -513,16 +513,22 @@ export const run = async (name: string, body: string, options: RunOptions = {}):
 /**
  * Squashes HEAD's tree, with `.gtd/` as the user's branch has it, into one commit on the user's branch
  * with `message`, and moves that branch there; HEAD stays on `gtd/<b>`.
- * Resolves to the new commit's hash, or `undefined` when nothing shipped.
+ * Resolves to the new commit's hash, or `undefined` when nothing was committed.
  */
-export const ship = (
+export const commit = (
   name: string,
   message: string,
-  options: ShipOptions = {},
+  options: CommitOptions = {},
 ): Promise<string | undefined> => {
-  noValidatorStep("ship", name)
-  return ctx().step({ kind: "ship", name, message, options }) as Promise<string | undefined>
+  noValidatorStep("commit", name)
+  return ctx().step({ kind: "commit", name, message, options }) as Promise<string | undefined>
 }
+
+/** @deprecated Renamed `commit`; the alias stays for at least one release. */
+export const ship = commit
+
+/** @deprecated Renamed `CommitOptions`. */
+export type ShipOptions = CommitOptions
 
 /** A judge gate: resolves to what the judge answered, for the flow to decide on. */
 export const judge = <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(

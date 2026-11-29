@@ -45,7 +45,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, ship } from "@pmelab/gtd/flows"
+      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
@@ -95,7 +95,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, ship } from "@pmelab/gtd/flows"
+      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
@@ -192,7 +192,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, ship } from "@pmelab/gtd/flows"
+      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
@@ -219,7 +219,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, ship } from "@pmelab/gtd/flows"
+      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
@@ -251,5 +251,5 @@ Feature: agent() validate — steps in the validator, options and misuse
       | kind    | call                          |
       | agent   | agent("sneaky", "no")         |
       | human   | human("sneaky", "no")         |
-      | ship    | ship("sneaky", "feat: no")    |
+      | commit  | commit("sneaky", "feat: no")  |
       | restart | restart()                     |

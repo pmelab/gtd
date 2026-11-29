@@ -100,15 +100,15 @@ the process for you. Ask your agent if you have any questions.
 - **Any agent.** Nothing gtd prints or records names an agent; your driver picks
   one and maps the prompt, model and session onto it
   ([ADR 0012](https://github.com/pmelab/gtd/blob/main/docs/adr/0012-gtd-is-agent-agnostic.md)).
-- **No trace.** A ship puts a commit on your branch with your message and
+- **No trace.** A commit step puts a commit on your branch with your message and
   nothing else; gtd's own refs stay local unless you set `historyRemote`, and
   your `gtd.config.ts` can live outside the repository. Use gtd without your
   team noticing
   ([ADR 0011](https://github.com/pmelab/gtd/blob/main/docs/adr/0011-no-trace-on-shared-history.md)).
 - **Your environment.** gtd runs nothing and commits nothing itself: your driver
   does, so secrets, commit signing and your shell work as usual. Git hooks run
-  on every landing except an approval, a ship and a `keep: true` turn, which gtd
-  builds with `git commit-tree`
+  on every landing except an approval, a commit step and a `keep: true` turn,
+  which gtd builds with `git commit-tree`
   ([ADR 0001](https://github.com/pmelab/gtd/blob/main/docs/adr/0001-gtd-executes-nothing.md)).
 
 See [gtd --help](https://github.com/pmelab/gtd/blob/main/docs/cli.md) for the
@@ -125,11 +125,11 @@ Two commands make up the whole cycle. **`gtd next` says what to do now.
 that.
 
 The fastest way to understand it is to drive a few beats by hand. Take this
-workflow — you sketch, an agent builds, you approve, gtd ships:
+workflow — you sketch, an agent builds, you approve, gtd commits:
 
 ```ts
 // gtd.config.ts
-import { agent, human, ship } from "@pmelab/gtd/flows"
+import { agent, human, commit } from "@pmelab/gtd/flows"
 
 export default async () => {
   await human("idle", "Sketch the change in .gtd/TODO.md.", {
@@ -139,7 +139,7 @@ export default async () => {
   await human("approve", "Review the build. Land a clean tree to approve it.", {
     approve: true,
   })
-  await ship("ship", "feat: build the sketch")
+  await commit("commit", "feat: build the sketch")
 }
 ```
 
@@ -311,7 +311,7 @@ s=$(gtd land --json=script) && sh -c "$s"
 -> build → approve
 ```
 
-### Beat 5 — your approval, and the ship
+### Beat 5 — your approval, and the commit
 
 ```bash
 gtd next
@@ -333,9 +333,9 @@ gtd land: approval-gate: approve#1 approves exactly the judged diff — revert y
 ```
 
 The approval commit records who approved in a `Gtd-Approved:` trailer. Two more
-script beats follow, run and landed the same way: `ship` puts the process's work
-on `main` as one commit, and `gtd:unpin` closes the process and switches back to
-`main`:
+script beats follow, run and landed the same way: `commit` puts the process's
+work on `main` as one commit, and `gtd:unpin` closes the process and switches
+back to `main`:
 
 ```bash
 $ git log --oneline
@@ -343,9 +343,8 @@ $ git log --oneline
 013003e chore: initial commit
 ```
 
-The shipped commit carries your message and nothing else, so nobody reading
-`main` sees that gtd made it. The beats are not lost: `gtd history list` lists
-them.
+The commit carries your message and nothing else, so nobody reading `main` sees
+that gtd made it. The beats are not lost: `gtd history list` lists them.
 
 ### Then automate the beats
 
@@ -482,26 +481,26 @@ or `.gitmodules` `ignore` say. Works in any git repository, no process needed.
 Every process runs on the branch `gtd/<b>`, never on your branch `<b>`: starting
 creates it (or reuses one whose commits are on `<b>` or in a kept history ref;
 any other `gtd/<b>` is refused). A finished process switches HEAD back to `<b>`,
-and gtd moves `<b>` only when the workflow calls `ship()`, which squashes the
+and gtd moves `<b>` only when the workflow calls `commit()`, which squashes the
 process onto `<b>` as one commit (see
-[Shipping](docs/configuration.md#shipping)); what it committed after its last
-ship stays on `gtd/<b>`. `gtd abandon` switches back to `<b>` with the unshipped
-work uncommitted and deletes `gtd/<b>`; `gtd restore` recreates it, also when
-`<b>` still sits on the abandoned ship commit. The closing commit records
-`Gtd-Branch: <b>`.
+[Committing](docs/configuration.md#committing)); what it committed after its
+last commit step stays on `gtd/<b>`. `gtd abandon` switches back to `<b>` with
+the work after it uncommitted and deletes `gtd/<b>`; `gtd restore` recreates it,
+also when `<b>` still sits on the abandoned commit step's commit. The closing
+commit records `Gtd-Branch: <b>`.
 
 When a process finishes, the landing that closes it also keeps the whole run
 behind a ref, `refs/gtd/history/<entry>`, so a squash or a deleted branch
-doesn't lose it. A `ship()` step writes the ref too; the commit it puts on `<b>`
-does not name it. Recover the full trail with
+doesn't lose it. A `commit()` step writes the ref too; the commit it puts on
+`<b>` does not name it. Recover the full trail with
 `s=$(gtd history fetch --json=script) && sh -c "$s"`, then
 `gtd history show <ref>`.
 
 `gtd abandon` keeps `refs/gtd/history/<entry>` at the abandoned tip too; history
 lists and counts it like a finished one. Set `historyRemote` in the `config`
-export to a remote name and every finish, ship and abandon force-pushes its ref
-there; a failed push exits non-zero after the commit landed and prints the
-retry.
+export to a remote name and every finish, commit step and abandon force-pushes
+its ref there; a failed push exits non-zero after the commit landed and prints
+the retry.
 
 ```sh
 gtd history list                 # one line per kept process

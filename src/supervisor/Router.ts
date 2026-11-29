@@ -217,7 +217,7 @@ export interface RetroStep {
   readonly verdicts: readonly RetroVerdict[]
   readonly approvedBy: string | undefined
   /** The ship a ship step put on the user's branch; no subject when that commit is gone. */
-  readonly shipped: { readonly hash: string; readonly subject: string | undefined } | undefined
+  readonly committed: { readonly hash: string; readonly subject: string | undefined } | undefined
   /** A check step's exit code; `undefined` when the commit has none. */
   readonly exit: number | undefined
   readonly ticked: readonly string[]
@@ -469,7 +469,7 @@ const processOf = async (
       costs: m.cost,
       verdicts: m.judge.map((v) => ({ ...v, sentBack })),
       approvedBy: m.approvedBy,
-      shipped: await shippedOf(git, cwd, commit.hash, m.shipped),
+      committed: await shippedOf(git, cwd, commit.hash, m.shipped),
       exit: m.exit,
       ticked,
       written,

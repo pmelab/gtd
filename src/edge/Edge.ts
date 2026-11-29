@@ -858,7 +858,7 @@ const stepDefOf = (step: ReachedStep): StepDef => {
       return promptDef(common, request, step.skills, step.access)
     case "run":
       return scriptDef(common, request)
-    case "ship":
+    case "commit":
       return shipDef(common)
     case "judge":
       return judgeDef(common, request, step)
@@ -1788,7 +1788,7 @@ export const previewLanding = (rest: Rest): Effect.Effect<StateName | undefined>
     Option.none(),
     Option.none(),
     // Assumes the ship ships: deciding that needs git, and a preview reads none.
-    rest.step.request.kind === "ship" ? SHIPPED_STAND_IN : undefined,
+    rest.step.request.kind === "commit" ? SHIPPED_STAND_IN : undefined,
   ).pipe(
     Effect.map((landing) => (landing.kind === "commit" ? landing.to : undefined)),
     Effect.catch(() => Effect.succeed(undefined)),
@@ -1938,7 +1938,7 @@ const shipBlockedAt = (
   changes: readonly PendingChange[],
 ) =>
   Effect.gen(function* () {
-    if (pin !== undefined || step.request.kind !== "ship" || changes.length > 0) return undefined
+    if (pin !== undefined || step.request.kind !== "commit" || changes.length > 0) return undefined
     const head = yield* (yield* GitService).resolveRef("HEAD")
     const decision = yield* decideShip(setup.repoFiles, commitTree(setup.repoFiles, head), head)
     return decision.kind === "blocked" ? decision.message : undefined
@@ -1995,7 +1995,7 @@ export const snapshotFromRest = (
     const branch = yield* userBranch(git)
     const approver = rest.stepDef.approve === true ? yield* git.authorIdent() : Option.none()
     const request = rest.step.request
-    if (rest.pin === undefined && request.kind === "ship") {
+    if (rest.pin === undefined && request.kind === "commit") {
       return yield* shipSnapshot(rest, request.message, verdicts, branch, approver)
     }
     const decided = yield* decideLanding(rest, verdicts, branch, approver)
@@ -2061,8 +2061,8 @@ export interface HistoryStep {
   readonly to: StateName
   readonly verdicts: readonly JudgeVerdict[]
   readonly approval?: ApprovalEntry
-  /** The commit this ship step put on the user's branch; no `subject` when that commit is gone. */
-  readonly shipped?: { readonly hash: string; readonly subject?: string }
+  /** The commit this commit step put on the user's branch; no `subject` when that commit is gone. */
+  readonly committed?: { readonly hash: string; readonly subject?: string }
 }
 
 export interface HistoryTrail {
@@ -2154,7 +2154,7 @@ const historySteps = (git: GitOperations, run: ProcessRun) =>
         to: entry.state,
         verdicts: message.judge,
         ...optional("approval", approvalEntryOf(entry.hash, message)[0]),
-        ...optional("shipped", yield* shippedOf(git, entry.hash, message)),
+        ...optional("committed", yield* shippedOf(git, entry.hash, message)),
       })
     }
     return steps as readonly HistoryStep[]

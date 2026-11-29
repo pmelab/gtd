@@ -1,21 +1,21 @@
 @inmem
-Feature: ship() squashes the process onto the user's branch
+Feature: commit() squashes the process onto the user's branch
 
-  A `ship(name, message)` step lands like a check: its landing first commits
+  A `commit(name, message)` step lands like a check: its landing first commits
   the tree, with `.gtd/` as `<b>` has it, onto `<b>` as one commit carrying
-  only the ship's message, and moves `<b>` there. HEAD stays on `gtd/<b>`. The step
-  resolves to the shipped commit's hash, or `undefined` when nothing shipped.
+  only the commit's message, and moves `<b>` there. HEAD stays on `gtd/<b>`. The step
+  resolves to the new commit's hash, or `undefined` when nothing was committed.
 
   Background:
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, ship } from "@pmelab/gtd/flows"
+      import { agent, human, commit } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-        const shipped = await ship("shipping", "feat: a thing")
+        const shipped = await commit("shipping", "feat: a thing")
         await agent(shipped === undefined ? "unshipped" : "shipped", "report")
       }
 
@@ -25,7 +25,7 @@ Feature: ship() squashes the process onto the user's branch
     And I mark the current commit as "base"
     And a remote "origin" that accepts pushes
 
-  Scenario: landing the ship step squashes the tree, with .gtd/ as <b> has it, onto <b>
+  Scenario: landing the commit step squashes the tree, with .gtd/ as <b> has it, onto <b>
     Given a file "NOTE.md" with:
       """
       Build a thing.
@@ -246,7 +246,7 @@ Feature: ship() squashes the process onto the user's branch
     Then it succeeds
     And stdout contains "State: idle"
 
-  Scenario: history show names the ship at its ship step
+  Scenario: history show names the commit at its commit step
     Given a file "NOTE.md" with:
       """
       Build a thing.
@@ -267,11 +267,11 @@ Feature: ship() squashes the process onto the user's branch
     And I run the script beat
     When I run gtd with args "history show main"
     Then it succeeds
-    And stdout contains "  shipped "
+    And stdout contains "  committed "
     And stdout contains " feat: a thing"
     When I run gtd with args "history show main --json"
     Then it succeeds
-    And stdout contains "\"shipped\""
+    And stdout contains "\"committed\""
     And stdout contains "feat: a thing"
 
   Scenario: abandoning after a ship rewinds to the last ship and switches back to <b>

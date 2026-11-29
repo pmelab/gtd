@@ -90,7 +90,7 @@ export type StepKind = Exclude<StepRequest["kind"], "restart">
 type Actor = "agent" | "human" | "check" | "judge" | "signal"
 
 const actorOfKind = (kind: StepKind): Actor =>
-  kind === "run" || kind === "ship"
+  kind === "run" || kind === "commit"
     ? "check"
     : kind === "agent"
       ? "agent"
@@ -338,7 +338,7 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
   ]),
   human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve"]),
   run: new Set(["label", "base", "onFail"]),
-  ship: new Set(["label", "base"]),
+  commit: new Set(["label", "base"]),
   judge: new Set(["label", "base", "message", "judgeFile"]),
   wait: new Set(["label", "base", "kinds", "timeout"]),
 }
@@ -564,7 +564,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
             answers: answersFrom(verdicts, request.questions),
             truncated: judgeCuts.get(request) ?? [],
           }
-        : request.kind === "ship"
+        : request.kind === "commit"
           ? shipped
           : undefined
 
@@ -823,10 +823,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
 
   const bodyFault = (request: Exclude<StepRequest, { kind: "restart" | "agent" }>) => {
     if (
-      request.kind === "ship" &&
+      request.kind === "commit" &&
       (typeof request.message !== "string" || request.message.trim() === "")
     ) {
-      return `gtd: step "${scoped(request.name)}": a ship() message is a non-empty commit message`
+      return `gtd: step "${scoped(request.name)}": a commit() message is a non-empty commit message`
     }
     if (request.kind === "run" && typeof request.body !== "string") {
       return `gtd: step "${scoped(request.name)}": a run() body is a shell script string — decide in flow code, then render the script (see checkScript and friends)`
@@ -872,8 +872,13 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     return scopeAccessFault()
   }
 
-  const handleStep = async (request: StepRequest): Promise<unknown> => {
+  const handleStep = async (received: StepRequest): Promise<unknown> => {
     if (outcome !== undefined) throw new Stop()
+    // A bundled older copy of gtd still sends the step kind "commit" as "ship".
+    const request =
+      (received.kind as string) === "ship"
+        ? ({ ...received, kind: "commit" } as StepRequest)
+        : received
     if (request.kind === "restart") return finish(endOfFlow("restart"))
     if (typeof request.name !== "string" || request.name === "") {
       return finish({ kind: "failed", message: "gtd: a step was called without a name" })

@@ -500,7 +500,7 @@ With no <name>, list every workflow and door it can start. An unknown <name>, th
     arity: "none",
     group: "Start and stop",
     summary: "Stop the process, keeping its changes",
-    details: `Stop the process underway without finishing it. The printed script moves HEAD back to the commit the process started from, or to its last ship, and keeps everything it produced as uncommitted changes, switches back to \`<b>\` and deletes \`gtd/<b>\`; it keeps the abandoned tip at \`refs/gtd/history/<entry>\` (pushed to \`historyRemote\` when set). \`gtd restore\` undoes it. With no process underway the script does nothing.
+    details: `Stop the process underway without finishing it. The printed script moves HEAD back to the commit the process started from, or to its last commit step, and keeps everything it produced as uncommitted changes, switches back to \`<b>\` and deletes \`gtd/<b>\`; it keeps the abandoned tip at \`refs/gtd/history/<entry>\` (pushed to \`historyRemote\` when set). \`gtd restore\` undoes it. With no process underway the script does nothing.
 
   s=$(gtd abandon --json=script) && sh -c "$s"`,
   },
@@ -564,7 +564,7 @@ Prints a sorted JSON array ([] when clean) and a summary on stderr; --verbose ad
     arity: { name: "ref" },
     group: "Inspect",
     summary: "Replay one finished process",
-    details: `Replay one finished process under today's config and print its steps, judge verdicts, approvals and, at a ship step, the commit it shipped (short hash and subject; --json adds shipped: { hash, subject } to that step). <ref> is a full ref, an entry hash or a unique prefix of one, or a branch name. Refuses when a config file changed since; a different gtd version only warns. --json prints the trail as one document. Writes nothing.`,
+    details: `Replay one finished process under today's config and print its steps, judge verdicts, approvals and, at a commit step, the commit it made (short hash and subject; --json adds committed: { hash, subject } to that step). <ref> is a full ref, an entry hash or a unique prefix of one, or a branch name. Refuses when a config file changed since; a different gtd version only warns. --json prints the trail as one document. Writes nothing.`,
   },
   {
     token: "history fetch",
