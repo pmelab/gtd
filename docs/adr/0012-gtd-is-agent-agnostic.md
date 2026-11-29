@@ -12,4 +12,4 @@ that a team can change agents without changing workflows or histories.
 
 - Bundled helpers, such as the `llm` answerer of `gtd judge run` and the
   reference driver in the driver guide, can default to one agent. They are
-  drivers (ADR 0001), not the contract, and a user can replace them.
+  drivers (ADR 0019), not the contract, and a user can replace them.

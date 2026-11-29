@@ -26,9 +26,13 @@ answering each step from the next commit in [history](#history), until a step
 has no commit left. Every command replays, so flow code must be pure. _Avoid_:
 fold, resume, reconstruct
 
-**Driver**: Whatever runs what gtd prints and lands the result — a loop, a CI
-job, an editor, or a person at a terminal. gtd is indifferent to which. _Avoid_:
-harness, runner, client
+**Driver**: The loop that runs a process: it runs each script and each agent
+turn, and lands the result. gtd ships it as `gtd drive`, and it is part of the
+[pin](#pin). _Avoid_: harness, runner, client
+
+**Agent adapter**: The driver's link to one agent product: it runs one agent
+turn and reports how it ended. gtd bundles one for Claude Code. _Avoid_: agent
+command, provider (a judge's)
 
 **Content kind**: What a step hands over when a process rests there: a
 [message](#message), a [script](#script) or a [prompt](#prompt).
@@ -37,9 +41,7 @@ harness, runner, client
 human can move the process on.
 
 **Script**: A shell script the driver runs as the turn itself — a check step's
-command. The script `gtd land` prints is a **landing script** and the one
-`validate` carries is a **validation script**; never say bare "script" for
-either.
+command.
 
 **Prompt**: Text for an agent, with the model, [memory scope](#memory-scope) and
 validation that go with it. The driver hands it to the agent and lands what the
@@ -99,8 +101,8 @@ a turn. _Avoid_: thaw, unfreeze
 
 **Config export**: `gtd.config.ts`'s reserved `config` export, built with
 `defineConfig` — the repository settings a workflow does not own: modes,
-per-scope skills and access. Web settings (`ui`) live in `gtd.workspace.ts`.
-_Avoid_: `.gtdrc` (removed), rc config
+per-scope skills and access, the [agent adapter](#agent-adapter). Web settings
+(`ui`) live in `gtd.workspace.ts`. _Avoid_: `.gtdrc` (removed), rc config
 
 **Feature flag**: An env-only boolean, `GTD_FLAG_<NAME>`, a flag gtd knows; an
 unknown `GTD_FLAG_*` is ignored; no-promise tier. Distinct from a process or
@@ -134,10 +136,9 @@ arrives. `wait(name, { kinds, timeout? })` resolves to that signal.
 continues it. An item starts a process; a signal continues one. _Avoid_: event,
 feedback, wake
 
-**Outcome line**: The human-facing line an emitted script prints for what it
-just landed — a transition, a landing at the same step, an abandon, a restore.
-It reads the same whether a driver runs the script or a person pastes it into a
-terminal. _Avoid_: report, log line
+**Outcome line**: The human-facing line gtd prints for what it just landed — a
+transition, a landing at the same step, an abandon, a restore. _Avoid_: report,
+log line
 
 **Rest**: Where a process currently waits, fully resolved — the step plus its
 content, its model, and its memory key. What `gtd next` prints. _Avoid_: current
@@ -186,11 +187,10 @@ one commit. _Avoid_: action, move
 `gtd(agent): <step>` — so the fruitless dispatch is in history rather than
 invisible. The process stays at the step, unless it sets `allowEmpty`.
 
-**Land**: Recording what an actor did — `gtd land` decides and emits the script;
-the driver running that script is what actually writes to git. The verb for the
-third move of a [beat](#beat). Actorless: which actor a landing is attributed to
-is derived from the resting step, never passed in. _Avoid_: step actor, commit,
-capture the turn
+**Land**: Recording what an actor did — gtd decides what the turn was and writes
+it to git. The verb for the third move of a [beat](#beat). Actorless: which
+actor a landing is attributed to is derived from the resting step, never passed
+in. _Avoid_: step actor, commit, capture the turn
 
 **Beat**: One read of `gtd next --json` and whatever it demands — nothing (a
 `message` or `stalled` beat halts the loop), an immediate land (`capture`), or
@@ -354,12 +354,6 @@ can replace. _Avoid_: plugin, provider, backend
 **Device**: One browser, or one installed dashboard app, that opted in to Web
 Push notifications from a workspace, with the notification kinds it chose.
 _Avoid_: client, subscriber, endpoint (the push service's address of a device)
-
-**Driver command**: The command the supervisor starts in a worktree to drive its
-process — as the only command of a new terminal pane, never as its own child. It
-takes no arguments and answers `proceed <commit>`, `retry <commit>` and `quit`,
-where the commit is the HEAD the person saw. _Avoid_: agent command, runner,
-rest id (the commit names the rest)
 
 **Worktree status**: What a worktree needs, as the dashboard shows it: needs
 you, working, error or idle. Derived from `gtd next` and the driver's OSC
