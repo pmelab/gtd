@@ -15,10 +15,9 @@ Feature: CLI help and messages — point at the fix, not just the failure
 
   Scenario: gtd <command> --help prints the same help as gtd help <command>
     Given a test project
-    When I run gtd with args "judge run --help"
+    When I run gtd with args "judge answer --help"
     Then it succeeds
-    And stdout contains "Usage: gtd judge run [options]"
-    And stdout contains "--provider=<name>"
+    And stdout contains "Usage: gtd judge answer"
 
   Scenario: gtd <command> -h prints that command's own help
     Given a test project
@@ -69,25 +68,6 @@ Feature: CLI help and messages — point at the fix, not just the failure
     Then the exit code is 1
     And stderr contains "gtd: config:"
 
-  Scenario: plain gtd land points at a landing that fails when gtd does
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
-        await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "do it")
-      }
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    When I run plain gtd land
-    Then it succeeds
-    And stdout contains "s=$(gtd land --json=script) && sh -c \"$s\""
-
   Scenario: plain gtd next at a prompt keeps stdout the agent's input and puts the status header on stderr
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
@@ -107,30 +87,6 @@ Feature: CLI help and messages — point at the fix, not just the failure
       """
     And stderr contains "State: working"
     And stderr contains "Awaits: agent"
-
-  Scenario: starting a workflow lists the paths its script commits
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
-
-      export default async () => {
-        await human("idle", { message: "go" })
-      }
-
-      export const hotfix = workflow(async () => {
-        await agent("patch", "Patch it.")
-      })
-      """
-    And the working tree is committed
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    When I run gtd with args "start hotfix"
-    Then it succeeds
-    And stdout contains "# commits every change in the working tree (git add -A):"
-    And stdout contains "#   A NOTE.md"
 
   Scenario: an unknown name with nothing startable points at the list
     Given a test project

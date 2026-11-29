@@ -19,6 +19,8 @@ export interface SignalDeps {
   readonly refreshDriver: (worktree: string) => Promise<void>
   /** Why a pause holds signals of the feed; none when no pause does. */
   readonly holds: (scope: { readonly project: string; readonly feed: string }) => string | undefined
+  /** Why `limits.maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
+  readonly limited: (project: string) => Promise<string | undefined>
   readonly now: () => number
   readonly log: (line: string) => void
 }
@@ -57,6 +59,8 @@ const accepting = (view: WorktreeView, kind: string): boolean =>
 
 export const signals = (deps: SignalDeps): Signals => {
   const deliver: Signals["deliver"] = async (project, worktree, delivery) => {
+    // The signal stays undelivered, and the wait keeps waiting, until a drive is free.
+    if ((await deps.limited(project)) !== undefined) return false
     const scratch = mkdtempSync(join(tmpdir(), "gtd-signal-"))
     try {
       const data = join(scratch, "data.json")
@@ -73,7 +77,7 @@ export const signals = (deps: SignalDeps): Signals => {
         worktree,
       )
       if (result.status !== 0 || !result.stdout.includes("written")) return false
-      await deps.drivers.start(project, worktree)
+      await deps.drivers.start(project, worktree, ["--wait"])
       await deps.refreshDriver(worktree)
       return true
     } catch (error) {

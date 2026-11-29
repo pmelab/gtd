@@ -43,13 +43,16 @@ Given(
 
 Then("gtd opened these driver panes:", async (world: GtdWorld, table: DataTable) => {
   const b = bench(world)
+  const heads = new Map(
+    (await b.projects()).flatMap((p) => p.worktrees).map((w) => [w.path, w.head]),
+  )
   const opened = await Promise.all(
     b.terminal
       .panes()
       .filter((pane) => !b.seeded.has(pane.handle) && !("GTD_WORKSPACE_STATUS" in pane.env))
       .map(async (pane) => ({
         worktree: await b.refOf(pane.worktree),
-        argv: pane.argv.join(" "),
+        argv: pane.argv.map((arg) => (arg === heads.get(pane.worktree) ? "<HEAD>" : arg)).join(" "),
       })),
   )
   assert.deepStrictEqual(opened, table.hashes())

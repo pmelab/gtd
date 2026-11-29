@@ -131,11 +131,11 @@ Feature: gtd start — start a workflow or a door by name
     And stderr contains "gtd start hotfix: a process is already underway"
     And the commit count is unchanged
 
-  Scenario: gtd start --json=script is the script, run like any other
+  Scenario: gtd start with a var makes the start itself
     Given I record the commit count
     When I run in the shell:
       """
-      gtd start patch T-9 --json=script | sh
+      gtd start patch T-9
       """
     Then it succeeds
     And the commit count increased by 1

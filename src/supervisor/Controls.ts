@@ -3,6 +3,7 @@ import type { ExecResult, WorktreesAdapter } from "../workspace/index.js"
 import type { AuditLog } from "./Audit.js"
 import type { Drivers } from "./Drivers.js"
 import type { ProjectView, WorktreeView } from "./Scan.js"
+import { driverRuns } from "./Status.js"
 
 export type PressAction = "proceed" | "retry"
 
@@ -46,11 +47,8 @@ export interface Controls {
   readonly withRefusals: (projects: readonly ProjectView[]) => readonly ProjectView[]
 }
 
-// The one-shot of a driver that was just started answers 2 until the driver
-// listens; a few seconds is long enough for a driver to come up.
-const RETRY_EVERY_MS = 250
-const RETRY_FOR_MS = 5_000
-
+const LISTEN_ATTEMPTS = 20
+const LISTEN_WAIT_MS = 250
 const WANTED: Record<PressAction, WorktreeView["status"]> = { proceed: "needsYou", retry: "error" }
 const STATUS_WORDS: Record<WorktreeView["status"], string> = {
   needsYou: "needs you",
@@ -83,9 +81,6 @@ export const controls = (deps: ControlDeps): Controls => {
       readonly message: string
     }
   >()
-  const sleep = (ms: number): Promise<void> =>
-    new Promise((resolve) => void deps.after(ms, resolve))
-
   const send = async (argv: readonly string[], path: string): Promise<ExecResult> => {
     try {
       return await deps.oneShot(argv, path)
@@ -117,25 +112,22 @@ export const controls = (deps: ControlDeps): Controls => {
         message: "HEAD moved since the page loaded; reload and look again",
       }
     }
-    const driver = deps.drivers.command(project)
-    if (driver === undefined) {
-      return { outcome: "noDriver", message: "no driver runs, and no driver command is configured" }
-    }
-    const argv = [...driver, press.action, press.commit]
-    let result = await send(argv, press.worktree)
+    let result = await send(["gtd", "drive", press.action, press.commit], press.worktree)
     if (result.status === 2) {
-      await deps.drivers.start(project, press.worktree)
-      await deps.refreshDriver(press.worktree)
-      for (let waited = 0; ; waited += RETRY_EVERY_MS) {
-        result = await send(argv, press.worktree)
-        if (result.status !== 2 || waited >= RETRY_FOR_MS) break
-        await sleep(RETRY_EVERY_MS)
+      const running = driverRuns(await deps.drivers.state(press.worktree))
+      if (!running) {
+        // No driver runs: a new one takes the press as its argument, and a press never waits for a drive to be free.
+        await deps.drivers.start(project, press.worktree, [
+          press.action === "proceed" ? "--proceed" : "--retry",
+          press.commit,
+        ])
+        await deps.refreshDriver(press.worktree)
+        return { outcome: "accepted" }
       }
-      if (result.status === 2) {
-        return {
-          outcome: "noDriver",
-          message: "no driver runs: the driver did not answer after it started",
-        }
+      // A driver that was just started answers 2 until it listens: send the press again.
+      for (let attempt = 0; attempt < LISTEN_ATTEMPTS && result.status === 2; attempt++) {
+        await new Promise<void>((resolve) => void deps.after(LISTEN_WAIT_MS, resolve))
+        result = await send(["gtd", "drive", press.action, press.commit], press.worktree)
       }
     }
     if (result.status === 0) return { outcome: "accepted" }

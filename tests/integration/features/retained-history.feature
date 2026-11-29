@@ -74,9 +74,7 @@ Feature: gtd restore — undo an abandon by hard-resetting to the retained tip
     And the last commit subject is "gtd(agent): working → reviewing"
     And the git ref "refs/worktree/gtd/history" does not exist
 
-  Scenario: reports the restored state via the emitted script, in plain text
-    # Plain output here — the printed script's own restore printf names the
-    # state it restored to.
+  Scenario: reports the restored state in plain text
     Given a file "NOTE.md" with:
       """
       Build a thing.
@@ -99,7 +97,7 @@ Feature: gtd restore — undo an abandon by hard-resetting to the retained tip
     When I run gtd with args "restore"
     Then it succeeds
     And stdout contains "restored the retained history"
-    And stdout contains "'reviewing'"
+    And stdout contains "resting at \"reviewing\""
 
   Scenario: reports the standard error on stderr, leaving stdout empty
     When I run gtd with args "restore"

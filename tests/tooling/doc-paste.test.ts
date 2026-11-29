@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { extractBashBlock } from "../integration/helpers/driver-doc.ts"
+import { extractBashBlock } from "../integration/helpers/doc-blocks.ts"
 
 const fence = "```"
 

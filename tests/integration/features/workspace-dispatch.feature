@@ -17,7 +17,7 @@ Feature: Start and Retry dispatch an inbox item
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "portal",
@@ -65,7 +65,7 @@ Feature: Start and Retry dispatch an inbox item
     When the action in "portal/board/7" exits 0
     Then gtd opened these driver panes:
       | worktree       | argv  |
-      | portal/board/7 | drive |
+      | portal/board/7 | gtd drive --proceed <HEAD> |
     And the driver in "portal/board/7" got GTD_WORKSPACE_ITEM:
       """
       { "key": "7", "title": "Add signup", "url": "https://example.com/7", "action": "start:feature", "priority": 1, "blockedBy": [], "data": { "ship": "pr" }, "feed": "board", "project": "portal" }
@@ -174,7 +174,7 @@ Feature: Start and Retry dispatch an inbox item
     When the action in "portal/board/7" exits 0
     Then gtd opened these driver panes:
       | worktree       | argv  |
-      | portal/board/7 | drive |
+      | portal/board/7 | gtd drive --proceed <HEAD> |
 
   Scenario: Retry reuses the worktree of a failed item, though its start action moved it to another branch
     Given the command "gh issue list" prints:
@@ -201,7 +201,7 @@ Feature: Start and Retry dispatch an inbox item
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], limits: { wip: 1 } })
+      export const workspace = defineWorkspace({ limits: { wip: 1 } })
 
       export const board = feed({
         project: "portal",
@@ -236,7 +236,7 @@ Feature: Start and Retry dispatch an inbox item
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], limits: { wip: 1 } })
+      export const workspace = defineWorkspace({ limits: { wip: 1 } })
 
       export const board = feed({
         project: "portal",
@@ -385,7 +385,7 @@ Feature: Start and Retry dispatch an inbox item
     When the action in "portal/board/7" exits 0
     Then gtd opened these driver panes:
       | worktree       | argv  |
-      | portal/board/7 | drive |
+      | portal/board/7 | gtd drive --proceed <HEAD> |
     And the driver in "portal/board/7" got GTD_WORKSPACE_ITEM:
       """
       { "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0, "blockedBy": [], "data": null, "feed": "board", "project": "portal" }
@@ -441,7 +441,7 @@ Feature: Start and Retry dispatch an inbox item
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "portal",
@@ -475,7 +475,7 @@ Feature: Start and Retry dispatch an inbox item
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "portal",

@@ -20,7 +20,6 @@ import {
   ConfigDiscovery,
   EngineCore,
   pin,
-  refuseLegacyRc,
   ConfigService,
   evaluateModule,
   formatDiagnostic,
@@ -39,7 +38,6 @@ import {
   DEMAND_BRIEFING,
   renderBeatPlain,
   renderLandJson,
-  renderLandPlain,
   statusOf,
   type BeatDocument,
   type BeatKind,
@@ -101,14 +99,16 @@ import {
   abandonNoopOutcome,
   restoredOutcome,
 } from "../emit/index.js"
-import { GTD_VERSION, renderBriefing } from "../install/index.js"
+import { GTD_VERSION } from "../install/index.js"
 import { ToolCommands, type WorkspaceControlRequest } from "./ToolCommands.js"
 import {
   normalizeScriptNewline,
   SelectorUsageError,
   writeJson,
-  writeScript,
+  performScript,
+  runScript,
   writeSelection,
+  refuseUnknownSelector,
   type ArtifactOut,
   type CommandRequirements,
   type JsonMode,
@@ -203,6 +203,16 @@ export type Command =
       /** Replaces the default, a hash of the kind and the data. */
       readonly fingerprint?: string
     }
+  | {
+      readonly kind: "drive"
+      readonly action: "run" | "proceed" | "retry" | "quit" | "status"
+      /** The commit of a one-shot `proceed`, `retry` or `quit`. */
+      readonly commit?: string
+      readonly proceed?: string
+      readonly retry?: string
+      readonly wait: boolean
+      readonly working: boolean
+    }
   | { readonly kind: "abandon" }
   | { readonly kind: "restore" }
   | { readonly kind: "repin" }
@@ -212,7 +222,6 @@ export type Command =
       readonly file: string
       readonly write?: boolean
     }
-  | { readonly kind: "guide" }
   | { readonly kind: "bundle" }
   | { readonly kind: "summary" }
   | { readonly kind: "base" }
@@ -227,12 +236,6 @@ export type Command =
       readonly base: string
       readonly tip: string
       readonly globs: readonly string[]
-    }
-  | {
-      readonly kind: "judgeRun"
-      readonly provider?: "fixed" | "jev" | "llm"
-      readonly answers?: string
-      readonly model?: string
     }
 
 /**
@@ -251,25 +254,35 @@ const runLspCommand = (): Effect.Effect<void, Error, ToolCommands | Host> =>
     return yield* (yield* ToolCommands).lsp(self)
   })
 
-/**
- * Prints the briefing, emitted by the binary itself so it's always current.
- * gtd ships no workflow, so where no `gtd.config.ts` governs it says where to
- * get one; it writes nothing.
- */
-const runGuideCommand = (
+/** `gtd drive`: the configured agent (else `claude()`) goes to the loop the composition root runs. */
+const runDriveCommand = (
+  command: Extract<Command, { kind: "drive" }>,
+  json: JsonMode,
   out: ArtifactOut,
-): Effect.Effect<void, Error, GitService | Host | ConfigDiscovery | Narrator> =>
+): Effect.Effect<SuccessExit, Error, CommandRequirements> =>
   Effect.gen(function* () {
-    const briefing = renderBriefing()
-    out.write(briefing.endsWith("\n") ? briefing : briefing + "\n")
     const host = yield* Host
-    const topLevel = yield* Effect.result((yield* GitService).topLevel())
-    if (topLevel._tag === "Failure") return
-    if ((yield* host.realPath(topLevel.success)) !== (yield* host.realPath(host.root))) return
-    if ((yield* (yield* ConfigDiscovery).workflowModule(host.root, host.home)) !== undefined) return
-    yield* (yield* Narrator).warn(
-      `gtd guide: no ${WORKFLOW_MODULE} governs here, and gtd ships no workflow — write your own (step 2 of the briefing above)`,
-    )
+    const tools = yield* ToolCommands
+    const agent = command.action === "run" ? (yield* (yield* ConfigService).load).agent : undefined
+    const outcome = yield* Effect.tryPromise({
+      try: () =>
+        tools.drive({
+          action: command.action,
+          ...(command.commit !== undefined ? { commit: command.commit } : {}),
+          ...(command.proceed !== undefined ? { proceed: command.proceed } : {}),
+          ...(command.retry !== undefined ? { retry: command.retry } : {}),
+          wait: command.wait,
+          working: command.working,
+          json: json.kind !== "off",
+          ...(agent !== undefined ? { agent } : {}),
+          cwd: host.root,
+          env: host.env,
+        }),
+      catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+    })
+    out.write(outcome.stdout)
+    if (outcome.stderr !== undefined) yield* (yield* Narrator).warn(`gtd drive: ${outcome.stderr}`)
+    return outcome.code
   })
 
 /** Loads the workflow first, so a pin is never made of one gtd would refuse. */
@@ -467,46 +480,6 @@ const parseJudgeDocument = (rendered: string): Effect.Effect<JudgeDocument, Erro
       ),
   })
 
-/** A stdin that is no judgment is the caller's mistake, a usage error like `gtd judge answer`'s. */
-const judgmentShape = (input: string): Effect.Effect<void, GtdUsageError> => {
-  let doc: unknown
-  try {
-    doc = JSON.parse(input)
-  } catch {
-    return Effect.fail(new GtdUsageError("gtd judge run: stdin is not valid JSON"))
-  }
-  const questions = (doc as { questions?: unknown } | null)?.questions
-  return Array.isArray(questions)
-    ? Effect.void
-    : Effect.fail(new GtdUsageError('gtd judge run: stdin has no "questions" array'))
-}
-
-/** Stdout is written once, after the answerer resolves — a rejection leaves it empty. */
-const runJudgeRunCommand = (
-  command: Extract<Command, { kind: "judgeRun" }>,
-  out: ArtifactOut,
-): Effect.Effect<void, Error, Host | Narrator | ConfigDiscovery | ToolCommands> =>
-  Effect.gen(function* () {
-    const host = yield* Host
-    const tools = yield* ToolCommands
-    yield* refuseLegacyRc
-    const input = yield* host.stdin
-    yield* judgmentShape(input)
-    const verdict = yield* Effect.tryPromise({
-      try: () =>
-        tools.judge({
-          provider: command.provider,
-          answers: command.answers,
-          model: command.model,
-          cwd: host.scratchDir,
-          env: host.env,
-          input,
-        }),
-      catch: (e) => (e instanceof Error ? e : new Error(String(e))),
-    })
-    out.write(verdict)
-  })
-
 /** A verdict's own `answer` shape covers every `judge:` primitive (`noul` → boolean, `choice` → string, `score` → number) without gtd itself interpreting which one applies — that's a driver/judge-model concern, not this decode's. */
 const VerdictAnswer = Schema.Union([Schema.String, Schema.Number, Schema.Boolean])
 
@@ -569,15 +542,7 @@ const runJudgeAnswerCommand = (
       ),
     )
 
-    const result = yield* planLanding({ judge: verdict }, rest)
-    const built = landFields(result)
-    if (json.kind === "document") {
-      out.write(renderLandJson(built))
-    } else if (json.kind === "select") {
-      yield* writeSelection(out, built, json.path)
-    } else {
-      out.write(renderLandPlain(built, "judge answer"))
-    }
+    yield* performLanding(yield* planLanding({ judge: verdict }, rest), json, out)
   })
 
 /**
@@ -592,15 +557,22 @@ const runLandCommand = (
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
-    const result = yield* planLanding(opts)
+    yield* performLanding(yield* planLanding(opts), json, out)
+  })
+
+/** Makes the landing's git write, then reports it: its outcome line, or the `--json` fields. */
+const performLanding = (
+  result: LandResult,
+  json: JsonMode,
+  out: ArtifactOut,
+): Effect.Effect<void, Error, CommandRequirements> =>
+  Effect.gen(function* () {
     const built = landFields(result)
-    if (json.kind === "document") {
-      out.write(renderLandJson(built))
-    } else if (json.kind === "select") {
-      yield* writeSelection(out, built, json.path)
-    } else {
-      out.write(renderLandPlain(built))
-    }
+    yield* refuseUnknownSelector(json, built)
+    const outcome = yield* runScript(result.script)
+    if (json.kind === "document") out.write(renderLandJson(built))
+    else if (json.kind === "select") yield* writeSelection(out, built, json.path)
+    else out.write(outcome)
   })
 
 /**
@@ -651,7 +623,7 @@ const startWorkflow = (
     if (plan.kind === "refusal") {
       return yield* Effect.fail(new Error(plan.message))
     }
-    yield* writeScript(
+    yield* performScript(
       json,
       out,
       listingCommitted(landingScript(ScriptSurface.render(plan.steps)), rest.changes),
@@ -835,7 +807,7 @@ const runAbandonCommand = (
       const required = emitScripts([
         { kind: "outcome", command: abandonNoopOutcome(initial) },
       ]).required
-      return yield* writeScript(json, out, combinedScript(required, ""))
+      return yield* performScript(json, out, combinedScript(required, ""))
     }
     const restState = run.trace[run.trace.length - 1]!.state
 
@@ -887,7 +859,7 @@ const runAbandonCommand = (
         : []),
     ]
     const required = emitScripts(steps).required
-    yield* writeScript(json, out, combinedScript(required, ""))
+    yield* performScript(json, out, combinedScript(required, ""))
   })
 
 /**
@@ -971,7 +943,7 @@ const runRestoreCommand = (
       { kind: "outcome", command: restoredOutcome(tip, after.state) },
     ]
     const required = emitScripts(steps).required
-    yield* writeScript(json, out, combinedScript(required, ""))
+    yield* performScript(json, out, combinedScript(required, ""))
   })
 
 /** The step an ordinary repin rests at — the one the process rests at now. */
@@ -1014,7 +986,7 @@ const runRepinCommand = (
       { kind: "gitWrite", command: commitPath(PIN_PATH, message) },
       { kind: "outcome", command: transitionOutcome(PIN_STATES.add, to) },
     ]
-    yield* writeScript(json, out, combinedScript(emitScripts(steps).required, ""))
+    yield* performScript(json, out, combinedScript(emitScripts(steps).required, ""))
   })
 
 /** The driver-facing `BeatKind` for a currently-resolved rest, the one computation `gatherBeatDocument` reads — so a driver's `kind` field can never drift from what it assembled. */
@@ -1363,8 +1335,6 @@ const assertRepositoryHasCommits = (git: GitOperations): Effect.Effect<void, Err
 export const needsOf = (kind: Command["kind"]): Needs => {
   switch (kind) {
     case "lsp":
-    case "guide":
-    case "judgeRun":
     case "strays":
     case "workspace":
     case "workspaceControl":
@@ -1380,8 +1350,6 @@ export const needsOf = (kind: Command["kind"]): Needs => {
 export const standaloneKinds = (): readonly Command["kind"][] => [
   "lsp",
   "check",
-  "guide",
-  "judgeRun",
   "strays",
   "workspace",
   "workspaceControl",
@@ -1399,12 +1367,13 @@ const dispatchCommand = (
   out: ArtifactOut,
 ): Effect.Effect<SuccessExit, Error, CommandRequirements> => {
   if (command.kind === "strays") return runStraysCommand(command, json, out)
+  if (command.kind === "drive") return runDriveCommand(command, json, out)
   return Effect.as(dispatchVoidCommand(command, json, out), EXIT_OK)
 }
 
 // fallow-ignore-next-line complexity
 const dispatchVoidCommand = (
-  command: Exclude<Command, { kind: "strays" }>,
+  command: Exclude<Command, { kind: "strays" | "drive" }>,
   json: JsonMode,
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> => {
@@ -1439,8 +1408,6 @@ const dispatchVoidCommand = (
       return runNextCommand(json, out)
     case "check":
       return runWidgetCheckCommand(command.file, command.write ?? false)
-    case "guide":
-      return runGuideCommand(out)
     case "bundle":
       return runBundleCommand(out)
     case "summary":
@@ -1451,8 +1418,6 @@ const dispatchVoidCommand = (
       return runJudgeCommand(json, out)
     case "judgeAnswer":
       return runJudgeAnswerCommand(json, out)
-    case "judgeRun":
-      return runJudgeRunCommand(command, out)
     case "historyList":
       return runHistoryListCommand(json, out)
     case "historyShow":

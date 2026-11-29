@@ -207,7 +207,7 @@ export const runWorkspaceCommand = (
       const services = settings.adapters?.services ?? host.defaultServices()
       const panes = driverPanes(directory)
       const opened = openedPanes(directory)
-      const driverRuns = drivers(terminal, config, panes)
+      const driverRuns = drivers(terminal, panes)
       const store = openStore(directory)
       const audit = auditLog(directory)
       const log = (line: string): void => {
@@ -363,6 +363,7 @@ export const runWorkspaceCommand = (
         projects: () => snapshot.projects(),
         refreshDriver: snapshot.refreshDriver,
         holds: (scope) => paused.holds(scope),
+        limited: (project) => dispatch.limited(project),
         now: clock.now,
         log,
       })

@@ -31,7 +31,7 @@ Feature: gtd's own stdout never carries a real ANSI escape byte
       """
 
   @inmem
-  Scenario: no escape sequence appears in gtd's own stdout for a message, a prompt, a script and a land
+  Scenario: no escape sequence appears in gtd's own stdout for a message, a prompt and a land
     When I run gtd next
     Then it succeeds
     And stdout contains no ANSI escape sequence
@@ -55,18 +55,9 @@ Feature: gtd's own stdout never carries a real ANSI escape byte
     Then it succeeds
     And stdout contains no ANSI escape sequence
 
-    # `gtd land --json=script` still carries the required/optional
-    # outcome-carrying script as a field — the one place ANSI source text
-    # could ever have appeared in gtd's own stdout, and no longer does at all
-    # now that outcome statements carry no colour codes.
-    When I run gtd land with "--json=script"
-    Then it succeeds
-    And stdout contains no ANSI escape sequence
-
     # Landing the clean checking rest ends the flow (its unpin beat then
-    # commits back to idle). Plain `gtd land`'s own stdout is one prose
-    # sentence now, with no script and no ANSI source text at all — this leg
-    # proves the prose itself stays escape-free.
+    # commits back to idle). This leg proves the landing's own output stays
+    # escape-free.
     When I run gtd land
     Then it succeeds
     And stdout contains no ANSI escape sequence

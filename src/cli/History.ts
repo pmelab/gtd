@@ -5,7 +5,7 @@ import { GitService, Narrator, PROCESS_HISTORY_PREFIX } from "../platform/index.
 import { parseCommitMessage } from "../replay/index.js"
 import {
   writeJson,
-  writeScript,
+  performScript,
   type ArtifactOut,
   type CommandRequirements,
   type JsonMode,
@@ -89,7 +89,7 @@ export const runHistoryListCommand = (
     const entries = yield* historyEntries
     if (yield* writeJson(json, out, entries)) return
     if (entries.length === 0) {
-      out.write("no history refs; run gtd history fetch | sh to pull them\n")
+      out.write("no history refs; run gtd history fetch to pull them\n")
       return
     }
     out.write(
@@ -131,10 +131,10 @@ export const runHistoryShowCommand = (
     out.write(`${lines.join("\n")}\n`)
   })
 
-/** Prints the script and never runs git: gtd's promise that it only decides and prints. */
+/** Fetches every finished process kept on `remote`. */
 export const runHistoryFetchCommand = (
   remote: string,
   json: JsonMode,
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
-  writeScript(json, out, `${combinedScript(fetchHistoryRefs(remote), "")}\n`)
+  Effect.asVoid(performScript(json, out, `${combinedScript(fetchHistoryRefs(remote), "")}\n`))

@@ -17,7 +17,7 @@ const waiting = (over: Partial<WorktreeView> = {}): WorktreeView =>
     ...over,
   }) as WorktreeView
 
-const setup = (view: WorktreeView, held?: string, committedAt = 0, now = 0) => {
+const setup = (view: WorktreeView, held?: string, committedAt = 0, now = 0, limited?: string) => {
   const runs: string[][] = []
   const started: string[] = []
   const project: ProjectView = { id: "p", name: "p", worktrees: [view] }
@@ -27,10 +27,14 @@ const setup = (view: WorktreeView, held?: string, committedAt = 0, now = 0) => {
       if (argv[0] === "git") return { status: 0, stdout: `${committedAt / 1000}\n`, stderr: "" }
       return { status: 0, stdout: "gtd signal: written to .gtd/SIGNAL.json\n", stderr: "" }
     },
-    drivers: { start: async (_p: string, w: string) => !!started.push(w) } as unknown as Drivers,
+    drivers: {
+      start: async (_p: string, w: string, args: readonly string[]) =>
+        !!started.push(`${w} ${args.join(" ")}`),
+    } as unknown as Drivers,
     projects: () => [project],
     refreshDriver: async () => {},
     holds: () => held,
+    limited: async () => limited,
     now: () => now,
     log: () => {},
   })
@@ -43,7 +47,7 @@ describe("signals", () => {
     await deliver.fromFeed("reviews", "p", [{ kind: "review", branch: "feat", fingerprint: "r1" }])
     expect(runs[0]!.slice(0, 4)).toEqual(["gtd", "signal", "/w/feat", "review"])
     expect(runs[0]).toContain("--fingerprint")
-    expect(started).toEqual(["/w/feat"])
+    expect(started).toEqual(["/w/feat --wait"])
   })
 
   it("drops a signal for another branch, or a kind the wait does not accept", async () => {
@@ -79,5 +83,18 @@ describe("signals", () => {
   it("reads durations", () => {
     expect(timeoutMs("2d")).toBe(172_800_000)
     expect(timeoutMs("soon")).toBeUndefined()
+  })
+
+  it("starts the driver with --wait", async () => {
+    const { deliver, started } = setup(waiting())
+    await deliver.fromFeed("reviews", "p", [{ kind: "review", branch: "feat", fingerprint: "r1" }])
+    expect(started).toEqual(["/w/feat --wait"])
+  })
+
+  it("holds a signal while maxDrives or wip holds a new drive", async () => {
+    const { deliver, runs, started } = setup(waiting(), undefined, 0, 0, "1 of 1 drives in use")
+    await deliver.fromFeed("reviews", "p", [{ kind: "review", branch: "feat", fingerprint: "r1" }])
+    expect(runs).toEqual([])
+    expect(started).toEqual([])
   })
 })

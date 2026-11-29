@@ -60,7 +60,7 @@ const unitsOf = (entry: string): readonly string[] =>
   ].sort()
 
 describe("package entrypoints", () => {
-  for (const unit of ["flows", "wire", "steering", "workspace"]) {
+  for (const unit of ["flows", "wire", "steering", "workspace", "agent"]) {
     it(`the bundled ./${unit} entry contains only src/${unit}/ code`, () => {
       expect(unitsOf(unit)).toEqual([`src/${unit}/`])
     })

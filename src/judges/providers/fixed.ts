@@ -8,7 +8,7 @@ export interface FixedOptions {
 }
 
 const fail = (message: string): never => {
-  throw new Error(`gtd judge run: ${message}`)
+  throw new Error(`gtd judge: ${message}`)
 }
 
 const isAnswer = (v: unknown): v is Verdict["answer"] =>

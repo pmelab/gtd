@@ -11,7 +11,6 @@ Feature: New worktree asks for a description when the workspace names worktrees
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        driver: ["drive"],
         nameWorktree: async (text, { project }) => {
           if (text === "boom") throw new Error("no name for boom")
           if (text === "bad") return { branch: "two words", description: text }

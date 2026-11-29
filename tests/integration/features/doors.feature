@@ -175,7 +175,7 @@ Feature: doors — named shortcuts that start a workflow with positional args
       """
     When I run gtd with args "start review"
     Then it succeeds
-    And stdout contains the hash of "main"
+    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "main"
     And the last commit body contains "Gtd-Workflow: review"
 
   Scenario: gtd start review <base> pins the merge-base of a diverged branch, as --var reviewBase=<base> would
@@ -196,8 +196,7 @@ Feature: doors — named shortcuts that start a workflow with positional args
       """
     When I run gtd with args "start review branch-a"
     Then it succeeds
-    And stdout contains the hash of "shared"
-    And stdout does not contain the hash of "branch-a"
+    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "shared"
     And the last commit body contains "Gtd-Var: reviewBase=branch-a"
 
   Scenario: an unknown door is a usage error pointing at the list
@@ -345,7 +344,7 @@ Feature: doors — named shortcuts that start a workflow with positional args
       """
     When I run gtd with args "start review"
     Then it succeeds
-    And stdout contains the hash of "main"
+    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "main"
     And the last commit body contains "Gtd-Workflow: audit"
 
   Scenario: a factory of your own brings its door, listed under its export name

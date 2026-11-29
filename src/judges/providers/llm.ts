@@ -18,7 +18,7 @@ const SYSTEM_PROMPT =
   "Reply only with the structured answer; never use tools or ask questions."
 
 const fail = (message: string): never => {
-  throw new Error(`gtd judge run: ${message}`)
+  throw new Error(`gtd judge: ${message}`)
 }
 
 const unreadable = (why: string): never => fail(`unreadable claude response: ${why}`)
@@ -124,7 +124,7 @@ export const toLlmVerdicts = (questions: readonly Question[], stdout: string): V
 
 const run = async (io: JudgeIo, call: Parameters<JudgeIo["claude"]>[0]): Promise<string> => {
   const outcome = await io.claude(call)
-  if (outcome.kind === "missing") return fail("--provider llm needs `claude` on PATH")
+  if (outcome.kind === "missing") return fail("provider llm needs `claude` on PATH")
   if (outcome.kind === "timeout") return fail(`claude timed out after ${call.timeoutMs} ms`)
   if (outcome.kind === "unstartable") return fail(`claude failed to start: ${outcome.message}`)
   if (outcome.code !== 0)

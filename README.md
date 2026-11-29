@@ -51,9 +51,9 @@ for its syntax and
 for how to test it.
 
 A workflow's scopes may also declare which files their agent turns may read and
-write; `gtd land` refuses a turn that wrote outside its scope, and a driver can
-pass the read side to its agent. `read` is not a security boundary unless your
-driver enforces it at the OS level. See
+write; `gtd land` refuses a turn that wrote outside its scope, and `gtd drive`
+passes the read side to its agent adapter. `read` is not a security boundary
+unless your agent adapter enforces it at the OS level. See
 [Configuration](https://github.com/pmelab/gtd/blob/main/docs/configuration.md#file-access).
 
 > **A repository's `gtd.config.ts` is code, and gtd runs it.** A custom workflow
@@ -68,16 +68,15 @@ Put a `gtd.config.ts` at your repository's root (see [Install](#install)) and
 commit it; gtd refuses to run without one. The repository need not be a
 JavaScript project: gtd resolves the config's `@pmelab/gtd/*` imports itself, so
 a Python, Rust or notes repository needs no `package.json` and no install. Then
-run `gtd guide`: it writes nothing and prints a briefing (and how to write a
-workflow, if you have none yet). Pipe that briefing into your coding agent and
-answer its questions. It should build you a script that will autonomously run
-the process for you. Ask your agent if you have any questions.
+start a process with `gtd start`, sketch what you want in `.gtd/TODO.md`, and
+run `gtd drive`: it runs the agent turns and the scripts, lands each beat, and
+stops at the gates that need you.
 
 ## Why
 
 - **Durable & replayable.** The workflow state _is_ your git history — a pure
   fold over commit subjects and the working tree. Kill the session, reboot, come
-  back next week: run the driver and it resumes exactly where it stopped.
+  back next week: run `gtd drive` and it resumes exactly where it stopped.
 - **Shareable.** Push the branch, and the workflow travels with it — the state
   lives in the commits, so another machine (or another person) picks up exactly
   where you left off. Each commit records the history format it was written in
@@ -87,9 +86,9 @@ the process for you. Ask your agent if you have any questions.
 - **Files, not chat.** Conversation lives in files like `REQUIREMENTS.md` or
   `REVIEW.md`. Request changes by editing them, approve by leaving the tree
   clean — all in your own editor. There is no chat UI that could flicker.
-- **Harness agnostic.** gtd emits prompts to stdout (or JSON). Claude Code, a
-  bash loop, a CI job, or you reading it out loud to your sentient cat — the
-  workflow doesn't care who executes it.
+- **Harness agnostic.** gtd bundles an adapter for Claude Code and takes any
+  other as a small TypeScript object. The workflow doesn't care which agent runs
+  a turn.
 
 ## What gtd guarantees
 
@@ -97,19 +96,19 @@ the process for you. Ask your agent if you have any questions.
   branching convention: pushing or opening a pull request is a step your
   workflow writes
   ([ADR 0006](https://github.com/pmelab/gtd/blob/main/docs/adr/0006-gtd-ships-no-workflow.md)).
-- **Any agent.** Nothing gtd prints or records names an agent; your driver picks
-  one and maps the prompt, model and session onto it
+- **Any agent.** Nothing gtd prints or records names an agent; an agent adapter
+  maps the prompt, model and session onto one
   ([ADR 0012](https://github.com/pmelab/gtd/blob/main/docs/adr/0012-gtd-is-agent-agnostic.md)).
 - **No trace.** A commit step puts a commit on your branch with your message and
   nothing else; gtd's own refs stay local unless you set `historyRemote`, and
   your `gtd.config.ts` can live outside the repository. Use gtd without your
   team noticing
   ([ADR 0011](https://github.com/pmelab/gtd/blob/main/docs/adr/0011-no-trace-on-shared-history.md)).
-- **Your environment.** gtd runs nothing and commits nothing itself: your driver
-  does, so secrets, commit signing and your shell work as usual. Git hooks run
-  on every landing except an approval, a commit step and a `keep: true` turn,
-  which gtd builds with `git commit-tree`
-  ([ADR 0001](https://github.com/pmelab/gtd/blob/main/docs/adr/0001-gtd-executes-nothing.md)).
+- **Your environment.** `gtd drive` runs in your shell and your git, so secrets,
+  commit signing and your tools work as usual. Git hooks run on every landing
+  except an approval, a commit step and a `keep: true` turn, which gtd builds
+  with `git commit-tree`
+  ([ADR 0019](https://github.com/pmelab/gtd/blob/main/docs/adr/0019-gtd-drives-its-own-processes.md)).
 
 See [gtd --help](https://github.com/pmelab/gtd/blob/main/docs/cli.md) for the
 full command/flag reference,
@@ -121,10 +120,10 @@ for how to write or replace the workflow itself.
 ## Basic concept
 
 Two commands make up the whole cycle. **`gtd next` says what to do now.
-`gtd land` records that it is done — as a commit.** Everything else follows from
-that.
+`gtd land` records that it is done — as a commit.** `gtd drive` runs that cycle
+for you.
 
-The fastest way to understand it is to drive a few beats by hand. Take this
+The fastest way to understand it is to take a few beats by hand. Take this
 workflow — you sketch, an agent builds, you approve, gtd commits:
 
 ```ts
@@ -187,22 +186,11 @@ decides what happens next.
 
 ### Beat 2 — `gtd land` records it as a commit
 
-`gtd land` tells you, in one line, exactly what it would do:
+`gtd land` makes the commit itself, with the exact message, and reports what
+landed:
 
 ```bash
 gtd land
-```
-
-```
-commit everything with this message: gtd(human): idle → build
-(to land it: s=$(gtd land --json=script) && sh -c "$s")
-```
-
-You could run that commit by hand. Take the script instead — it spells out the
-exact message and reports what landed:
-
-```bash
-s=$(gtd land --json=script) && sh -c "$s"
 ```
 
 ```
@@ -220,7 +208,7 @@ else, which is why the process survives a reboot and travels with the branch.
 The process runs on its own branch, `gtd/main`; `main` stays untouched until the
 workflow ships.
 
-### Beat 3 — the same two commands, now for a machine
+### Beat 3 — `gtd drive` runs the rest
 
 ```bash
 gtd next
@@ -240,102 +228,41 @@ gtd bundle >'.gtd/process.gtdpin' || { rm -f -- '.gtd/process.gtdpin'; exit 1; }
 
 `Awaits: check` means this beat is not yours: it is a script. Every process
 starts with this one — it pins the engine and workflow the process runs on, so
-editing `gtd.config.ts` later does not change a process already underway. gtd
-never runs anything itself, never commits and never touches the index, so run it
-and land it exactly as before:
+editing `gtd.config.ts` later does not change a process already underway. The
+beat after it hands the work to an agent. You need not run any of that:
 
 ```bash
-sh -c "$(gtd next --json=content)"
-s=$(gtd land --json=script) && sh -c "$s"
+gtd drive
 ```
 
-```
--> gtd:pin → build
-```
-
-`--json=<field>` is how a script reads one value out of a beat. Bare `--json`
-prints the whole document; `--json=content` prints just that field, raw, with no
-quoting to strip and no `jq` to install. Plain `gtd next` is for you to read —
-the leading `Run this script:` line makes it prose, not something to pipe.
-
-### Beat 4 — handing a beat to Claude
-
-```bash
-gtd next 2>/dev/null
-```
+`gtd drive` runs each script, hands each agent turn to your agent (Claude Code
+unless you configure another, see
+[Configuration](https://github.com/pmelab/gtd/blob/main/docs/configuration.md#agent)),
+lands whatever the agent left in the tree and goes on, until the process is idle
+or a gate needs a person. Here it stops at your approval:
 
 ```
-Build what .gtd/TODO.md asks for.
-```
-
-No header on stdout this time. That is the prompt itself — those bytes are the
-agent's input, so gtd prints the header to stderr instead. Selectors are how you
-find out whose turn it is:
-
-```bash
-gtd next --json=kind    # prompt
-gtd next --json=state   # build
-```
-
-Now hand it over. Pipe plain `gtd next` straight in — at a prompt rest its
-stdout already **is** the bare content, so it costs one render instead of two,
-and it keeps a long prompt off the command line, which is capped at 4 KB by
-POSIX and around 1 MB on macOS:
-
-```bash
-gtd next | claude -p --dangerously-skip-permissions
-```
-
-**The turn ends when `claude -p` returns** — a command the agent backgrounds
-dies unread, and the process stalls on an empty turn. Claude Code lets the agent
-background commands and caps foreground ones at 10 minutes by default, so a real
-driver exports these first (`gtd guide`'s reference driver does):
-
-```bash
-export CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
-export BASH_DEFAULT_TIMEOUT_MS=1800000 # 30 min
-export BASH_MAX_TIMEOUT_MS=7200000     # 2 h
-```
-
-Reading a value twice is free: **`gtd next` never mutates**, so a peek and a
-dispatch are the same call.
-
-Whatever the agent left in the tree — here a new `hello.sh` — is the turn. Land
-it like any other beat:
-
-```bash
-s=$(gtd land --json=script) && sh -c "$s"
-```
-
-```
--> build → approve
-```
-
-### Beat 5 — your approval, and the commit
-
-```bash
-gtd next
-```
-
-```
-State: approve
-Awaits: human
-…
-
 Review the build. Land a clean tree to approve it.
+p proceed · e edit · s shell · r retry · q quit
 ```
+
+`gtd next` never changes anything, so you can look at the state in another
+terminal while it runs.
+
+### Beat 4 — your approval, and the commit
 
 An `approve` gate takes a clean tree as the answer: review the diff, change
-nothing, and land. An edit here is refused:
+nothing, and press `p`. (From another terminal, `gtd drive proceed <commit>`
+does the same.) An edit here is refused:
 
 ```
 gtd land: approval-gate: approve#1 approves exactly the judged diff — revert your edits and run `gtd land` on a clean tree to approve, or run `gtd abandon`
 ```
 
 The approval commit records who approved in a `Gtd-Approved:` trailer. Two more
-script beats follow, run and landed the same way: `commit` puts the process's
-work on `main` as one commit, and `gtd:unpin` closes the process and switches
-back to `main`:
+script beats follow, which `gtd drive` runs and lands: `commit` puts the
+process's work on `main` as one commit, and `gtd:unpin` closes the process and
+switches back to `main`:
 
 ```bash
 $ git log --oneline
@@ -346,72 +273,8 @@ $ git log --oneline
 The commit carries your message and nothing else, so nobody reading `main` sees
 that gtd made it. The beats are not lost: `gtd history list` lists them.
 
-### Then automate the beats
-
-That was not very convenient. But it is easy to put it into a loop. Way more
-convenient!
-
-```bash
-while :; do
-  case "$(gtd next --json=kind)" in
-    # A deterministic script to execute
-    script)  gtd next --json=content | sh ;;
-    # A prompt for an agent
-    prompt)  gtd next | claude -p --dangerously-skip-permissions ;;
-    # A message printed for a human
-    message) gtd next; exit 0 ;;
-    # Nothing left to do, abort.
-    stalled) gtd next >&2; exit 1 ;;
-  esac
-  s=$(gtd land --json=script) && sh -c "$s"
-done
-```
-
-This is a very basic implementation, but there are a lot of options to integrate
-this with your environment. See
-[Driving the loop](https://github.com/pmelab/gtd/blob/main/docs/driver.md) for
-the full protocol.
-
-Or skip writing one: the
-[complete minimal driver](https://github.com/pmelab/gtd/blob/main/docs/driver.md#a-complete-minimal-driver)
-is a paste to own outright. It drives `claude` until the process rests on you,
-logs every turn to the file `gtd next --json=log` names, records each turn's
-cost on its landing, answers judge gates through `gtd judge run`, and maps the
-workflow's `smart`/`base` model hints to real model names through
-`GTD_LOOP_MODEL_SMART`/`GTD_LOOP_MODEL_BASE`.
-
-Neither guards an agent turn's context: a long turn relies on the agent
-harness's own compaction. Size the work before the sketch — a change too big for
-one process is several processes.
-
-### Then let an agent build your own
-
-But lets be honest, who reads documentation these days. Paste this into your
-coding agent:
-
-```
-!gtd guide
-```
-
-It prints a self-contained briefing that teaches the agent to set the project
-up, build four commands for itself in whatever shell or runtime it runs, and ask
-you what you want before it starts driving. You get one prompt to paste, not a
-state name to choose. The four commands: **`gtd-build`** drives beats until the
-process rests; **`gtd-edit`** opens the steering file the process is waiting on
-right now — falling back to `.gtd/TODO.md` when the resting state declares none;
-**`gtd-door <name> [args...]`** starts a process through one of the doors a bare
-`gtd start` lists and drives it. The `.gtd/TODO.md` fallback is also how you
-begin: on a clean repository the edit command opens the empty `.gtd/TODO.md`,
-and whatever you write there is the first sketch the whole process gets planned
-from. As a final step, if it finds an LSP-capable editor, the briefing also
-offers to wire up live diagnostics and review actions in it — asking first and
-naming the exact file, and merging rather than overwriting your editor's config.
-That editor integration also answers the steering file's widgets with code
-actions, adds an annotation — a footnote for the next agent turn — with one code
-action, landing the cursor in the new, empty note ready to type, and jumps
-between a footnote's marker and its note both ways. In a review checklist, a
-`./path#42-70` hunk pointer is also a clickable link straight to that file and
-range, no go-to-definition required.
+A long agent turn relies on the agent harness's own compaction. Size the work
+before the sketch — a change too big for one process is several processes.
 
 ### The workflow
 
@@ -422,7 +285,9 @@ question to answer, a review — and every exchange is a
 pick one, ☑️ pick any, ❔ yes or no, 🔍 review these hunks) that you answer in
 your own editor, every answer a commit. The agent writes it and says nothing
 anywhere else; you tick its boxes, edit it, or add footnote annotations that
-send it back.
+send it back. `gtd lsp` serves the same file to your editor with code actions
+and live diagnostics; see
+[Setup](https://github.com/pmelab/gtd/blob/main/docs/setup.md#editor-integration).
 
 Prefer a phone or another device over your editor? `gtd workspace` serves the
 file whose turn it is as a small web app, over Tailscale, at
@@ -492,8 +357,7 @@ commit records `Gtd-Branch: <b>`.
 When a process finishes, the landing that closes it also keeps the whole run
 behind a ref, `refs/gtd/history/<entry>`, so a squash or a deleted branch
 doesn't lose it. A `commit()` step writes the ref too; the commit it puts on
-`<b>` does not name it. Recover the full trail with
-`s=$(gtd history fetch --json=script) && sh -c "$s"`, then
+`<b>` does not name it. Recover the full trail with `gtd history fetch`, then
 `gtd history show <ref>`.
 
 `gtd abandon` keeps `refs/gtd/history/<entry>` at the abandoned tip too; history
@@ -505,11 +369,9 @@ the retry.
 ```sh
 gtd history list                 # one line per kept process
 gtd history show <ref>           # replay its steps, judge verdicts and approvals
-# pull every kept ref from origin
-s=$(gtd history fetch --json=script) && sh -c "$s"
+gtd history fetch                # pull every kept ref from origin
 ```
 
-`gtd history fetch` only prints a fetch script; pipe it into `sh` to run it.
 Without `historyRemote`, refs are not pushed or fetched by default. The ref
 holds every step commit, including steering files and code a later step removed,
 so anyone who can fetch the remote can read it. To share the rest:
@@ -533,7 +395,7 @@ A workflow can rest at an approval gate (`human(name, { approve: true })`; the
 `seamGate` helper does this for a `refactor-first` diff-shape judgment). Only a
 clean `gtd land` approves it, and the commit records who in a
 `Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}` trailer;
-a landing with any edit is refused (as is a script run after the tree changed —
+a landing with any edit is refused (as is a landing after the tree changed —
 revert and land again), and `gtd abandon` is the only other way out. `approve`
 cannot be combined with `file` (refused when replay reaches the step). Git hooks
 do not run on the approval commit; `commit.gpgSign` still applies, so a failing
@@ -550,7 +412,8 @@ gtd is one package, `@pmelab/gtd`, and every entrypoint shares its version and
 | Import                                   | What it is                                                                                                                                                                                                                                                             |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@pmelab/gtd/flows`                      | The flow API a workflow is written in: the steps (`agent`, `human`, `run`, …), `scope`, `workflow()`, workflow factories, `defineConfig` and `FLOWS_PROTOCOL`.                                                                                                         |
-| `@pmelab/gtd/wire`                       | The driver protocol: `WIRE_SCHEMA`, the exit codes and the types of every `--json` document.                                                                                                                                                                           |
+| `@pmelab/gtd/agent`                      | The bundled agent adapter `claude({ models, env })`, its in-memory twin and the contract test an agent adapter passes. `gtd drive` runs agent turns through the adapter set as `agent` in the `config` export.                                                         |
+| `@pmelab/gtd/wire`                       | The wire types: `WIRE_SCHEMA`, the exit codes and the types of every `--json` document.                                                                                                                                                                                |
 | `@pmelab/gtd/steering`                   | The [steering-file](https://github.com/pmelab/gtd/blob/main/docs/steering.md) format as plain functions: `parseWidgets`, `serialize`, the answer rules, and `sections`/`sectionBodies`.                                                                                |
 | `@pmelab/gtd/workflow-kit`               | Policy-free building blocks to compose a workflow from: health checks, quality laps, scenario freezing, review tails. See [Workflow kit](https://github.com/pmelab/gtd/blob/main/docs/workflow-kit.md).                                                                |
 | `@pmelab/gtd/testkit`                    | Runs any workflow against the real engine in an in-memory repository, under any test runner, plus a flow-context harness for rendering prompts. See [Testing a workflow](https://github.com/pmelab/gtd/blob/main/docs/testing.md). Also `testFeed` and `testReaction`. |
@@ -563,14 +426,14 @@ Types come from the TypeScript sources the package ships. Configs never need an
 install for any of these but the testkit's: gtd resolves a `gtd.config.ts`'s
 `@pmelab/gtd/*` imports to its own copy.
 
-The `gtd` bin's commands — `next`, `land`, `start`, `abandon`, `restore`,
-`repin`, `signal`, `check`, `guide`, `bundle`, `summary`, `base`, `version`,
+The `gtd` bin's commands — `next`, `drive`, `land`, `start`, `abandon`,
+`restore`, `repin`, `signal`, `check`, `bundle`, `summary`, `base`, `version`,
 `help`, `history list`, `history show`, `history fetch`, `strays`, the tools
 `workspace` (`workspace proceed`, `workspace retry`, `workspace note`,
 `workspace pause`, `workspace resume`, `workspace paused`, `workspace now`),
-`lsp`, `judge` (`judge answer`, `judge run`) — are listed in the
+`lsp`, `judge` (`judge answer`) — are listed in the
 [CLI reference](https://github.com/pmelab/gtd/blob/main/docs/cli.md). Every
-command that prints a script takes `--json=script`, and `--` ends the options.
+command that writes takes `--json`, and `--` ends the options.
 
 `gtd bundle` prints a pin: gtd's engine and the current workflow, npm packages
 included, as one gzipped ES module after a plain-text
@@ -580,20 +443,19 @@ addon cannot be pinned.
 Every process commits its pin: its first beat after it starts is a pin beat
 writing `gtd bundle`'s output to `.gtd/process.gtdpin`, and its last, once the
 flow has ended, an unpin beat removing it — the commit that closes the process.
-Both are ordinary `script` beats a driver runs unattended; see
-[Pin and unpin beats](https://github.com/pmelab/gtd/blob/main/docs/driver.md#pin-and-unpin-beats).
-Histories with pin commits are history format 2 or later, which an older gtd
-refuses. The beats rest at `gtd:pin` and `gtd:unpin`; a workflow step may not
-take a name starting with `gtd:`.
+Both are ordinary `script` beats that `gtd drive` runs unattended. Histories
+with pin commits are history format 2 or later, which an older gtd refuses. The
+beats rest at `gtd:pin` and `gtd:unpin`; a workflow step may not take a name
+starting with `gtd:`.
 
 While a process is pinned, the `gtd` on your `PATH` hands every command over to
 the pin, so editing the workflow or upgrading gtd mid-process changes nothing;
 gtd notes on stderr when the live config differs from the pinned one. `lsp`,
-`guide`, `bundle`, `repin`, `help`, `version` and the `history` commands always
-run live, and `gtd --live <command>` runs the live engine for any other, at the
-risk of misreading the process. To fix a workflow mid-process, edit it and run
-`gtd repin`: its script commits a fresh pin from the live engine and config, and
-the process continues on it. Where the edited workflow no longer replays the
+`bundle`, `repin`, `help`, `version` and the `history` commands always run live,
+and `gtd --live <command>` runs the live engine for any other, at the risk of
+misreading the process. To fix a workflow mid-process, edit it and run
+`gtd repin`: it commits a fresh pin from the live engine and config, and the
+process continues on it. Where the edited workflow no longer replays the
 process, the repin continues from the divergence: the commits it cannot replay
 stay as files, and the process rests at the step the edited workflow reached
 (history format 3 or later). A pin in a format your gtd does not know is

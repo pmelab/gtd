@@ -128,7 +128,7 @@ Feature: gtd land — the one landing verb, actorless
     And stderr contains "too many arguments"
 
   @inmem
-  Scenario: gtd land --json=<path> and --json now exist, carrying script/settled/idle/state/subject/cost/model
+  Scenario: gtd land --json makes the landing and reports settled/idle/state/subject/cost/model
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
@@ -143,15 +143,6 @@ Feature: gtd land — the one landing verb, actorless
       """
       a note
       """
-    When I run gtd land with "--json=state"
-    Then the exit code is 0
-    And stdout matches "^working\n$"
-    When I run gtd land with "--json=subject"
-    Then the exit code is 0
-    And stdout contains "gtd(human): idle → working"
-    When I run gtd land with "--json=settled"
-    Then the exit code is 0
-    And stdout matches "^false\n$"
     When I run gtd land with "--json"
     Then the exit code is 0
     And stdout contains "\"settled\":false"
@@ -160,33 +151,11 @@ Feature: gtd land — the one landing verb, actorless
     And stdout contains "\"subject\":\"gtd(human): idle → working\""
     And stdout contains "\"cost\":null"
     And stdout contains "\"model\":null"
-    When I run gtd land
-    Then the exit code is 0
+    And stdout does not contain "script"
     And the last commit subject is "gtd(human): idle → working"
 
   @inmem
-  Scenario: plain gtd land prints one prose sentence, never the script — --json/--json=<path> alone carry it
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
-        await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "do it")
-      }
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    When I run plain gtd land
-    Then the exit code is 0
-    And stdout contains "commit everything with this message: gtd(human): idle → working"
-    And stdout does not contain "git commit"
-
-  @inmem
-  Scenario: gtd land --json reports settled:false, state:gtd:unpin for the green gtd start fix probe, without landing it; idle:true follows the unpin beat
+  Scenario: gtd land --json lands the green gtd start fix probe and reports settled:false, state:gtd:unpin; idle:true follows the unpin beat
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
@@ -210,33 +179,13 @@ Feature: gtd land — the one landing verb, actorless
     And stdout contains "\"settled\":false"
     And stdout contains "\"idle\":false"
     And stdout contains "\"state\":\"gtd:unpin\""
-    And the commit count is unchanged
+    And the commit count increased by 1
     When I run gtd land
     And I run the unpin beat
     And I run gtd land with "--json"
     Then the exit code is 0
     And stdout contains "\"idle\":true"
     And stdout contains "\"state\":\"idle\""
-
-  @live
-  Scenario: gtd land --json=script piped straight into sh lands the turn
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
-        await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "do it")
-      }
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    When I run gtd land --json=script piped to sh
-    Then the exit code is 0
-    And the last commit subject is "gtd(human): idle → working"
 
   @inmem
   Scenario: gtd next refuses over 1000 untracked files and commits nothing
@@ -302,8 +251,8 @@ Feature: gtd land — the one landing verb, actorless
     And git's "index.lock" is busy for 2 tries
     When I run gtd land
     Then it succeeds
-    And the emitted script printed "gtd: git lock busy: .git/index.lock, retry 2 of 5"
-    And the emitted script printed "gtd: git lock busy: .git/index.lock, retry 3 of 5"
+    And the output contains "gtd: git lock busy: .git/index.lock, retry 2 of 5"
+    And the output contains "gtd: git lock busy: .git/index.lock, retry 3 of 5"
     And the last commit subject is "gtd(human): idle → working"
 
   @inmem
@@ -325,5 +274,5 @@ Feature: gtd land — the one landing verb, actorless
     And git's "index.lock" is busy for 5 tries
     When I run gtd land
     Then it fails
-    And the emitted script printed "gtd: git lock busy: .git/index.lock, retry 5 of 5"
+    And the output contains "gtd: git lock busy: .git/index.lock, retry 5 of 5"
     And stderr contains "Unable to create '.git/index.lock': File exists"

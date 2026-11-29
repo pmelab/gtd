@@ -7,7 +7,12 @@ import type { StateName } from "../workflow/index.js"
  * impossible rather than merely discouraged.
  */
 export type GitWrite =
-  | { readonly kind: "commitAll"; readonly message: string; readonly exit?: true }
+  | {
+      readonly kind: "commitAll"
+      readonly message: string
+      readonly exit?: true
+      readonly noHooks?: true
+    }
   | { readonly kind: "discardPending" }
   | { readonly kind: "commitPath"; readonly path: string; readonly message: string }
   | { readonly kind: "commitClean"; readonly message: string }

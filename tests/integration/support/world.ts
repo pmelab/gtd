@@ -26,9 +26,7 @@ import { constants as osConstants, tmpdir } from "node:os"
 import { join, relative, resolve, sep } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { runCli, runLauncher } from "../../../src/cli/index.js"
-import { runJudge } from "../../../src/judges/index.js"
-import { inMemoryJudgeIo, type ScriptedClaude } from "./judge-io.js"
-import { EXIT_OK, PIN_PATH } from "../../../src/wire/index.js"
+import { PIN_PATH } from "../../../src/wire/index.js"
 import {
   makeCapturingCliIo,
   inMemPinFile,
@@ -64,31 +62,6 @@ export const parseRawRequest = (
   }
   return { method, path, headers, ...(body !== undefined ? { body } : {}) }
 }
-
-/**
- * Commands that print a `required`/`optional` script for a driver to run
- * instead of performing their git effect directly (`land`, `abandon`,
- * `restore`, `repin`, `gtd start <name>`). Everything else is a read command with nothing to drive.
- */
-const WRITE_COMMAND_TOKENS: ReadonlySet<string> = new Set(["land", "abandon", "restore", "repin"])
-
-/**
- * `--json` (bare or `--json=<path>`) prints a structured document, not the
- * runnable script itself — never something `driveWriteCommand` should feed
- * to `sh` as-is.
- */
-const requestsStructuredOutput = (args: readonly string[]): boolean =>
-  args.some((a) => a === "--json" || a.startsWith("--json="))
-
-const isWriteCommand = (args: readonly string[]): boolean =>
-  !requestsStructuredOutput(args) && (WRITE_COMMAND_TOKENS.has(args[0] ?? "") || startsByName(args))
-
-/** Bare `gtd start` lists what starts; only a named one prints a script. */
-const startsByName = (args: readonly string[]): boolean =>
-  args[0] === "start" && args.slice(1).some((arg) => !arg.startsWith("-"))
-
-/** `gtd land` exits `EXIT_OK` on any successful landing; only a refusal or usage error has nothing to drive. */
-const landExitDrivable = (exitCode: number): boolean => exitCode === EXIT_OK
 
 /** The one line of a possibly multi-document stdout that parses as a JSON object. */
 const firstJsonObject = (stdout: string): Record<string, unknown> | undefined => {
@@ -242,33 +215,15 @@ export class GtdWorld extends QuickPickleWorld {
     stdout: "",
     stderr: "",
   }
-  /**
-   * What the last driven write command's `required`/`optional` scripts
-   * printed — distinct from `lastResult.stdout` (gtd's own plain-text line).
-   * Reset at the start of every `driveWriteCommand` call so a
-   * scenario never reads a stale prior command's output.
-   */
-  lastScriptOutput: string = ""
-  savedScript: string = ""
   /** The handler of the `gtd ui` running in memory, once it has bound. */
   uiHandler: UiHandler | undefined = undefined
   /** `~/.gtd/serve` in memory. */
   serveRecords = new Map<number, ServeRecord>()
   /** The tailnet a fake `tailscale` reports in memory. */
   tailnet: FakeTailnet = fakeTailnet()
-  /** Files outside the repository in memory, by absolute path — user-level config. */
-  userFiles = new Map<string, string>()
-  /** The judge's network in memory: what a stubbed server would answer. */
-  judgeFetch: typeof fetch | undefined = undefined
-  /** The in-memory `claude`: absent from PATH until a scenario scripts it. */
-  scriptedClaude: ScriptedClaude | undefined = undefined
-  /** Every in-memory `claude` call's argv, oldest first. */
-  claudeCalls: string[][] = []
   savedCommitCount: number | undefined = undefined
   /** Named JSON fields captured from a prior `--json` output — lets a scenario prove two turns' values for the same field are the same or different without knowing the exact value in advance. */
   recordedJsonFields: Record<string, string | undefined> = {}
-  /** Named sets of top-level JSON keys captured from a prior `--json` stdout — for a drift guard proving a later document (e.g. `gtd guide`'s briefing) still names every field a real command emits. */
-  recordedJsonKeys: Record<string, readonly string[]> = {}
   /** Raw `lastResult.stdout` captured under a scenario-chosen label — for a poll-safety proof that two runs of the same read command answer byte-identically. */
   recordedStdout: Record<string, string | undefined> = {}
   /** A `snapshotRepo()` result saved for later comparison. */
@@ -290,8 +245,6 @@ export class GtdWorld extends QuickPickleWorld {
   directRedirectByteCount: number | undefined = undefined
   /** Byte count reaching a deliberately slow pipe consumer, set alongside `directRedirectByteCount`. `@live` only. */
   pipedByteCount: number | undefined = undefined
-  /** Path to a stub agent script for `driver-doc` scenarios (@live only) — the `claude` shim translates the docs/driver.md driver's argv into this stub's `$GTD_LOOP_*` env. */
-  stubAgentPath: string | undefined = undefined
   /** A scenario-scoped temp dir holding a `gtd` shim so a bare `gtd` invoked by name resolves to this build, not a globally-installed one. Live tier only. */
   pathShimDir: string | undefined = undefined
   /** State dir for the fake `tailscale` CLI `pathShimDir` also carries (`hooks.ts#FAKE_TAILSCALE_SCRIPT`) — one `<port>.mapping` file per published serve port. Live tier only. */
@@ -334,19 +287,9 @@ export class GtdWorld extends QuickPickleWorld {
   /** Canned `bash` command behaviors the in-memory tier's fake shell (`applyEmittedScript`) runs an emitted script against, since real subprocess execution is unreachable against an in-memory worktree. */
   scriptedCommands: Map<string, ScriptedCommand> = new Map()
 
-  /**
-   * The e2e DRIVER — the test-suite counterpart of a real driver. gtd's write
-   * commands print a script rather than performing their git effect
-   * themselves, so the world has to be the thing that runs them: invoke the
-   * command as the scenario asked (`lastResult` carries gtd's own wording and
-   * exit code verbatim), then drive whatever it emitted. A read command emits
-   * nothing and falls straight through; only a refusal or usage error skips
-   * driving `gtd land`'s emitted script.
-   */
+  /** A write command makes its own git write; the world only invokes it. */
   async runGtd(...args: string[]): Promise<void> {
     await this.invokeGtd(...args)
-    if (!landExitDrivable(this.lastResult.exitCode)) return
-    if (isWriteCommand(args)) await this.driveWriteCommand(args)
   }
 
   /**
@@ -380,83 +323,11 @@ export class GtdWorld extends QuickPickleWorld {
     await this.runGtd("land")
   }
 
-  /**
-   * Plain `gtd land`'s own preview, undriven — package 02's prose sentence
-   * carries no script to run, so this is a read: `gtd land`'s own git-write
-   * effect is exercised by `driveLandWrite`/`runGtd`, never by this one.
-   */
-  async runGtdLandPlain(): Promise<void> {
-    await this.invokeGtd("land")
-  }
-
-  /**
-   * `gtd land`'s own drive path — package 02 dropped plain `gtd land`'s
-   * script output, so any bare `land` invocation (with or without
-   * `--cost`/`--model`) is driven off a SECOND, `--json=script`-suffixed
-   * call's own raw output instead of the first call's (now prose) stdout —
-   * a `--json=<path>` selection on a string field writes the value straight
-   * to stdout (`Select.ts`'s `toSelection`), no `eval`/unquoting needed.
-   * `lastResult` keeps the first call's own wording/exit code — a scenario's
-   * "it succeeds"/stdout assertion still describes the invocation it asked
-   * for — and is overridden only when the driven script itself fails.
-   */
-  private async driveLandWrite(args: readonly string[]): Promise<void> {
-    this.lastScriptOutput = ""
-    const reported = this.lastResult
-    await this.invokeGtd(...args, "--json=script")
-    const script = this.lastResult.stdout
-    this.lastResult = reported
-    if (script.length === 0) return
-    const run = await this.runEmittedScript(script)
-    this.lastScriptOutput += run.output
-    if (run.exitCode === 0) return
-    this.lastResult = {
-      exitCode: run.exitCode,
-      stdout: reported.stdout,
-      stderr: reported.stderr + run.output,
-    }
-  }
-
-  /** Captures `gtd land --json=script` WITHOUT running it, so a scenario can change the tree before the script does. */
-  async saveLandScript(): Promise<void> {
-    await this.invokeGtd("land", "--json=script")
-    this.savedScript = this.lastResult.stdout
-  }
-
-  /** Combined script output lands in `stderr` (stdout is blanked), so a stderr assertion cannot tell the stream apart. */
-  async runSavedScript(): Promise<void> {
-    const run = await this.runEmittedScript(this.savedScript)
-    this.lastResult = { exitCode: run.exitCode, stdout: "", stderr: run.output }
-  }
-
   private async invokeGtd(...args: string[]): Promise<void> {
     if (this.tier === "inmem") {
       await this.runGtdInMem(...args)
     } else {
       await this.runGtdLive(...args)
-    }
-  }
-
-  /**
-   * Runs the whole of `lastResult.stdout` as one script (required then
-   * optional, swallowing the optional half's failure). gtd's own plain-text
-   * line stays as `lastResult`; only a FAILING script overrides it, since a
-   * scenario asserting "it succeeds" must not pass when the work never
-   * landed. `land` is the one exception: package 02 dropped its plain
-   * stdout's script output, so it's driven off `driveLandWrite` instead.
-   */
-  private async driveWriteCommand(args: readonly string[]): Promise<void> {
-    if (args[0] === "land") return this.driveLandWrite(args)
-    this.lastScriptOutput = ""
-    const script = this.lastResult.stdout
-    if (script.length === 0) return
-    const run = await this.runEmittedScript(script)
-    this.lastScriptOutput += run.output
-    if (run.exitCode === 0) return
-    this.lastResult = {
-      exitCode: run.exitCode,
-      stdout: this.lastResult.stdout,
-      stderr: this.lastResult.stderr + run.output,
     }
   }
 
@@ -550,32 +421,6 @@ export class GtdWorld extends QuickPickleWorld {
   }
 
   /**
-   * `gtd judge answer`'s own write-driving counterpart of `driveLandWrite`:
-   * plain output carries no runnable script (same discipline as plain `gtd
-   * land`, package 02), so a successful answer is re-invoked with
-   * `--json=script` — stdin fed a SECOND time, since each invocation reads it
-   * to completion exactly once — and that script is what actually lands the
-   * `Gtd-Judge:` trailer and the transition `routes:` decided.
-   */
-  async runGtdJudgeAnswerWithStdin(stdin: string): Promise<void> {
-    await this.invokeGtdWithStdin(stdin, "judge", "answer")
-    if (!landExitDrivable(this.lastResult.exitCode)) return
-    const reported = this.lastResult
-    await this.invokeGtdWithStdin(stdin, "judge", "answer", "--json=script")
-    const script = this.lastResult.stdout
-    this.lastResult = reported
-    if (script.length === 0) return
-    const run = await this.runEmittedScript(script)
-    this.lastScriptOutput = run.output
-    if (run.exitCode === 0) return
-    this.lastResult = {
-      exitCode: run.exitCode,
-      stdout: reported.stdout,
-      stderr: reported.stderr + run.output,
-    }
-  }
-
-  /**
    * Real `child_process.spawn`, not `execFile` — an async `execFile` has no
    * `input` option (only its sync counterpart does), so writing to the
    * child's own `stdin` stream directly is the only way to pipe data into a
@@ -610,29 +455,6 @@ export class GtdWorld extends QuickPickleWorld {
 
   private async runGtdInMemWithStdin(stdin: string, ...args: string[]): Promise<void> {
     this.lastResult = await this.gtdInMemUntil(undefined, stdin, ...args)
-  }
-
-  /**
-   * `gtd land --json=script` piped directly into `sh`, exactly as
-   * `docs/driver.md`'s reference driver does: a `--json=<path>` VALUE
-   * selection writes the selected field's raw text straight to stdout
-   * (`Select.ts`'s `toSelection` on a string scalar is just `String(value)`,
-   * newlines and all) — so the script is pipeable with no intermediate
-   * parsing or `eval`.
-   */
-  async runGtdLandJsonScriptPiped(): Promise<void> {
-    const pipeline = `${JSON.stringify(process.execPath)} ${JSON.stringify(this.gtdBin)} land --json=script | sh`
-    try {
-      const { stdout, stderr } = await execFile("sh", ["-c", pipeline], {
-        cwd: this.repoDir,
-        env: this.spawnEnv(),
-        encoding: "utf-8",
-        timeout: 30_000,
-      })
-      this.lastResult = { exitCode: 0, stdout, stderr }
-    } catch (err: unknown) {
-      this.lastResult = execFailureResult(err)
-    }
   }
 
   /** What the last `runGtdBundle` printed: a pin is binary, so `lastResult.stdout` cannot hold it. */
@@ -840,20 +662,13 @@ export class GtdWorld extends QuickPickleWorld {
     stdin: string,
     ...args: string[]
   ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-    // `gtd judge run` is the one tool command `@inmem` scenarios run for real.
-    const judgeIo = inMemoryJudgeIo(this.repoDir, this.repo!, {
-      userFiles: this.userFiles,
-      fetch: this.judgeFetch,
-      claude: this.scriptedClaude,
-      calls: this.claudeCalls,
-    })
     const { io, result } = makeCapturingCliIo(
       this.repo!,
       this.envVars,
-      {
-        judge: (request) => runJudge({ ...request, io: judgeIo }),
-      },
+      {},
       stdin,
+      undefined,
+      this.scriptedCommands,
     )
     const run = (argv: readonly string[]) =>
       Effect.runPromise(runCli(argv, io), { signal }).catch((error: unknown) => {

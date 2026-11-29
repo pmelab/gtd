@@ -206,7 +206,7 @@ export const judgeDiffShape = async (
       strayContent: strayContent(strayChanges),
     },
     message:
-      "Judging the diff shape: run `gtd judge run` to answer, or land with a clean tree (which takes refactor-first).",
+      "Judging the diff shape: answer it with `gtd judge answer`, or land with a clean tree (which takes refactor-first).",
     label: "Judging the diff shape",
   })
   const answer = judgment.answers.shape

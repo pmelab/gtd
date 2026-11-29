@@ -275,7 +275,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       .splice(0)
       .sort((a, b) => a.project.localeCompare(b.project) || a.path.localeCompare(b.path))
     for (const { project, path } of found) {
-      if (!(await deps.drivers.start(project, path))) continue
+      if (!(await deps.drivers.start(project, path, ["--wait"]))) continue
       const driver = await deps.drivers.state(path)
       const seen = kept.get(project)?.seen
       const before = seen?.get(path)

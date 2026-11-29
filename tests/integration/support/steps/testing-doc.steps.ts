@@ -1,7 +1,7 @@
 import { Given, When } from "quickpickle"
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { extractBashBlock } from "../../helpers/driver-doc.js"
+import { extractBashBlock } from "../../helpers/doc-blocks.js"
 import { extractFiles } from "../../helpers/testing-doc.js"
 import type { GtdWorld } from "../world.js"
 

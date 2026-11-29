@@ -18,12 +18,11 @@ describe("workspaceProblems", () => {
   it("accepts every documented key", () => {
     expect(
       workspaceProblems({
-        driver: ["my-driver"],
         adapters: { worktrees, terminal, services, actions, notifications },
         limits: { maxDrives: 3, wip: 2 },
         pollEvery: "30s",
         projects: {
-          portal: { name: "Portal", driver: ["d"], wip: 4, notify: { error: false }, clean: false },
+          portal: { name: "Portal", wip: 4, notify: { error: false }, clean: false },
         },
         notify: {
           needsYou: true,
@@ -53,7 +52,6 @@ describe("workspaceProblems", () => {
   it("names the path and the rule of a wrong value", () => {
     expect(
       workspaceProblems({
-        driver: [],
         pollEvery: "soon",
         clean: {},
         adapters: {
@@ -64,7 +62,6 @@ describe("workspaceProblems", () => {
         projects: { portal: { clean: true, wip: 0 } },
       }),
     ).toEqual([
-      { path: ["driver"], message: "must be a non-empty array of strings (an argv)" },
       { path: ["adapters", "worktrees", "list"], message: "must be a function" },
       { path: ["adapters", "terminal", "status"], message: "must be a function" },
       { path: ["adapters", "terminal", "close"], message: "must be a function" },
@@ -104,7 +101,7 @@ describe("workspaceProblems", () => {
 
 describe("defineWorkspace", () => {
   it("returns a valid workspace as given", () => {
-    const workspace = { driver: ["d"] }
+    const workspace = { pollEvery: "5s" } as const
     expect(defineWorkspace(workspace)).toBe(workspace)
   })
 
@@ -120,5 +117,14 @@ describe("durationMs", () => {
     expect([durationMs("250ms"), durationMs("30s"), durationMs("5m"), durationMs("1h")]).toEqual([
       250, 30_000, 300_000, 3_600_000,
     ])
+  })
+})
+
+describe("the removed driver key", () => {
+  it("fails with an error naming gtd drive, in the workspace and in a project", () => {
+    for (const value of [{ driver: ["d"] }, { projects: { p: { driver: ["d"] } } }]) {
+      const [problem] = workspaceProblems(value)
+      expect(problem?.message).toContain("gtd drive")
+    }
   })
 })

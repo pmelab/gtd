@@ -76,14 +76,6 @@ Given(
   },
 )
 
-Given(
-  "the driver in {string} never answers its one-shots",
-  async (world: GtdWorld, ref: string) => {
-    const b = bench(world)
-    b.silent.add(await b.pathOf(ref))
-  },
-)
-
 // The commit in an argv shows as <HEAD> when it is the worktree's HEAD.
 Then("the driver one-shots ran:", async (world: GtdWorld, table: DataTable) => {
   const b = bench(world)

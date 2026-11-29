@@ -27,14 +27,22 @@ export type StepOutcome =
 const formatStep = (snapshot: RepoSnapshot): readonly LandStep[] =>
   snapshot.file !== undefined ? [{ kind: "format", file: snapshot.file }] : []
 
-const gitWriteOf = (landing: Extract<Landing, { kind: "commit" }>, message: string): GitWrite => {
+const gitWriteOf = (
+  landing: Extract<Landing, { kind: "commit" }>,
+  message: string,
+  stepDef: RepoSnapshot["stepDef"],
+): GitWrite => {
   if (landing.ship !== undefined) return { kind: "ship", message, ...landing.ship }
   if (landing.only !== undefined) return { kind: "commitPath", path: landing.only, message }
   if (landing.keepTurn !== undefined) return { kind: "keepTurn", ref: landing.keepTurn, message }
   if (landing.spec.approved !== undefined) return { kind: "commitClean", message }
-  if (landing.spec.actor === "check") return { kind: "commitAll", message, exit: true }
-  return { kind: "commitAll", message }
+  const noHooks = noHooksOf(stepDef)
+  if (landing.spec.actor === "check") return { kind: "commitAll", message, exit: true, ...noHooks }
+  return { kind: "commitAll", message, ...noHooks }
 }
+
+const noHooksOf = (stepDef: { readonly noHooks?: boolean }): { readonly noHooks?: true } =>
+  stepDef.noHooks === true ? { noHooks: true } : {}
 
 const writeIf = (value: string | undefined, write: (value: string) => GitWrite): LandStep[] =>
   value === undefined ? [] : [{ kind: "gitWrite", write: write(value) }]
@@ -62,6 +70,7 @@ const planAttempt = (snapshot: RepoSnapshot, landing: Attempt, cost: CostPart): 
           kind: "commitAll",
           message,
           ...(snapshot.actor === "check" ? { exit: true as const } : {}),
+          ...noHooksOf(snapshot.stepDef),
         },
       },
       // Every retry of a carried step starts on the earlier pass.
@@ -102,7 +111,7 @@ const planCommit = (
         hash,
         ...(landing.keepTurn !== undefined ? { against: "head" as const } : {}),
       })),
-      { kind: "gitWrite", write: gitWriteOf(landing, message) },
+      { kind: "gitWrite", write: gitWriteOf(landing, message, snapshot.stepDef) },
       ...writeIf(landing.carryPass, (hash) => ({ kind: "carryPass", hash })),
       ...writeIf(historyRef, (ref) => ({ kind: "updateRef", ref, target: "HEAD" })),
       ...writeIf(landing.leaveBranch, (branch) => ({ kind: "switchTo", branch })),

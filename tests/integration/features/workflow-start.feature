@@ -138,7 +138,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
     When I run gtd with args "start review"
     Then it succeeds
-    And stdout contains the hash of "main"
+    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "main"
     And the last commit subject is "gtd(human): review-gate.check"
 
   Scenario: a blank "reviewBase" with nothing beyond the default branch is refused — nothing to review
@@ -164,8 +164,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
     When I run gtd with args "start review --var reviewBase=branch-a"
     Then it succeeds
-    And stdout contains the hash of "shared"
-    And stdout does not contain the hash of "branch-a"
+    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "shared"
 
   Scenario: refuses a "reviewBase" that does not resolve
     When I run gtd with args "start review --var reviewBase=no-such-ref"
@@ -248,7 +247,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     When I run gtd next
     Then it fails
     And stderr contains "no default export"
-    And stderr contains "write one — `gtd guide` says how"
+    And stderr contains "write one"
 
   Scenario: a workflow re-exported from another module is startable
     Given a gtd config file at "helpers.ts" with:

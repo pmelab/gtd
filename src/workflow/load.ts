@@ -8,6 +8,7 @@ import { configure, isFactoryWorkflow, markedOptions, type OptionIssue } from ".
 import type { WorkflowDefinition } from "./Workflow.js"
 import type { Door, Flow, ScopeAccess } from "../flows/index.js"
 import { Host, RepoFiles, type RepoFilesOps } from "../platform/index.js"
+import type { AgentAdapter } from "../flows/index.js"
 import { compileConfig, type CompiledConfig } from "./compile.js"
 import { SETTING_NAME_RULE, isSettingName } from "./vars.js"
 import { ConfigDiscovery, WORKFLOW_MODULE, type WorkflowModule } from "./discovery.js"
@@ -39,6 +40,8 @@ export interface ConfigOperations {
   /** Every door `gtd start` accepts. A door's `workflow` resolves through `workflowNamed`. */
   readonly doors: ReadonlyMap<string, Door>
   readonly historyRemote?: string
+  /** The configured agent adapter; `gtd drive` falls back to `claude()`. */
+  readonly agent?: AgentAdapter
   /** Non-fatal findings, formatted through `formatDiagnostic` like an error. */
   readonly warnings: readonly Diagnostic[]
   /** The content hash of every file `gtd.config.ts`'s evaluation touched — itself plus any relative import — by path relative to the root. */
@@ -107,7 +110,7 @@ const configModule: Effect.Effect<WorkflowModule, Error, Host | ConfigDiscovery>
     const missing: Diagnostic = {
       severity: "error",
       path: [],
-      message: `no workflows configured: no ${WORKFLOW_MODULE} here or above — gtd ships no workflow; write your own — \`gtd guide\` says how`,
+      message: `no workflows configured: no ${WORKFLOW_MODULE} here or above — gtd ships no workflow; write your own`,
       origin: host.root,
     }
     return yield* Effect.fail(configError([missing]))
@@ -194,6 +197,7 @@ export const load: Effect.Effect<
       return entry === undefined ? undefined : resolve(name, entry)
     },
     ...(compiled.historyRemote !== undefined ? { historyRemote: compiled.historyRemote } : {}),
+    ...(compiled.agent !== undefined ? { agent: compiled.agent } : {}),
     warnings: diagnostics.filter((d) => d.severity === "warning"),
     fingerprint:
       pinned?.fingerprint ??
@@ -931,9 +935,7 @@ const isWorkflow = (value: unknown): boolean =>
 const defaultExport = (exports: Record<string, unknown>): unknown => {
   const value = exports.default
   if (value === undefined) {
-    throw new Error(
-      "no default export — export the workflow an ordinary start runs; write one — `gtd guide` says how",
-    )
+    throw new Error("no default export — export the workflow an ordinary start runs; write one")
   }
   if (typeof value !== "function" && !isFactoryWorkflow(value)) {
     throw new Error("the default export is not a function")

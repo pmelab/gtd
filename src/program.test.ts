@@ -62,7 +62,7 @@ it("a tool that fails to load fails its command as a GtdError, exit 1", async ()
 
   expect(result().exitCode).toBe(EXIT_RUNTIME_ERROR)
   expect(result().stderr).toMatch(/gtd lsp: could not load — \S/)
-  // `gtd judge run` reads the process's real stdin, so its port is driven here.
+  // `gtd drive` asks the judge in-process, so its port is driven here.
   const judged = live.judge({ provider: "fixed", cwd: tmpdir(), env: {}, input: "" })
   await expect(judged).rejects.toBeInstanceOf(GtdError)
   await expect(judged).rejects.toThrow(/^gtd judge: could not load — \S/)

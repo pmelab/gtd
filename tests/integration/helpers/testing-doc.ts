@@ -1,4 +1,4 @@
-import { sectionFences } from "./driver-doc.js"
+import { sectionFences } from "./doc-blocks.js"
 
 /**
  * The files a docs/testing.md section shows, by the name each fence's first

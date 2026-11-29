@@ -31,9 +31,7 @@ export interface PostCall {
 
 /**
  * What a judge reaches outside the process. `liveJudgeIo` reads, posts and
- * spawns through Effect's services; an in-memory twin answers from a fake
- * repository and scripted replies, and `tests/tooling/judge-io.test.ts` holds
- * the two to the same answers.
+ * spawns through Effect's services; the judge tests pass scripted replies.
  */
 export interface JudgeIo {
   /** `undefined` for an absent file; any other failure rejects. */

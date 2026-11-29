@@ -1,3 +1,4 @@
+import type { AgentAdapter } from "./adapter.js"
 import type { ScopeAccess } from "./runtime.js"
 
 /** The repository settings a `gtd.config.ts` exports as `config`. */
@@ -6,6 +7,8 @@ export interface GtdConfig {
   readonly access?: Readonly<Record<string, ScopeAccess>>
   /** A remote name: every finished or abandoned process force-pushes its history ref there. */
   readonly historyRemote?: string
+  /** The agent adapter `gtd drive` runs turns with. Absent: `claude()`. */
+  readonly agent?: AgentAdapter
 }
 
 export interface ConfigProblem {
@@ -13,7 +16,7 @@ export interface ConfigProblem {
   readonly message: string
 }
 
-const CONFIG_KEYS = ["skills", "access", "historyRemote"] as const
+const CONFIG_KEYS = ["skills", "access", "historyRemote", "agent"] as const
 
 /** Keys that once meant something, and what replaced them. */
 const REMOVED: Readonly<Record<string, string>> = {
@@ -71,6 +74,10 @@ export const configProblems = (value: unknown): readonly ConfigProblem[] => {
     (typeof value.historyRemote === "string" && value.historyRemote.trim() !== "")
       ? []
       : [{ path: ["historyRemote"], message: "must be a non-empty remote name" }]),
+    ...(value.agent === undefined ||
+    (isRecord(value.agent) && typeof value.agent.run === "function")
+      ? []
+      : [{ path: ["agent"], message: "must be an agent adapter: an object with a run() method" }]),
     ...(value.skills === undefined
       ? []
       : recordOf(value.skills, ["skills"], "skill-name arrays", (v, path) =>

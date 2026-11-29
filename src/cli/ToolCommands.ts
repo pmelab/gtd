@@ -1,6 +1,7 @@
 import { Context } from "effect"
 import type { Effect } from "effect"
 import type { HostOps } from "../platform/index.js"
+import type { AgentAdapter } from "../flows/index.js"
 
 interface WorkspaceRequest {
   readonly flags: {
@@ -72,6 +73,29 @@ interface JudgeRequest {
   readonly input: string
 }
 
+/** `gtd drive`: the loop itself, or one of its one-shot commands. */
+interface DriveRequest {
+  readonly action: "run" | "proceed" | "retry" | "quit" | "status"
+  readonly commit?: string
+  readonly proceed?: string
+  readonly retry?: string
+  readonly wait: boolean
+  readonly working: boolean
+  readonly json: boolean
+  /** The configured agent adapter; absent, the composition root runs `claude()`. */
+  readonly agent?: AgentAdapter
+  readonly cwd: string
+  readonly env: Readonly<Record<string, string | undefined>>
+}
+
+/** The exit status, and what a one-shot command prints. The loop writes its own terminal. */
+interface DriveOutcome {
+  readonly code: number
+  readonly stdout: string
+  /** A refusal's one-line reason. */
+  readonly stderr?: string
+}
+
 /**
  * The subcommands backed by a driver or tool. Core may not import those
  * units, so the composition root provides them here.
@@ -91,5 +115,6 @@ export class ToolCommands extends Context.Service<
     /** `gtd` runs THIS gtd, so the LSP never reads a different version's state than the one it ships with. */
     readonly lsp: (gtd: HostOps["self"]) => Effect.Effect<void, Error>
     readonly judge: (request: JudgeRequest) => Promise<string>
+    readonly drive: (request: DriveRequest) => Promise<DriveOutcome>
   }
 >()("ToolCommands") {}

@@ -12,10 +12,7 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({
-        driver: ["drive"],
-        projects: { api: { driver: ["api-drive", "--fast"] } },
-      })
+      export const workspace = defineWorkspace({})
       """
 
   Scenario: the driver's OSC record makes a worktree working, needing you, or in error
@@ -180,7 +177,7 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       | portal  | build    | error (crashed) | Build — the driver exited with 2 |
     And gtd opened these driver panes:
       | worktree     | argv  |
-      | portal/build | drive |
+      | portal/build | gtd drive --wait |
 
   Scenario: the supervisor restarts orphans when it starts, and its drivers outlive it
     Given the worktrees adapter reports these worktrees:
@@ -217,10 +214,10 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
     And a driver that an earlier supervisor started runs in "portal/busy"
     When I start gtd workspace
     Then gtd opened these driver panes:
-      | worktree     | argv             |
-      | api/fix      | api-drive --fast |
-      | portal/build | drive            |
-      | portal/check | drive            |
+      | worktree     | argv                |
+      | api/fix      | gtd drive --wait    |
+      | portal/build | gtd drive --wait    |
+      | portal/check | gtd drive --wait    |
     And the Projects view lists:
       | project | worktree | status   | label           |
       | api     | main     | idle     | Idle            |

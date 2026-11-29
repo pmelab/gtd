@@ -11,7 +11,7 @@ Feature: Proceed and Retry from the command line
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
 
   @live
@@ -41,7 +41,7 @@ Feature: Proceed and Retry from the command line
     Then the command exits 0
     And the driver one-shots ran:
       | worktree    | argv                 |
-      | portal/plan | drive proceed <HEAD> |
+      | portal/plan | gtd drive proceed <HEAD> |
     And the audit log reads:
       | identity | endpoint | project | worktree | action  | outcome  |
       | -        | cli      | portal  | plan     | proceed | accepted |
@@ -62,7 +62,7 @@ Feature: Proceed and Retry from the command line
     Then the command exits 0
     And the driver one-shots ran:
       | worktree     | argv               |
-      | portal/build | drive retry <HEAD> |
+      | portal/build | gtd drive retry <HEAD> |
 
   @inmem
   Scenario: a refused press exits 1 with the reason
@@ -102,7 +102,7 @@ Feature: Proceed and Retry from the command line
     Then the command exits 0
     And the driver one-shots ran:
       | worktree      | argv                  |
-      | portal/fresh  | drive <action> <HEAD> |
+      | portal/fresh  | gtd drive <action> <HEAD> |
     And the audit log reads:
       | identity | endpoint | project | worktree | action   | outcome  |
       | -        | cli      | portal  | fresh    | <action> | accepted |

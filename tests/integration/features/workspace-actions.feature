@@ -15,7 +15,7 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And the actions adapter offers these actions:
       """
@@ -131,7 +131,7 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
     When the action in "portal/fresh" exits 0
     Then gtd opened these driver panes:
       | worktree     | argv  |
-      | portal/fresh | drive |
+      | portal/fresh | gtd drive --proceed <HEAD> |
 
   Scenario: a start action that fails starts no driver and shows on the worktree
     Given the worktrees adapter reports these worktrees:

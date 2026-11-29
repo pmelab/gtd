@@ -1,6 +1,6 @@
 import { Given, Then, When } from "quickpickle"
 import { execFileSync } from "node:child_process"
-import { writeFileSync, mkdirSync, mkdtempSync, chmodSync, statSync } from "node:fs"
+import { writeFileSync, mkdirSync, mkdtempSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -233,30 +233,6 @@ Given("I hard-reset to {string}", (world: GtdWorld, name: string) => {
   }
 })
 
-// @live only — points every bare `sh` the driver and its emitted scripts
-// resolve at real `dash`, not whatever `/bin/sh` the test host has. On
-// macOS `/bin/sh` is bash in POSIX mode, which still accepts
-// `local`/`$'...'`/process substitution — piping a script into it proves
-// nothing about portability to a genuinely POSIX-only shell.
-Given("real dash runs every emitted script", (world: GtdWorld) => {
-  assert.ok(
-    world.pathShimDir,
-    'no PATH shim dir — "real dash runs every emitted script" is @live only',
-  )
-  let dashPath: string
-  try {
-    dashPath = execFileSync("which", ["dash"], { encoding: "utf-8" }).trim()
-  } catch {
-    throw new Error(
-      "this scenario requires `dash` on PATH — install it first (it ships " +
-        "at /bin/dash on macOS; `apt-get install dash` on Debian/Ubuntu)",
-    )
-  }
-  const shimPath = join(world.pathShimDir!, "sh")
-  writeFileSync(shimPath, `#!/bin/sh\nexec '${dashPath}' "$@"\n`)
-  chmodSync(shimPath, 0o755)
-})
-
 // ── Invocation ───────────────────────────────────────────────────────────────
 
 When("I run gtd", async (world: GtdWorld) => {
@@ -286,11 +262,6 @@ When("I run the unpin beat", async (world: GtdWorld) => {
   await world.runPinBeat("remove")
 })
 
-/** Undriven — plain `gtd land`'s own prose carries no script to run (package 02, Requirement B); see `runGtdLandPlain`'s own doc comment. */
-When("I run plain gtd land", async (world: GtdWorld) => {
-  await world.runGtdLandPlain()
-})
-
 When("I run gtd land with {string}", async (world: GtdWorld, arg: string) => {
   await world.runGtd("land", arg)
 })
@@ -308,18 +279,6 @@ When(
     await world.runGtd("land", arg1, arg2, arg3)
   },
 )
-
-When("I save the gtd land script without running it", async (world: GtdWorld) => {
-  await world.saveLandScript()
-})
-
-When("I run the saved script", async (world: GtdWorld) => {
-  await world.runSavedScript()
-})
-
-When("I run gtd land --json=script piped to sh", async (world: GtdWorld) => {
-  await world.runGtdLandJsonScriptPiped()
-})
 
 // @live only — see `GtdWorld.runGtdNextRedirectedAndPiped`'s own doc comment.
 When("I run gtd next redirected to a file and through a slow pipe", async (world: GtdWorld) => {
@@ -349,12 +308,8 @@ When(
   },
 )
 
-// `gtd judge answer`'s write-driving counterpart — pipes the verdict on
-// stdin, then re-invokes with `--json=script` (stdin fed again) and runs
-// what comes back, landing the `Gtd-Judge:` trailer and the `routes:`
-// transition (`GtdWorld.runGtdJudgeAnswerWithStdin`'s own doc comment).
 When("I run gtd judge answer with stdin:", async (world: GtdWorld, stdin: string) => {
-  await world.runGtdJudgeAnswerWithStdin(String(stdin))
+  await world.runGtdWithStdin(String(stdin), "judge", "answer")
 })
 
 // ── Assertions ───────────────────────────────────────────────────────────────
@@ -443,12 +398,9 @@ Then("stdout contains no ANSI escape sequence", (world: GtdWorld) => {
   )
 })
 
-/** Asserts on `world.lastScriptOutput`, distinct from `world.lastResult.stdout` (gtd's own plain-text line). */
-Then("the emitted script printed {string}", (world: GtdWorld, text: string) => {
-  assert.ok(
-    world.lastScriptOutput.includes(text),
-    `Expected the emitted script's output to contain "${text}". Got:\n${world.lastScriptOutput}`,
-  )
+Then("the output contains {string}", (world: GtdWorld, text: string) => {
+  const output = world.lastResult.stdout + world.lastResult.stderr
+  assert.ok(output.includes(text), `Expected the output to contain "${text}". Got:\n${output}`)
 })
 
 Then("stderr matches {string}", (world: GtdWorld, pattern: string) => {
@@ -716,27 +668,6 @@ Then(
   },
 )
 
-// The top-level keys of the most recent `--json` command's stdout — for a
-// drift guard proving a later document still names every field a real
-// command emits.
-const currentJsonKeys = (world: GtdWorld): readonly string[] =>
-  Object.keys(JSON.parse(world.lastResult.stdout) as Record<string, unknown>)
-
-When("I record the JSON keys of stdout as {string}", (world: GtdWorld, label: string) => {
-  world.recordedJsonKeys[label] = currentJsonKeys(world)
-})
-
-Then("stdout contains every JSON key recorded as {string}", (world: GtdWorld, label: string) => {
-  const keys = world.recordedJsonKeys[label]
-  assert.notStrictEqual(keys, undefined, `no JSON keys were ever recorded as "${label}"`)
-  for (const key of keys!) {
-    assert.ok(
-      world.lastResult.stdout.includes(key),
-      `Expected stdout to contain JSON key "${key}" (recorded as "${label}"). Got:\n${world.lastResult.stdout}`,
-    )
-  }
-})
-
 Then(
   "the json field {string} differs from the one recorded as {string}",
   (world: GtdWorld, field: string, label: string) => {
@@ -777,4 +708,9 @@ Then("the file {string} contains {string}", (world: GtdWorld, path: string, text
     content.includes(text),
     `expected ${path} to contain ${JSON.stringify(text)}, got:\n${content}`,
   )
+})
+
+// A pipeline of gtd invocations: real `sh` live, in-process in memory.
+When("I run in the shell:", async (world: GtdWorld, command: string) => {
+  await world.runShell(String(command))
 })

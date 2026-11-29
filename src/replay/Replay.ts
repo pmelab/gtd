@@ -318,7 +318,7 @@ export const setAsideBy = (
  * Pure over its input: the same episode always yields the same outcome, and
  * the only reads are through `TreeView`s.
  */
-const STEERING_OPTIONS = ["file", "label", "base"]
+const STEERING_OPTIONS = ["file", "label", "base", "noHooks"]
 // The option keys each step accepts. A gtd.config.ts is evaluated without a
 // type check, so a misspelt key would otherwise be silently ignored.
 const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
@@ -337,10 +337,10 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     "coverage",
   ]),
   human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve"]),
-  run: new Set(["label", "base", "onFail"]),
+  run: new Set(["label", "base", "onFail", "noHooks"]),
   commit: new Set(["label", "base"]),
-  judge: new Set(["label", "base", "message", "judgeFile"]),
-  wait: new Set(["label", "base", "kinds", "timeout"]),
+  judge: new Set(["label", "base", "message", "judgeFile", "noHooks"]),
+  wait: new Set(["label", "base", "kinds", "timeout", "noHooks"]),
 }
 
 const validatorOptionFault = (

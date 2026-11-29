@@ -15,7 +15,7 @@ Feature: the dashboard creates and removes worktrees
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And the worktrees adapter reports these worktrees:
       | project | branch |

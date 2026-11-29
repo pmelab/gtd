@@ -761,7 +761,7 @@ const DEFAULT_JUDGE_MESSAGE =
 const optional = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
   (value === undefined ? {} : { [key]: value }) as { [P in K]?: V }
 
-type StepCommon = Pick<StepDef, "actor" | "label" | "file">
+type StepCommon = Pick<StepDef, "actor" | "label" | "file" | "noHooks">
 
 const commonOf = (step: ReachedStep): StepCommon => {
   const options = step.request.options
@@ -769,6 +769,7 @@ const commonOf = (step: ReachedStep): StepCommon => {
     actor: step.actor,
     ...optional("label", options.label),
     ...optional("file", options.file),
+    ...optional("noHooks", options.noHooks),
   }
 }
 

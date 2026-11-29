@@ -27,7 +27,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       const ready = async (ctx) => (await ctx.exec(["ready"])).status === 0
 
@@ -81,7 +81,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], limits: { maxDrives: 2 } })
+      export const workspace = defineWorkspace({ limits: { maxDrives: 2 } })
 
       export const board = feed({
         project: "api",
@@ -120,7 +120,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], limits: { maxDrives: 2 } })
+      export const workspace = defineWorkspace({ limits: { maxDrives: 2 } })
 
       export const board = feed({
         project: "api",
@@ -150,7 +150,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], limits: { maxDrives: 2 } })
+      export const workspace = defineWorkspace({ limits: { maxDrives: 2 } })
       """
     And a driver that an earlier supervisor started runs in "portal/login"
     When I start gtd workspace
@@ -163,7 +163,6 @@ Feature: queue feeds dispatch their items within the limits
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        driver: ["drive"],
         limits: { wip: 1 },
         projects: { api: { wip: 2 } },
       })
@@ -215,7 +214,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const deploys = feed({
         project: "portal",
@@ -264,7 +263,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "portal",
@@ -304,7 +303,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const bugs = feed({
         project: "portal",
@@ -335,7 +334,7 @@ Feature: queue feeds dispatch their items within the limits
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const bugs = feed({
         project: "portal",

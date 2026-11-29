@@ -12,16 +12,18 @@ counts as breaking.
 
 ## Stable
 
-These are read by programs you do not upgrade together with gtd: drivers, and
-histories written by an older or newer gtd.
+These are read by programs you do not upgrade together with gtd: scripts that
+read its exit codes and documents, and histories written by an older or newer
+gtd.
 
 - **Exit codes** — the set in [Exit codes](docs/cli.md#exit-codes). No version;
   the set is frozen, and adding, removing or re-meaning a code is a major
   release.
-- **Driver documents** — every JSON document carrying a top-level `schema`, in
-  [Schema](docs/cli.md#schema). Versioned by that integer, bumped only when a
+- **JSON documents** — every JSON document carrying a top-level `schema`, in
+  [Schema](docs/cli.md#schema), except `gtd next --json` (see
+  [No promise](#no-promise)). Versioned by that integer, bumped only when a
   field is removed or renamed. No read-back: gtd writes only the current
-  `schema`, and a driver refuses one it does not read.
+  `schema`, and a reader refuses one it does not read.
 - **History format** — what replay reads back out of git, in
   [History format](docs/configuration.md#history-format). The retained
   `refs/gtd/history/<entry>` refs are part of it. Versioned by the `Gtd-Format`
@@ -61,16 +63,15 @@ histories written by an older or newer gtd.
 
 ## Follows package SemVer
 
-- **CLI** — every command (`next`, `land`, `start`, `abandon`, `restore`,
-  `repin`, `signal`, `check`, `guide`, `bundle`, `summary`, `base`, `strays`,
+- **CLI** — every command (`next`, `drive`, `land`, `start`, `abandon`,
+  `restore`, `repin`, `signal`, `check`, `bundle`, `summary`, `base`, `strays`,
   `history list`, `history show`, `history fetch`, `version`, `help`,
   `workspace`, `workspace proceed`, `workspace retry`, `workspace note`,
   `workspace pause`, `workspace resume`, `workspace paused`, `workspace now`,
-  `lsp`, `judge`, `judge answer`, `judge run`), option and argument in
+  `lsp`, `judge`, `judge answer`), option and argument in
   [CLI reference](docs/cli.md) — the bare `gtd start --json` and
   `gtd history list --json` and `gtd workspace paused --json` arrays (bare
-  arrays with no `schema`), and `gtd history show --json` (no `schema`; not a
-  driver document).
+  arrays with no `schema`), and `gtd history show --json` (no `schema`).
 - **The error envelope and stream discipline** — `{ "state": "error", … }` on
   stderr with `--json`, stdout byte-empty on failure. See
   [Error envelope](docs/cli.md#error-envelope).
@@ -79,6 +80,7 @@ histories written by an older or newer gtd.
   the `kept()` and `mark()` helpers, which feature-detect an older engine rather
   than bumping `FLOWS_PROTOCOL`; see [Entrypoints](README.md#entrypoints)):
   - `@pmelab/gtd/flows`, including its `FLOWS_PROTOCOL` number
+  - `@pmelab/gtd/agent`: `claude()` and the agent adapter contract test
   - `@pmelab/gtd/wire`
   - `@pmelab/gtd/steering`
   - `@pmelab/gtd/workflow-kit`
@@ -109,8 +111,9 @@ histories written by an older or newer gtd.
 - **The steering file format** — the widget syntax, the rules gtd checks a
   steering file against and its canonical form. See
   [Steering files](docs/steering.md).
-- **The `config` export** — the keys `defineConfig` accepts (`skills`, `access`)
-  and their values. See
+- **The `config` export** — the keys `defineConfig` accepts (`skills`, `access`,
+  `historyRemote`, `agent`) and their values, and the agent adapter interface
+  with the bundled `claude()`. See
   [The `config` export](docs/configuration.md#the-config-export).
 - **Settings** — the `GTD_*` variables gtd itself reads (not `GTD_FLAG_*`, nor a
   `GTD_<NAME>` override of a workflow's setting), how a `flag_<name>` setting a
@@ -124,12 +127,13 @@ Anything not listed above, e.g.:
 - **Feature flags** — the `GTD_FLAG_*` variables; any feature flag may appear,
   flip or vanish in any release (see
   [Feature flags](docs/configuration.md#feature-flags)).
-- **Prompts** — the text of `gtd guide`.
+- **Prompts** — the text of every prompt gtd prints.
 - **Plain output** — `gtd next` without `--json`, help layout, every message,
   narration and remediation line. See
   [Plain output is not a parsing surface](docs/cli.md#plain-output-is-not-a-parsing-surface).
-- **UI** — the workspace gate page and the example drivers in
-  [Driver protocol](docs/driver.md).
+- **`gtd next --json`** — the document gtd's own supervisor reads: its fields,
+  its `kind` values and its `schema` number may change in any release.
+- **UI** — the workspace gate page.
 - **LSP features** — everything `gtd lsp` offers an editor.
 - **Pin content** — the module `gtd bundle` prints after its header line; only
   the header's pin format says how to run it.

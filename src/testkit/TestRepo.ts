@@ -137,6 +137,10 @@ export interface TestRepo {
   runScript(script: string, options?: RunScriptOptions): void
   /** One in-process invocation; nothing it prints is run. */
   gtd(...args: string[]): Promise<CapturedCliResult>
+  /** Like {@link TestRepo.gtd}, with `stdin` for the command to read. */
+  gtdStdin(stdin: string, ...args: string[]): Promise<CapturedCliResult>
+  /** Runs an emitted script against the tree as `sh` would, git writes included: the exit status and what it printed. */
+  sh(script: string): { readonly status: number; readonly output: string }
   /** `gtd start <name> [...args]`, its script applied: a door of that name, or else the workflow. */
   start(name: string, ...args: string[]): Promise<CapturedCliResult>
   /** The same as {@link TestRepo.start}. */
@@ -459,7 +463,7 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
   // The modules are registered only while gtd runs, so nothing outlives the
   // call that loads them and no test can reach another's module.
   const gtdWithStdin = async (stdin: string, ...args: string[]): Promise<CapturedCliResult> => {
-    const { io, result } = makeCapturingCliIo(repo, seenEnv(), {}, stdin)
+    const { io, result } = makeCapturingCliIo(repo, seenEnv(), {}, stdin, undefined, commands)
     if (typeof workflow !== "string") registry().set(id, workflow)
     for (const [specifier, module] of modules) registry().set(moduleKey(specifier), module)
     try {
@@ -472,33 +476,18 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
   }
   const gtd = (...args: string[]): Promise<CapturedCliResult> => gtdWithStdin("", ...args)
 
-  const apply = (what: string, script: string): void => {
-    if (script.length === 0) return
-    const applied = applyEmittedScript(repo, commands, script)
-    if (!applied.ok) throw new Error(`${what}: its script failed — ${applied.error ?? ""}`)
-  }
-
-  /** Runs a write command, then the script its `--json=script` twin prints. */
+  /** Runs a write command: the command makes its git write itself. */
   const runWrite = async (
     args: readonly string[],
     stdin?: string,
     refused: (error: Error) => Error = (error) => error,
   ): Promise<CapturedCliResult> => {
-    const call = (...extra: string[]) => gtdWithStdin(stdin ?? "", ...args, ...extra)
-    const reported = await call()
+    const reported = await gtdWithStdin(stdin ?? "", ...args)
     if (reported.exitCode !== EXIT_OK) throw refused(failed(`gtd ${args.join(" ")}`, reported))
-    const script = await call("--json=script")
-    apply(`gtd ${args.join(" ")}`, script.stdout)
     return reported
   }
 
-  // A start prints its script plainly.
-  const begin = async (args: readonly string[]): Promise<CapturedCliResult> => {
-    const result = await gtd(...args)
-    if (result.exitCode !== EXIT_OK) throw failed(`gtd ${args.join(" ")}`, result)
-    apply(`gtd ${args.join(" ")}`, result.stdout)
-    return result
-  }
+  const begin = (args: readonly string[]): Promise<CapturedCliResult> => runWrite(args)
 
   const next = async (): Promise<BeatDocument> => {
     const result = await gtd("next", "--json")
@@ -588,6 +577,11 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
       else if (!flow.ok) throw new Error(`testkit: ${flow.error ?? ""}`)
     },
     gtd,
+    gtdStdin: (stdin, ...args) => gtdWithStdin(stdin, ...args),
+    sh: (script) => {
+      const applied = applyEmittedScript(repo, commands, script)
+      return { status: applied.status, output: applied.output }
+    },
     start: (name, ...args) => begin(["start", name, ...args]),
     door: (name, ...args) => begin(["start", name, ...args]),
     land: () => runWrite(["land"]),

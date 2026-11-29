@@ -50,8 +50,10 @@ const compositionRootTests = compositionRoots.map((root) =>
 // tests too.
 const units = {
   contracts: "^src/(flows|wire|steering|workspace)/",
-  core: "^src/(cli|edge|emit|flags|install|platform|replay|step|workflow)/",
+  core: "^src/(cli|drive|edge|emit|flags|install|platform|replay|step|workflow)/",
   kit: "^src/workflow-kit/",
+  // The bundled agent adapter, `@pmelab/gtd/agent`: `claude()`, its in-memory twin and the contract test any adapter passes. Node-based, built on the flows contract alone.
+  agent: "^src/agent/",
   drivers: "^claude/",
   tools: "^src/(ui|web|lsp|judges|supervisor)/",
   // The bundled workspace adapters, `@pmelab/gtd/workspace/adapters`: plain
@@ -319,6 +321,14 @@ export default {
       to: { path: local, pathNot: [units.kit, "^src/(flows|steering)/"] },
     },
     {
+      name: "agent-imports-only-flows",
+      comment:
+        "Unit map, the agent adapter imports only flows: src/agent/ is what a userland adapter could be — built on the adapter contract alone.",
+      severity: "error",
+      from: { path: units.agent, pathNot: productionExcluded },
+      to: { path: local, pathNot: [units.agent, "^src/flows/"] },
+    },
+    {
       name: "tools-import-only-contracts",
       comment:
         "Unit map, tools import only contracts (tests included): src/ui/, src/lsp/ and src/judges/ import their own folder and the contracts — never core.",
@@ -395,6 +405,7 @@ export default {
           units.core,
           units.contracts,
           units.adapterKit,
+          units.agent,
         ],
       },
     },

@@ -3,10 +3,10 @@ Feature: Proceed and Retry from the dashboard
 
   A worktree that needs you has Proceed, a worktree in error has Retry. gtd
   first compares the HEAD commit the person saw with the worktree's HEAD now,
-  then runs the driver's one-shot `proceed <commit>` or `retry <commit>` in
-  the worktree. Exit 0 accepts, exit 1 refuses with the driver's stderr, exit
-  2 means no driver runs: gtd then starts the driver and sends the one-shot
-  again. Each press writes a line to the audit log. A step stands in for the
+  then runs `gtd drive proceed <commit>` or `gtd drive retry <commit>` in the
+  worktree. Exit 0 accepts, exit 1 refuses with the driver's stderr, exit 2
+  means no driver runs: gtd then starts `gtd drive --proceed <commit>` or
+  `gtd drive --retry <commit>`, and the press never waits for a free drive. Each press writes a line to the audit log. A step stands in for the
   driver's one-shots: they answer 0 while the driver's pane runs, else 2.
 
   Background:
@@ -14,7 +14,7 @@ Feature: Proceed and Retry from the dashboard
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And the worktrees adapter reports these worktrees:
       | project | branch |
@@ -37,7 +37,7 @@ Feature: Proceed and Retry from the dashboard
     Then gtd accepts the press
     And the driver one-shots ran:
       | worktree    | argv                 |
-      | portal/plan | drive proceed <HEAD> |
+      | portal/plan | gtd drive proceed <HEAD> |
     And the audit log reads:
       | identity          | endpoint      | project | worktree | action  | outcome  |
       | owner@example.com | /trpc/proceed | portal  | plan     | proceed | accepted |
@@ -91,33 +91,26 @@ Feature: Proceed and Retry from the dashboard
       | identity          | endpoint      | project | worktree | action  | outcome |
       | owner@example.com | /trpc/proceed | portal  | plan     | proceed | refused |
 
-  Scenario: Proceed with no driver starts the driver, then sends the proceed again
+  Scenario: Proceed with no driver starts the driver with --proceed, and never waits
     When I start gtd workspace
     And I press Proceed on "portal/plan"
     Then gtd accepts the press
     And gtd opened these driver panes:
-      | worktree     | argv  |
-      | portal/build | drive |
-      | portal/plan  | drive |
+      | worktree     | argv                      |
+      | portal/build | gtd drive --wait          |
+      | portal/plan  | gtd drive --proceed <HEAD> |
     And the driver one-shots ran:
-      | worktree    | argv                 |
-      | portal/plan | drive proceed <HEAD> |
-      | portal/plan | drive proceed <HEAD> |
+      | worktree    | argv                     |
+      | portal/plan | gtd drive proceed <HEAD> |
 
   Scenario: two Proceed presses at once start one driver
     When I start gtd workspace
     And I press Proceed on "portal/plan" twice at once
     Then gtd accepts the press
     And gtd opened these driver panes:
-      | worktree     | argv  |
-      | portal/build | drive |
-      | portal/plan  | drive |
-
-  Scenario: Proceed gives up when the started driver never answers
-    Given the driver in "portal/plan" never answers its one-shots
-    When I start gtd workspace
-    And I press Proceed on "portal/plan" while 10 seconds pass
-    Then gtd refuses the press with "no driver runs: the driver did not answer after it started"
+      | worktree     | argv                      |
+      | portal/build | gtd drive --wait          |
+      | portal/plan  | gtd drive --proceed <HEAD> |
 
   Scenario: Retry after a crash starts the driver again
     When I start gtd workspace
@@ -130,9 +123,8 @@ Feature: Proceed and Retry from the dashboard
     When I press Retry on "portal/build"
     Then gtd accepts the press
     And the driver one-shots ran:
-      | worktree     | argv               |
-      | portal/build | drive retry <HEAD> |
-      | portal/build | drive retry <HEAD> |
+      | worktree     | argv                   |
+      | portal/build | gtd drive retry <HEAD> |
     And the Projects view lists:
       | project | worktree | status   | label           |
       | portal  | main     | idle     | Idle            |
@@ -157,4 +149,4 @@ Feature: Proceed and Retry from the dashboard
     Then gtd accepts the press
     And the driver one-shots ran:
       | worktree    | argv               |
-      | portal/plan | drive retry <HEAD> |
+      | portal/plan | gtd drive retry <HEAD> |

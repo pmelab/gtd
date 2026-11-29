@@ -18,7 +18,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], clean: { every: "30m" } })
+      export const workspace = defineWorkspace({ clean: { every: "30m" } })
       """
     And the worktrees adapter reports these worktrees:
       | project | branch |
@@ -129,7 +129,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], clean: { every: "30m" } })
+      export const workspace = defineWorkspace({ clean: { every: "30m" } })
 
       export const board = feed({
         project: "portal",
@@ -164,7 +164,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], clean: { every: "30m" } })
+      export const workspace = defineWorkspace({ clean: { every: "30m" } })
 
       export const board = feed({
         project: "portal",
@@ -202,7 +202,6 @@ Feature: auto-clean removes integrated worktrees
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        driver: ["drive"],
         clean: { every: "30m" },
         projects: { portal: { clean: false } },
       })
@@ -218,7 +217,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And a commit lands on "portal/login"
     And "portal/login" is merged into main
@@ -261,7 +260,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace, reaction } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], clean: { every: "30m" } })
+      export const workspace = defineWorkspace({ clean: { every: "30m" } })
 
       export const cleaned = reaction({
         on: { to: "cleaned" },
@@ -282,7 +281,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And a commit lands on "portal/login"
     And "portal/login" is merged into main
@@ -291,7 +290,7 @@ Feature: auto-clean removes integrated worktrees
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"], clean: { every: "10m" } })
+      export const workspace = defineWorkspace({ clean: { every: "10m" } })
       """
     And the clock advances "10m"
     Then gtd made these adapter calls:

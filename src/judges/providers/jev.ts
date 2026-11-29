@@ -13,7 +13,7 @@ const MODEL = "jev-latest"
 const RETRIES = 3
 
 const fail = (message: string): never => {
-  throw new Error(`gtd judge run: ${message}`)
+  throw new Error(`gtd judge: ${message}`)
 }
 
 const translate = (q: Question): Record<string, unknown> => {
@@ -147,7 +147,7 @@ export const jev =
   ({ env, retryDelayMs = 2000, io }: JevOptions): Answerer =>
   async (questions, state) => {
     const key = env["TYPESAFE_API_KEY"]
-    if (key === undefined || key === "") return fail("--provider jev needs TYPESAFE_API_KEY")
+    if (key === undefined || key === "") return fail("provider jev needs TYPESAFE_API_KEY")
     const url = env["JEV_BASE_URL"] || DEFAULT_URL
     const text = await post(io, url, key, JSON.stringify(toRequest(questions, state)), retryDelayMs)
     return toVerdicts(questions, parse(text))

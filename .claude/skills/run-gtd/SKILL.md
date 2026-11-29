@@ -28,9 +28,9 @@ look at what it does.
   `GTD_FLAG_<NAME>=1` for a change behind a release flag, and
   `GTD_JUDGE_PROVIDER=fixed` with `GTD_JUDGE_ANSWERS` for a driver run.
 - **Judge gates ask a real model** unless told otherwise: with no provider,
-  `gtd judge run` uses TypeSafe (`TYPESAFE_API_KEY`), a `judge.json`, or else
-  the real `claude` CLI. Always pass `--provider fixed`, or set
-  `GTD_JUDGE_PROVIDER=fixed`, as below.
+  `gtd drive` asks TypeSafe (`TYPESAFE_API_KEY`), a `judge.json`, or else the
+  real `claude` CLI. Always set `GTD_JUDGE_PROVIDER=fixed` and
+  `GTD_JUDGE_ANSWERS`, as below.
 - **At most 2 driver runs or `npm test` runs at once** on this machine — more
   time out the `@live` scenarios.
 - **Never run `npm run test:mutation`.** It is a deliberate user action.
@@ -98,31 +98,31 @@ records it. Read `gtd next --json=kind`:
 | `message` | with `gtd next --json=judge` non-empty, a judge gate: answer it (below)       |
 | `stalled` | the process is stuck: `gtd next --json=content` says why                      |
 
-Land with `gtd land --json=script | sh` (plain `gtd land` only says what it
-would commit). The pipe hides a refused landing — `sh` runs an empty script and
-exits 0 — so read `gtd land`'s stderr, or capture the script first as the worked
-example does. `gtd next --json` shows the whole state: `state`, `file`,
+Land with `gtd land`: it makes the git write itself and exits non-zero when it
+refuses. `gtd next --json` shows the whole state: `state`, `file`,
 `access.write`, `validate`. `git log --oneline` is the process's history.
 
-To run many beats at once, save the minimal driver from `docs/driver.md` ("A
-complete minimal driver") and run it in the scratch repository with a `claude`
-stand-in on `PATH` (below). It stops at the first human rest.
+To run many beats at once, run `gtd drive` in the scratch repository with a
+`claude` stand-in on `PATH` (below). It stops at the first human rest.
 
 Answer a judge gate with a verdict you choose, one `{ id, answer, p }` per
 question `gtd judge --json` lists, written OUTSIDE the scratch repository (a
 file inside it is committed with the answer):
 
 ```bash
-gtd judge --json | gtd judge run --provider fixed --answers="$repo.verdict.json" |
-  gtd judge answer --json=script | sh
+gtd judge answer <"$repo.verdict.json"
 ```
+
+Under `gtd drive`, `GTD_JUDGE_PROVIDER=fixed` with `GTD_JUDGE_ANSWERS` set to
+the same JSON answers it for you.
 
 Answer a human rest as a person would: tick a box, write a footnote, edit code —
 then land. Changing nothing and landing accepts a gate that allows it.
 
 ## Stand-ins for external tools
 
-No run needs the network or a model, with judge gates on `--provider fixed`.
+No run needs the network or a model, with judge gates on
+`GTD_JUDGE_PROVIDER=fixed`.
 
 **An agent turn, by hand.** Read the prompt (`gtd next`), write only the files
 `gtd next --json=access.write` allows, run the step's validator, land:
@@ -131,11 +131,11 @@ No run needs the network or a model, with judge gates on `--provider fixed`.
 gtd next | less                          # the prompt the agent would get
 $EDITOR .gtd/REQUIREMENTS.md             # the turn's work
 sh -c "$(gtd next --json=validate)"      # silent when the file is well-formed
-gtd land --json=script | sh
+gtd land
 ```
 
-**An agent turn, scripted** for the minimal driver: a `claude` on `PATH` that
-reads the prompt on stdin, acts on it and prints a result envelope.
+**An agent turn, scripted** for `gtd drive`: a `claude` on `PATH` that reads the
+prompt on stdin, acts on it and prints a result envelope.
 
 ```bash
 shims="$(mktemp -d)" && export PATH="$shims:$PATH"
@@ -212,11 +212,8 @@ EOF
 git add -A
 git commit -qm "chore: initial commit"
 
-# Capture the landing script first: piped straight into `sh`, a refused
-# landing would run an empty script and exit 0.
 land() {
-  script="$(gtd land --json=script)"
-  printf '%s\n' "$script" | sh
+  gtd land
 }
 
 # Start: a sketch is a human edit, and landing it starts the process.

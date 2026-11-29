@@ -27,7 +27,6 @@ Feature: gtd workspace lists every worktree with its worktree status
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        driver: ["drive"],
         projects: { portal: { name: "Portal" } },
       })
       """
@@ -129,12 +128,12 @@ Feature: gtd workspace lists every worktree with its worktree status
   Scenario: --config names a gtd.workspace.ts elsewhere
     Given a workspace file "config/main.workspace.ts" with:
       """
-      export const workspace = { driver: [] }
+      export const workspace = { driver: ["drive"] }
       """
     When I start gtd workspace with "--config config/main.workspace.ts"
     Then gtd workspace exits 1, printing:
       """
-      workspace.driver: must be a non-empty array of strings (an argv)
+      workspace.driver: was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts
       """
 
   @inmem

@@ -1,8 +1,10 @@
 import { configProblems, type GtdConfig } from "../flows/internal.js"
+import type { AgentAdapter } from "../flows/index.js"
 import type { Diagnostic } from "./Diagnostic.js"
 
 export interface CompiledConfig {
   readonly historyRemote?: string
+  readonly agent?: AgentAdapter
   readonly skills: Readonly<Record<string, readonly string[]>>
   readonly access: GtdConfig["access"] & {}
   readonly diagnostics: readonly Diagnostic[]
@@ -30,6 +32,7 @@ export const compileConfig = (value: unknown, origin: string): CompiledConfig =>
   const config = (value ?? {}) as GtdConfig
   return {
     ...(config.historyRemote !== undefined ? { historyRemote: config.historyRemote } : {}),
+    ...(config.agent !== undefined ? { agent: config.agent } : {}),
     // Null prototype: a `__proto__` key must stay an ordinary (reportable) entry.
     skills: Object.assign(Object.create(null), config.skills),
     access: Object.assign(Object.create(null), config.access),

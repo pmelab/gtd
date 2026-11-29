@@ -130,7 +130,7 @@ const nonNegativeNumber = (raw: string, flag: string): Result.Result<number, str
   return Result.succeed(n)
 }
 
-/** The commands whose only output is a script: `--json` prints `{ schema, script }`. */
+/** The commands that make a git write and report it: `--json` prints `{ schema, outcome }`. */
 const SCRIPT_KINDS: ReadonlySet<Command["kind"]> = new Set<Command["kind"]>([
   "start",
   "abandon",
@@ -139,7 +139,7 @@ const SCRIPT_KINDS: ReadonlySet<Command["kind"]> = new Set<Command["kind"]>([
   "historyFetch",
 ])
 
-const SCRIPT_JSON_HELP = "Print { schema, script }, or with --json=script the script alone"
+const SCRIPT_JSON_HELP = "Print { schema, outcome }: what the command did"
 
 const JSON_KINDS: ReadonlySet<Command["kind"] | undefined> = new Set<Command["kind"]>([
   ...SCRIPT_KINDS,
@@ -150,6 +150,7 @@ const JSON_KINDS: ReadonlySet<Command["kind"] | undefined> = new Set<Command["ki
   "historyList",
   "historyShow",
   "strays",
+  "drive",
 ])
 
 const NOTE_FLAG_SCOPE = "gtd: --error, --notify and --clear are only valid for `gtd workspace note`"
@@ -162,8 +163,8 @@ const FLAGS: readonly FlagRow[] = [
     scope: (kind, token) => JSON_KINDS.has(kind) || token === "workspace paused",
     decode: ([raw]) => Result.succeed(raw ?? ""),
     scopeError:
-      "gtd: --json is only valid for `gtd next`/`gtd land`, the commands that print a script, and the listings whose help names it (e.g. `gtd strays`) — " +
-      "every other command prints plain text; see `gtd guide` for the driver protocol briefing",
+      "gtd: --json is only valid for `gtd next`/`gtd land`, the commands that make a git write, and the listings whose help names it (e.g. `gtd strays`) — " +
+      "every other command prints plain text",
     valueHint: "<path>",
     help: "Print the JSON document, or with --json=<path> one field of it (e.g. --json=kind): a scalar bare, a list one entry per line, nothing for an absent field",
     helpFor: {
@@ -270,37 +271,52 @@ const FLAGS: readonly FlagRow[] = [
     name: "--wait",
     arity: 0,
     repeatable: false,
-    scope: (_kind, token) => token === "workspace pause",
+    scope: (kind, token) => kind === "drive" || token === "workspace pause",
     decode: () => Result.succeed(true),
-    scopeError: "gtd: --wait is only valid for `gtd workspace pause`",
+    scopeError: "gtd: --wait is only valid for `gtd drive` and `gtd workspace pause`",
     valueHint: "",
     help: "Return once no driver runs in that scope",
+    helpFor: {
+      drive: "Wait at the gate for a key or a command instead of landing the opening beat",
+    },
   },
   {
-    name: "--provider",
+    name: "--proceed",
     arity: 1,
     repeatable: false,
-    scope: (kind) => kind === "judgeRun",
-    decode: ([raw]) =>
-      raw === "fixed" || raw === "jev" || raw === "llm"
-        ? Result.succeed(raw)
-        : Result.fail(`gtd: --provider must be one of fixed, jev, llm — got "${raw ?? ""}"`),
-    scopeError: "gtd: --provider is only valid for `gtd judge run`",
-    valueHint: "<name>",
-    help: "The answerer: fixed, jev or llm (default: $GTD_JUDGE_PROVIDER, then ~/.config/gtd/judge.json, then jev when $TYPESAFE_API_KEY is set, else llm)",
-  },
-  {
-    name: "--answers",
-    arity: 1,
-    repeatable: false,
-    scope: (kind) => kind === "judgeRun",
+    scope: (kind) => kind === "drive",
     decode: ([raw]) =>
       raw === undefined || raw === ""
-        ? Result.fail("gtd: --answers must be a non-empty path")
+        ? Result.fail("gtd: --proceed must be a commit")
         : Result.succeed(raw),
-    scopeError: "gtd: --answers is only valid for `gtd judge run`",
-    valueHint: "<path>",
-    help: "With --provider fixed: a JSON verdict file [{ id, answer, p }] (default: $GTD_JUDGE_ANSWERS, inline JSON)",
+    scopeError: "gtd: --proceed is only valid for `gtd drive`",
+    valueHint: "<commit>",
+    help: "Land the opening gate only when HEAD is <commit>",
+    conflicts: ["--retry", "--wait"],
+  },
+  {
+    name: "--retry",
+    arity: 1,
+    repeatable: false,
+    scope: (kind) => kind === "drive",
+    decode: ([raw]) =>
+      raw === undefined || raw === ""
+        ? Result.fail("gtd: --retry must be a commit")
+        : Result.succeed(raw),
+    scopeError: "gtd: --retry is only valid for `gtd drive`",
+    valueHint: "<commit>",
+    help: "Retry the opening gate only when HEAD is <commit>",
+    conflicts: ["--wait"],
+  },
+  {
+    name: "--working",
+    arity: 0,
+    repeatable: false,
+    scope: (kind) => kind === "drive",
+    decode: () => Result.succeed(true),
+    scopeError: "gtd: --working is only valid for `gtd drive status`",
+    valueHint: "",
+    help: "With status: exit 0 only while a step runs",
   },
   {
     name: "--cost",
@@ -326,20 +342,15 @@ const FLAGS: readonly FlagRow[] = [
     name: "--model",
     arity: 1,
     repeatable: false,
-    scope: (kind) => kind === "land" || kind === "judgeRun",
+    scope: (kind) => kind === "land",
     decode: ([raw]) =>
       raw === undefined || raw.trim() === "" || /[\r\n]/.test(raw)
         ? Result.fail("gtd: --model must be a non-empty, single-line value")
         : Result.succeed(raw),
     scopeError:
-      "gtd: --model is only valid for `gtd land` (with --cost: the model to record the cost against) or `gtd judge run` (the model that answers)",
+      "gtd: --model is only valid for `gtd land` (with --cost: the model to record the cost against)",
     valueHint: "<name>",
-    help: "",
-    helpFor: {
-      land: "With --cost: the model that cost was spent on — recorded on the commit, nothing runs on it",
-      judgeRun:
-        "The claude model the llm answerer uses (default: $GTD_JUDGE_MODEL, then judge.json, then sonnet)",
-    },
+    help: "With --cost: the model that cost was spent on — recorded on the commit, nothing runs on it",
   },
   {
     name: "--var",
@@ -466,6 +477,27 @@ Plain output is for a person: a status header (the step, who acts, the pending c
 --json prints one JSON document for a driver: its kind (capture, message, script, prompt or stalled) says what to do, its content what to run or show. --json=<path> prints one field of it; an unknown path is a usage error (exit 2).`,
   },
   {
+    token: "drive",
+    kind: "drive",
+    arity: { name: "action", second: "commit", bare: true },
+    group: "Core loop",
+    summary: "Run the process: agent turns, scripts, landings",
+    details: `Run the process in this worktree until it ends or reaches a gate that needs a person. gtd runs each script and each agent turn itself and lands each beat; no workspace and no supervisor are needed. It hands over to the process's pin, so a fix to the driver reaches a running process only through \`gtd repin\`; a pin with no driver is refused.
+
+In a plain terminal the opening beat is landed. With --wait it is not: the driver waits at the gate. --proceed <commit> lands the gate only when HEAD is that commit, and --retry <commit> retries it. At a gate: p proceeds, e opens the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops one step. A refused landing gets two fix turns. One driver runs for each worktree. Exit 0 only when the process is idle; quitting exits 130.
+
+The agent is set with the \`agent\` key of the \`config\` export in gtd.config.ts; without it, \`claude()\` runs.
+
+  gtd drive proceed <commit>   proceed from the gate at that commit
+  gtd drive retry <commit>     retry that gate
+  gtd drive quit <commit>      stop the driver
+  gtd drive status             0 when a driver runs here, 2 when none does
+
+status --working exits 0 only while a step runs; status --json prints { phase, commit }.
+
+A one-shot command is refused (exit 1, with the reason) when HEAD is no longer that commit or the driver is busy.`,
+  },
+  {
     token: "land",
     kind: "land",
     arity: "none",
@@ -473,11 +505,7 @@ Plain output is for a person: a status header (the step, who acts, the pending c
     summary: "Record what the tree now shows",
     details: `Record what the working tree now shows at the current step: a person's edit, an agent's or a check's turn, or an empty attempt when an agent changed nothing.
 
-gtd writes nothing itself. Plain output names the commit it would make; --json=script prints the script that makes it:
-
-  s=$(gtd land --json=script) && sh -c "$s"
-
---json prints the whole document: the script, the step the process lands at, the commit subject, and the recorded cost and model. A refusal exits 1.`,
+Makes the commit itself and prints its outcome line. --json prints what it did: whether the process settled or is idle, the step the process lands at, the commit subject, and the recorded cost and model. A refusal exits 1.`,
   },
 
   {
@@ -486,11 +514,9 @@ gtd writes nothing itself. Plain output names the commit it would make; --json=s
     arity: { name: "name", variadic: "args", bare: true },
     group: "Start and stop",
     summary: "Start a workflow or door; bare, list them",
-    details: `Start a new process: print the script that makes its first commit, which also commits whatever the working tree holds. The process runs on the branch \`gtd/<b>\` (created, or reused when nothing on it would be lost), never on \`<b>\`; a branch already named \`gtd/…\` and a detached HEAD start in place.
+    details: `Start a new process: make its first commit, which also commits whatever the working tree holds. The process runs on the branch \`gtd/<b>\` (created, or reused when nothing on it would be lost), never on \`<b>\`; a branch already named \`gtd/…\` and a detached HEAD start in place.
 
 <name> is a door — a named shortcut whose positional args set the workflow's settings — or else a workflow the config exports, which takes no args. A door shadows a workflow of the same name. --var pins a setting either way.
-
-  s=$(gtd start <name> --json=script) && sh -c "$s"
 
 With no <name>, list every workflow and door it can start. An unknown <name>, the wrong number of args, or a --var the workflow does not declare is a usage error (exit 2); a process already underway is a refusal (exit 1).`,
   },
@@ -500,9 +526,7 @@ With no <name>, list every workflow and door it can start. An unknown <name>, th
     arity: "none",
     group: "Start and stop",
     summary: "Stop the process, keeping its changes",
-    details: `Stop the process underway without finishing it. The printed script moves HEAD back to the commit the process started from, or to its last commit step, and keeps everything it produced as uncommitted changes, switches back to \`<b>\` and deletes \`gtd/<b>\`; it keeps the abandoned tip at \`refs/gtd/history/<entry>\` (pushed to \`historyRemote\` when set). \`gtd restore\` undoes it. With no process underway the script does nothing.
-
-  s=$(gtd abandon --json=script) && sh -c "$s"`,
+    details: `Stop the process underway without finishing it. It moves HEAD back to the commit the process started from, or to its last commit step, and keeps everything it produced as uncommitted changes, switches back to \`<b>\` and deletes \`gtd/<b>\`; it keeps the abandoned tip at \`refs/gtd/history/<entry>\` (pushed to \`historyRemote\` when set). \`gtd restore\` undoes it. With no process underway it does nothing.`,
   },
   {
     token: "restore",
@@ -510,7 +534,7 @@ With no <name>, list every workflow and door it can start. An unknown <name>, th
     arity: "none",
     group: "Start and stop",
     summary: "Bring back the last abandoned process",
-    details: `Bring back the process the last \`gtd abandon\` stopped: the printed script puts that process's last commit back, on a recreated \`gtd/<b>\` when the process ran on one. Refuses on a dirty working tree, when nothing was abandoned, or when commits made since would be lost.`,
+    details: `Bring back the process the last \`gtd abandon\` stopped: it puts that process's last commit back, on a recreated \`gtd/<b>\` when the process ran on one. Refuses on a dirty working tree, when nothing was abandoned, or when commits made since would be lost.`,
   },
   {
     token: "repin",
@@ -518,9 +542,7 @@ With no <name>, list every workflow and door it can start. An unknown <name>, th
     arity: "none",
     group: "Start and stop",
     summary: "Pin the process to the live gtd and workflow",
-    details: `Switch the process underway to the live engine and workflow, the way out when the workflow needs a fix mid-process: the printed script runs the pin beat again, writing \`gtd bundle\`'s output to .gtd/process.gtdpin and committing that file alone. Always runs on the gtd on PATH, never on the pin. When the live workflow no longer replays the process, the commit continues from the divergence: a Gtd-Anchor trailer names the last commit it replays, the later commits stay as files only, and the process rests at the step the live workflow reached there. Refuses when no process is underway, when the next beat is a pin or unpin beat already, when an unpinned process diverges, or when the live workflow would continue at the default workflow's first step.
-
-  s=$(gtd repin --json=script) && sh -c "$s"`,
+    details: `Switch the process underway to the live engine and workflow, the way out when the workflow needs a fix mid-process: it runs the pin beat again, writing \`gtd bundle\`'s output to .gtd/process.gtdpin and committing that file alone. Always runs on the gtd on PATH, never on the pin. When the live workflow no longer replays the process, the commit continues from the divergence: a Gtd-Anchor trailer names the last commit it replays, the later commits stay as files only, and the process rests at the step the live workflow reached there. Refuses when no process is underway, when the next beat is a pin or unpin beat already, when an unpinned process diverges, or when the live workflow would continue at the default workflow's first step.`,
   },
   {
     token: "summary",
@@ -571,10 +593,8 @@ Prints a sorted JSON array ([] when clean) and a summary on stderr; --verbose ad
     kind: "historyFetch",
     arity: { name: "remote", optional: true },
     group: "Inspect",
-    summary: "Print a script that fetches finished processes",
-    details: `Print a script that fetches every finished process kept on <remote> (default: origin) and reports how many arrived. gtd runs no git itself:
-
-  s=$(gtd history fetch --json=script) && sh -c "$s"`,
+    summary: "Fetch finished processes",
+    details: `Fetch every finished process kept on <remote> (default: origin) and report how many arrived.`,
   },
   {
     token: "workspace",
@@ -655,14 +675,6 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
 It reads the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. It exits 1 when no supervisor is running or when stdin or stdout is not a terminal.`,
   },
   {
-    token: "guide",
-    kind: "guide",
-    arity: "none",
-    group: "Driver plumbing",
-    summary: "Print a briefing for writing a driver",
-    details: `Print a self-contained briefing that teaches an agent or a person to build a gtd driver in any shell or runtime, and where to get a workflow — gtd ships none. Writes nothing.`,
-  },
-  {
     token: "bundle",
     kind: "bundle",
     arity: "none",
@@ -684,17 +696,7 @@ It reads the running supervisor of the workspace whose gtd.workspace.ts is inner
     arity: "none",
     group: "Driver plumbing",
     summary: "Land a verdict read from stdin",
-    details: `Read a verdict from stdin — one { id, answer, p } entry per pending question — and land it the way \`gtd land\` does: plain output names the commit, --json=script prints the script. Refuses when the step declares no judge; a verdict that is not JSON, or names a question that was not asked, is a usage error (exit 2).`,
-  },
-  {
-    token: "judge run",
-    kind: "judgeRun",
-    arity: "none",
-    group: "Driver plumbing",
-    summary: "Answer a judgment with a model",
-    details: `Answer a judgment: read the \`gtd judge --json\` document from stdin and print the verdict [{ id, answer, p }] \`gtd judge answer\` reads. Needs no repository.
-
-The fixed answerer reads --answers and leaves out the questions it does not cover; jev asks TypeSafe ($TYPESAFE_API_KEY); llm asks the \`claude\` CLI on PATH. jev and llm exit 1, printing nothing, when they cannot answer every question. A stdin that is not a judgment document is a usage error (exit 2).`,
+    details: `Read a verdict from stdin — one { id, answer, p } entry per pending question — and land it the way \`gtd land\` does: plain output is the outcome line, --json prints what it did. Refuses when the step declares no judge; a verdict that is not JSON, or names a question that was not asked, is a usage error (exit 2).`,
   },
   {
     token: "signal",
@@ -710,7 +712,7 @@ The fixed answerer reads --answers and leaves out the questions it does not cove
     arity: { name: "file" },
     group: "Driver plumbing",
     summary: "Check a steering file",
-    details: `Read <file> as widgets and print each structural finding on a line of its own; exits 1 when there are any, or when <file> does not exist. --write first rewrites <file> in its canonical form. Reads no workflow and runs from any directory — emitted landing scripts call it.`,
+    details: `Read <file> as widgets and print each structural finding on a line of its own; exits 1 when there are any, or when <file> does not exist. --write first rewrites <file> in its canonical form. Reads no workflow and runs from any directory — gtd calls it when it lands a steering file.`,
   },
 
   {
@@ -794,7 +796,7 @@ const EXTRA_TOPICS: readonly (readonly [string, string, string])[] = [
 const EXAMPLES = `  $ gtd start                                   list what can start
   $ gtd start <name>                            start a process
   $ gtd next                                    see what happens next
-  $ s=$(gtd land --json=script) && sh -c "$s"   land the turn
+  $ gtd land                                    land the turn
   $ gtd help land                               one command's details`
 
 const lines = (block: readonly string[]): string => block.map((l) => `${l}\n`).join("")
@@ -816,7 +818,7 @@ export const renderHelp = (): string => {
     "Usage: gtd <command> [options]\n\n" +
     lines(
       wrap(
-        "gtd reads a repository's git state and prints what should happen next in its workflow. It never acts on it: a driver, or you, runs what it prints.",
+        "gtd reads a repository's git state and decides what should happen next in its workflow. `gtd drive` runs each step and lands each beat itself.",
       ),
     ) +
     "\n" +
@@ -824,11 +826,7 @@ export const renderHelp = (): string => {
     "\nOptions:\n" +
     lines(GLOBAL_OPTIONS.flatMap(([term, text]) => definition(term, text, TOP_COLUMN))) +
     `\nExamples:\n${EXAMPLES}\n\n` +
-    lines(
-      wrap(
-        "Run `gtd help <command>` for a command's details and options, and `gtd guide` to learn how to drive gtd.",
-      ),
-    )
+    lines(wrap("Run `gtd help <command>` for a command's details and options."))
   )
 }
 
@@ -1107,6 +1105,75 @@ const buildLandCommand = (bag: {
   ...(bag["--model"] !== undefined ? { model: bag["--model"] } : {}),
 })
 
+const DRIVE_ACTIONS = ["proceed", "retry", "quit", "status"] as const
+
+/** `gtd drive`'s plan: the loop itself, or one of its one-shot commands. */
+// fallow-ignore-next-line complexity
+const buildDrive = (
+  positionals: readonly string[],
+  bag: {
+    readonly "--wait"?: boolean
+    readonly "--proceed"?: string
+    readonly "--retry"?: string
+    readonly "--working"?: boolean
+  },
+  json: JsonMode,
+  verbose: boolean,
+  jsonSeen: boolean,
+): CliPlan => {
+  const [action, commit] = positionals
+  const common = {
+    kind: "drive" as const,
+    wait: bag["--wait"] === true,
+    working: bag["--working"] === true,
+  }
+  if (action === undefined) {
+    return {
+      kind: "command",
+      command: {
+        ...common,
+        action: "run",
+        ...(bag["--proceed"] !== undefined ? { proceed: bag["--proceed"] } : {}),
+        ...(bag["--retry"] !== undefined ? { retry: bag["--retry"] } : {}),
+      },
+      json,
+      verbose,
+    }
+  }
+  const named = DRIVE_ACTIONS.find((a) => a === action)
+  if (named === undefined) {
+    return usagePlan(
+      `gtd drive: unknown action '${action}' — expected proceed, retry, quit or status`,
+      jsonSeen,
+    )
+  }
+  if (named === "status" ? commit !== undefined : commit === undefined) {
+    return usagePlan(
+      named === "status"
+        ? "gtd drive status: takes no commit"
+        : `gtd drive ${named}: missing commit argument`,
+      jsonSeen,
+    )
+  }
+  if (
+    bag["--proceed"] !== undefined ||
+    bag["--retry"] !== undefined ||
+    (named !== "status" && common.working) ||
+    (named === "status" && common.wait)
+  ) {
+    return usagePlan(
+      `gtd drive ${named}: --proceed, --retry and --wait start the driver; --working belongs to status`,
+      jsonSeen,
+    )
+  }
+  return {
+    kind: "command",
+    command: { ...common, action: named, ...(commit !== undefined ? { commit } : {}) },
+    json,
+    verbose,
+  }
+}
+
 interface NoteFlags {
   readonly "--error"?: boolean
   readonly "--notify"?: boolean
@@ -1232,8 +1299,6 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
   // `Arity` variant is needed for this one verb.
   const judgeAnswer = row?.kind === "judge" && positionals[1] === "answer"
 
-  const judgeRun = row?.kind === "judge" && positionals[1] === "run"
-
   if (row === undefined || first === undefined) {
     // No dispatchable row resolved (missing/unknown command) — a scoped flag
     // used here (e.g. a bare `gtd --var x=1`) is a more specific error than
@@ -1242,7 +1307,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     if (violation !== undefined) return usagePlan(violation, jsonSeen)
     if (first === undefined) {
       return usagePlan(
-        "gtd: missing command — run `gtd help` for every command, or `gtd guide` to learn how to drive gtd",
+        "gtd: missing command — run `gtd help` for every command",
         jsonSeen,
         SHORT_USAGE,
       )
@@ -1253,10 +1318,10 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     )
   }
 
-  const kind: Command["kind"] = judgeAnswer ? "judgeAnswer" : judgeRun ? "judgeRun" : row.kind
+  const kind: Command["kind"] = judgeAnswer ? "judgeAnswer" : row.kind
 
   // `judgeAnswer` consumes TWO leading positionals ("judge" and "answer"), everything else one.
-  const restPositionals = positionals.slice(judgeAnswer || judgeRun || isSubcommand ? 2 : 1)
+  const restPositionals = positionals.slice(judgeAnswer || isSubcommand ? 2 : 1)
 
   const arityMsg = arityError(isSubcommand ? row.token : first, restPositionals, row.arity)
   if (arityMsg !== undefined) {
@@ -1286,13 +1351,14 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     readonly "--host"?: string
     readonly "--self-signed"?: boolean
     readonly "--http"?: boolean
-    readonly "--provider"?: "fixed" | "jev" | "llm"
-    readonly "--answers"?: string
     readonly "--config"?: string
     readonly "--error"?: boolean
     readonly "--notify"?: boolean
     readonly "--clear"?: boolean
     readonly "--wait"?: boolean
+    readonly "--proceed"?: string
+    readonly "--retry"?: string
+    readonly "--working"?: boolean
     readonly "--data"?: string
     readonly "--fingerprint"?: string
   }
@@ -1315,6 +1381,10 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
       )
     }
     return { kind: "command", command: buildLandCommand(bag), json, verbose }
+  }
+
+  if (kind === "drive") {
+    return buildDrive(restPositionals, bag, json, verbose, jsonSeen)
   }
 
   if (kind === "start") {
@@ -1449,30 +1519,6 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     }
   }
 
-  if (kind === "judgeRun") {
-    const provider = bag["--provider"]
-    if (provider !== "fixed" && bag["--answers"] !== undefined) {
-      return usagePlan("gtd judge run: --answers is only valid with --provider fixed", jsonSeen)
-    }
-    if ((provider === "fixed" || provider === "jev") && bag["--model"] !== undefined) {
-      return usagePlan(
-        "gtd judge run: --model is only valid with --provider llm (or when it is auto-selected)",
-        jsonSeen,
-      )
-    }
-    return {
-      kind: "command",
-      command: {
-        kind: "judgeRun",
-        ...(provider !== undefined ? { provider } : {}),
-        ...(bag["--answers"] !== undefined ? { answers: bag["--answers"] } : {}),
-        ...(bag["--model"] !== undefined ? { model: bag["--model"] } : {}),
-      },
-      json,
-      verbose,
-    }
-  }
-
   if (kind === "summary") {
     return {
       kind: "command",
@@ -1530,7 +1576,6 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
       | "restore"
       | "repin"
       | "next"
-      | "guide"
       | "bundle"
       | "base"
       | "judge"

@@ -124,7 +124,6 @@ describe("parseArgv — scope", () => {
     for (const args of [
       ["lsp", "--json"],
       ["check", "TODO.md", "--json"],
-      ["guide", "--json"],
       ["summary", "--json"],
       ["base", "--json"],
     ]) {
@@ -132,7 +131,7 @@ describe("parseArgv — scope", () => {
       expect(plan.kind).toBe("usage")
       if (plan.kind === "usage") {
         expect(plan.message).toContain("only valid for `gtd next`/`gtd land`")
-        expect(plan.message).toContain("gtd guide")
+        expect(plan.message).toContain("every other command prints plain text")
       }
     }
   })
@@ -186,10 +185,10 @@ describe("parseArgv — scope", () => {
     )
   })
 
-  it("--wait outside `gtd workspace pause` is rejected", () => {
+  it("--wait outside `gtd drive` and `gtd workspace pause` is rejected", () => {
     const plan = parseArgv(["node", "gtd.js", "workspace", "resume", "--wait"])
     expect(plan.kind === "usage" && plan.message).toBe(
-      "gtd: --wait is only valid for `gtd workspace pause`",
+      "gtd: --wait is only valid for `gtd drive` and `gtd workspace pause`",
     )
   })
 
@@ -341,10 +340,10 @@ describe("parseArgv — gtd land", () => {
     }
   })
 
-  it("gtd land --json=script parses to JsonMode select with path 'script'", () => {
-    const plan = parseArgv(["node", "gtd.js", "land", "--json=script"])
+  it("gtd land --json=settled parses to JsonMode select with path 'settled'", () => {
+    const plan = parseArgv(["node", "gtd.js", "land", "--json=settled"])
     expect(plan.kind).toBe("command")
-    if (plan.kind === "command") expect(plan.json).toEqual({ kind: "select", path: "script" })
+    if (plan.kind === "command") expect(plan.json).toEqual({ kind: "select", path: "settled" })
   })
 
   it("gtd land --json=model and gtd land --model=<name> do not collide — different tokens", () => {
@@ -389,13 +388,12 @@ describe("parseArgv — bare/unknown command under --json", () => {
     }
   })
 
-  it("bare gtd prints a short usage, not the overview, and points at gtd help and gtd guide", () => {
+  it("bare gtd prints a short usage, not the overview, and points at gtd help", () => {
     const plan = parseArgv(["node", "gtd.js"])
     expect(plan.kind).toBe("usage")
     if (plan.kind === "usage") {
       expect(plan.message).toContain("missing command")
       expect(plan.message).toContain("`gtd help`")
-      expect(plan.message).toContain("gtd guide")
       expect(plan.stdout).toMatch(/^Usage: gtd <command>/)
       expect(plan.stdout.split("\n").length).toBeLessThan(10)
     }
@@ -607,16 +605,7 @@ describe("parseArgv — --verbose / -v (the -v/-V swap)", () => {
   })
 })
 
-describe("parseArgv — gtd guide", () => {
-  it("parses to a guide command", () => {
-    const plan = parseArgv(["node", "gtd.js", "guide"])
-    expect(plan.kind).toBe("command")
-    if (plan.kind === "command") {
-      expect(plan.command).toEqual({ kind: "guide" })
-      expect(plan.json).toEqual({ kind: "off" })
-    }
-  })
-
+describe("parseArgv — removed commands", () => {
   it("install, door and doors are gone: unknown commands", () => {
     expect(parseArgv(["node", "gtd.js", "install"])).toMatchObject({
       kind: "usage",
@@ -632,16 +621,8 @@ describe("parseArgv — gtd guide", () => {
     expect(renderHelp()).not.toMatch(/^ {2}(install|doors?)\b|--workflow|Older spellings/m)
   })
 
-  it("gtd guide extra is a usage error (guide takes no argument)", () => {
-    const plan = parseArgv(["node", "gtd.js", "guide", "extra"])
-    expect(plan.kind).toBe("usage")
-    if (plan.kind === "usage") expect(plan.message).toContain("too many arguments")
-  })
-
-  it("a scoped-out flag (e.g. --port) is rejected on guide", () => {
-    const plan = parseArgv(["node", "gtd.js", "guide", "--port=3"])
-    expect(plan.kind).toBe("usage")
-    if (plan.kind === "usage") expect(plan.message).toContain("only valid for `gtd workspace`")
+  it("guide is gone too", () => {
+    expect(parseArgv(["node", "gtd.js", "guide"]).kind).toBe("usage")
   })
 })
 
@@ -710,54 +691,20 @@ describe("parseArgv — gtd judge / gtd judge answer", () => {
   })
 })
 
-describe("parseArgv — gtd judge run", () => {
-  const parse = (...args: string[]) => parseArgv(["node", "gtd.js", ...args])
-
-  it("parses --provider fixed with --answers", () => {
-    const plan = parse("judge", "run", "--provider", "fixed", "--answers", "a.json")
-    expect(plan.kind === "command" && plan.command).toEqual({
-      kind: "judgeRun",
-      provider: "fixed",
-      answers: "a.json",
-    })
-  })
-
-  it("parses --provider jev alone", () => {
-    const plan = parse("judge", "run", "--provider=jev")
-    expect(plan.kind === "command" && plan.command).toEqual({ kind: "judgeRun", provider: "jev" })
-  })
-
-  it("parses --provider llm with --model", () => {
-    const plan = parse("judge", "run", "--provider=llm", "--model", "sonnet")
-    expect(plan.kind === "command" && plan.command).toEqual({
-      kind: "judgeRun",
-      provider: "llm",
-      model: "sonnet",
-    })
-  })
-
-  it("parses no --provider (auto), with or without --model", () => {
-    const bare = parse("judge", "run")
-    expect(bare.kind === "command" && bare.command).toEqual({ kind: "judgeRun" })
-    const model = parse("judge", "run", "--model=x")
-    expect(model.kind === "command" && model.command).toEqual({ kind: "judgeRun", model: "x" })
-  })
-
-  it.each([
-    [["judge", "run", "--provider", "nope"], "must be one of fixed, jev, llm"],
-    [["judge", "run", "--answers", "a.json"], "--answers is only valid with --provider fixed"],
-    [["judge", "run", "--provider", "jev", "--model", "x"], "--model"],
-    [["judge", "run", "--provider", "fixed", "--model", "x"], "--model"],
-    [["next", "--model", "x"], "`gtd land` (with --cost: the model to record the cost against)"],
-    [["judge", "run", "--provider", "fixed", "--json"], "--json is only valid"],
-    [["judge", "run", "--provider", "fixed", "--answers="], "requires a value"],
-    [["judge", "--provider", "fixed"], "only valid for `gtd judge run`"],
-    [["judge", "answer", "--answers", "a.json"], "only valid for `gtd judge run`"],
-    [["next", "--provider", "fixed"], "only valid for `gtd judge run`"],
-  ])("%j is a usage error", (args, text) => {
-    const plan = parse(...args)
+describe("parseArgv — --model scope", () => {
+  it("is a usage error off `gtd land`", () => {
+    const plan = parseArgv(["node", "gtd.js", "next", "--model", "x"])
     expect(plan.kind).toBe("usage")
-    if (plan.kind === "usage") expect(plan.message).toContain(text)
+    if (plan.kind === "usage") {
+      expect(plan.message).toContain(
+        "`gtd land` (with --cost: the model to record the cost against)",
+      )
+    }
+  })
+
+  it("gtd judge run is gone, with its flags", () => {
+    expect(parseArgv(["node", "gtd.js", "judge", "run"]).kind).toBe("usage")
+    expect(parseArgv(["node", "gtd.js", "judge", "--provider", "fixed"]).kind).toBe("usage")
   })
 })
 
@@ -804,8 +751,8 @@ describe("parseArgv — gtd history", () => {
     expect(parse("history", "show", "x", "--json=ended")).toMatchObject({
       json: { kind: "select", path: "ended" },
     })
-    expect(parse("history", "fetch", "--json=script")).toMatchObject({
-      json: { kind: "select", path: "script" },
+    expect(parse("history", "fetch", "--json=outcome")).toMatchObject({
+      json: { kind: "select", path: "outcome" },
     })
   })
 
@@ -841,12 +788,12 @@ describe("parseArgv — gtd start", () => {
     expect(plan.kind === "usage" && plan.message).toContain("--var needs a <name>")
   })
 
-  it("its help names doors, workflows, --var and the --json=script idiom", () => {
+  it("its help names doors, workflows and --var, and no longer the --json=script idiom", () => {
     const help = helpFor("help", "start")
     expect(help).toMatch(/^Usage: gtd start \[name\] \[args\.\.\.\] \[options\]\n/)
     expect(help).toMatch(/A door\s+shadows a workflow of the same name/)
     expect(help).toContain("--var <name>=<value>")
-    expect(help).toContain('s=$(gtd start <name> --json=script) && sh -c "$s"')
+    expect(help).not.toContain("--json=script")
   })
 })
 
@@ -857,9 +804,9 @@ describe("parseArgv — -- ends the options", () => {
     expect(parse("strays", "a..b", "--", "--weird", "-x")).toMatchObject({
       command: { kind: "strays", globs: ["--weird", "-x"] },
     })
-    expect(parse("start", "fix", "--json=script", "--", "--var")).toMatchObject({
+    expect(parse("start", "fix", "--json=outcome", "--", "--var")).toMatchObject({
       command: { kind: "start", name: "fix", args: ["--var"], vars: {} },
-      json: { kind: "select", path: "script" },
+      json: { kind: "select", path: "outcome" },
     })
   })
 
@@ -927,22 +874,12 @@ describe("parseArgv — gtd strays", () => {
 
 describe("standaloneKinds / needsOf", () => {
   it("pins the standalone kinds", () => {
-    expect(standaloneKinds()).toEqual([
-      "lsp",
-      "check",
-      "guide",
-      "judgeRun",
-      "strays",
-      "workspace",
-      "workspaceControl",
-    ])
+    expect(standaloneKinds()).toEqual(["lsp", "check", "strays", "workspace", "workspaceControl"])
   })
 
   it("needsOf matches none/fs for the standalone kinds and state for everything else", () => {
     expect(needsOf("lsp")).toBe("none")
     expect(needsOf("check")).toBe("fs")
-    expect(needsOf("guide")).toBe("none")
-    expect(needsOf("judgeRun")).toBe("none")
     expect(needsOf("strays")).toBe("none")
     for (const kind of [
       "land",
@@ -1027,16 +964,15 @@ describe("renderHelp", () => {
   })
 
   it("a two-word command's help is its own", () => {
-    expect(helpFor("judge", "run", "--help")).toMatch(/^Usage: gtd judge run \[options\]/)
+    expect(helpFor("judge", "answer", "--help")).toMatch(/^Usage: gtd judge answer/)
     expect(helpFor("help", "history", "show")).toMatch(/^Usage: gtd history show <ref>/)
   })
 
   it("a flag that means something else per command is described per command", () => {
     expect(helpFor("help", "land")).toContain("With --cost: the model")
     expect(helpFor("help", "land")).toContain("nothing runs on it")
-    expect(helpFor("help", "judge", "run")).toContain("The claude model")
-    expect(helpFor("help", "abandon")).toContain("Print { schema, script }")
-    expect(helpFor("help", "next")).not.toContain("Print { schema, script }")
+    expect(helpFor("help", "abandon")).toContain("Print { schema, outcome }")
+    expect(helpFor("help", "next")).not.toContain("Print { schema, outcome }")
   })
 
   it("--help after an unknown command still prints the overview", () => {
@@ -1209,11 +1145,11 @@ export const side = workflow(
     const repo = new InMemRepo()
     repo.writeFile("gtd.config.ts", CONFIG)
     repo.seedCommit("chore: add workflow")
-    const { io, result } = makeCapturingCliIo(repo, env)
+    const { io } = makeCapturingCliIo(repo, env)
     await Effect.runPromise(
       runCli(["node", "gtd.js", "start", "side"], { ...io, ...(flags ? { flags } : {}) }),
     )
-    return result().stdout
+    return repo.lastCommitMessage() ?? ""
   }
 
   it("pins flag_beta=1 with the flag on", async () => {
@@ -1436,7 +1372,7 @@ describe("normalizeTrailingNewline", () => {
 })
 
 describe("runCli — flush normalizes the artifact's trailing newline", () => {
-  it("a plain-text write command's script (no trailing newline) reaches io.stdout with exactly one", async () => {
+  it("a plain-text write command's outcome reaches io.stdout with exactly one trailing newline", async () => {
     const repo = new InMemRepo()
     repo.writeFile(".gitignore", "node_modules\n")
     repo.writeFile("gtd.config.ts", IDLE_CONFIG)
@@ -1460,5 +1396,42 @@ describe("gtd workspace now", () => {
       kind: "command",
       command: { kind: "workspaceControl", command: "now", config: "w.ts" },
     })
+  })
+})
+
+describe("parseArgv — gtd drive", () => {
+  const command = (...args: string[]) => {
+    const plan = parseArgv(["node", "gtd.js", "drive", ...args])
+    return plan.kind === "command" ? plan.command : plan
+  }
+
+  it("runs the loop, with --proceed, --retry or --wait", () => {
+    expect(command()).toEqual({ kind: "drive", action: "run", wait: false, working: false })
+    expect(command("--proceed", "abc")).toMatchObject({ action: "run", proceed: "abc" })
+    expect(command("--retry", "abc")).toMatchObject({ action: "run", retry: "abc" })
+    expect(command("--wait")).toMatchObject({ action: "run", wait: true })
+  })
+
+  it("takes the one-shot commands", () => {
+    expect(command("proceed", "abc")).toMatchObject({ action: "proceed", commit: "abc" })
+    expect(command("retry", "abc")).toMatchObject({ action: "retry", commit: "abc" })
+    expect(command("quit", "abc")).toMatchObject({ action: "quit", commit: "abc" })
+    expect(command("status", "--working")).toMatchObject({ action: "status", working: true })
+  })
+
+  it("refuses a one-shot command with no commit, status with one, and a bad action", () => {
+    expect(command("proceed")).toMatchObject({ kind: "usage" })
+    expect(command("status", "abc")).toMatchObject({ kind: "usage" })
+    expect(command("wibble")).toMatchObject({ kind: "usage" })
+  })
+
+  it("refuses --proceed together with --wait or --retry", () => {
+    expect(command("--proceed", "a", "--wait")).toMatchObject({ kind: "usage" })
+    expect(command("--proceed", "a", "--retry", "b")).toMatchObject({ kind: "usage" })
+  })
+
+  it("scopes --proceed and --working to gtd drive", () => {
+    const plan = parseArgv(["node", "gtd.js", "next", "--proceed", "a"])
+    expect(plan.kind).toBe("usage")
   })
 })

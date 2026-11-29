@@ -92,7 +92,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
   Scenario: an empty list hints at gtd history fetch and still succeeds
     When I run gtd with args "history list"
     Then it succeeds
-    And stdout contains "gtd history fetch | sh"
+    And stdout contains "run gtd history fetch to pull them"
 
   @live
   Scenario: gtd abandon writes no history ref
@@ -222,8 +222,8 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     Given the scenario continues in a fresh clone of remote "origin"
     When I run gtd with args "history list"
     Then it succeeds
-    And stdout contains "gtd history fetch | sh"
-    When I run gtd with args "history fetch" piped to sh
+    And stdout contains "run gtd history fetch to pull them"
+    When I run gtd with args "history fetch"
     Then it succeeds
     And stdout contains "1 history refs arrived"
     When I run gtd with args "history show feat/thing"

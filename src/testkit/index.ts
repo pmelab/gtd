@@ -20,6 +20,7 @@ export {
   type VerdictEntry,
   type WorkflowModule,
 } from "./TestRepo.js"
+export { driveTwin, type DriveTwin, type DriveTwinOptions } from "./driveTwin.js"
 export { testFeed, type FeedPollResult, type TestFeed, type TestFeedOptions } from "./TestFeed.js"
 export {
   testReaction,

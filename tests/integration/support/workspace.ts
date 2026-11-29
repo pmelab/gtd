@@ -165,8 +165,6 @@ export class WorkspaceBench {
   }[] = []
   /** Worktrees whose driver refuses every one-shot, with its stderr. */
   readonly refusing = new Map<string, string>()
-  /** Worktrees whose driver never answers a one-shot, as if it never listened. */
-  readonly silent = new Set<string>()
   /** The terminal adapter no longer answers status reads. */
   terminalStopped = false
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
@@ -361,7 +359,7 @@ export class WorkspaceBench {
       .panes()
       .filter((p) => p.worktree === worktree)
       .at(-1)
-    if (pane === undefined || this.silent.has(worktree)) return false
+    if (pane === undefined) return false
     return (await this.terminal.adapter.status(pane.handle))?.alive === true
   }
 

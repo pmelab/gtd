@@ -2,11 +2,13 @@
 
 `gtd workspace` runs one dashboard and supervisor over all the projects of a
 workspace. It shows the status of every worktree of every project, serves each
-worktree's gate page, starts your [driver](./driver.md#workspace-drivers), and
-dispatches the work that your feeds find.
+worktree's gate page, starts `gtd drive` in a terminal pane of each worktree,
+and dispatches the work that your feeds find. The agent that `gtd drive` runs is
+the `agent` key of the `config` export in `gtd.config.ts` (see
+[Agent](./configuration.md#agent)).
 
-gtd still runs no turn and makes no commit itself. Your driver and your actions
-do that.
+The supervisor runs no turn and makes no commit itself: `gtd drive` and your
+actions do that.
 
 ## Running it
 
@@ -121,19 +123,16 @@ code 1.
 
 The supervisor reloads the file each time you save it. A reload with a bad file
 keeps the last good config, and a banner above the projects shows the findings
-until a reload succeeds. A reload changes `driver`, `limits`, `projects`,
-`notify`, `clean`, the feeds and the reactions, and polls each feed at once. A
-poll that was running drops its result. The waiting items of a feed the file no
-longer exports stay queued and do not start. `adapters`, `pollEvery` and `ui`
-change only when the supervisor starts again.
+until a reload succeeds. A reload changes `limits`, `projects`, `notify`,
+`clean`, the feeds and the reactions, and polls each feed at once. A poll that
+was running drops its result. The waiting items of a feed the file no longer
+exports stay queued and do not start. `adapters`, `pollEvery` and `ui` change
+only when the supervisor starts again.
 
 ### `workspace`
 
 The one reserved export, made with `defineWorkspace`. Every key is optional.
 
-- **`driver`**: the driver command, as an argv, for example `["my-driver"]`. See
-  [Workspace drivers](./driver.md#workspace-drivers). Without a driver command
-  for a project, gtd starts no driver there, and refuses Proceed and Retry.
 - **`adapters`**: `worktrees`, `terminal`, `services`, `actions`,
   `notifications`. An omitted adapter is the bundled default with its default
   options. See [Adapters](#adapters).
@@ -144,8 +143,7 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
 - **`projects`**: settings per project id, as the worktrees adapter names the
-  project: `name` (shown on the dashboard), `driver` (this project's driver
-  command, instead of the workspace's), `wip` (instead of `limits.wip`),
+  project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
   `notify` (as below, for this project) and `clean: false` (no auto-clean in
   this project). An id that no project has shows a banner.
 - **`notify`**: switches each notification kind on (`true`, the default) or off
@@ -245,7 +243,7 @@ gtd delivers a signal only when the process on that branch rests at a wait that
 accepts its kind, and its fingerprint differs from the last one delivered to
 that wait. Otherwise it drops the signal: return it again on the next poll, and
 keep the feed stateless. A paused project or feed delivers no signals. Delivery
-runs `gtd signal`, which writes `.gtd/SIGNAL.json` in the worktree; the driver
+runs `gtd signal`, which writes `.gtd/SIGNAL.json` in the worktree; `gtd drive`
 lands it. A worktree at a wait shows **Waiting** on the dashboard, with the
 kinds it accepts and, when it accepts `person`, a **Continue** button with an
 optional note.
@@ -383,7 +381,8 @@ in the inbox. An item waits, queued, with the reason, when:
 
 - its `blockedBy` is not empty (it shows as blocked). It starts after the first
   poll that returns an empty `blockedBy`,
-- `limits.maxDrives` drives are in use in the workspace,
+- `limits.maxDrives` drives are in use in the workspace (a signal start waits
+  the same way; a press never does),
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
 - dispatch is paused for it (see below),
@@ -410,8 +409,8 @@ To dispatch an item, gtd:
 3. runs the item's start action in a pane of its own, with `GTD_WORKSPACE_ITEM`:
    the item as JSON (`key`, `title`, `url`, `action`, `priority`, `blockedBy`,
    `branch`, `data`, `feed`, `project`),
-4. when the action exits 0, starts the driver with the same
-   `GTD_WORKSPACE_ITEM`.
+4. when the action exits 0, starts `gtd drive --proceed <commit>` with the same
+   `GTD_WORKSPACE_ITEM`, in a pane, for the commit the action left at HEAD.
 
 The item is then started and leaves the Inbox. A feed that still returns its key
 does not file it again until its worktree is removed. A step that fails makes
@@ -470,10 +469,14 @@ driver reports in its terminal pane.
 | error     | The driver reports an error, the driver crashed, the process stalled, `gtd next` failed, or an error note is on the worktree.                                         |
 | idle      | The process has ended, or the worktree has none.                                                                                                                      |
 
-The supervisor starts the driver in its own terminal pane. The driver outlives
-the supervisor. When the supervisor starts, it starts the driver of each
-worktree that waits for an agent or a check with no driver running. It never
+The supervisor starts `gtd drive` in its own terminal pane. The driver outlives
+the supervisor. When the supervisor starts, it starts `gtd drive --wait` in each
+worktree that waits for an agent or a check with no driver running (an orphan),
+and a worktree that rests at a wait that a signal reaches gets one too. It never
 restarts a driver that crashed.
+
+A workspace config with a `driver` key fails with an error: the supervisor
+starts `gtd drive` itself, and the agent is configured in `gtd.config.ts`.
 
 The statuses stay current while the supervisor runs. A commit, a new branch or a
 new worktree shows within a few seconds. An edit under a worktree's `.gtd/` and
@@ -500,13 +503,13 @@ starts and then every `pollEvery`.
 
 A worktree that needs you has Proceed. A worktree in error has Retry. Each sends
 the HEAD commit that the page showed. gtd refuses the press when the worktree's
-status no longer fits the button, when its HEAD is now a different commit, or
-when its project has no driver command. Else it runs `<driver> proceed <commit>`
-or `<driver> retry <commit>` in the worktree (see
-[Workspace drivers](./driver.md#workspace-drivers)). When the driver answers
-that no driver runs (exit 2), gtd starts the driver and sends the press again
-for up to 5 seconds. A refusal shows on the worktree, with the driver's first
-line of stderr, until the next accepted press or a new HEAD.
+status no longer fits the button, or when its HEAD is now a different commit.
+Else, when a driver runs in the worktree, it runs `gtd drive proceed <commit>`
+or `gtd drive retry <commit>` there. When no driver runs, it starts
+`gtd drive --proceed <commit>` or `gtd drive --retry <commit>` in a pane of the
+worktree. A refusal shows on the worktree, with the first line of its stderr,
+until the next accepted press or a new HEAD. A press never waits on
+`limits.maxDrives` or `wip`.
 
 The API is the tRPC mutations `proceed` and `retry` under `/trpc`, each with
 `{ worktree, commit }`: `worktree` is the worktree's `path` and `commit` is its

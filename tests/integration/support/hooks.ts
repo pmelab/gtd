@@ -21,13 +21,13 @@ import { InMemRepo } from "../../../src/twins/index.js"
 //   driver's log path instead of resolving the tmp repo's own, breaking every
 //   log-path assertion. Scrubbing the whole GTD_LOOP_ prefix also drops any
 //   other leaked driver runtime state; scenarios that WANT one set it
-//   explicitly via world overrides in driver-doc.steps.ts.
+//   explicitly via world overrides in doc-paste.steps.ts.
 //
 // - except GIT_CONFIG_GLOBAL/GIT_CONFIG_NOSYSTEM: vitest.config.ts sets them
 //   to keep the developer's ~/.gitconfig (commit signing) out of the suite.
 //
 // Mutating process.env here keeps every child spawn and `{ ...process.env }`
-// spread (world.ts, driver-doc.steps.ts, project-setup.ts) hermetic from
+// spread (world.ts, doc-paste.steps.ts, project-setup.ts) hermetic from
 // one place. The vitest runner itself needs none of these vars. This runs once
 // per WORKER (module load, not per-test), so it stays safe under `e2e-inmem`'s
 // parallel file execution (vitest's default; the project sets no

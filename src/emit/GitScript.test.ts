@@ -461,3 +461,35 @@ describe("a run step's exit code", () => {
     expect(landed(dir)).toContain("Gtd-Exit: 6")
   })
 })
+
+describe("commitAll with noHooks", () => {
+  const withFailingHook = (): string => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-nohooks-"))
+    const git = (...args: string[]): void => void execFileSync("git", args, { cwd: dir })
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "T")
+    git("config", "commit.gpgsign", "false")
+    writeFileSync(join(dir, "pre-commit-ran"), "")
+    const hook = join(dir, ".git/hooks/pre-commit")
+    writeFileSync(hook, "#!/bin/sh\necho 'lint failed' >&2\nexit 1\n")
+    chmodSync(hook, 0o755)
+    writeFileSync(join(dir, "work.txt"), "work\n")
+    return dir
+  }
+  const run = (dir: string, script: string) =>
+    spawnSync("sh", ["-c", script], { cwd: dir, encoding: "utf8" })
+
+  it("lands while a failing hook is installed", () => {
+    const dir = withFailingHook()
+    expect(run(dir, commitAll("gtd(agent): work", false, true)).status).toBe(0)
+    expect(execFileSync("git", ["log", "-1", "--format=%s"], { cwd: dir, encoding: "utf8" })).toBe(
+      "gtd(agent): work\n",
+    )
+  })
+
+  it("is refused by the same hook without the option", () => {
+    const dir = withFailingHook()
+    expect(run(dir, commitAll("gtd(agent): work")).status).not.toBe(0)
+  })
+})

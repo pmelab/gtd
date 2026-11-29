@@ -4,11 +4,10 @@ A repository's configuration is one file, **`gtd.config.ts`**: a TypeScript
 module that says which steps a process goes through, with which settings, plus
 the repository settings in its [`config` export](#the-config-export) — per-scope
 skills and access. It is required: without one, every command that resolves
-workflow state fails, saying to run `gtd guide`. gtd ships no workflow: you
-write your own.
+workflow state fails. gtd ships no workflow: you write your own.
 
 Settings that belong to a machine rather than a repository live outside it: the
-judge `gtd judge run` uses (see [Judge settings](#judge-settings)), plus
+judge `gtd drive` asks (see [Judge settings](#judge-settings)), plus
 `GTD_<NAME>` variables (see [Settings](#settings)). The `.gtdrc` files earlier
 versions read are gone — a leftover one is an error (see
 [Migrating from `.gtdrc`](#migrating-from-gtdrc)).
@@ -32,10 +31,10 @@ versions read are gone — a leftover one is an error (see
 gtd walks from the current directory **up to your home directory** (or to the
 filesystem root when the current directory is outside home) and uses the
 **innermost** `gtd.config.ts` it finds. There is no merging: one file is the
-whole workflow. A `gtd.config.ts` found nowhere is an error naming `gtd guide`.
+whole workflow. A `gtd.config.ts` found nowhere is an error.
 
-gtd ships no workflow and `gtd guide` writes no config. Write your own (see
-[Shape](#shape) below and [Testing a workflow](./testing.md)).
+gtd ships no workflow and writes no config. Write your own (see [Shape](#shape)
+below and [Testing a workflow](./testing.md)).
 
 **Upgrading from a gtd that shipped workflows:** `@pmelab/gtd/workflows`,
 `@pmelab/gtd/workflow` and `@pmelab/gtd/workflows/<name>` no longer resolve, so
@@ -133,15 +132,15 @@ number as `FLOWS_PROTOCOL`.
 A step is one position a process can rest at. Each step function takes a
 **literal string name** first, and resolves once that step's turn has landed.
 
-| Step                           | Actor    | What the rest asks for                                                                                                                   |
-| ------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; the driver hands it to an agent and lands whatever the agent left in the tree. |
-| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                              |
-| `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.              |
-| `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string the driver runs verbatim.                                                                        |
-| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                  |
-| `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                    |
-| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                          |
+| Step                           | Actor    | What the rest asks for                                                                                                                     |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree. |
+| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                |
+| `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                |
+| `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim.                                                                         |
+| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                    |
+| `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                      |
+| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                            |
 
 ### Waiting for signals
 
@@ -152,7 +151,7 @@ never reads it. With `timeout` (`"30s"`, `"5m"`, `"1h"`, `"2d"`), gtd itself
 delivers a `timeout` signal once the wait has rested that long, and the wait
 accepts that kind too. A `person` signal comes from Continue on the dashboard.
 
-While a process waits, the driver exits and nothing runs; the process has not
+While a process waits, `gtd drive` exits and nothing runs; the process has not
 ended, so auto-clean keeps its worktree. The flow ends itself, for example when
 a `merged` signal arrives. A feed delivers signals ([Feeds](workspace.md)); a
 person or a script delivers one with `gtd signal <worktree> <kind>`.
@@ -181,8 +180,7 @@ commit gtd writes also carries `Gtd-Format:` (see
 [History format](#history-format)).
 
 A step name starting with `gtd:` is reserved for gtd's own beats, such as
-`gtd:pin` and `gtd:unpin` (see
-[Pin and unpin beats](driver.md#pin-and-unpin-beats)); replay fails the process
+`gtd:pin` and `gtd:unpin` (see pin and unpin beats); replay fails the process
 when the flow reaches one.
 
 ### Step options
@@ -197,8 +195,8 @@ Every step takes an options object; all keys are optional.
 | `coverage`    | `agent`, with `file` | `true`: every range the review base diff changes must be listed by a 🔍 widget.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `message`     | `human`, `judge`     | The text shown to the person at this rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `judgeFile`   | `judge`              | The repository file the judgment is about, which a person may want to open at this rest. Not a steering file: gtd neither checks nor rewrites it. `gtd next --json` reports it as `judgeFile`.                                                                                                                                                                                                                                                                                                                                                                                 |
-| `model`       | `agent`              | An opaque model hint passed through to the driver.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `system`      | `agent`              | A system prompt passed through to the driver — a full replacement for the harness's own, not an addition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `model`       | `agent`              | An opaque model hint passed through to the agent adapter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `system`      | `agent`              | A system prompt passed through to the agent adapter — a full replacement for the harness's own, not an addition.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `allowEmpty`  | `agent`              | An agent turn that changes nothing completes the step. Without it, such a turn is an **attempt** (see [Landing rules](#landing-rules)).                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `keep`        | `agent`              | Cannot be combined with `allowEmpty`. Set the turn aside: it lands off the branch under `refs/gtd/kept/<entry>/<step>/<hash>` and the branch gets an empty marker commit (subject, `Gtd-Step:`, `Gtd-Kept: <hash>`) instead. See [Kept tips](#kept-tips).                                                                                                                                                                                                                                                                                                                      |
 | `carry`       | `agent`              | With `keep: true`: a `kept(name)` tip. The landing that enters the step puts that tip's changes back into the working tree, uncommitted, so the turn starts on top of the previous pass and its kept commit holds both. When the tip does not apply, the landing stops with a message naming the kept hash; restore the pass by hand or steer. See [Kept tips](#kept-tips).                                                                                                                                                                                                    |
@@ -376,22 +374,22 @@ while (true) {
 - `scope(name, fn)` — prefixes every step name reached inside `fn` with `name.`,
   so `scope("build", () => agent("fix", …))` is the step `build.fix`. Scopes
   nest. The prefix is also the step's **memory scope**: agent steps in one scope
-  share one agent conversation (a driver resumes it through `gtd next --json`'s
-  `session`), and every agent step in one conversation must run with the same
-  `model` and `system` — a mismatch fails the process. A fresh `scope()` call of
-  the same name is a fresh conversation, free to differ. Steps with no prefix
-  share the `root` scope. `scope({ name, model, system }, fn)` also gives every
-  agent step inside `fn` that `model`/`system` unless it sets its own; `name` is
-  optional there. `scope({ name, skills }, fn)` declares the skill names
-  (`readonly string[]`) every agent turn inside `fn` carries — what
-  `gtd next --json`'s `skills` key reports. A nested scope inherits its parent's
-  list unless it sets its own, which replaces it wholesale. Skills belong to the
-  conversation, one list per conversation: agent steps in one conversation that
-  resolve to different `model`, `system` or `skills` fail the process. `agent()`
-  takes no `skills` option — passing one is an error.
-  `scope({ name, access }, fn)` declares the file access every agent turn inside
-  `fn` runs with; see [File access](#file-access). `agent()` takes no `access`
-  option either: narrower access for one step needs its own `scope()`.
+  share one agent conversation (`gtd drive` resumes it), and every agent step in
+  one conversation must run with the same `model` and `system` — a mismatch
+  fails the process. A fresh `scope()` call of the same name is a fresh
+  conversation, free to differ. Steps with no prefix share the `root` scope.
+  `scope({ name, model, system }, fn)` also gives every agent step inside `fn`
+  that `model`/`system` unless it sets its own; `name` is optional there.
+  `scope({ name, skills }, fn)` declares the skill names (`readonly string[]`)
+  every agent turn inside `fn` carries — what `gtd drive` hands the agent. A
+  nested scope inherits its parent's list unless it sets its own, which replaces
+  it wholesale. Skills belong to the conversation, one list per conversation:
+  agent steps in one conversation that resolve to different `model`, `system` or
+  `skills` fail the process. `agent()` takes no `skills` option — passing one is
+  an error. `scope({ name, access }, fn)` declares the file access every agent
+  turn inside `fn` runs with; see [File access](#file-access). `agent()` takes
+  no `access` option either: narrower access for one step needs its own
+  `scope()`.
 - `refuse(message)` — refuse the pending landing: nothing lands, `gtd land`
   exits 1 with `message`, and the process stays where it rests. Call it right
   after a step whose turn left something the flow does not accept.
@@ -404,7 +402,7 @@ is how a larger workflow is written.
 `@pmelab/gtd/flows` also exports a few helpers:
 
 - `check(name, command, report, { label?, sweep?, sweepOnGreen?, preamble? }?)`
-  — a `run` step gtd renders for the driver: it removes `sweep`, runs `command`
+  — a `run` step gtd renders for `gtd drive`: it removes `sweep`, runs `command`
   in a subshell and, on failure, writes its output (stamped with the commit) to
   `report`; on success it removes `report` and `sweepOnGreen`. `preamble` is
   shell lines run first, outside the output capture; an `exit 0` in them skips
@@ -535,7 +533,7 @@ questions and resolves to `{ answers, truncated }`. `base` and `label` are the
 step options every step takes (see [Step options](#step-options)). A question is
 `{ id, primitive, instructions, criteria }`, where `primitive` is `noul` (also
 spelled `yesno`; yes/no, read back as `"yes"`/`"no"`), `choice`, or `score`
-(read back as its decimal string). A `yesno` question reaches the driver as
+(read back as its decimal string). A `yesno` question reaches the judge as
 `noul`. A `choice` or `score` question's `criteria` lists at least two options
 as `label: description` — a label is a letter then letters, digits, `_` or `-`,
 and starts the string or follows `. ` (a newline does not separate options).
@@ -561,11 +559,13 @@ const stuck =
   truncated.length === 0 && verdict?.answer === "identical" && verdict.p >= 0.9
 ```
 
-gtd never calls a model. The rest is a `message` whose `gtd next --json` `judge`
-field carries the questions; `gtd judge answer` records a verdict as
-`Gtd-Judge:` trailers (see [the CLI reference](./cli.md#commands)). Landing with
-no verdict leaves every answer `undefined`, so write the flow so that
-`undefined` takes the conservative branch.
+gtd never calls a model. The rest is a `message` whose `judge` field carries the
+questions; `gtd drive` asks the judge in-process (see
+[Judge settings](#judge-settings)) and records the verdict, and
+`gtd judge answer` records one by hand, as `Gtd-Judge:` trailers (see
+[the CLI reference](./cli.md#commands)). Landing with no verdict leaves every
+answer `undefined`, so write the flow so that `undefined` takes the conservative
+branch.
 
 `judgeDiffShape(name, { changes, allow, exempt?, minP? })` is a ready-made judge
 for the shape of a diff, such as `kept(name).changes` or `changesSince(hash)`.
@@ -624,7 +624,7 @@ What a `gtd land` does depends on the step and on whether the tree changed:
   approver, and a landing with any change is refused.
 - **Run, nothing changed** — the step completes. If replaying that landing
   brings the flow straight back to the same step, the landing is a **settled**
-  no-op (`gtd land --json`'s `settled: true`): there is nothing more a driver
+  no-op (`gtd land --json`'s `settled: true`): there is nothing more a landing
   can do by running it again.
 - **The flow calls `refuse(message)`** while replaying the pending turn — the
   landing is refused, `gtd land` exits 1, and nothing lands.
@@ -669,11 +669,10 @@ process's first commit and stays in force for the whole process (see
 
 ### Doors
 
-A door is a named shortcut for starting a workflow, so a person (or a driver)
-types `gtd start audit main` instead of
-`gtd start review --var reviewBase=main`. A workflow declares its doors in its
-`doors` option — `workflow(flow, { doors })` or a factory build — mapping each
-door name (`[a-z][a-z0-9-]*`) to:
+A door is a named shortcut for starting a workflow, so a person types
+`gtd start audit main` instead of `gtd start review --var reviewBase=main`. A
+workflow declares its doors in its `doors` option — `workflow(flow, { doors })`
+or a factory build — mapping each door name (`[a-z][a-z0-9-]*`) to:
 
 ```ts
 export const review = workflow(reviewFlow, {
@@ -700,11 +699,10 @@ config) until one of them is exported under that name. A door named like a
 workflow it does not start takes `gtd start <name>` from that workflow, and
 loading warns about it.
 
-`gtd start <door> [args...]` starts the process (printing the same script
-`gtd start <workflow>` does); the wrong number of args is a usage error (exit
-2). Bare `gtd start` lists every workflow and door — a workflow a door shadows
-only as that door, since its name opens the door; `gtd start --json` prints them
-as data for a driver to offer.
+`gtd start <door> [args...]` starts the process, as `gtd start <workflow>` does;
+the wrong number of args is a usage error (exit 2). Bare `gtd start` lists every
+workflow and door — a workflow a door shadows only as that door, since its name
+opens the door; `gtd start --json` prints them as data.
 
 ### Episodes, replay and divergence
 
@@ -761,10 +759,9 @@ trailers, the steering files committed into a process, and the tip `gtd abandon`
 retains for `gtd restore` — is one versioned **history format**, recorded as a
 `Gtd-Format: <n>` trailer on every commit gtd writes. A commit without the
 trailer predates it and is format 1. Format 2 adds the pin and unpin commits
-(`Gtd-Pin: add` / `Gtd-Pin: remove`, see
-[Pin and unpin beats](driver.md#pin-and-unpin-beats)): replay steps over them,
-so a gtd that reads only format 1 would misread them as turns. Format 3 adds a
-repin's `Gtd-Anchor` (see
+(`Gtd-Pin: add` / `Gtd-Pin: remove`): replay steps over them, so a gtd that
+reads only format 1 would misread them as turns. Format 3 adds a repin's
+`Gtd-Anchor` (see
 [Episodes, replay and divergence](#episodes-replay-and-divergence)): a gtd that
 reads only format 2 would replay the commits it sets aside. Format 4 renames the
 pin beats from `pin` and `unpin` to `gtd:pin` and `gtd:unpin` in commit
@@ -883,6 +880,8 @@ It has exactly these keys, all optional:
   scope whose skill list you want to change. See [Skills](#skills).
 - **`access`** — a flat scope full-name -> `{ read?, write? }` glob-array map.
   See [File access](#file-access).
+- **`agent`** — the [agent adapter](#agent) `gtd drive` runs agent turns with.
+  Absent: `claude()`.
 - **`historyRemote`** — a remote name. The landing that finishes a process, a
   `commit` step's landing, and `gtd abandon`, force-push
   `refs/gtd/history/<entry>` to it. A failed push exits non-zero after the
@@ -906,14 +905,36 @@ Process and environment settings are not here: they are the workflow's, set as
 [factory options](#workflow-factories) or the `defaults`/`envDefaults` options
 of `workflow()` (see [Settings](#settings)).
 
+### Agent
+
+`gtd drive` runs each agent turn through an agent adapter. The default is
+`claude()`, which runs `claude -p`; set `config.agent` to configure it:
+
+```ts
+import { claude } from "@pmelab/gtd/agent"
+import { defineConfig } from "@pmelab/gtd/flows"
+
+export const config = defineConfig({
+  agent: claude({
+    models: { smart: "opus", base: "sonnet" },
+    env: { ANTHROPIC_LOG: "warn" },
+  }),
+})
+```
+
+`models` maps the workflow's `smart` and `base` model hints to real model names;
+an unmapped hint is dropped, so the agent runs its default, and any other value
+is passed as a model name. `env` is added to the agent's environment. An adapter
+is an object with a `run(turn)` method that resolves to how the turn ended; the
+adapter is pinned with the process.
+
 ### Skills
 
 `config.skills` is a flat map, scope full name -> array of skill names. Skills
 are declared per SCOPE (`scope({ name, skills }, …)`), not per step: every agent
 turn in a scope carries that scope's list. An entry REPLACES the list the
 workflow declares for that scope wholesale — it never merges into it — and also
-feeds the `skills` key `gtd next --json` reports at each turn in that scope (see
-[Writing your own driver](./driver.md#writing-your-own-driver)); `[]` means no
+is what `gtd drive` hands the agent at each turn in that scope; `[]` means no
 skills at all for that scope, and no skills preamble either.
 
 ```ts
@@ -962,15 +983,14 @@ scope({ name: "review", access: { read: ["src/**", "docs/**"], write: [".gtd/REV
 - `agent()` takes no `access` option; narrower access for one step needs its own
   `scope()`.
 
-`gtd next --json` reports the result as `access` on every prompt (see
-[Writing your own driver](./driver.md#writing-your-own-driver)).
+`gtd drive` hands the result to the agent adapter on every prompt.
 
 **`write` is enforced by gtd**: `gtd land` refuses a turn that changed a path
 outside it, exit 1, nothing lands. **`read` is not a security boundary unless
-the driver enforces it at the OS level**: gtd cannot see what an agent reads,
-and a prompt-level hint or a tool-level deny is bypassable by a shell command. A
-`write` restriction has one more gap: a write to a gitignored path never shows
-up in the tree gtd checks, so it escapes the landing check.
+the agent adapter enforces it at the OS level**: gtd cannot see what an agent
+reads, and a prompt-level hint or a tool-level deny is bypassable by a shell
+command. A `write` restriction has one more gap: a write to a gitignored path
+never shows up in the tree gtd checks, so it escapes the landing check.
 
 #### `config.access`
 
@@ -1025,26 +1045,32 @@ load. All load failures exit **1** and write to **stderr**, never stdout.
 
 gtd requires a repository with **at least one commit** before any state command
 (`land`, `start`, `next`, `abandon`, `restore`, `repin`, `summary`) will run —
-there is no workflow state to derive from an empty history. `gtd guide`,
-`gtd lsp`, and `gtd check` are unaffected, since none of them needs a process
-history (`gtd lsp` then serves no file).
+there is no workflow state to derive from an empty history. `gtd lsp`, and
+`gtd check` are unaffected, since none of them needs a process history
+(`gtd lsp` then serves no file).
 
 ## Judge settings
 
-Which judge `gtd judge run` uses is your machine's choice, never a repository's:
-both fields are optional — **`provider`** (`fixed`, `jev` or `llm`) and
-**`model`** (the `claude` model, for provider `llm` only). Per field, the first
-one set wins: the `--provider` / `--model` flag, then the `GTD_JUDGE_PROVIDER` /
-`GTD_JUDGE_MODEL` environment variables (an empty value counts as unset), then
-the user-level file, then the automatic pick (`jev` when `TYPESAFE_API_KEY` is
-set and no model is given, otherwise `llm`). A model resolved for a provider
-other than `llm` is an error, whichever layer supplied each half.
-`gtd judge run` needs no repository.
+At a judge gate `gtd drive` asks the judge in-process. Which judge answers is
+your machine's choice, never a repository's: both fields are optional —
+**`provider`** (`fixed`, `jev` or `llm`) and **`model`** (the `claude` model,
+for provider `llm` only). Per field, the first one set wins: the
+`GTD_JUDGE_PROVIDER` / `GTD_JUDGE_MODEL` environment variables (an empty value
+counts as unset), then the user-level file, then the automatic pick (`jev` when
+`TYPESAFE_API_KEY` is set and no model is given, otherwise `llm`). A model
+resolved for a provider other than `llm` is an error, whichever layer supplied
+each half.
+
+- `fixed` answers from `GTD_JUDGE_ANSWERS`, a JSON verdict `[{ id, answer, p }]`
+  in the variable itself; a question it does not cover is left out, so the flow
+  takes its conservative branch.
+- `jev` asks TypeSafe, with `TYPESAFE_API_KEY`.
+- `llm` asks the `claude` CLI on `PATH`.
 
 The user-level file is `$XDG_CONFIG_HOME/gtd/judge.json`, else
 `~/.config/gtd/judge.json`: a JSON object with the same two optional keys. A
 missing file is fine; an unreadable or invalid one, an unknown key, or a
-provider outside the three fails `gtd judge run`:
+provider outside the three fails the judge:
 
 ```json
 { "provider": "llm", "model": "sonnet" }

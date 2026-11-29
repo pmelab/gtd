@@ -25,7 +25,7 @@ Feature: pause and resume dispatch
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const bugs = feed({
         project: "portal",
@@ -151,7 +151,7 @@ Feature: pause and resume dispatch
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "api",
@@ -232,7 +232,7 @@ Feature: pause and resume dispatch
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const bugs = feed({
         project: "portal",
@@ -292,7 +292,7 @@ Feature: pause and resume dispatch
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And I run "gtd workspace resume api board" in the workspace
     Then the command exits 0

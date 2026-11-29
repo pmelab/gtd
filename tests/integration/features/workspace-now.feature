@@ -6,7 +6,7 @@ Feature: gtd workspace now shows the Now view in the terminal
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And the worktrees adapter reports these worktrees:
       | project | branch |
