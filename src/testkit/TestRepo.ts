@@ -137,10 +137,8 @@ export interface TestRepo {
   runScript(script: string, options?: RunScriptOptions): void
   /** One in-process invocation; nothing it prints is run. */
   gtd(...args: string[]): Promise<CapturedCliResult>
-  /** `gtd start <name> [...args]`, its script applied: a door of that name, or else the workflow. */
+  /** `gtd start <name> [...args]`, its script applied: the workflow `gtd start <name>` names. */
   start(name: string, ...args: string[]): Promise<CapturedCliResult>
-  /** The same as {@link TestRepo.start}. */
-  door(name: string, ...args: string[]): Promise<CapturedCliResult>
   land(): Promise<CapturedCliResult>
   /**
    * Delivers a signal to the process resting at a wait step, as `gtd signal` does: it
@@ -589,7 +587,6 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
     },
     gtd,
     start: (name, ...args) => begin(["start", name, ...args]),
-    door: (name, ...args) => begin(["start", name, ...args]),
     land: () => runWrite(["land"]),
     signal: async (kind, { data, fingerprint } = {}) => {
       const file = ".gtd-testkit-signal-data.json"

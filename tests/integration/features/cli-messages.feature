@@ -145,4 +145,4 @@ Feature: CLI help and messages — point at the fix, not just the failure
     And the working tree is committed
     When I run gtd with args "start nope"
     Then the exit code is 2
-    And stderr contains "no workflow or door is named \"nope\" — run `gtd start` to list them"
+    And stderr contains "no workflow is named \"nope\" — run `gtd start` to list them"

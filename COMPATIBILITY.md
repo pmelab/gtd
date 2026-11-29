@@ -103,8 +103,8 @@ histories written by an older or newer gtd.
 - **The `gtd.config.ts` shape** — every export passed through `workflow()` and
   every workflow factory (or call of one) is a workflow, the `default` export is
   the ordinary start, `config` is the repository config, and the options
-  `workflow()` and a factory build take (`defaults`, `envDefaults`, `doors`,
-  `base`, `skills`, `access`, `summary`) keep their meaning. See
+  `workflow()` and a factory build take (`defaults`, `envDefaults`, `base`,
+  `skills`, `access`, `summary`) keep their meaning. See
   [Shape](docs/configuration.md#shape).
 - **The steering file format** — the widget syntax, the rules gtd checks a
   steering file against and its canonical form. See
@@ -137,8 +137,8 @@ Anything not listed above, e.g.:
 ## Not gtd's to promise
 
 **Workflows.** gtd ships none. A workflow's names, step names, the order its
-steps are reached in, its settings, doors, prompts and steering files are not
-gtd's public API: they belong to the repository that writes the workflow. gtd's
+steps are reached in, its settings, prompts and steering files are not gtd's
+public API: they belong to the repository that writes the workflow. gtd's
 promise ends at the engine that replays them.
 
 ## Non-goals

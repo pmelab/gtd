@@ -23,7 +23,7 @@ Feature: --json on every command that prints a script
         async () => {
           await agent("patch", "Patch it.")
         },
-        { doors: { patch: {} } },
+        { defaults: { ticket: "" } },
       )
       """
 
@@ -68,7 +68,7 @@ Feature: --json on every command that prints a script
     And stdout is empty
     And stderr contains "{\"state\":\"error\",\"prompt\":\"gtd restore: no retained history to restore.\"}"
 
-  Scenario: gtd start takes --json=script, for a workflow and for a door
+  Scenario: gtd start takes --json=script, for a workflow
     Given I record the commit count
     When I run in the shell:
       """
@@ -79,7 +79,7 @@ Feature: --json on every command that prints a script
     And the last commit body contains "Gtd-Workflow: hotfix"
     When I run gtd with args "abandon"
     Then it succeeds
-    When I run gtd with args "start patch --json"
+    When I run gtd with args "start hotfix --var ticket=T-1 --json"
     Then it succeeds
     And the json field "script" contains "gtd(human): patch"
 

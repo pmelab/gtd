@@ -1,12 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec"
-import type {
-  AccessExport,
-  Flow,
-  SkillsExport,
-  Summary,
-  WorkflowBase,
-  WorkflowDoors,
-} from "./runtime.js"
+import type { AccessExport, Flow, SkillsExport, Summary, WorkflowBase } from "./runtime.js"
 
 // Registered, so a factory made by any copy of this file is recognised by the
 // engine's copy — the same reason the replay context is.
@@ -19,8 +12,6 @@ export interface WorkflowBuild {
   readonly defaults?: Readonly<Record<string, string>> | undefined
   /** Environment settings this workflow declares. */
   readonly envDefaults?: Readonly<Record<string, string>> | undefined
-  /** Doors onto this workflow. Two workflows building the same door build none unless one is exported under the door's name. */
-  readonly doors?: WorkflowDoors | undefined
   /** This workflow's diff base. */
   readonly base?: WorkflowBase | undefined
   /** This workflow's scope skill lists; a `config.skills` entry wins over the same scope here. */

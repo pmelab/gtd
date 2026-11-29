@@ -169,7 +169,7 @@ const FLAGS: readonly FlagRow[] = [
     helpFor: {
       strays: "Print one entry of the array (--json=0), nothing past its end",
       ...Object.fromEntries([...SCRIPT_KINDS].map((kind) => [kind, SCRIPT_JSON_HELP])),
-      start: `${SCRIPT_JSON_HELP}. Bare, print the list as a JSON array of { kind, name } (a door adds workflow and args)`,
+      start: `${SCRIPT_JSON_HELP}. Bare, print the list as a JSON array of { kind, name }`,
     },
     helpForToken: {
       "workspace paused": "Print one entry of the array (--json=0), nothing past its end",
@@ -349,7 +349,7 @@ const FLAGS: readonly FlagRow[] = [
     decode: (raws) => decodeAssignments("--var", raws),
     scopeError: "gtd: --var is only valid for `gtd start <name>`",
     valueHint: "<name>=<value>",
-    help: "Pin one of the workflow's declared settings for the new process (repeatable); through a door, on top of the settings its args set",
+    help: "Pin one of the workflow's declared settings for the new process (repeatable)",
   },
 
   {
@@ -485,14 +485,14 @@ gtd writes nothing itself. Plain output names the commit it would make; --json=s
     kind: "start",
     arity: { name: "name", variadic: "args", bare: true },
     group: "Start and stop",
-    summary: "Start a workflow or door; bare, list them",
+    summary: "Start a workflow; bare, list them",
     details: `Start a new process: print the script that makes its first commit, which also commits whatever the working tree holds. The process runs on the branch \`gtd/<b>\` (created, or reused when nothing on it would be lost), never on \`<b>\`; a branch already named \`gtd/…\` and a detached HEAD start in place.
 
-<name> is a door — a named shortcut whose positional args set the workflow's settings — or else a workflow the config exports, which takes no args. A door shadows a workflow of the same name. --var pins a setting either way.
+<name> is a workflow the config exports. It takes no positional args; --var pins one of its declared settings.
 
   s=$(gtd start <name> --json=script) && sh -c "$s"
 
-With no <name>, list every workflow and door it can start. An unknown <name>, the wrong number of args, or a --var the workflow does not declare is a usage error (exit 2); a process already underway is a refusal (exit 1).`,
+With no <name>, list every workflow it can start. An unknown <name>, the wrong number of args, or a --var the workflow does not declare is a usage error (exit 2); a process already underway is a refusal (exit 1).`,
   },
   {
     token: "abandon",
@@ -1321,7 +1321,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     const [name, ...args] = restPositionals
     if (name === undefined && bag["--var"] !== undefined) {
       return usagePlan(
-        "gtd start: --var needs a <name> — run `gtd start` to list the workflows and doors",
+        "gtd start: --var needs a <name> — run `gtd start` to list the workflows",
         jsonSeen,
       )
     }
