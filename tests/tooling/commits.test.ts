@@ -1,5 +1,12 @@
 import { execFileSync, spawn, type SpawnOptions } from "node:child_process"
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs"
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -192,13 +199,17 @@ describe("PR commit check", () => {
 })
 
 describe("semantic-release bump from a squash commit", () => {
-  // The dry run below names the analyzer bare; that equals the repo's setup
-  // only while .releaserc.json configures it with no options.
-  it("uses the analyzer with its defaults", () => {
-    const config = JSON.parse(readFileSync(join(root, ".releaserc.json"), "utf8"))
-    expect(config.plugins).toContain("@semantic-release/commit-analyzer")
+  // The dry run below takes the analyzer entry from .releaserc.json, so it
+  // runs the repo's setup only while no other top-level key reaches it.
+  const releaseConfig = JSON.parse(readFileSync(join(root, ".releaserc.json"), "utf8"))
+  const analyzer = releaseConfig.plugins.find(
+    (p: unknown) => Array.isArray(p) && p[0] === "@semantic-release/commit-analyzer",
+  )
+
+  it("reads the breaking marker through the conventionalcommits preset", () => {
+    expect(analyzer?.[1]).toEqual({ preset: "conventionalcommits" })
     // top-level keys (preset, releaseRules) reach the analyzer too
-    expect(Object.keys(config).sort()).toEqual(["branches", "plugins"])
+    expect(Object.keys(releaseConfig).sort()).toEqual(["branches", "plugins"])
   })
 
   const nextVersion = async (message: string) => {
@@ -214,6 +225,9 @@ describe("semantic-release bump from a squash commit", () => {
     git(work, "checkout", "-q", "-b", "test-branch")
     commit(work, `${message}\n\nCo-Authored-By: A <a@a>\nGtd-History: ${"0".repeat(40)}`)
     git(work, "push", "-q", "origin", "test-branch")
+    symlinkSync(join(root, "node_modules"), join(work, "node_modules"))
+    const extendsPath = join(dir, "release.config.json")
+    writeFileSync(extendsPath, JSON.stringify({ plugins: [analyzer] }))
     const { status, output } = await spawnAsync(
       join(root, "node_modules/.bin/semantic-release"),
       [
@@ -223,8 +237,8 @@ describe("semantic-release bump from a squash commit", () => {
         "test-branch",
         "--repository-url",
         `file://${dir}/remote.git`,
-        "--plugins",
-        "@semantic-release/commit-analyzer",
+        "--extends",
+        extendsPath,
       ],
       {
         cwd: work,
@@ -244,7 +258,7 @@ describe("semantic-release bump from a squash commit", () => {
 
   it.each([
     ["feat(cli): add --json", "1.1.0"],
-    ["feat(cli)!: rename --json", "none"],
+    ["feat(cli)!: rename --json", "2.0.0"],
     ["feat(cli)!: rename --json\n\nWhy.\n\nBREAKING CHANGE: pass --format json", "2.0.0"],
     ["refactor(history)!: drop v1\n\nBREAKING CHANGE: replay with gtd 20 first", "2.0.0"],
     ["fix(replay): keep the trailer", "1.0.1"],

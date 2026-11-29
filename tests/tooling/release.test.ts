@@ -115,3 +115,26 @@ describe("release batching", () => {
     expect(npm.calls()).toEqual([])
   })
 })
+
+describe("release analyzer", () => {
+  const releaseType = async (subject: string) => {
+    const pkg = "@semantic-release/commit-analyzer"
+    const { analyzeCommits } = await import(pkg)
+    const plugin = JSON.parse(readFileSync(join(root, ".releaserc.json"), "utf8")).plugins.find(
+      (p: unknown) => Array.isArray(p) && p[0] === "@semantic-release/commit-analyzer",
+    )[1]
+    return analyzeCommits(plugin, {
+      cwd: root,
+      commits: [{ hash: "a", message: subject }],
+      logger: { log() {} },
+    })
+  }
+
+  it.each([
+    ["feat(drive)!: run processes with gtd drive", "major"],
+    ["feat(drive): add a flag", "minor"],
+    ["fix(release): read the breaking marker", "patch"],
+  ])("reads %s as a %s release", async (subject, type) => {
+    expect(await releaseType(subject)).toBe(type)
+  })
+})
