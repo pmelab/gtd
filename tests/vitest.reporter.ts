@@ -17,6 +17,26 @@ const writeFailure = (title: string, errors: ReadonlyArray<ReportedError>): void
   for (const line of errors.flatMap(errorLines)) process.stderr.write(`  ${line}\n`)
 }
 
+const TIER_OF_PROJECT: Record<string, string> = { "e2e-live": "@live", "e2e-inmem": "@inmem" }
+
+// A tier module must run scenarios of its own tier and none of the other:
+// a leaked cache render silently runs the wrong tier, or skips every scenario.
+export const tierViolations = (modules: RunEnd[0]): string[] => {
+  const out: string[] = []
+  for (const module of modules) {
+    const name = module.project.name
+    const tier = TIER_OF_PROJECT[name]
+    if (!tier) continue
+    const other = Object.values(TIER_OF_PROJECT).find((t) => t !== tier) as string
+    const ran = [...module.children.allTests()].filter((t) => t.result().state !== "skipped")
+    const tagged = (t: string) =>
+      ran.filter((x) => new RegExp(`\\([^)]*${t}\\b[^)]*\\)$`).test(x.name)).length
+    if (tagged(tier) === 0) out.push(`${name} ${module.moduleId} ran no ${tier} scenario`)
+    if (tagged(other) > 0) out.push(`${name} ${module.moduleId} ran ${other} scenarios`)
+  }
+  return out
+}
+
 export default class SilentReporter implements Reporter {
   private failures: TestCase[] = []
 
@@ -36,6 +56,10 @@ export default class SilentReporter implements Reporter {
     for (const test of sorted) writeFailure(`FAIL ${test.fullName}`, test.result().errors ?? [])
     for (const module of testModules) writeFailure(`FAIL ${module.moduleId}`, module.errors())
     writeFailure("Unhandled errors", unhandledErrors)
+    for (const violation of tierViolations(testModules)) {
+      process.stderr.write(`\nFAIL ${violation}\n`)
+      process.exitCode = 1
+    }
     if (this.failures.length > 0) {
       process.stderr.write(`\n${this.failures.length} test(s) failed\n`)
     }
