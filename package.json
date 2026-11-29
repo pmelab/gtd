@@ -76,7 +76,6 @@
     "src/workflow/",
     "README.md",
     "LICENSE",
-    ".claude-plugin/plugin.json",
     "bin/",
     "skills/"
   ],

@@ -6,14 +6,14 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "npm version ${nextRelease.version} --no-git-tag-version --allow-same-version && node scripts/sync-plugin-version.mjs && npx vp run build",
+        "prepareCmd": "npm version ${nextRelease.version} --no-git-tag-version --allow-same-version && npx vp run build",
         "publishCmd": "npm publish --access public --provenance --tag next"
       }
     ],
     [
       "@semantic-release/git",
       {
-        "assets": ["package.json", "package-lock.json", ".claude-plugin/plugin.json"],
+        "assets": ["package.json", "package-lock.json"],
         "message": "chore(release): ${nextRelease.version} [skip ci]"
       }
     ],
