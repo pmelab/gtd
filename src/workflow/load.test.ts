@@ -215,11 +215,11 @@ describe("ConfigService", () => {
     expect(cfg.defaultWorkflow.vars["testCommand"]).toBeUndefined()
   })
 
-  it("with no gtd.config.ts anywhere: fails, pointing at gtd guide", async () => {
+  it("with no gtd.config.ts anywhere: fails, naming what to write", async () => {
     rmSync(join(projectDir, "gtd.config.ts"))
 
     await expect(getConfig()).rejects.toThrow(
-      /no workflows configured: no gtd\.config\.ts here or above — gtd ships no workflow; write your own — `gtd guide` says how/,
+      /no workflows configured: no gtd\.config\.ts here or above — gtd ships no workflow; write your own/,
     )
   })
 

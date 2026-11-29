@@ -30,6 +30,7 @@ import {
 } from "../workflow/index.js"
 import { fakeGitOperations } from "./FakeGitOperations.js"
 import { InMemRepo } from "./InMemRepo.js"
+import { applyEmittedScript } from "./EmittedScriptRecognizer.js"
 
 // Read off the CLI's own port rather than imported from the composition root.
 type CommandRequirements = Layer.Success<ReturnType<CliIo["layers"]>>
@@ -218,6 +219,8 @@ export interface TestWorldOptions {
   readonly narrate?: (line: string) => void
   /** Gates `narrate` above — defaults to `true` (fires whenever a sink is given) since these tests aren't exercising `Cli.ts`'s own `--verbose` gate. `src/twins/cliIo.ts` overrides this with the real decoded flag. */
   readonly verbose?: boolean
+  /** The commands a script may run, by the exact command: those a step's `run` body or a landing's `gtd check` names. */
+  readonly commands?: CommandTable
   /** Real or fake driver and tool commands — each one left out fails when called. */
   readonly tools?: Partial<ToolCommands["Service"]>
   /** What gtd reads on stdin; empty by default, like a closed pipe. */
@@ -233,9 +236,9 @@ const missingToolCommands: ToolCommands["Service"] = {
   workspaceNow: missingTool("workspace"),
   lsp: missingTool("lsp"),
   judge: () =>
-    Promise.reject(
-      new Error("gtd judge run: ToolCommands has no test double wired into testLayers()"),
-    ),
+    Promise.reject(new Error("gtd drive: ToolCommands has no test double wired into testLayers()")),
+  drive: () =>
+    Promise.reject(new Error("gtd drive: ToolCommands has no test double wired into testLayers()")),
 }
 
 /** The fine-grained `GitService` layer alone — for unit tests that need only git. */
@@ -304,10 +307,18 @@ export function testLayers(
     // Drivers and tools are unit-tested in their own folders; a call reaching
     // one of these is a test gap, not silence. A test opts into one via `tools`.
     Layer.succeed(ToolCommands, { ...missingToolCommands, ...opts.tools }),
-    // gtd itself spawns no subprocess any more, so there is deliberately no
-    // scripted-command double to fall back on.
-    CommandRunner.layer(() =>
-      Effect.fail(new Error("CommandRunner has no test double wired into testLayers()")),
+    // A write command makes its git write itself: in memory, the contract-tested script recognizers apply it.
+    CommandRunner.layer((script) =>
+      Effect.suspend(() => {
+        const applied = applyEmittedScript(repo, opts.commands ?? new Map(), script)
+        return applied.error?.startsWith("unrecognized script block:") === true
+          ? Effect.fail(
+              new Error(
+                `the in-memory tier could not apply a script — ${applied.error}\nTeach src/twins/EmittedScriptRecognizer.ts about it.\nScript:\n${script}`,
+              ),
+            )
+          : Effect.succeed({ status: applied.status, output: applied.output })
+      }),
     ),
   )
 }

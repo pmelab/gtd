@@ -9,7 +9,7 @@ export interface JudgeQuestion {
   readonly criteria: string
 }
 
-/** Everything a judge needs: a judge gate's beat carries it, stringified, in `judge`; `gtd judge run` reads it on stdin. */
+/** Everything a judge needs: a judge gate's beat carries it, stringified, in `judge`; `gtd drive` hands it to the judge. */
 export interface JudgeDocument {
   readonly schema: number
   readonly state: Readonly<Record<string, string>>

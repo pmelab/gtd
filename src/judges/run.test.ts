@@ -19,17 +19,17 @@ describe("runJudge", () => {
       '[{"id":"q","answer":true,"p":0.7}]\n',
     )
   })
-  it("rejects invalid JSON and a missing questions array, naming gtd judge run", async () => {
+  it("rejects invalid JSON and a missing questions array, naming gtd judge", async () => {
     await expect(runJudge({ io, provider: "fixed", env, input: "x", cwd })).rejects.toThrow(
-      /gtd judge run/,
+      /gtd judge/,
     )
     await expect(runJudge({ io, provider: "fixed", env, input: "{}", cwd })).rejects.toThrow(
-      /gtd judge run/,
+      /gtd judge/,
     )
   })
   it("jev without TYPESAFE_API_KEY rejects before any request", async () => {
     await expect(runJudge({ io, provider: "jev", env: {}, input: doc, cwd })).rejects.toThrow(
-      "gtd judge run: --provider jev needs TYPESAFE_API_KEY",
+      "gtd judge: provider jev needs TYPESAFE_API_KEY",
     )
   })
 
@@ -50,7 +50,7 @@ describe("runJudge", () => {
         input: doc,
         cwd,
       }),
-    ).rejects.toThrow(/gtd judge run: jev request failed/)
+    ).rejects.toThrow(/gtd judge: jev request failed/)
     expect(existsSync(marker)).toBe(false)
   })
 
@@ -64,7 +64,7 @@ describe("runJudge", () => {
         input: doc,
         cwd,
       }),
-    ).rejects.toThrow("gtd judge run: a model only applies to provider llm, not jev")
+    ).rejects.toThrow("gtd judge: a model only applies to provider llm, not jev")
   })
 
   it("auto selects the llm when --model is given, even with TYPESAFE_API_KEY set", async () => {
@@ -145,7 +145,7 @@ describe("runJudge with a user-level judge.json", () => {
         input: doc,
         cwd,
       }),
-    ).rejects.toThrow("gtd judge run: --provider jev needs TYPESAFE_API_KEY")
+    ).rejects.toThrow("gtd judge: provider jev needs TYPESAFE_API_KEY")
   })
   it("falls back to ~/.config without XDG_CONFIG_HOME", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gtd-judge-home-"))

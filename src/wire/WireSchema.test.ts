@@ -100,7 +100,6 @@ const documents: Readonly<Record<string, string>> = {
       subject: "gtd(agent): build.fixing",
       cost: 0.42,
       model: "smart",
-      script: "git commit ...\n",
       settled: false,
       idle: false,
     }),
@@ -111,13 +110,12 @@ const documents: Readonly<Record<string, string>> = {
       subject: null,
       cost: null,
       model: null,
-      script: "printf '%s\\n' 'nothing to do at \"idle\"'\n",
       settled: true,
       idle: true,
     }),
   ),
   "judge.json": JUDGE,
-  "script.json": renderScriptJson(scriptFields("git reset --mixed ...\n")),
+  "script.json": renderScriptJson(scriptFields("gtd(human): idle → build\n")),
 }
 
 describe(`wire schema ${WIRE_SCHEMA}`, () => {
@@ -132,8 +130,7 @@ describe(`wire schema ${WIRE_SCHEMA}`, () => {
     })
   }
 
-  it("approvals is an additive field: present on every beat, WIRE_SCHEMA unchanged", () => {
-    expect(WIRE_SCHEMA).toBe(2)
+  it("approvals is an additive field: present on every beat", () => {
     for (const kind of BEAT_KINDS) {
       expect(JSON.parse(documents[`beat-${kind}.json`]!)).toHaveProperty("approvals", [
         { step: "gate#1", name: "Ada", email: "ada@x.io", commit: "a".repeat(40) },

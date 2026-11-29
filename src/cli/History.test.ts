@@ -1,12 +1,6 @@
 import { Effect, Exit } from "effect"
 import { describe, expect, it } from "vitest"
-import {
-  applyEmittedScript,
-  InMemRepo,
-  makeCapturingCliIo,
-  takePinBeat,
-  testLayers,
-} from "../twins/index.js"
+import { InMemRepo, makeCapturingCliIo, takePinBeat, testLayers } from "../twins/index.js"
 import { runCli } from "./index.js"
 import { historyEntries, resolveHistoryRef, type HistoryEntry } from "./History.js"
 
@@ -27,14 +21,8 @@ const land = async (repo: InMemRepo, files: Record<string, string>): Promise<str
   for (const [path, content] of Object.entries(files)) repo.writeFile(path, content)
   const { io, result } = makeCapturingCliIo(repo)
   await Effect.runPromise(runCli(["node", "gtd.js", "land", "--json"], io))
-  const { stdout, exitCode, stderr } = result()
+  const { exitCode, stderr } = result()
   if (exitCode !== 0) throw new Error(`land exited ${exitCode}: ${stderr}`)
-  const outcome = applyEmittedScript(
-    repo,
-    new Map(),
-    (JSON.parse(stdout) as { script: string }).script,
-  )
-  if (!outcome.ok) throw new Error(outcome.error)
   const branch = repo.branchName()
   await takePinBeat(repo, "remove")
   return repo.resolveRef(`refs/heads/${branch}`)!
@@ -158,7 +146,7 @@ describe("gtd history list", () => {
   it("prints the fetch hint and exits 0 without refs", async () => {
     const out = await gtd(repoWithConfig(), "history", "list")
     expect(out.exitCode).toBe(0)
-    expect(out.stdout).toBe("no history refs; run gtd history fetch | sh to pull them\n")
+    expect(out.stdout).toBe("no history refs; run gtd history fetch to pull them\n")
   })
 
   it("prints [] under --json without refs", async () => {
@@ -221,16 +209,25 @@ describe("gtd history show", () => {
 })
 
 describe("gtd history fetch", () => {
-  it("prints a script fetching from origin and writes no git", async () => {
+  // The fetch script itself is pinned where it is built (src/emit/GitScript.test.ts).
+  it("runs the fetch itself from origin, printing nothing a driver must run", async () => {
     const repo = repoWithConfig()
     const out = await gtd(repo, "history", "fetch")
     expect(out.exitCode).toBe(0)
-    expect(out.stdout).toContain("git fetch 'origin' 'refs/gtd/history/*:refs/gtd/history/*'")
+    expect(out.stdout).not.toContain("git fetch")
     expect(repo.resolveRef("refs/gtd/history/x")).toBeNull()
   })
 
   it("takes the remote as an argument", async () => {
     const out = await gtd(repoWithConfig(), "history", "fetch", "upstream")
-    expect(out.stdout).toContain("git fetch 'upstream'")
+    expect(out.exitCode).toBe(0)
+    expect(out.stdout).not.toContain("git fetch")
+  })
+
+  it("--json carries the outcome, never a script", async () => {
+    const out = await gtd(repoWithConfig(), "history", "fetch", "--json")
+    expect(out.exitCode).toBe(0)
+    expect(JSON.parse(out.stdout)).toHaveProperty("outcome")
+    expect(JSON.parse(out.stdout)).not.toHaveProperty("script")
   })
 })

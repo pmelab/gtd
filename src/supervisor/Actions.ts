@@ -216,7 +216,16 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
         if (!stopped) set({ exit: null, message: "the action's pane is gone" })
         return
       }
-      if (code === 0 && action.status === "idle") await deps.drivers.start(project, path, env)
+      if (code === 0 && action.status === "idle") {
+        // The person asked for the start: the new driver lands the gate it finds at this commit.
+        const head = (await deps.worktrees.list(project)).find((w) => w.path === path)?.head
+        await deps.drivers.start(
+          project,
+          path,
+          head === undefined ? ["--wait"] : ["--proceed", head],
+          env,
+        )
+      }
       set({ exit: code })
     } catch (error) {
       set({ exit: null, message: messageOf(error) })

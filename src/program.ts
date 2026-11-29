@@ -1,7 +1,8 @@
 import { Effect, FileSystem, Layer } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { ToolCommands, type LiveToolCommands } from "./cli/index.js"
-import { CommandRunner, GtdError, GtdUsageError } from "./platform/index.js"
+import { nodeCliIo, runCli, ToolCommands, type LiveToolCommands } from "./cli/index.js"
+import { Readable } from "node:stream"
+import { CommandRunner, GtdError, GtdUsageError, runLiveDrive } from "./platform/index.js"
 
 // Each tool is imported only when its subcommand runs, so `gtd next` never
 // evaluates ui, lsp or judge code (the one-file bundle still carries it).
@@ -28,6 +29,46 @@ export const liveToolCommands = Layer.effect(
     const shell = yield* CommandRunner
     const fs = yield* FileSystem.FileSystem
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const judge: ToolCommands["Service"]["judge"] = async (request) => {
+      const { runJudge, liveJudgeIo } = await import("./judges/index.js").catch(
+        (error: unknown) => {
+          throw loadFailure("judge")(error)
+        },
+      )
+      const io = await Effect.runPromise(
+        liveJudgeIo.pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        ),
+      )
+      return runJudge({ ...request, io })
+    }
+    // The loop calls the engine in this process: one captured invocation at a time, its stdin swapped in.
+    const engine = async (args: readonly string[], stdin = "") => {
+      let stdout = ""
+      let stderr = ""
+      let exitCode = 0
+      const live = nodeCliIo(liveToolCommands)
+      const original = Object.getOwnPropertyDescriptor(process, "stdin")
+      Object.defineProperty(process, "stdin", {
+        value: Readable.from([stdin]),
+        configurable: true,
+      })
+      try {
+        await Effect.runPromise(
+          runCli(["node", "gtd", ...args], {
+            ...live,
+            stdout: (chunk) => void (stdout += Buffer.from(chunk).toString("utf8")),
+            stderr: (chunk) => void (stderr += chunk),
+            exit: (code) => void (exitCode = code),
+            layers: live.layers,
+          }),
+        )
+      } finally {
+        if (original !== undefined) Object.defineProperty(process, "stdin", original)
+      }
+      return { exitCode, stdout, stderr }
+    }
     return {
       workspace: (request, out) =>
         lazy("workspace", async () => {
@@ -72,19 +113,24 @@ export const liveToolCommands = Layer.effect(
           const { startLspServer } = await import("./lsp/index.js")
           return () => startLspServer({ gtd })
         }),
-      judge: async (request) => {
-        const { runJudge, liveJudgeIo } = await import("./judges/index.js").catch(
-          (error: unknown) => {
-            throw loadFailure("judge")(error)
-          },
+      judge,
+      drive: async (request) => {
+        // The bundled adapter is the default: loaded only when a loop runs without a configured one.
+        const agent =
+          request.agent ??
+          (
+            await import("./agent/index.js").catch((error: unknown) => {
+              throw loadFailure("drive")(error)
+            })
+          ).claude()
+        return runLiveDrive({ ...request, agent }, engine, (document) =>
+          judge({
+            provider: undefined,
+            cwd: request.cwd,
+            env: request.env,
+            input: document,
+          }),
         )
-        const io = await Effect.runPromise(
-          liveJudgeIo.pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          ),
-        )
-        return runJudge({ ...request, io })
       },
     }
   }),

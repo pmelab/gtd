@@ -131,14 +131,14 @@ Feature: gtd workspace serves every worktree's gate page
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And a driver that an earlier supervisor started runs in "portal/plan"
     When I start gtd workspace
     And I press Proceed through the gate page of "portal/plan"
     Then the driver one-shots ran:
       | worktree    | argv                 |
-      | portal/plan | drive proceed <HEAD> |
+      | portal/plan | gtd drive proceed <HEAD> |
     And the audit log reads:
       | identity          | endpoint                       | project | worktree | action  | outcome  |
       | owner@example.com | /portal/plan/gate/trpc/proceed | portal  | plan     | proceed | accepted |

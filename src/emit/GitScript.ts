@@ -49,10 +49,15 @@ export const CHANGED_SINCE_LAND =
   "gtd: the working tree changed since `gtd land` — revert the edits and run `gtd land` again to approve"
 
 /** `git add -A || exit 1` (an `&&` left side would not abort under `set -e`) then `commitAllowEmpty`. */
-export const commitAll = (message: string, exit = false): string =>
-  exit
-    ? `git add -A || exit 1\n${exitMessage(message, false)}\n${commitWordAllowEmpty(`"$gtd_message"`)}`
-    : `git add -A || exit 1\n${commitAllowEmpty(message)}`
+export const commitAll = (message: string, exit = false, noHooks = false): string => {
+  const commit = (word: string): string =>
+    noHooks
+      ? `git commit --allow-empty --no-verify -m ${word} || exit 1`
+      : commitWordAllowEmpty(word)
+  return exit
+    ? `git add -A || exit 1\n${exitMessage(message, false)}\n${commit(`"$gtd_message"`)}`
+    : `git add -A || exit 1\n${commit(shellQuote(message))}`
+}
 
 // A run body leaves its exit status here, inside `.git`, for the landing to
 // read as `Gtd-Exit`; a ship step has no body, so it defaults to 0.
@@ -348,7 +353,7 @@ type Renderers = {
 }
 
 const GIT_WRITES: Renderers = {
-  commitAll: (w) => commitAll(w.message, w.exit === true),
+  commitAll: (w) => commitAll(w.message, w.exit === true, w.noHooks === true),
   discardPending: () => discardPending(),
   commitPath: (w) => commitPath(w.path, w.message),
   commitClean: (w) => commitClean(w.message),

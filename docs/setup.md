@@ -16,8 +16,8 @@ machine running the agent must have them installed.
   scripts write before wiring gtd into a repo.
 - **Repository root invocation.** Every state subcommand must run from the git
   repository root. `--help`/`--version` (and the `help`/`version` subcommands),
-  `lsp`, `check`, and `install` skip this guard entirely (`lsp` asks
-  `gtd next --json` at the repository root itself).
+  `lsp` and `check` skip this guard entirely (`lsp` asks `gtd next --json` at
+  the repository root itself).
 - **Linked worktrees are independent.** N `git worktree` worktrees of one
   repository (sharing a single `.git`) each run their own gtd process, so a
   process underway in one worktree neither blocks nor rewrites any other.
@@ -51,7 +51,8 @@ has never run gtd, `.gtd/` may not exist yet and editors differ on opening a
 file whose parent directory is missing. This bites only the very first sketch in
 a fresh repository.
 
-Which file is a steering file comes from the resting step, read the way any
-driver reads it: `gtd next --json`'s `file`. Any other file gets nothing, and so
-does a file from any repository other than the one the editor's workspace
-belongs to: asking `gtd next` there would run that repository's `gtd.config.ts`.
+Which file is a steering file comes from the resting step, read the way
+`gtd drive` reads it: the `file` of `gtd next --json`. Any other file gets
+nothing, and so does a file from any repository other than the one the editor's
+workspace belongs to: asking `gtd next` there would run that repository's
+`gtd.config.ts`.

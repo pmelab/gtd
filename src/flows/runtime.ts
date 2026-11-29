@@ -10,6 +10,8 @@ interface SteeringCommon {
   readonly label?: string | undefined
   /** The commit this step reviews changes since — what `gtd base` prints while it rests here. */
   readonly base?: string | undefined
+  /** Land this step with no git hooks: its commit runs with `--no-verify`. */
+  readonly noHooks?: boolean | undefined
 }
 
 /** A step's steering file, read as widgets. */

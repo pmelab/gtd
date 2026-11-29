@@ -2,7 +2,6 @@ export {
   type EmitStep,
   failurePromptWrapper,
   emitScripts,
-  DID_NOT_RUN_COMMENT,
   PRESENTATION_ONLY_COMMENT,
   PRESENTATION_FAILURE_WARNING,
   combinedScript,

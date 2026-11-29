@@ -21,8 +21,6 @@ export interface NotifySettings {
 export interface ProjectSettings {
   /** Shown on the dashboard instead of the project id. */
   readonly name?: string
-  /** This project's driver command, instead of the workspace's. */
-  readonly driver?: readonly string[]
   readonly wip?: number
   readonly notify?: NotifySettings
   /** `false` keeps auto-clean off for this project. */
@@ -48,8 +46,6 @@ export interface WorkspaceAdapters {
 
 /** What `gtd.workspace.ts` exports as `workspace`. */
 export interface WorkspaceSettings {
-  /** The driver command, as an argv. */
-  readonly driver?: readonly string[]
   readonly adapters?: WorkspaceAdapters
   readonly limits?: { readonly maxDrives?: number; readonly wip?: number }
   readonly pollEvery?: Duration
@@ -93,7 +89,6 @@ const isPositiveInt = (v: unknown): boolean => Number.isInteger(v) && (v as numb
 const isNonEmptyStrings = (v: unknown): boolean =>
   Array.isArray(v) && v.length > 0 && v.every((entry) => typeof entry === "string" && entry !== "")
 
-const argv = rule(isNonEmptyStrings, "must be a non-empty array of strings (an argv)")
 const positiveInt = rule(isPositiveInt, "must be a positive integer")
 const duration = rule(
   (v) => typeof v === "string" && DURATION.test(v),
@@ -147,7 +142,6 @@ const notify = object(
 )
 
 const settings = object({
-  driver: argv,
   adapters: object({
     worktrees: adapter(["projects", "list"]),
     terminal: adapter(["run", "status", "close"]),
@@ -160,7 +154,6 @@ const settings = object({
   projects: recordOf(
     object({
       name: text,
-      driver: argv,
       wip: positiveInt,
       notify,
       clean: rule((v) => v === false, "must be false (auto-clean is on for every project)"),
@@ -180,7 +173,14 @@ const settings = object({
 
 /** Every way `value` is not `WorkspaceSettings`, at any depth. */
 export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] =>
-  settings(value, [])
+  settings(value, []).map((problem) =>
+    problem.path.at(-1) === "driver" && problem.message === "is not a known key"
+      ? { ...problem, message: REMOVED_DRIVER }
+      : problem,
+  )
+
+const REMOVED_DRIVER =
+  "was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts"
 
 export const formatWorkspaceProblem = ({ path, message }: WorkspaceProblem): string =>
   `${["workspace", ...path].join(".")}: ${message}`

@@ -1,6 +1,14 @@
 // `@pmelab/gtd/flows`: the authoring surface, listed name by name. gtd's own
 // code imports `./internal.js`, which adds what the engine needs.
 
+export type {
+  AgentAdapter,
+  AgentResult,
+  AgentSession,
+  AgentTurn,
+  ClaudeOptions,
+} from "./adapter.js"
+
 export {
   accessFor,
   agent,

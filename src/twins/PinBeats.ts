@@ -18,7 +18,7 @@ const apply = (repo: InMemRepo, script: string): void => {
 
 /**
  * Takes the pending pin or unpin beat — `mark` alone when given — the way a
- * driver does: its script, then its landing. Whether it took one.
+ * driver does: its script, then its landing (which writes itself). Whether it took one.
  */
 export const takePinBeat = async (repo: InMemRepo, mark?: PinMark): Promise<boolean> => {
   const next = await gtd(repo, "next", "--json")
@@ -28,6 +28,5 @@ export const takePinBeat = async (repo: InMemRepo, mark?: PinMark): Promise<bool
   apply(repo, beat.content)
   const land = await gtd(repo, "land", "--json")
   if (land.exitCode !== 0) throw new Error(`gtd land exited ${land.exitCode}: ${land.stderr}`)
-  apply(repo, (JSON.parse(land.stdout) as { readonly script: string }).script)
   return true
 }

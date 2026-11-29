@@ -99,8 +99,7 @@ const applied = (repo: InMemRepo, script: string): string => {
 }
 
 /**
- * Lands the pending turn the way a driver does — `gtd land --json`, then its
- * script, then the pin or unpin beat it leads to — and returns the turn's
+ * Lands the pending turn — `gtd land --json`, which writes it — then the pin or unpin beat it leads to — and returns the turn's
  * commit, or the closing commit when the turn led to the unpin (which leaves
  * HEAD back on the user's branch).
  */
@@ -108,7 +107,7 @@ const land = async (repo: InMemRepo, files: Files = {}): Promise<string> => {
   write(repo, files)
   const { stdout, stderr, exitCode } = await cli(repo, "land", "--json")
   if (exitCode !== 0) throw new Error(`gtd land exited ${exitCode}: ${stderr}${stdout}`)
-  const turn = applied(repo, (JSON.parse(stdout) as { readonly script: string }).script)
+  const turn = headOf(repo)
   await takePinBeat(repo, "add")
   const branch = repo.branchName()
   return (await takePinBeat(repo, "remove")) ? headOf(repo, `refs/heads/${branch}`) : turn
@@ -116,9 +115,9 @@ const land = async (repo: InMemRepo, files: Files = {}): Promise<string> => {
 
 const enter = async (repo: InMemRepo, workflow: string, ...vars: string[]): Promise<string> => {
   const flags = vars.flatMap((v) => ["--var", v])
-  const { stdout, stderr, exitCode } = await cli(repo, "start", workflow, ...flags)
+  const { stderr, exitCode } = await cli(repo, "start", workflow, ...flags)
   if (exitCode !== 0) throw new Error(`gtd start exited ${exitCode}: ${stderr}`)
-  const opening = applied(repo, stdout)
+  const opening = headOf(repo)
   await takePinBeat(repo, "add")
   return opening
 }
@@ -719,7 +718,7 @@ export default workflow(async () => {
       `--model=${model}`,
     )
     if (exitCode !== 0) throw new Error(`gtd land exited ${exitCode}: ${stderr}${stdout}`)
-    const turn = applied(repo, (JSON.parse(stdout) as { readonly script: string }).script)
+    const turn = headOf(repo)
     await takePinBeat(repo, "add")
     const branch = repo.branchName()
     return (await takePinBeat(repo, "remove")) ? headOf(repo, `refs/heads/${branch}`) : turn
@@ -802,15 +801,8 @@ describe("restAt", () => {
       ["b.txt", 10, "haiku"],
     ] as const) {
       write(repo, { [file]: "x\n" })
-      const { stdout, exitCode } = await cli(
-        repo,
-        "land",
-        "--json",
-        `--cost=${cost}`,
-        `--model=${model}`,
-      )
+      const { exitCode } = await cli(repo, "land", "--json", `--cost=${cost}`, `--model=${model}`)
       expect(exitCode).toBe(0)
-      applied(repo, (JSON.parse(stdout) as { readonly script: string }).script)
       await takePinBeat(repo, "add")
     }
     const { cost } = await provide(currentRest, repo)
@@ -1391,8 +1383,7 @@ describe("finishing landings keep history", () => {
   /** Lands the turn that ends the flow, and runs the unpin beat's script without landing it. */
   const toUnpin = async (repo: InMemRepo, files: Files) => {
     write(repo, files)
-    const turn = await cli(repo, "land", "--json")
-    applied(repo, (JSON.parse(turn.stdout) as { readonly script: string }).script)
+    await cli(repo, "land", "--json")
     const beat = await cli(repo, "next", "--json")
     applied(repo, (JSON.parse(beat.stdout) as { readonly content: string }).content)
   }

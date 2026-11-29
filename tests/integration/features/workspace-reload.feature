@@ -94,7 +94,7 @@ Feature: gtd workspace reloads gtd.workspace.ts
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "portal",
@@ -117,7 +117,7 @@ Feature: gtd workspace reloads gtd.workspace.ts
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const board = feed({
         project: "portal",
@@ -197,7 +197,7 @@ Feature: gtd workspace reloads gtd.workspace.ts
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const deploys = feed({
         project: "portal",
@@ -230,7 +230,7 @@ Feature: gtd workspace reloads gtd.workspace.ts
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const deploys = feed({
         project: "portal",

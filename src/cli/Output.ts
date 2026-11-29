@@ -1,12 +1,6 @@
 import { Effect, type Path } from "effect"
 import { CommandRunner, GitService, Host, Narrator, RepoFiles } from "../platform/index.js"
-import {
-  renderScriptJson,
-  scriptFields,
-  selectPath,
-  type EXIT_OK,
-  type EXIT_STRAYS_FOUND,
-} from "../wire/index.js"
+import { renderScriptJson, scriptFields, selectPath } from "../wire/index.js"
 import { ConfigDiscovery, ConfigService, EngineCore } from "../workflow/index.js"
 import type { ToolCommands } from "./ToolCommands.js"
 
@@ -38,6 +32,15 @@ export const writeSelection = (
       )
     }
   })
+
+/** Fails an unknown `--json=<path>` selector before a command writes git: its exit 2 must leave the repository untouched. */
+export const refuseUnknownSelector = (
+  json: JsonMode,
+  fields: unknown,
+): Effect.Effect<void, Error> =>
+  json.kind === "select"
+    ? writeSelection({ write: () => {}, flush: () => {} }, fields, json.path)
+    : Effect.void
 
 /**
  * `--json`'s three shapes: absent, bare (the whole document), or `--json=<path>`
@@ -75,7 +78,8 @@ export type CommandRequirements =
   | CommandRunner
   | ToolCommands
 
-export type SuccessExit = typeof EXIT_OK | typeof EXIT_STRAYS_FOUND
+/** A command's exit status when it succeeds: 0, or the status it reports (`strays` 10, `drive` 2 or 130). */
+export type SuccessExit = number
 
 /** Writes `document` per `json` (bare → whole, `=path` → one value); returns false for `off`. */
 export const writeJson = (
@@ -90,26 +94,39 @@ export const writeJson = (
     return true
   })
 
-/** Exactly one trailing newline: a script embedded in a `--json` document is never re-normalized at its tail. */
+/** Exactly one trailing newline: a script handed to the shell is never re-normalized at its tail. */
 export const normalizeScriptNewline = (script: string): string =>
   script.length === 0 ? script : `${script.replace(/\n+$/, "")}\n`
 
 /**
- * A script-printing command's output: the script itself (or `plain`, when
- * there is none to run), `{ schema, script }` under `--json`, or one field.
+ * A write command's git write: gtd runs the script itself and prints what it
+ * reported (its outcome line), or `{ schema, outcome }` under `--json`. A
+ * script that fails fails the command, with what it printed.
  */
-export const writeScript = (
+export const runScript = (script: string): Effect.Effect<string, Error, CommandRunner> =>
+  Effect.gen(function* () {
+    const result = yield* (yield* CommandRunner).bash(script)
+    if (result.status !== 0) {
+      return yield* Effect.fail(
+        new Error(result.output.trim() || `gtd: the git write exited with status ${result.status}`),
+      )
+    }
+    return result.output
+  })
+
+export const performScript = (
   json: JsonMode,
   out: ArtifactOut,
   script: string,
-  plain: string = script,
-): Effect.Effect<void, Error> =>
+): Effect.Effect<string, Error, CommandRunner> =>
   Effect.gen(function* () {
-    if (json.kind === "off") {
-      out.write(plain)
-      return
+    yield* refuseUnknownSelector(json, scriptFields(""))
+    const outcome = yield* runScript(script)
+    if (json.kind === "off") out.write(outcome)
+    else {
+      const fields = scriptFields(outcome)
+      if (json.kind === "document") out.write(renderScriptJson(fields))
+      else yield* writeSelection(out, fields, json.path)
     }
-    const fields = scriptFields(normalizeScriptNewline(script))
-    if (json.kind === "document") out.write(renderScriptJson(fields))
-    else yield* writeSelection(out, fields, json.path)
+    return outcome
   })

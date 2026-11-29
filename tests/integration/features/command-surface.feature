@@ -94,13 +94,11 @@ Feature: Command surface — bare gtd, unknown subcommands, --help, --version
     When I run gtd with args "<args>"
     Then it fails
     And stderr contains "only valid for `gtd next`/`gtd land`"
-    And stderr contains "gtd guide"
 
     Examples:
       | args                     |
       | lsp --json               |
       | check TODO.md --json     |
-      | guide --json             |
       | summary --json           |
       | base --json              |
 

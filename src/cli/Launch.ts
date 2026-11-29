@@ -1,7 +1,7 @@
 import type { PinFile } from "../platform/index.js"
 import { GTD_VERSION, PIN_KEY } from "../install/index.js"
 import { PIN_FORMAT, pinHeader, readPin } from "../workflow/index.js"
-import { EXIT_RUNTIME_ERROR } from "../wire/index.js"
+import { DRIVE_PROTOCOL, EXIT_RUNTIME_ERROR } from "../wire/index.js"
 import { parseArgv } from "./Cli.js"
 import type { Command } from "./Program.js"
 
@@ -10,7 +10,6 @@ const LIVE_KINDS: ReadonlySet<Command["kind"]> = new Set<Command["kind"]>([
   "workspace",
   "workspaceControl",
   "lsp",
-  "guide",
   "bundle",
   "repin",
   "historyList",
@@ -50,6 +49,7 @@ const withoutLiveFlag = (argv: readonly string[]): readonly string[] => {
  * parser finds is still the pin's to judge, since its engine may read
  * another CLI.
  */
+// fallow-ignore-next-line complexity
 export const launchFor = (argv: readonly string[], pinFile: PinFile): Launch => {
   // The engine a pin carries is this same code: once inside one, never hand over again.
   if ((globalThis as { [PIN_KEY]?: unknown })[PIN_KEY] !== undefined) return { kind: "live", argv }
@@ -80,6 +80,16 @@ export const launchFor = (argv: readonly string[], pinFile: PinFile): Launch => 
     return {
       kind: "refuse",
       message: `gtd: ${found.path} ${what}; gtd ${GTD_VERSION} runs pin format ${PIN_FORMAT} — upgrade gtd (\`gtd --live\` runs this gtd instead, and may misread the process)`,
+    }
+  }
+  if (
+    plan.kind === "command" &&
+    plan.command.kind === "drive" &&
+    !readPin(found.bytes).source.includes(DRIVE_PROTOCOL)
+  ) {
+    return {
+      kind: "refuse",
+      message: `gtd drive: ${found.path} was pinned by gtd ${header.version}, which has no driver — run \`gtd repin\` to switch the process to this gtd`,
     }
   }
   return {

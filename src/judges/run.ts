@@ -23,7 +23,7 @@ export interface RunJudgeInput {
 }
 
 const fail = (message: string): never => {
-  throw new Error(`gtd judge run: ${message}`)
+  throw new Error(`gtd judge: ${message}`)
 }
 
 const envProvider = (env: RunJudgeInput["env"]): Provider | undefined => {

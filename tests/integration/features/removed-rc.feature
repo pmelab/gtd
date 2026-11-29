@@ -88,16 +88,3 @@ Feature: a leftover .gtdrc fails loudly
     When I run gtd with args "next"
     Then the exit code is 1
     And stderr contains "/.gtdrc.json: no longer read — delete it"
-
-  @inmem
-  Scenario: gtd judge run refuses a leftover rc file before reading the judgment
-    Given a test project
-    And a gtd config file at ".gtdrc.yaml" with:
-      """
-      judge:
-        provider: fixed
-      """
-    When I run gtd with args "judge run"
-    Then the exit code is 1
-    And stdout is empty
-    And stderr contains ".gtdrc.yaml: no longer read — delete it"

@@ -136,30 +136,6 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
     And the last commit body contains "Gtd-Approved: "
 
   @inmem
-  Scenario: a tree edited between gtd land and its script fails the script and the gate stays
-    Given gtd lands "gtd(human): idle → shape"
-    And I run the pin beat
-    And gtd lands "gtd(judge): shape → gate" judging:
-      """
-      [{"id":"shape","answer":"refactor-first","p":0.9}]
-      """
-    And I record the commit count
-    When I save the gtd land script without running it
-    And a file "src/edit.ts" with:
-      """
-      export const edit = 1
-      """
-    And I run the saved script
-    Then it fails
-    And stderr contains "the working tree changed since `gtd land`"
-    And the commit count is unchanged
-    When I run gtd next with "--json=state"
-    Then stdout is:
-      """
-      gate
-      """
-
-  @inmem
   Scenario: a dirty land is refused and the gate stays
     Given gtd lands "gtd(human): idle → shape"
     And I run the pin beat

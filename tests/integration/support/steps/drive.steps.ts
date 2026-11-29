@@ -1,0 +1,163 @@
+import { Given, Then, When } from "quickpickle"
+import assert from "node:assert"
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { drive } from "../../../../src/drive/index.js"
+import {
+  driveTwin,
+  testRepo,
+  type DriveTwin,
+  type TestRepo,
+} from "../../../../src/testkit/index.js"
+import type { GtdWorld } from "../world.js"
+
+interface Project {
+  readonly repo: TestRepo
+  readonly twin: DriveTwin
+  exit: number | undefined
+  atGate: string | undefined
+}
+
+const projects = new WeakMap<GtdWorld, Project>()
+const project = (world: GtdWorld): Project => {
+  const found = projects.get(world)
+  assert.ok(found, 'No drive project. Start with "Given a drive project with the workflow:".')
+  return found
+}
+
+Given("a drive project with the workflow:", (world: GtdWorld, source: string) => {
+  const repo = testRepo({ workflow: String(source) })
+  const twin = driveTwin(repo, {
+    judge: () => JSON.stringify([{ id: "ready", answer: true, p: 0.9 }]),
+    edit: (file, r) => r.write(file, "# edited\n"),
+  })
+  projects.set(world, { repo, twin, exit: undefined, atGate: undefined })
+})
+
+Given("the drive file {string} holds:", (world: GtdWorld, path: string, content: string) => {
+  project(world).repo.write(path, String(content))
+})
+
+Given("the agent writes {string} into {string}", (world: GtdWorld, text: string, path: string) => {
+  const { repo, twin } = project(world)
+  twin.agent.enqueue({ effect: () => repo.write(path, `${text}\n`) })
+})
+
+Given("I will press {string}", (world: GtdWorld, key: string) => {
+  project(world).twin.press(key as never)
+})
+
+Given("Ctrl+C will stop the next step", (world: GtdWorld) => {
+  project(world).twin.interruptNextStep()
+})
+
+Given("another driver already runs in this worktree", (world: GtdWorld) => {
+  project(world).twin.lock.held = true
+})
+
+Given(
+  "I will send the one-shot {string} for the commit {string}",
+  (world: GtdWorld, kind: string, which: string) => {
+    const p = project(world)
+    p.twin.send(kind as never, which === "at the gate" ? p.atGate! : "f".repeat(40))
+  },
+)
+
+Given("a driver stands at the gate", async (world: GtdWorld) => {
+  const p = project(world)
+  p.twin.press("q")
+  await run(p, {})
+  p.atGate = p.repo.hashes().at(-1)
+})
+
+/** Runs the driver and follows each restart in the same pane, as the pane would. */
+const run = async (p: Project, args: Parameters<typeof drive>[0]): Promise<void> => {
+  let seen = p.twin.restarts.length
+  p.exit = await drive(args, p.twin.ports)
+  while (p.twin.restarts.length > seen) {
+    seen = p.twin.restarts.length
+    p.exit = await drive({ wait: true }, p.twin.ports)
+  }
+}
+
+When("I run gtd drive", async (world: GtdWorld) => run(project(world), {}))
+When("I run gtd drive --wait", async (world: GtdWorld) => run(project(world), { wait: true }))
+When("I run gtd drive --proceed with the commit at the gate", async (world: GtdWorld) => {
+  const p = project(world)
+  await run(p, { proceed: p.atGate! })
+})
+When("I run gtd drive --proceed with another commit", async (world: GtdWorld) =>
+  run(project(world), { proceed: "0".repeat(40) }),
+)
+
+Then("gtd drive exits {int}", (world: GtdWorld, code: number) => {
+  assert.strictEqual(project(world).exit, code)
+})
+
+Then("the drive screen shows {string}", (world: GtdWorld, text: string) => {
+  const screen = project(world).twin.screen.join("\n")
+  assert.ok(
+    screen.includes(text),
+    `expected the screen to show ${JSON.stringify(text)}:\n${screen}`,
+  )
+})
+
+Then("the drive file {string} reads {string}", (world: GtdWorld, path: string, text: string) => {
+  assert.strictEqual(project(world).repo.read(path), `${text}\n`)
+})
+
+Then("the drive HEAD is unchanged since the gate", (world: GtdWorld) => {
+  const p = project(world)
+  assert.strictEqual(p.repo.hashes().at(-1), p.atGate)
+})
+
+Then("the drive HEAD moved since the gate", (world: GtdWorld) => {
+  const p = project(world)
+  assert.notStrictEqual(p.repo.hashes().at(-1), p.atGate)
+})
+
+Then("the agent ran {int} turns", (world: GtdWorld, n: number) => {
+  assert.strictEqual(project(world).twin.agent.turns.length, n)
+})
+
+Then("the driver opened {string}", (world: GtdWorld, what: string) => {
+  assert.ok(project(world).twin.opened.includes(what), project(world).twin.opened.join(", "))
+})
+
+Then("the one-shots were answered {string}", (world: GtdWorld, answers: string) => {
+  assert.strictEqual(
+    project(world)
+      .twin.replies.map((r) => (r.ok ? "accepted" : "refused"))
+      .join(","),
+    answers,
+  )
+})
+
+Then("the driver started again on the new pin in the same pane", (world: GtdWorld) => {
+  assert.deepStrictEqual(project(world).twin.restarts[0], ["--wait"])
+})
+
+Then("the drive process is idle", (world: GtdWorld) => {
+  const p = project(world)
+  assert.strictEqual(p.exit, 0)
+  assert.strictEqual(p.repo.read(".gtd/process.gtdpin"), undefined)
+})
+
+// A `claude` on PATH for the live tier: it records its argv, writes `text` into `path` and answers with a result envelope.
+Given(
+  "a claude stand-in on PATH that writes {string} into {string}",
+  (world: GtdWorld, text: string, path: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-claude-standin-"))
+    const bin = join(dir, "claude")
+    writeFileSync(
+      bin,
+      `#!/bin/sh\ncat > /dev/null\necho "$@" >> "${dir}/argv"\nprintf '%s\\n' ${JSON.stringify(text)} > ${JSON.stringify(path)}\nprintf '{"type":"result","is_error":false,"total_cost_usd":0.01}'\n`,
+    )
+    chmodSync(bin, 0o755)
+    // The stand-in first, then the harness shim that makes a bare `gtd` this build.
+    const shim = world.pathShimDir === undefined ? "" : `${world.pathShimDir}:`
+    world.liveEnvOverrides["PATH"] = `${dir}:${shim}${process.env["PATH"] ?? ""}`
+    world.closers.push(async () => rmSync(dir, { recursive: true, force: true }))
+  },
+)

@@ -145,22 +145,6 @@ Feature: gtd next/land --json=<selector> — the dotted-path reduction of the sa
     Then it succeeds
     And stdout is empty
 
-  Scenario: gtd land --json=script prints the landing script a driver pipes to sh
-    Given a file "NOTE.md" with:
-      """
-      a note
-      """
-    And gtd lands "gtd(human): idle → working"
-    And I run the pin beat
-    And a file "DONE.md" with:
-      """
-      done!
-      """
-    When I run gtd land with "--json=script"
-    Then it succeeds
-    And stdout contains "git add -A"
-    And stdout contains "git commit"
-
   Scenario: gtd land --json=model reads the recorded model back — distinct from --model=<name>, which records it
     Given a file "NOTE.md" with:
       """

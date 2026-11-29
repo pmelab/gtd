@@ -224,7 +224,11 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
 
   if (block.startsWith("git add -A || exit 1\ngtd_message=")) {
     const [message] = extractQuotedTokens(block)
-    if (message === undefined || commitAll(message, true) !== block) return undefined
+    if (
+      message === undefined ||
+      ![false, true].some((noHooks) => commitAll(message, true, noHooks) === block)
+    )
+      return undefined
     const failure = repo.commitAllWithPrefix(repo.withExit(message))
     return failure === undefined
       ? { kind: "applied" }
@@ -233,7 +237,10 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
 
   if (block.startsWith("git add -A || exit 1\n")) {
     const [message] = extractQuotedTokens(conditionLine)
-    if (message !== undefined && commitAll(message) === block) {
+    if (
+      message !== undefined &&
+      [false, true].some((noHooks) => commitAll(message, false, noHooks) === block)
+    ) {
       const failure = repo.commitAllWithPrefix(message)
       return failure === undefined
         ? { kind: "applied" }

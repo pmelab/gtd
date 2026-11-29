@@ -239,7 +239,7 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       import { defineWorkspace, reaction } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const autofix = reaction({
         on: { to: "error", errorKind: "crashed" },
@@ -261,8 +261,7 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
     And the driver one-shots ran:
       | worktree     | argv               |
-      | portal/build | drive retry <HEAD> |
-      | portal/build | drive retry <HEAD> |
+      | portal/build | gtd drive retry <HEAD> |
     And the audit log reads:
       | identity | endpoint         | project | worktree | action | outcome  |
       | -        | reaction:autofix | portal  | build    | retry  | accepted |
@@ -272,7 +271,7 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       import { defineWorkspace, reaction } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
 
       export const approve = reaction({
         on: { to: "needsYou" },

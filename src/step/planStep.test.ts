@@ -231,3 +231,30 @@ describe("planStep — keepTurn", () => {
     expect(outcome.steps[0]).toMatchObject({ write: { kind: "commitAll" } })
   })
 })
+
+describe("planStep — noHooks", () => {
+  it("lands the step's commit with no git hooks when the step asks", () => {
+    const s = snapshot({
+      state: "build",
+      stepDef: { actor: "agent", kind: "prompt", noHooks: true },
+      landing: commitTo("build", "review", "agent"),
+    })
+    const outcome = planStep(s)
+    const write =
+      outcome.kind === "commit" ? outcome.steps.find((st) => st.kind === "gitWrite") : undefined
+    expect(write).toMatchObject({ write: { kind: "commitAll", noHooks: true } })
+  })
+
+  it("runs the hooks otherwise", () => {
+    const s = snapshot({
+      state: "build",
+      stepDef: { actor: "agent", kind: "prompt" },
+      landing: commitTo("build", "review", "agent"),
+    })
+    const outcome = planStep(s)
+    const write =
+      outcome.kind === "commit" ? outcome.steps.find((st) => st.kind === "gitWrite") : undefined
+    expect(write).toMatchObject({ write: { kind: "commitAll" } })
+    expect(JSON.stringify(write)).not.toContain("noHooks")
+  })
+})

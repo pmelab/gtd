@@ -63,17 +63,12 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(human): approving → judging"
-    Given a file "answers.json" with:
+    When I run gtd with args "judge answer" and stdin:
       """
       [{"id":"shape","answer":"land","p":0.9}]
       """
-    When I run in the shell:
-      """
-      gtd judge --json | gtd judge run --provider fixed --answers answers.json | gtd judge answer --json=script | sh
-      """
     Then it succeeds
     And the last commit subject is "gtd(judge): judging → applying"
-    Given the file "answers.json" is deleted
     # applying: the printed script removes what the judge's answer chose.
     When I run gtd next with "--json"
     And I execute the printed check script

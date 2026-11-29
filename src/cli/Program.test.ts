@@ -17,40 +17,29 @@ vi.mock("node:os", async (importOriginal) => ({
 import { runCli, type Command } from "./index.js"
 import { EXIT_USAGE_ERROR, stallDiagnosis, noopText, WIRE_SCHEMA } from "../wire/index.js"
 import { needsOf, runCommand, SelectorUsageError, type CommandRequirements } from "./Program.js"
-import {
-  InMemRepo,
-  makeCapturingCliIo,
-  testLayers,
-  applyEmittedScript,
-  takePinBeat,
-} from "../twins/index.js"
-import {
-  commitAll,
-  DID_NOT_RUN_COMMENT,
-  abandonNoopOutcome,
-  noteOutcome,
-  restoredOutcome,
-} from "../emit/index.js"
+import { InMemRepo, makeCapturingCliIo, testLayers, takePinBeat } from "../twins/index.js"
 import { GitService, HISTORY_REF, Host } from "../platform/index.js"
 
 const run = async (
   repo: InMemRepo,
   ...args: string[]
-): Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }> => {
+): Promise<{
+  readonly stdout: string
+  readonly stderr: string
+  readonly exitCode: number
+}> => {
   const { io, result } = makeCapturingCliIo(repo)
   await Effect.runPromise(runCli(["node", "gtd.js", ...args], io))
   return result()
 }
 
-/** Lands via `gtd land --json` and applies the emitted script, then takes the pin or unpin beat it leads to, as a driver would. */
+/** Lands via `gtd land --json` — which writes the commit itself — then takes the pin or unpin beat it leads to, as a driver would. */
 const landAndApply = async (
   repo: InMemRepo,
-): Promise<{ readonly exitCode: number; readonly script: string }> => {
+): Promise<{ readonly exitCode: number; readonly stdout: string }> => {
   const { stdout, exitCode } = await run(repo, "land", "--json")
-  const script = exitCode === 0 ? (JSON.parse(stdout) as { readonly script: string }).script : ""
-  if (exitCode === 0) expect(applyEmittedScript(repo, new Map(), script).ok).toBe(true)
   if (exitCode === 0) await takePinBeat(repo)
-  return { exitCode, script }
+  return { exitCode, stdout }
 }
 
 /** Writes `files` into the tree, then lands them as one turn. */
@@ -101,17 +90,15 @@ export const hotfix = workflow(
 )
 `
 
-  it("the happy path emits the opening commit's script — gtd itself writes nothing", async () => {
+  it("the happy path writes the opening commit itself", async () => {
     const repo = seed(WORKFLOW)
     const before = repo.commitHistory().length
-    const { stdout, exitCode } = await run(repo, "start", "hotfix")
+    const { exitCode } = await run(repo, "start", "hotfix")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain(
-      commitAll(
-        `gtd(human): working\n\nGtd-Workflow: hotfix\nGtd-Var: greeting=hello\nGtd-Format: 6`,
-      ),
+    expect(repo.commitHistory()).toHaveLength(before + 1)
+    expect(repo.lastCommitMessage()).toBe(
+      `gtd(human): working\n\nGtd-Workflow: hotfix\nGtd-Var: greeting=hello\nGtd-Format: 6`,
     )
-    expect(repo.commitHistory()).toHaveLength(before)
   })
 
   it("an unknown name is a usage error (exit 2) pointing at the list", async () => {
@@ -123,17 +110,15 @@ export const hotfix = workflow(
     expect(stderr).toContain('no workflow is named "bogus" — run `gtd start` to list them')
   })
 
-  it("lists the paths its script commits as comments a path cannot break out of", async () => {
+  it("commits every change in the working tree, whatever a path is called", async () => {
     const repo = seed(WORKFLOW)
     repo.writeFile("NOTE.md", "a note\n")
     repo.writeFile("evil\nrm -rf x", "")
-    const { stdout, exitCode } = await run(repo, "start", "hotfix")
+    const { exitCode } = await run(repo, "start", "hotfix")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain("# commits every change in the working tree (git add -A):\n")
-    expect(stdout).toContain("#   A NOTE.md\n")
-    expect(stdout).toContain("evil?rm -rf x")
-    expect(stdout).not.toMatch(/^rm -rf x/m)
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
+    expect(repo.lastCommitSubject()).toBe("gtd(human): working")
+    expect(repo.statusPorcelain()).toBe("")
+    expect(repo.hasPath("NOTE.md")).toBe(true)
   })
 
   it("`default` is not startable by name", async () => {
@@ -170,32 +155,34 @@ export const hotfix = workflow(
     expect(stderr).toContain("greeting")
   })
 
-  it("a declared --var override renders as a Gtd-Var trailer in the emitted commit script", async () => {
+  it("a declared --var override renders as a Gtd-Var trailer on the opening commit", async () => {
     const repo = seed(WORKFLOW)
-    const before = repo.commitHistory().length
-    const { exitCode, stdout } = await run(repo, "start", "hotfix", "--var", "greeting=world")
+    const { exitCode } = await run(repo, "start", "hotfix", "--var", "greeting=world")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain("Gtd-Var: greeting=world")
-    expect(repo.commitHistory()).toHaveLength(before)
+    expect(repo.lastCommitMessage()).toContain("Gtd-Var: greeting=world")
   })
 
-  it("a dirty working tree does not refuse the start — the emitted script captures it", async () => {
+  it("a dirty working tree does not refuse the start — the opening commit captures it", async () => {
     const repo = seed(WORKFLOW)
     repo.writeFile("scratch.txt", "uncommitted\n")
     const before = repo.commitHistory().length
-    const { exitCode, stdout } = await run(repo, "start", "hotfix")
+    const { exitCode } = await run(repo, "start", "hotfix")
     expect(exitCode).toBe(0)
-    expect(stdout.length).toBeGreaterThan(0)
-    expect(repo.commitHistory()).toHaveLength(before)
+    expect(repo.commitHistory()).toHaveLength(before + 1)
+    expect(repo.fileAtRef("HEAD", "scratch.txt")).toBe("uncommitted\n")
   })
 
-  it("applying the start script opens the workflow's episode at its first step", async () => {
+  it("starting opens the workflow's episode at its first step", async () => {
     const repo = seed(WORKFLOW)
-    const { stdout } = await run(repo, "start", "hotfix")
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
+    await run(repo, "start", "hotfix")
     expect(repo.lastCommitSubject()).toBe("gtd(human): working")
     const pin = JSON.parse((await run(repo, "next", "--json")).stdout) as Record<string, unknown>
-    expect(pin).toMatchObject({ kind: "script", state: "gtd:pin", actor: "check", pin: "add" })
+    expect(pin).toMatchObject({
+      kind: "script",
+      state: "gtd:pin",
+      actor: "check",
+      pin: "add",
+    })
     expect(await takePinBeat(repo, "add")).toBe(true)
     const next = JSON.parse((await run(repo, "next", "--json")).stdout) as Record<string, unknown>
     expect(next.kind).toBe("prompt")
@@ -205,37 +192,12 @@ export const hotfix = workflow(
 
   it("a pinned workflow the config no longer defines is refused with the abandon advice", async () => {
     const repo = seed(WORKFLOW)
-    const { stdout } = await run(repo, "start", "hotfix")
-    applyEmittedScript(repo, new Map(), stdout)
+    await run(repo, "start", "hotfix")
     repo.writeFile("gtd.config.ts", WORKFLOW.replace("export const hotfix", "const hotfix"))
     const { exitCode, stderr } = await run(repo, "next")
     expect(exitCode).not.toBe(0)
     expect(stderr).toContain('runs workflow "hotfix", which gtd.config.ts no longer defines')
     expect(stderr).toContain("gtd abandon")
-  })
-})
-
-describe("gtd guide", () => {
-  it("where no gtd.config.ts governs, prints the briefing and warns that it ships no workflow — writing nothing", async () => {
-    const repo = new InMemRepo()
-    repo.writeFile("README.md", "# test project\n")
-    repo.seedCommit("chore: init")
-    const before = repo.snapshot()
-    const { stdout, stderr, exitCode } = await run(repo, "guide")
-    expect(exitCode).toBe(0)
-    expect(stdout).toMatch(/Make sure a .gtd\.config\.ts. governs the repository/)
-    expect(stderr).toContain("gtd guide: no gtd.config.ts governs here, and gtd ships no workflow")
-    expect(stderr).toContain("write your own")
-    expect(repo.hasPath("gtd.config.ts")).toBe(false)
-    expect(repo.snapshot()).toBe(before)
-  })
-
-  it("where a gtd.config.ts governs, prints the briefing alone", async () => {
-    const repo = seedIdle()
-    const { stdout, stderr, exitCode } = await run(repo, "guide")
-    expect(exitCode).toBe(0)
-    expect(stdout).toMatch(/Make sure a .gtd\.config\.ts. governs the repository/)
-    expect(stderr).not.toContain("ships no workflow")
   })
 })
 
@@ -254,18 +216,17 @@ export const review = workflow(
 )
 `
 
-  it("start review --var reviewBase=<base> emits a script anchoring the process to that base", async () => {
+  it("start review --var reviewBase=<base> anchors the process to that base", async () => {
     const repo = seed(WORKFLOW)
     const base = repo.commitHistory().at(-1)!.hash
     repo.writeFile("scratch.txt", "more work\n")
     repo.seedCommit("chore: more work")
-    const before = repo.commitHistory().length
-    const { stdout, exitCode } = await run(repo, "start", "review", "--var", `reviewBase=${base}`)
+    const { exitCode } = await run(repo, "start", "review", "--var", `reviewBase=${base}`)
     expect(exitCode).toBe(0)
-    expect(stdout).toContain("gtd(human): checking")
-    expect(stdout).toContain("Gtd-Workflow: review")
-    expect(stdout).toContain(`Gtd-Review-Base: ${base}`)
-    expect(repo.commitHistory()).toHaveLength(before)
+    const message = repo.lastCommitMessage()
+    expect(message).toContain("gtd(human): checking")
+    expect(message).toContain("Gtd-Workflow: review")
+    expect(message).toContain(`Gtd-Review-Base: ${base}`)
   })
 })
 
@@ -345,7 +306,9 @@ describe("gtd next --json — log path emission", () => {
 
   it("GTD_LOOP_LOG overrides it verbatim", async () => {
     const repo = seededRepo()
-    const { io, result } = makeCapturingCliIo(repo, { GTD_LOOP_LOG: "/elsewhere/run.log" })
+    const { io, result } = makeCapturingCliIo(repo, {
+      GTD_LOOP_LOG: "/elsewhere/run.log",
+    })
     await Effect.runPromise(runCli(["node", "gtd.js", "next", "--json"], io))
     const { stdout, exitCode } = result()
     expect(exitCode).toBe(0)
@@ -385,7 +348,9 @@ export default async () => {
   const MEMORY_KEY = /^root#[0-9a-f]{7}$/
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-  type WithSession = { readonly session?: { readonly id: string; readonly resume: boolean } }
+  type WithSession = {
+    readonly session?: { readonly id: string; readonly resume: boolean }
+  }
 
   it("gtd next --json computes a <scope>#<hash7> memory key for a prompt rest", async () => {
     const repo = await atWorking()
@@ -501,8 +466,7 @@ export const resume = workflow(work)
 
   it("a clean-tree entry commit resting at a prompt step is NOT a stall — the actor differs (human entered, agent acts)", async () => {
     const repo = seed(WORKFLOW)
-    const { stdout: entry } = await run(repo, "start", "resume")
-    expect(applyEmittedScript(repo, new Map(), entry).ok).toBe(true)
+    await run(repo, "start", "resume")
     await takePinBeat(repo, "add")
     const { stdout, exitCode } = await run(repo, "next", "--json")
     expect(exitCode).toBe(0)
@@ -646,11 +610,7 @@ describe("gtd next — refuses when history diverges from what replay reaches", 
 
     const { stdout, exitCode } = await run(repo, "abandon")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain('abandoned the process resting at "%s"')
-    expect(stdout).toContain("'review'")
-    expect(repo.commitHistory()).toHaveLength(before)
-
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
+    expect(stdout).toContain("abandoned the process resting at")
     expect(repo.commitHistory()).toHaveLength(before - 3)
   })
 })
@@ -717,17 +677,15 @@ describe("a history written in a format this gtd does not read", () => {
   })
 })
 
-describe("outcome scripts — step no-op / abandon no-op / restore", () => {
-  it("a clean-tree step is a no-op whose required script is print-only, naming the resting step", async () => {
+describe("outcomes — step no-op / abandon no-op / restore", () => {
+  it("a clean-tree step is a no-op that writes nothing, naming the resting step", async () => {
     const repo = seed(IDLE_THEN_WORKING)
     const before = repo.commitHistory().length
 
     const { stdout, exitCode } = await run(repo, "land", "--json")
     expect(exitCode).toBe(0)
-    const script = (JSON.parse(stdout) as { readonly script: string }).script
-    expect(script).toContain(noteOutcome(noopText("idle")))
-
-    expect(applyEmittedScript(repo, new Map(), script).ok).toBe(true)
+    expect(JSON.parse(stdout)).not.toHaveProperty("script")
+    expect(JSON.parse(stdout)).toMatchObject({ state: "idle", settled: false })
     expect(repo.commitHistory()).toHaveLength(before)
   })
 
@@ -738,19 +696,17 @@ describe("outcome scripts — step no-op / abandon no-op / restore", () => {
     expect(stdout).toBe(noopText("idle"))
   })
 
-  it("gtd abandon with nothing underway emits a print-only required script carrying the same wording", async () => {
+  it("gtd abandon with nothing underway prints the no-op wording and writes nothing", async () => {
     const repo = seed(IDLE_THEN_WORKING)
     const before = repo.commitHistory().length
 
     const { stdout, exitCode } = await run(repo, "abandon")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain(abandonNoopOutcome("idle"))
-
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
+    expect(stdout).toBe('no gtd process is underway (resting at "idle") — nothing to abandon\n')
     expect(repo.commitHistory()).toHaveLength(before)
   })
 
-  it("gtd restore's script resolves the post-hoc short hash/subject in-script", async () => {
+  it("gtd restore prints the restored short hash and subject", async () => {
     const repo = seed(IDLE_THEN_WORKING)
     await landTurn(repo, { "NOTE.md": "a note\n" })
     const tip = repo.resolveRef("HEAD")!
@@ -760,9 +716,9 @@ describe("outcome scripts — step no-op / abandon no-op / restore", () => {
 
     const { stdout, exitCode } = await run(repo, "restore")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain(restoredOutcome(tip, "working"))
-
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
+    expect(stdout).toContain(
+      `HEAD is back at ${tip.slice(0, 7)} ("gtd(check): gtd:pin → working"), resting at "working"`,
+    )
     expect(repo.resolveRef("HEAD")).toBe(tip)
   })
 })
@@ -886,38 +842,47 @@ export default async () => {
     repo.writeFile("OUT.txt", "all green\n")
     const { stdout, exitCode } = await run(repo, "land", "--json")
     expect(exitCode).toBe(0)
-    expect((JSON.parse(stdout) as { readonly script: string }).script).toContain("git commit")
+    expect(JSON.parse(stdout)).toMatchObject({
+      settled: false,
+      state: "gtd:unpin",
+    })
+    expect(repo.lastCommitMessage()).toContain("gtd(")
+    expect(repo.fileAtRef("HEAD", "OUT.txt")).toBe("all green\n")
   })
 
   it("a clean run that finishes a pinned flow lands an ordinary commit at the unpin", async () => {
     const repo = await atChecking(REENTRY_WORKFLOW)
     const { stdout, exitCode } = await run(repo, "land", "--json")
     expect(exitCode).toBe(0)
-    const script = (JSON.parse(stdout) as { readonly script: string }).script
-    expect(script).toContain("git commit")
-    expect(script).not.toContain("git reset --mixed")
-    expect(script).not.toContain("nothing to retain")
-    expect(applyEmittedScript(repo, new Map(), script).ok).toBe(true)
+    expect(JSON.parse(stdout)).not.toHaveProperty("script")
     expect(repo.lastCommitSubject()).toBe("gtd(check): checking → gtd:unpin")
   })
 
   it("the same rest with a pending change lands an ordinary commit too", async () => {
     const repo = await atChecking(REENTRY_WORKFLOW)
     repo.writeFile("OUT.txt", "all green\n")
-    const { stdout, exitCode } = await run(repo, "land", "--json")
+    const before = repo.commitHistory().length
+    const { exitCode } = await run(repo, "land", "--json")
     expect(exitCode).toBe(0)
-    const script = (JSON.parse(stdout) as { readonly script: string }).script
-    expect(script).toContain("git commit")
-    expect(script).not.toContain("nothing to retain")
+    expect(repo.commitHistory()).toHaveLength(before + 1)
+    expect(repo.fileAtRef("HEAD", "OUT.txt")).toBe("all green\n")
   })
 
-  it("plain gtd land prints the prose sentence and points at --json=script, never the script itself", async () => {
+  it("plain gtd land lands the commit and prints the outcome line, never a script", async () => {
     const repo = await atChecking(REENTRY_WORKFLOW)
+    const before = repo.commitHistory().length
     const { stdout, exitCode } = await run(repo, "land")
     expect(exitCode).toBe(0)
     expect(stdout).not.toContain("git commit")
-    expect(stdout).toMatch(/^commit everything with this message: /)
-    expect(stdout).toContain("--json=script")
+    expect(stdout).not.toContain("--json=script")
+    expect(repo.commitHistory()).toHaveLength(before + 1)
+  })
+
+  it("gtd land --json=script is an unknown selector (exit 2)", async () => {
+    const repo = await atChecking(REENTRY_WORKFLOW)
+    const before = repo.commitHistory().length
+    expect((await run(repo, "land", "--json=script")).exitCode).toBe(2)
+    expect(repo.commitHistory()).toHaveLength(before)
   })
 
   it("gtd land --json a no-op at a script rest reports settled:true, idle:false", async () => {
@@ -928,12 +893,11 @@ export default async () => {
       readonly settled: boolean
       readonly idle: boolean
       readonly state: string
-      readonly script: string
     }
     expect(parsed.settled).toBe(true)
     expect(parsed.idle).toBe(false)
     expect(parsed.state).toBe("checking")
-    expect(parsed.script).toContain("nothing to do")
+    expect(parsed).not.toHaveProperty("script")
   })
 
   it("gtd land --json a decision that ends a pinned flow reports settled:false, idle:false, state:unpin", async () => {
@@ -954,7 +918,10 @@ export default async () => {
     const repo = await atWorking(SETTLED_WORKFLOW)
     repo.writeFile("OUT.txt", "all green\n")
     const { stdout } = await run(repo, "land", "--json")
-    const parsed = JSON.parse(stdout) as { readonly settled: boolean; readonly idle: boolean }
+    const parsed = JSON.parse(stdout) as {
+      readonly settled: boolean
+      readonly idle: boolean
+    }
     expect(parsed.settled).toBe(false)
     expect(parsed.idle).toBe(false)
   })
@@ -1033,7 +1000,7 @@ export default async () => {
     repo.writeFile("DONE.md", "done\n")
     const { stdout, exitCode } = await run(repo, "land")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain("gtd(agent): working → waiting")
+    expect(stdout).toContain("working → waiting")
   })
 
   it("a refusal exits 1 and emits nothing", async () => {
@@ -1070,9 +1037,8 @@ export default async () => {
   it("formats the file ahead of the commit", async () => {
     const repo = seed(NOTES_WORKFLOW)
     await landTurn(repo, { ".gtd/NOTES.md": "# notes\n\nfirst\ndraft\n" })
-    const { exitCode, script } = await landAndApply(repo)
+    const { exitCode } = await landAndApply(repo)
     expect(exitCode).toBe(0)
-    expect(script).toContain("gtd check --write '.gtd/NOTES.md'")
     expect(repo.readFile(".gtd/NOTES.md")).toBe("# notes\n\nfirst draft\n")
   })
 })
@@ -1083,8 +1049,14 @@ describe("runCommand — refuses in a repository with no commits", () => {
   const commandFor: Record<Command["kind"], Command> = {
     lsp: { kind: "lsp" },
     workspace: { kind: "workspace", selfSigned: false },
-    workspaceControl: { kind: "workspaceControl", command: "proceed", worktree: ".", commit: "x" },
+    workspaceControl: {
+      kind: "workspaceControl",
+      command: "proceed",
+      worktree: ".",
+      commit: "x",
+    },
     land: { kind: "land" },
+    drive: { kind: "drive", action: "run", wait: false, working: false },
     start: { kind: "start", name: "fix", args: [], vars: {} },
     signal: { kind: "signal", worktree: ".", signalKind: "review" },
     abandon: { kind: "abandon" },
@@ -1092,13 +1064,11 @@ describe("runCommand — refuses in a repository with no commits", () => {
     repin: { kind: "repin" },
     next: { kind: "next" },
     check: { kind: "check", file: ".gtd/TODO.md" },
-    guide: { kind: "guide" },
     bundle: { kind: "bundle" },
     summary: { kind: "summary" },
     base: { kind: "base" },
     judge: { kind: "judge" },
     judgeAnswer: { kind: "judgeAnswer" },
-    judgeRun: { kind: "judgeRun", provider: "fixed" },
     historyList: { kind: "historyList" },
     historyShow: { kind: "historyShow", ref: "x" },
     historyFetch: { kind: "historyFetch", remote: "origin" },
@@ -1112,12 +1082,13 @@ describe("runCommand — refuses in a repository with no commits", () => {
   const NO_COMMITS_MESSAGE =
     "gtd: the repository has no commits yet — make an initial commit, then run gtd again"
 
-  it("derives exactly the sixteen non-standalone kinds — a canary for the table-driven cases below", () => {
+  it("derives exactly the seventeen non-standalone kinds — a canary for the table-driven cases below", () => {
     expect(stateKinds.sort()).toEqual(
       [
         "abandon",
         "base",
         "bundle",
+        "drive",
         "start",
         "land",
         "next",
@@ -1533,7 +1504,11 @@ export default workflow(
     stdin: string,
     repo: InMemRepo,
     ...args: string[]
-  ): Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }> => {
+  ): Promise<{
+    readonly stdout: string
+    readonly stderr: string
+    readonly exitCode: number
+  }> => {
     const { io, result } = makeCapturingCliIo(repo, {}, {}, stdin)
     await Effect.runPromise(runCli(["node", "gtd.js", ...args], io))
     return result()
@@ -1598,37 +1573,21 @@ export default workflow(
     expect(stderr).toContain('declares no "judge:"')
   })
 
-  it("gtd judge answer --json=script emits a POSIX sh script carrying a Gtd-Judge: trailer on the step commit", async () => {
+  it("gtd judge answer lands the step commit itself, carrying a Gtd-Judge: trailer", async () => {
     const repo = seededLandingRepo()
-    const { stdout, exitCode } = await runWithStdin(
-      VERDICT,
-      repo,
-      "judge",
-      "answer",
-      "--json=script",
-    )
+    const { stdout, exitCode } = await runWithStdin(VERDICT, repo, "judge", "answer")
     expect(exitCode).toBe(0)
-    expect(stdout).toContain(DID_NOT_RUN_COMMENT)
-    expect(stdout).toContain('Gtd-Judge: {"id":"q1","answer":true,"p":0.97}')
-
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
+    expect(stdout).not.toContain("--json=script")
     expect(repo.lastCommitSubject()).toBe("gtd(judge): idle → landed")
     expect(repo.lastCommitMessage()).toContain('Gtd-Judge: {"id":"q1","answer":true,"p":0.97}')
   })
 
-  it("gtd judge answer --json=script opens with the same leading comment as land's script", async () => {
+  it("gtd judge answer --json=script is an unknown selector (exit 2)", async () => {
     const repo = seededLandingRepo()
-    const { stdout: script } = await runWithStdin(VERDICT, repo, "judge", "answer", "--json=script")
-    const { stdout: landScript } = await run(repo, "land", "--json=script")
-    expect(script.split("\n")[0]).toBe(landScript.split("\n")[0])
-  })
-
-  it("plain gtd judge answer (no --json) names the commit and points at --json=script, never the script itself", async () => {
-    const repo = seededLandingRepo()
-    const { stdout, exitCode } = await runWithStdin(VERDICT, repo, "judge", "answer")
-    expect(exitCode).toBe(0)
-    expect(stdout).toContain("--json=script")
-    expect(stdout).not.toContain(DID_NOT_RUN_COMMENT)
+    const before = repo.commitHistory().length
+    const { exitCode } = await runWithStdin(VERDICT, repo, "judge", "answer", "--json=script")
+    expect(exitCode).toBe(2)
+    expect(repo.commitHistory()).toHaveLength(before)
   })
 
   // The judged render's own truncation flag must reach the landing commit —
@@ -1645,15 +1604,8 @@ export default workflow(
 
   it("gtd judge answer records no truncation on the landing commit — replay recomputes the cut from the budget", async () => {
     const repo = seededTruncatingLandingRepo("20", "aaaaaaaaaa\nbbbbbbbbbb\ncccccccccc\n")
-    const { stdout, exitCode } = await runWithStdin(
-      VERDICT,
-      repo,
-      "judge",
-      "answer",
-      "--json=script",
-    )
+    const { exitCode } = await runWithStdin(VERDICT, repo, "judge", "answer")
     expect(exitCode).toBe(0)
-    expect(applyEmittedScript(repo, new Map(), stdout).ok).toBe(true)
     expect(repo.lastCommitMessage()).not.toContain("Gtd-Payload:")
   })
 })

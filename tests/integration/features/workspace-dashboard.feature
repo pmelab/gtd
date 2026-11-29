@@ -9,7 +9,7 @@ Feature: the dashboard
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-      export const workspace = defineWorkspace({ driver: ["drive"] })
+      export const workspace = defineWorkspace({})
       """
     And the worktrees adapter reports these worktrees:
       | project | branch |

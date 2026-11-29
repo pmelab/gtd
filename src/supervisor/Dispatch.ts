@@ -61,6 +61,8 @@ export interface Dispatcher {
   ) => Promise<boolean>
   /** Dispatches each started or queued item that can start now, in start order. */
   readonly pass: () => Promise<void>
+  /** Why `limits.maxDrives` or the project's `wip` holds a new drive now; none when it may start. */
+  readonly limited: (project: string) => Promise<string | undefined>
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
   readonly drives: () => DrivesView
   /** The drives in use in the workspace, a project, or among a feed's items in its project. */
@@ -438,6 +440,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       return true
     },
     pass: () => pass(),
+    limited,
     drives: () => {
       const max = deps.settings().limits?.maxDrives
       const inUse = total(drivesOf(startingIn(), deps.driving()))

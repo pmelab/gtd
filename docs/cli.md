@@ -5,11 +5,12 @@
 ```
 Usage: gtd <command> [options]
 
-gtd reads a repository's git state and prints what should happen next in its
-workflow. It never acts on it: a driver, or you, runs what it prints.
+gtd reads a repository's git state and decides what should happen next in its
+workflow. `gtd drive` runs each step and lands each beat itself.
 
 Core loop:
   next                      Print what should happen next
+  drive [action [commit]]   Run the process: agent turns, scripts, landings
   land                      Record what the tree now shows
 
 Start and stop:
@@ -24,7 +25,7 @@ Inspect:
   strays <range> [glob...]  List changed files outside the globs
   history list              List finished processes
   history show <ref>        Replay one finished process
-  history fetch [remote]    Print a script that fetches finished processes
+  history fetch [remote]    Fetch finished processes
   workspace                 Serve the dashboard of a workspace
   workspace proceed <worktree> <commit>
                             Press Proceed on a worktree
@@ -40,11 +41,9 @@ Inspect:
   workspace now             Show the Now view in the terminal
 
 Driver plumbing:
-  guide                     Print a briefing for writing a driver
   bundle                    Print the pin of the current workflow
   judge                     Print the pending judgment
   judge answer              Land a verdict read from stdin
-  judge run                 Answer a judgment with a model
   signal <worktree> <kind>  Deliver a signal to a resting process
   check <file>              Check a steering file
   lsp                       Start the steering-file language server
@@ -63,11 +62,10 @@ Examples:
   $ gtd start                                   list what can start
   $ gtd start <name>                            start a process
   $ gtd next                                    see what happens next
-  $ s=$(gtd land --json=script) && sh -c "$s"   land the turn
+  $ gtd land                                    land the turn
   $ gtd help land                               one command's details
 
-Run `gtd help <command>` for a command's details and options, and `gtd guide` to
-learn how to drive gtd.
+Run `gtd help <command>` for a command's details and options.
 ```
 
 `gtd help <command>` — or `gtd <command> --help` — prints one command's own
@@ -75,11 +73,10 @@ help; every one is under [Every command](#every-command).
 
 ### Plain output is not a parsing surface
 
-`gtd next`'s plain encoding is for a human, or a driver that merely displays it
-— never for scraping. Parsing lives in `--json` (bare, or `--json=<path>` to
-read one value straight off the same field set — `gtd guide`'s briefing has the
-full reference); anything that greps, cuts, or `awk`s plain text is unsupported,
-and its shape may change across releases with no warning.
+`gtd next`'s plain encoding is for a human — never for scraping, and its shape
+may change across releases with no warning. `gtd next --json` is what gtd's own
+supervisor reads; it carries no promise to users, and may change in any release.
+To run a process, use `gtd drive`.
 
 ### Exit codes
 
@@ -106,27 +103,23 @@ A history written in a format this gtd does not read is a refusal like any
 other: exit `1`, with a message naming the found and supported formats (see
 [History format](./configuration.md#history-format)).
 
-A driver reads whose turn is next off `gtd next --json`'s own `kind` field
-(`capture`/`message`/`script`/`prompt`/`stalled`), never off gtd's exit code.
 Plain `gtd next` prints a status header at every kind; at `prompt` it goes to
 stderr, since stdout is exactly the agent's input.
 
 Every usage mistake — an unknown option or command, missing/extra arguments, a
 scope violation (e.g. `--cost` on a command other than `gtd land`), a bad flag
-value, a `--var` the workflow does not declare, a stdin that `gtd judge run` or
-`gtd judge answer` cannot read — is a USAGE error (`2`), never a runtime error
-(`1`): nothing was even attempted. `--help`/`--version` still exit `0`.
+value, a `--var` the workflow does not declare, a stdin that `gtd judge answer`
+cannot read — is a USAGE error (`2`), never a runtime error (`1`): nothing was
+even attempted. `--help`/`--version` still exit `0`.
 
 `--version` (`-V`) / `gtd version` and `--help` (`-h`) / `gtd help`
 short-circuit before any git or repository-state work — they run outside a repo
 and in any repo state, and print to **stdout** at exit 0. `--verbose` (`-v`) is
 not a short-circuit — it gates narration for whatever command follows (see
 [Narration and remediation](#narration-and-remediation) below). Bare `gtd` (no
-subcommand) is a usage error that exits 2 — gtd decides and prints, full stop;
-driving a loop is a driver's job, not a bundled command (see
-[Driving the loop](./driver.md#driving-the-loop)) — printing a short usage to
-**stderr**, not stdout: stdout stays byte-empty on every failure, a usage error
-included (see [Error envelope](#error-envelope) below). Any other, truly unknown
+subcommand) is a usage error that exits 2, printing a short usage to **stderr**,
+not stdout: stdout stays byte-empty on every failure, a usage error included
+(see [Error envelope](#error-envelope) below). Any other, truly unknown
 subcommand is likewise a usage error exiting 2 without touching the repository;
 its message names the nearest command when it looks like a typo of one. The
 state commands (`land`, `start`, `abandon`, `restore`, `repin`, `next`,
@@ -136,10 +129,6 @@ workflow, pending changes, and process history relative to cwd, so they refuse
 with a clear error from a subdirectory; `lsp`, `check` and `strays` are
 standalone and run from anywhere (see each command's own help entry).
 
-`guide` is described on its own above: it installs knowledge into the calling
-agent's context — including where to get a workflow, since gtd ships none — and
-writes nothing.
-
 Each long option is valid only on the commands whose help lists it; any other
 `--` option (including a typo like `--jsn`) is rejected with a usage error
 rather than silently ignored, so a mistyped flag can never degrade a JSON caller
@@ -148,11 +137,11 @@ the space-separated `--flag value` form, and `--json` takes only
 `--json=<path>`. `--` ends the options: every word after it is an argument, even
 one starting with `-`, and `--help`/`--version` after it are no short-circuit.
 
-`--model` means two things: on `gtd land` (with `--cost`) the model to record
-that cost against, on `gtd judge run` the model that answers. `--var` pins a
-process setting on `gtd start <name>` only. A duplicate `--var` name, `--var` on
-bare `gtd start`, or `--cost`/`--model` on a command they are not valid for are
-usage errors too — landing and starting are different verbs.
+`--model` (with `--cost`) names the model to record that cost against, on
+`gtd land` only. `--var` pins a process setting on `gtd start <name>` only. A
+duplicate `--var` name, `--var` on bare `gtd start`, or `--cost`/`--model` on a
+command they are not valid for are usage errors too — landing and starting are
+different verbs.
 
 ### `gtd next`'s `Next:`/`next`
 
@@ -208,36 +197,18 @@ exactly one `gtd: ` prefix: a message already authored with its own
 
 ### Schema
 
-Every JSON document a driver reads carries a top-level integer `schema`,
-currently `1`: `gtd next --json` (every beat kind), `gtd land --json`,
-`gtd judge answer --json`, `gtd judge --json` (also the string a beat carries in
-`judge`), and the script document. Bare `gtd start --json` is a bare array and
-carries none.
-
-The script document is what every other command that prints a script prints
-under `--json` — `gtd start <name>`, `gtd abandon`, `gtd restore`, `gtd repin`
-and `gtd history fetch`:
-
-```json
-{ "schema": 1, "script": "<the script, ending in one newline>" }
-```
-
-`--json=script` prints the script alone, so every command that changes anything
-is run the same way:
-
-```sh
-s=$(gtd abandon --json=script) && sh -c "$s"
-```
-
-Without `--json` these commands print the same script, and plain `gtd land` and
-`gtd judge answer` keep naming the commit instead. `gtd summary`, `gtd base` and
-`gtd check` take no `--json`: they print a prompt, a hash or findings, never a
-script, and `gtd check`'s verdict is its exit code.
+Every JSON document gtd prints carries a top-level integer `schema`, currently
+`1`: `gtd next --json` (every beat kind), `gtd land --json`,
+`gtd drive status --json`, `gtd judge answer --json`, `gtd judge --json` (also
+the string a beat carries in `judge`). The commands that write — `gtd start`,
+`gtd abandon`, `gtd restore`, `gtd repin` and `gtd history fetch` — make their
+git write themselves and, with `--json`, print `{ schema, outcome }`. Bare
+`gtd start --json` is a bare array and carries none. `gtd summary`, `gtd base`
+and `gtd check` take no `--json`.
 
 - `schema` is bumped only when a field is removed or renamed.
-- Adding a field never bumps it: a driver ignores keys it does not know.
-- `schema` is not gtd's package version. A driver installed apart from gtd
-  checks it and refuses a value it does not read.
+- Adding a field never bumps it: a reader ignores keys it does not know.
+- `schema` is not gtd's package version.
 
 ### Narration and remediation
 
@@ -269,23 +240,39 @@ hanging. The reason is the section above: stderr already has several occupants,
 narration, remediation and warnings, and a question mixed into that stream would
 deadlock a driver that never reads stderr.
 
+## Driving a process
+
+`gtd drive` runs a process. In the worktree it runs in, it runs each script
+step, hands each agent step to the agent your `config` export names (default
+`claude()`, see [Agent](./configuration.md#agent)), asks the judge at a judge
+gate (see [Judge](./configuration.md#judge)), and lands every beat itself. It
+stops when the process is idle, or at a gate that needs a person. At that gate
+`p` proceeds, `e` opens the steering file and `q` quits;
+`gtd drive proceed <commit>` and `gtd drive retry <commit>` do the same from
+another terminal, and `gtd drive status` tells whether a driver runs. A
+workspace supervisor starts `gtd drive` for you (see
+[Workspace](./workspace.md)).
+
+`gtd land` is the single-beat form: it records what the tree shows and makes the
+commit itself. `gtd next --json` is not a protocol for your own loop: gtd reads
+it for itself, and it carries no promise to users.
+
 ## Pinned processes
 
-A process runs on its pin, `.gtd/process.gtdpin`, which its
-[pin beat](driver.md#pin-and-unpin-beats) commits. The `gtd` on `PATH` looks for
-that file in the worktree, or in HEAD once the unpin beat has deleted it, and
-runs the command on the engine and workflow the pin carries, in the same Node
-process: output, exit code and signal death are the pin's. Editing
-`gtd.config.ts`, a module it imports, or upgrading gtd mid-process changes
-nothing about the process. A command that reads the rest notes the config files
-that differ from the pinned ones:
+A process runs on its pin, `.gtd/process.gtdpin`, which its pin beat commits.
+The `gtd` on `PATH` looks for that file in the worktree, or in HEAD once the
+unpin beat has deleted it, and runs the command on the engine and workflow the
+pin carries, in the same Node process: output, exit code and signal death are
+the pin's. Editing `gtd.config.ts`, a module it imports, or upgrading gtd
+mid-process changes nothing about the process. A command that reads the rest
+notes the config files that differ from the pinned ones:
 
 ```
 gtd: notice: the live config differs from the pinned one (lib/flow.ts); `gtd repin` to switch
 ```
 
-These never run on the pin: `lsp`, `guide`, `bundle`, `repin`, `help`, `version`
-and the `history` commands. `gtd version` (and `-V`) adds the pin's version:
+These never run on the pin: `lsp`, `bundle`, `repin`, `help`, `version` and the
+`history` commands. `gtd version` (and `-V`) adds the pin's version:
 `<version> (this process is pinned to gtd <version>)`. `--verbose` narrates the
 hand-over as `launcher: running the pin <path> (gtd <version>)`.
 
@@ -294,17 +281,15 @@ pin. It replays the process under the live engine and config, so it may misread
 the process.
 
 `gtd repin` switches the process to the live engine and config for good — the
-way out when its workflow needs a fix mid-process. Its script runs the pin beat
-again and lands it as `gtd(check): gtd:pin → <step>` with a `Gtd-Pin: add`
-trailer; the process rests where it was, on the new pin. When the live workflow
-no longer replays the process, the repin continues from the divergence: its
-commit carries a `Gtd-Anchor` naming the last commit the live workflow replays
-and names the step it reached there, or `gtd:unpin` when the live flow ends
-there (see
+way out when its workflow needs a fix mid-process. It runs the pin beat again
+and lands it as `gtd(check): gtd:pin → <step>` with a `Gtd-Pin: add` trailer;
+the process rests where it was, on the new pin. When the live workflow no longer
+replays the process, the repin continues from the divergence: its commit carries
+a `Gtd-Anchor` naming the last commit the live workflow replays and names the
+step it reached there, or `gtd:unpin` when the live flow ends there (see
 [Episodes, replay and divergence](configuration.md#episodes-replay-and-divergence)).
-Its script bundles into a temporary file first, so a failing `gtd bundle` leaves
-the old pin in place; if the commit itself fails,
-`git checkout HEAD -- .gtd/process.gtdpin` puts the old pin back.
+It bundles into a temporary file first, so a failing `gtd bundle` leaves the old
+pin in place.
 
 The pin's first line is plain text, `gtdpin <format> gtd <version>`, followed by
 one gzipped ES module. The format is 1. A pin in another format, or a file there
@@ -336,6 +321,50 @@ Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
+### `gtd drive`
+
+```
+Usage: gtd drive [action [commit]] [options]
+
+Run the process in this worktree until it ends or reaches a gate that needs a
+person. gtd runs each script and each agent turn itself and lands each beat; no
+workspace and no supervisor are needed. It hands over to the process's pin, so a
+fix to the driver reaches a running process only through `gtd repin`; a pin with
+no driver is refused.
+
+In a plain terminal the opening beat is landed. With --wait it is not: the
+driver waits at the gate. --proceed <commit> lands the gate only when HEAD is
+that commit, and --retry <commit> retries it. At a gate: p proceeds, e opens the
+steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops
+one step. A refused landing gets two fix turns. One driver runs for each
+worktree. Exit 0 only when the process is idle; quitting exits 130.
+
+The agent is set with the `agent` key of the `config` export in gtd.config.ts;
+without it, `claude()` runs.
+
+  gtd drive proceed <commit>   proceed from the gate at that commit
+  gtd drive retry <commit>     retry that gate
+  gtd drive quit <commit>      stop the driver
+  gtd drive status             0 when a driver runs here, 2 when none does
+
+status --working exits 0 only while a step runs; status --json prints { phase,
+commit }.
+
+A one-shot command is refused (exit 1, with the reason) when HEAD is no longer
+that commit or the driver is busy.
+
+Options:
+  --json[=<path>]     Print the JSON document, or with --json=<path> one field
+                      of it (e.g. --json=kind): a scalar bare, a list one entry
+                      per line, nothing for an absent field
+  --wait              Wait at the gate for a key or a command instead of landing
+                      the opening beat
+  --proceed=<commit>  Land the opening gate only when HEAD is <commit>
+  --retry=<commit>    Retry the opening gate only when HEAD is <commit>
+  --working           With status: exit 0 only while a step runs
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
 ### `gtd land`
 
 ```
@@ -344,12 +373,8 @@ Usage: gtd land [options]
 Record what the working tree now shows at the current step: a person's edit, an
 agent's or a check's turn, or an empty attempt when an agent changed nothing.
 
-gtd writes nothing itself. Plain output names the commit it would make;
---json=script prints the script that makes it:
-
-  s=$(gtd land --json=script) && sh -c "$s"
-
---json prints the whole document: the script, the step the process lands at, the
+Makes the commit itself and prints its outcome line. --json prints what it did:
+whether the process settled or is idle, the step the process lands at, the
 commit subject, and the recorded cost and model. A refusal exits 1.
 
 Options:
@@ -371,24 +396,21 @@ Options:
 ```
 Usage: gtd start [name] [args...] [options]
 
-Start a new process: print the script that makes its first commit, which also
-commits whatever the working tree holds. The process runs on the branch
+Start a new process: make its first commit, which also commits whatever the
+working tree holds. The process runs on the branch
 `gtd/<b>` (created, or reused when nothing on it would be lost), never on `<b>`;
 a branch already named `gtd/…` and a detached HEAD start in place.
 
 <name> is a workflow the config exports. It takes no positional args; --var pins
 one of its declared settings.
 
-  s=$(gtd start <name> --json=script) && sh -c "$s"
-
 With no <name>, list every workflow it can start. An unknown <name>, the wrong
 number of args, or a --var the workflow does not declare is a usage error (exit
 2); a process already underway is a refusal (exit 1).
 
 Options:
-  --json[=<path>]     Print { schema, script }, or with --json=script the script
-                      alone. Bare, print the list as a JSON array of { kind,
-                      name }
+  --json[=<path>]     Print { schema, outcome }: what the command did. Bare,
+                      print the list as a JSON array of { kind, name }
   --var <name>=<value>
                       Pin one of the workflow's declared settings for the new
                       process (repeatable)
@@ -400,18 +422,15 @@ Options:
 ```
 Usage: gtd abandon [options]
 
-Stop the process underway without finishing it. The printed script moves HEAD
-back to the commit the process started from, or to its last commit step, and
-keeps everything it produced as uncommitted changes, switches back to
-`<b>` and deletes `gtd/<b>`; it keeps the abandoned tip at
+Stop the process underway without finishing it. It moves HEAD back to the commit
+the process started from, or to its last commit step, and keeps everything it
+produced as uncommitted changes, switches back to `<b>` and deletes `gtd/<b>`;
+it keeps the abandoned tip at
 `refs/gtd/history/<entry>` (pushed to `historyRemote` when set). `gtd restore`
-undoes it. With no process underway the script does nothing.
-
-  s=$(gtd abandon --json=script) && sh -c "$s"
+undoes it. With no process underway it does nothing.
 
 Options:
-  --json[=<path>]     Print { schema, script }, or with --json=script the script
-                      alone
+  --json[=<path>]     Print { schema, outcome }: what the command did
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -420,14 +439,13 @@ Options:
 ```
 Usage: gtd restore [options]
 
-Bring back the process the last `gtd abandon` stopped: the printed script puts
-that process's last commit back, on a recreated `gtd/<b>` when the process ran
-on one. Refuses on a dirty working tree, when nothing was abandoned, or when
-commits made since would be lost.
+Bring back the process the last `gtd abandon` stopped: it puts that process's
+last commit back, on a recreated `gtd/<b>` when the process ran on one. Refuses
+on a dirty working tree, when nothing was abandoned, or when commits made since
+would be lost.
 
 Options:
-  --json[=<path>]     Print { schema, script }, or with --json=script the script
-                      alone
+  --json[=<path>]     Print { schema, outcome }: what the command did
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -437,21 +455,18 @@ Options:
 Usage: gtd repin [options]
 
 Switch the process underway to the live engine and workflow, the way out when
-the workflow needs a fix mid-process: the printed script runs the pin beat
-again, writing `gtd bundle`'s output to .gtd/process.gtdpin and committing that
-file alone. Always runs on the gtd on PATH, never on the pin. When the live
-workflow no longer replays the process, the commit continues from the
-divergence: a Gtd-Anchor trailer names the last commit it replays, the later
-commits stay as files only, and the process rests at the step the live workflow
-reached there. Refuses when no process is underway, when the next beat is a pin
-or unpin beat already, when an unpinned process diverges, or when the live
-workflow would continue at the default workflow's first step.
-
-  s=$(gtd repin --json=script) && sh -c "$s"
+the workflow needs a fix mid-process: it runs the pin beat again, writing
+`gtd bundle`'s output to .gtd/process.gtdpin and committing that file alone.
+Always runs on the gtd on PATH, never on the pin. When the live workflow no
+longer replays the process, the commit continues from the divergence: a
+Gtd-Anchor trailer names the last commit it replays, the later commits stay as
+files only, and the process rests at the step the live workflow reached there.
+Refuses when no process is underway, when the next beat is a pin or unpin beat
+already, when an unpinned process diverges, or when the live workflow would
+continue at the default workflow's first step.
 
 Options:
-  --json[=<path>]     Print { schema, script }, or with --json=script the script
-                      alone
+  --json[=<path>]     Print { schema, outcome }: what the command did
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -546,14 +561,11 @@ Options:
 ```
 Usage: gtd history fetch [remote] [options]
 
-Print a script that fetches every finished process kept on <remote> (default:
-origin) and reports how many arrived. gtd runs no git itself:
-
-  s=$(gtd history fetch --json=script) && sh -c "$s"
+Fetch every finished process kept on <remote> (default: origin) and report how
+many arrived.
 
 Options:
-  --json[=<path>]     Print { schema, script }, or with --json=script the script
-                      alone
+  --json[=<path>]     Print { schema, outcome }: what the command did
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -742,19 +754,6 @@ Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
-### `gtd guide`
-
-```
-Usage: gtd guide
-
-Print a self-contained briefing that teaches an agent or a person to build a gtd
-driver in any shell or runtime, and where to get a workflow — gtd ships none.
-Writes nothing.
-
-Options:
-  -v, --verbose       Narrate on stderr what gtd resolved
-```
-
 ### `gtd bundle`
 
 ```
@@ -792,39 +791,14 @@ Options:
 Usage: gtd judge answer [options]
 
 Read a verdict from stdin — one { id, answer, p } entry per pending question —
-and land it the way `gtd land` does: plain output names the commit,
---json=script prints the script. Refuses when the step declares no judge; a
-verdict that is not JSON, or names a question that was not asked, is a usage
-error (exit 2).
+and land it the way `gtd land` does: plain output is the outcome line, --json
+prints what it did. Refuses when the step declares no judge; a verdict that is
+not JSON, or names a question that was not asked, is a usage error (exit 2).
 
 Options:
   --json[=<path>]     Print the JSON document, or with --json=<path> one field
                       of it (e.g. --json=kind): a scalar bare, a list one entry
                       per line, nothing for an absent field
-  -v, --verbose       Narrate on stderr what gtd resolved
-```
-
-### `gtd judge run`
-
-```
-Usage: gtd judge run [options]
-
-Answer a judgment: read the `gtd judge --json` document from stdin and print the
-verdict [{ id, answer, p }] `gtd judge answer` reads. Needs no repository.
-
-The fixed answerer reads --answers and leaves out the questions it does not
-cover; jev asks TypeSafe ($TYPESAFE_API_KEY); llm asks the `claude` CLI on PATH.
-jev and llm exit 1, printing nothing, when they cannot answer every question. A
-stdin that is not a judgment document is a usage error (exit 2).
-
-Options:
-  --provider=<name>   The answerer: fixed, jev or llm (default:
-                      $GTD_JUDGE_PROVIDER, then ~/.config/gtd/judge.json, then
-                      jev when $TYPESAFE_API_KEY is set, else llm)
-  --answers=<path>    With --provider fixed: a JSON verdict file [{ id, answer,
-                      p }] (default: $GTD_JUDGE_ANSWERS, inline JSON)
-  --model=<name>      The claude model the llm answerer uses (default:
-                      $GTD_JUDGE_MODEL, then judge.json, then sonnet)
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -858,7 +832,7 @@ Usage: gtd check <file> [options]
 Read <file> as widgets and print each structural finding on a line of its own;
 exits 1 when there are any, or when <file> does not exist. --write first
 rewrites <file> in its canonical form. Reads no workflow and runs from any
-directory — emitted landing scripts call it.
+directory — gtd calls it when it lands a steering file.
 
 Options:
   --write             Rewrite <file> in its canonical form before checking it

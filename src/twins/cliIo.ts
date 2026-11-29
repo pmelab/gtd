@@ -1,6 +1,6 @@
 import type { CliIo, ToolCommands } from "../cli/index.js"
 import type { InMemRepo } from "./InMemRepo.js"
-import { testLayers } from "./Layers.js"
+import { testLayers, type CommandTable } from "./Layers.js"
 
 export interface CapturedCliResult {
   readonly stdout: string
@@ -17,6 +17,8 @@ export const makeCapturingCliIo = (
   stdin = "",
   /** The working directory gtd sees; `testLayers`' default when absent. */
   root?: string,
+  /** The commands a script a command runs may name. */
+  commands?: CommandTable,
 ): { readonly io: CliIo; readonly result: () => CapturedCliResult } => {
   let stdout: Buffer = Buffer.alloc(0)
   let stderr = ""
@@ -42,6 +44,7 @@ export const makeCapturingCliIo = (
         tools,
         stdin,
         ...(root !== undefined ? { root } : {}),
+        ...(commands !== undefined ? { commands } : {}),
       }),
   }
   return {

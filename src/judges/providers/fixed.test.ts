@@ -38,7 +38,7 @@ describe("fixed provider", () => {
   })
 
   it("rejects when neither source is present", async () => {
-    await expect(run({ env: {} }, ["a"])).rejects.toThrow(/gtd judge run.*--answers/)
+    await expect(run({ env: {} }, ["a"])).rejects.toThrow(/gtd judge.*--answers/)
   })
 
   it.each([

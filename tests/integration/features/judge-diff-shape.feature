@@ -81,13 +81,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(agent): naive → shape"
-    And a file "answers.json" with:
+    When I run gtd with args "judge answer" and stdin:
       """
       [{"id":"shape","answer":"<answer>","p":<p>}]
-      """
-    When I run in the shell:
-      """
-      gtd judge --json | gtd judge run --provider fixed --answers answers.json | gtd judge answer --json=script | sh
       """
     Then it succeeds
     And the last commit subject is "gtd(judge): shape → <target>"
@@ -184,13 +180,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       """
     When I run gtd land
     Then it succeeds
-    And a file "answers.json" with:
+    When I run gtd with args "judge answer" and stdin:
       """
       [{"id":"shape","answer":"land","p":0.9}]
-      """
-    When I run in the shell:
-      """
-      gtd judge --json | gtd judge run --provider fixed --answers answers.json | gtd judge answer --json=script | sh
       """
     Then it succeeds
     And the last commit subject is "gtd(judge): shape → refactoring"

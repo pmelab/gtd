@@ -1,6 +1,6 @@
 import { Given, Then, When } from "quickpickle"
 import assert from "node:assert"
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -29,7 +29,7 @@ Given("gtd lands {string}", async (world: GtdWorld, subject: string) => {
 })
 
 Given("gtd lands {string} judging:", async (world: GtdWorld, subject: string, verdict: string) => {
-  await world.runGtdJudgeAnswerWithStdin(String(verdict))
+  await world.runGtdWithStdin(String(verdict), "judge", "answer")
   expectSubject(world, subject)
 })
 
@@ -97,18 +97,6 @@ When(
     await world.runGtd(...args.split(" "), hashOf(world, name).slice(0, count))
   },
 )
-
-When("I run gtd with args {string} piped to sh", async (world: GtdWorld, args: string) => {
-  assert.strictEqual(world.tier, "live", "this step needs an @live scenario")
-  await world.runGtd(...args.split(" "))
-  assert.strictEqual(world.lastResult.exitCode, 0, `gtd ${args} failed: ${world.lastResult.stderr}`)
-  const r = spawnSync("sh", [], {
-    cwd: world.repoDir,
-    input: world.lastResult.stdout,
-    encoding: "utf-8",
-  })
-  world.lastResult = { exitCode: r.status ?? 1, stdout: r.stdout, stderr: r.stderr }
-})
 
 // Empty when the tree is already clean: the step is a named marker commit.
 Given("the working tree is committed as {string}", (world: GtdWorld, message: string) => {

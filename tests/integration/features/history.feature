@@ -92,10 +92,10 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
   Scenario: an empty list hints at gtd history fetch and still succeeds
     When I run gtd with args "history list"
     Then it succeeds
-    And stdout contains "gtd history fetch | sh"
+    And stdout contains "run gtd history fetch to pull them"
 
   @live
-  Scenario: gtd abandon keeps the abandoned tip at a history ref
+  Scenario: gtd abandon keeps the abandoned tip under a history ref
     Given a file "NOTE.md" with:
       """
       Build a thing.
@@ -176,7 +176,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And I run the unpin beat
     When I run in the shell:
       """
-      ref=$(git for-each-ref --format='%(refname)' refs/gtd/history/)
+      ref="refs/gtd/history/$(git rev-parse entry)"
       git log -1 --format=%B "$ref" | sed 's/^Gtd-Version: .*/Gtd-Version: 0.0.1 (dev)/' > "$(git rev-parse --git-dir)/gtd-msg"
       git update-ref "$ref" "$(git commit-tree "$ref^{tree}" -p "$ref^" -F "$(git rev-parse --git-dir)/gtd-msg")"
       """
@@ -223,8 +223,8 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     Given the scenario continues in a fresh clone of remote "origin"
     When I run gtd with args "history list"
     Then it succeeds
-    And stdout contains "gtd history fetch | sh"
-    When I run gtd with args "history fetch" piped to sh
+    And stdout contains "run gtd history fetch to pull them"
+    When I run gtd with args "history fetch"
     Then it succeeds
     And stdout contains "1 history refs arrived"
     When I run gtd with args "history show feat/thing"

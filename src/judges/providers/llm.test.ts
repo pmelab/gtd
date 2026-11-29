@@ -66,17 +66,15 @@ describe("toLlmVerdicts", () => {
     ])
   })
   it("rejects non-JSON, claude errors, and a non-object structured_output", () => {
-    expect(() => toLlmVerdicts(ask, "x")).toThrow(
-      "gtd judge run: unreadable claude response: not JSON",
-    )
+    expect(() => toLlmVerdicts(ask, "x")).toThrow("gtd judge: unreadable claude response: not JSON")
     expect(() =>
       toLlmVerdicts(ask, JSON.stringify({ is_error: true, result: "rate limited" })),
-    ).toThrow(/gtd judge run: .*rate limited/)
+    ).toThrow(/gtd judge: .*rate limited/)
     expect(() => toLlmVerdicts(ask, envelope("s"))).toThrow(/unreadable claude response/)
   })
   it("collects missing ids in question order", () => {
     expect(() => toLlmVerdicts(ask, envelope({ c: good.c }))).toThrow(
-      "gtd judge run: claude answered 1 of 3 questions; missing n, s",
+      "gtd judge: claude answered 1 of 3 questions; missing n, s",
     )
   })
   it.each([
@@ -86,7 +84,7 @@ describe("toLlmVerdicts", () => {
     ["p null", { n: { answer: "yes", p: null } }],
   ])("fails naming the id: %s", (_, out) => {
     expect(() => toLlmVerdicts(ask, envelope({ c: good.c, s: good.s, ...out }))).toThrow(
-      /gtd judge run: .*"(n|s)"/,
+      /gtd judge: .*"(n|s)"/,
     )
   })
 })
@@ -123,18 +121,18 @@ describe("llm answerer", () => {
   it("fails when claude is missing from PATH", async () => {
     await expect(
       llm({ io, env: { PATH: tmpdir() + "/nope" }, cwd: tmpdir() })(ask, {}),
-    ).rejects.toThrow("gtd judge run: --provider llm needs `claude` on PATH")
+    ).rejects.toThrow("gtd judge: provider llm needs `claude` on PATH")
   })
   it("fails on a non-zero exit with stderr", async () => {
     const dir = shim("echo boom >&2; exit 3")
     await expect(
       llm({ io, env: { PATH: `${dir}:/bin:/usr/bin` }, cwd: tmpdir() })(ask, {}),
-    ).rejects.toThrow("gtd judge run: claude exited 3: boom")
+    ).rejects.toThrow("gtd judge: claude exited 3: boom")
   })
   it("kills the child past the timeout", async () => {
     const dir = shim("sleep 5")
     await expect(
       llm({ io, env: { PATH: `${dir}:/bin:/usr/bin` }, cwd: tmpdir(), timeoutMs: 100 })(ask, {}),
-    ).rejects.toThrow(/gtd judge run: claude timed out/)
+    ).rejects.toThrow(/gtd judge: claude timed out/)
   })
 })

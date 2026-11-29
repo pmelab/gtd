@@ -37,7 +37,7 @@ describe("the core bundle", () => {
     expect(units).not.toContain("src/lsp/")
   })
 
-  // `gtd judge run` decides verdicts, and verdicts decide the path.
+  // the judge decides verdicts, and verdicts decide the path.
   it("carries the judges", () => {
     expect(units).toContain("src/judges/")
   })
