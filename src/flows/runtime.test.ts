@@ -279,7 +279,6 @@ describe("workflow()", () => {
       steering: { ".gtd/A.md": "qa" },
       skills: { build: ["x"] },
       access: () => ({ build: { write: [] } }),
-      doors: { hot: { args: [{ name: "x" }] } },
       base: () => undefined,
       summary: () => "s",
     })

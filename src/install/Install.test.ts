@@ -9,10 +9,9 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
-import { EDIT_COMMAND, DOOR_COMMAND, MINIMAL_DRIVER, renderBriefing } from "./Install.js"
+import { EDIT_COMMAND, MINIMAL_DRIVER, renderBriefing } from "./Install.js"
 
-const SUITE_PATHS = ["gtd-build", "gtd-edit", "gtd-door"]
-const SUPERSEDED_PATHS = ["gtd-fix", "gtd-review"]
+const SUITE_PATHS = ["gtd-build", "gtd-edit"]
 
 const _require = createRequire(import.meta.url)
 const GTD_VERSION: string = (_require("../../package.json") as { version: string }).version
@@ -151,24 +150,11 @@ describe("renderBriefing", () => {
     expect(EDIT_COMMAND).not.toMatch(/jq/)
   })
 
-  it("names all three default command paths, and no longer the superseded pair as suite members", () => {
+  it("names both default command paths and no door", () => {
     const briefing = renderBriefing()
     expect(briefing).toContain("~/.local/bin/gtd-build")
     expect(briefing).toContain("~/.local/bin/gtd-edit")
-    expect(briefing).toContain("~/.local/bin/gtd-door")
-    expect(briefing).not.toContain("~/.local/bin/gtd-review")
-    expect(briefing).not.toContain("~/.local/bin/gtd-fix")
-  })
-
-  it("contains the door invocation, exec'ing the loop", () => {
-    const briefing = renderBriefing()
-    expect(briefing).toContain('gtd start "$@"')
-    expect(briefing).toMatch(/bare `gtd start` lists/i)
-    expect(briefing).toMatch(/exec.{0,20}GTD_BUILD/s)
-  })
-
-  it("states the door command execs the RESOLVED loop path, not the literal string gtd-build", () => {
-    expect(renderBriefing()).toMatch(/RESOLVED.{0,60}gtd-build.{0,80}never the literal string/is)
+    expect(briefing).not.toMatch(/door/i)
   })
 
   it("names plannerModel/coderModel, their defaults, and states they are opaque hints", () => {
@@ -190,9 +176,8 @@ describe("renderBriefing", () => {
     expect(briefing).toMatch(/NOT into.{0,20}gtd\.config\.ts/is)
   })
 
-  it("states gtd-door inherits exports only via exec, and GTD_* is highest precedence", () => {
+  it("states GTD_* is highest precedence", () => {
     const briefing = renderBriefing()
-    expect(briefing).toMatch(/gtd-door.{0,20}inherits.{0,60}exports only because it.{0,10}exec/is)
     expect(briefing).toMatch(/GTD_\*.{0,40}highest-precedence/is)
   })
 
@@ -216,19 +201,19 @@ describe("renderBriefing", () => {
 })
 
 describe("REINSTALL", () => {
-  it("comes after all three command subsections, and before PREREQUISITES", () => {
+  it("comes after both command subsections, and before PREREQUISITES", () => {
     const briefing = renderBriefing()
-    const fixIndex = briefing.lastIndexOf("### `gtd-door")
-    const reinstallIndex = briefing.indexOf("read each of the three suite paths")
+    const fixIndex = briefing.lastIndexOf("### `gtd-edit")
+    const reinstallIndex = briefing.indexOf("read each of the two suite paths")
     const prereqIndex = briefing.indexOf("## Prerequisites and portability")
     expect(fixIndex).toBeGreaterThan(-1)
     expect(reinstallIndex).toBeGreaterThan(fixIndex)
     expect(prereqIndex).toBeGreaterThan(reinstallIndex)
   })
 
-  it("instructs reading each of the three suite paths before writing anything", () => {
+  it("instructs reading each of the two suite paths before writing anything", () => {
     const briefing = renderBriefing()
-    expect(briefing).toMatch(/read each of the three suite paths.{0,40}before writing/is)
+    expect(briefing).toMatch(/read each of the two suite paths.{0,40}before writing/is)
     for (const name of SUITE_PATHS) expect(briefing).toContain(name)
   })
 
@@ -272,16 +257,9 @@ describe("REINSTALL", () => {
     expect(briefing).toMatch(/every.{0,20}re-install.{0,40}report(s|ing)? drift/is)
   })
 
-  it("scopes the check to exactly the three suite paths, plus the superseded pair", () => {
+  it("scopes the check to exactly the two suite paths", () => {
     const briefing = renderBriefing()
-    expect(briefing).toMatch(/exactly the three suite paths/i)
-  })
-
-  it("names gtd-fix and gtd-review as superseded by gtd-door, and asks before removing them", () => {
-    const collapsed = renderBriefing().replace(/\s+/g, " ")
-    for (const name of SUPERSEDED_PATHS) expect(collapsed).toContain(`\`${name}\``)
-    expect(collapsed).toMatch(/superseded by `gtd-door`/)
-    expect(collapsed).toMatch(/ask before removing it/i)
+    expect(briefing).toMatch(/exactly the two suite paths/i)
   })
 
   it("never names gtd-loop as something to read, diff, delete, or remove", () => {
@@ -312,7 +290,7 @@ describe("REINSTALL", () => {
 describe("EDITOR_INTEGRATION", () => {
   it("comes after the command suite and before PREREQUISITES", () => {
     const briefing = renderBriefing()
-    const fixIndex = briefing.lastIndexOf("### `gtd-door")
+    const fixIndex = briefing.lastIndexOf("### `gtd-edit")
     const editorIndex = briefing.indexOf("## Editor integration")
     const prereqIndex = briefing.indexOf("## Prerequisites and portability")
     expect(fixIndex).toBeGreaterThan(-1)
@@ -389,41 +367,5 @@ describe("EDITOR_INTEGRATION", () => {
     const briefing = renderBriefing()
     expect(briefing).toMatch(/malformed existing.{0,40}config.{0,120}stop-and-report/is)
     expect(briefing).toMatch(/leave it untouched/i)
-  })
-})
-
-describe("DOOR_COMMAND", () => {
-  it("is POSIX sh with no jq or bashisms", () => {
-    expect(DOOR_COMMAND).toMatch(/^#!\/usr\/bin\/env sh\n/)
-    expect(DOOR_COMMAND).toContain("set -eu")
-    expect(DOOR_COMMAND).not.toMatch(/jq/)
-  })
-
-  it("carries GTD_BUILD at top and execs it as the last line", () => {
-    expect(DOOR_COMMAND).toMatch(
-      /^#!\/usr\/bin\/env sh\nset -eu\nGTD_BUILD=~\/\.local\/bin\/gtd-build\n/,
-    )
-    expect(DOOR_COMMAND.trimEnd().endsWith('exec "$GTD_BUILD"')).toBe(true)
-  })
-
-  it("cds to the repository root before any gtd call", () => {
-    const cdIndex = DOOR_COMMAND.indexOf('cd "$(git rev-parse --show-toplevel)"')
-    const gtdIndex = DOOR_COMMAND.indexOf("gtd start")
-    expect(cdIndex).toBeGreaterThan(-1)
-    expect(gtdIndex).toBeGreaterThan(cdIndex)
-  })
-
-  it("hands every argument to gtd start", () => {
-    expect(DOOR_COMMAND).toContain('gtd start "$@"')
-  })
-
-  it("captures the emitted script via command substitution, never a pipe into sh", () => {
-    expect(DOOR_COMMAND).toContain('script="$(gtd start "$@")"')
-    expect(DOOR_COMMAND).toContain('sh -c "$script"')
-    expect(DOOR_COMMAND).not.toMatch(/gtd start[^\n]*\|\s*sh/)
-  })
-
-  it("prints usage to stderr and exits 2 when no name is given", () => {
-    expect(DOOR_COMMAND).toMatch(/usage: gtd-door <name> \[args\.\.\.\]" >&2\n\s*exit 2/)
   })
 })

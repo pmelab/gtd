@@ -80,17 +80,13 @@ Feature: gtd guide — the driver-building briefing, and where to get a workflow
     Then it fails
 
   @inmem
-  Scenario: the briefing installs one gtd-door script beside gtd-build and gtd-edit, and supersedes gtd-fix and gtd-review
+  Scenario: the briefing installs gtd-build and gtd-edit and names no door
     Given a test project
     When I run gtd with args "guide"
     Then it succeeds
-    And stdout contains "~/.local/bin/gtd-door"
-    And stdout contains "script=\"$(gtd start \"$@\")\""
-    And stdout contains "usage: gtd-door <name> [args...]"
-    And stdout does not contain "~/.local/bin/gtd-review"
-    And stdout does not contain "~/.local/bin/gtd-fix"
-    And stdout contains "superseded by `gtd-door`"
-    And stdout contains "ask before removing it"
+    And stdout contains "~/.local/bin/gtd-build"
+    And stdout contains "~/.local/bin/gtd-edit"
+    And stdout does not contain "door"
 
   @inmem
   Scenario: the briefing names every field the current gtd next --json payload carries (drift guard)

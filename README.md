@@ -394,24 +394,22 @@ coding agent:
 ```
 
 It prints a self-contained briefing that teaches the agent to set the project
-up, build four commands for itself in whatever shell or runtime it runs, and ask
+up, build two commands for itself in whatever shell or runtime it runs, and ask
 you what you want before it starts driving. You get one prompt to paste, not a
-state name to choose. The four commands: **`gtd-build`** drives beats until the
+state name to choose. The two commands: **`gtd-build`** drives beats until the
 process rests; **`gtd-edit`** opens the steering file the process is waiting on
-right now — falling back to `.gtd/TODO.md` when the resting state declares none;
-**`gtd-door <name> [args...]`** starts a process through one of the doors a bare
-`gtd start` lists and drives it. The `.gtd/TODO.md` fallback is also how you
-begin: on a clean repository the edit command opens the empty `.gtd/TODO.md`,
-and whatever you write there is the first sketch the whole process gets planned
-from. As a final step, if it finds an LSP-capable editor, the briefing also
-offers to wire up live diagnostics and review actions in it — asking first and
-naming the exact file, and merging rather than overwriting your editor's config.
-That editor integration also answers the steering file's widgets with code
-actions, adds an annotation — a footnote for the next agent turn — with one code
-action, landing the cursor in the new, empty note ready to type, and jumps
-between a footnote's marker and its note both ways. In a review checklist, a
-`./path#42-70` hunk pointer is also a clickable link straight to that file and
-range, no go-to-definition required.
+right now — falling back to `.gtd/TODO.md` when the resting state declares none.
+The `.gtd/TODO.md` fallback is also how you begin: on a clean repository the
+edit command opens the empty `.gtd/TODO.md`, and whatever you write there is the
+first sketch the whole process gets planned from. As a final step, if it finds
+an LSP-capable editor, the briefing also offers to wire up live diagnostics and
+review actions in it — asking first and naming the exact file, and merging
+rather than overwriting your editor's config. That editor integration also
+answers the steering file's widgets with code actions, adds an annotation — a
+footnote for the next agent turn — with one code action, landing the cursor in
+the new, empty note ready to type, and jumps between a footnote's marker and its
+note both ways. In a review checklist, a `./path#42-70` hunk pointer is also a
+clickable link straight to that file and range, no go-to-definition required.
 
 ### The workflow
 
@@ -439,8 +437,8 @@ The workflow itself is a plain async TypeScript function, and the
 `feature({ testCommand: "npm run ci" })` — whose options gtd validates when it
 loads the config: a misspelled or mistyped one fails every command, naming the
 workflow, the key and what was expected. `gtd start` lists the workflows your
-config exports and the doors they bring, and `gtd start <name> [args...]` starts
-one by name; a door named like a workflow wins. See
+config exports, and `gtd start <name> [--var <key>=<value>]` starts one by name,
+pinning the settings its `defaults` declare. See
 [Configuration](https://github.com/pmelab/gtd/blob/main/docs/configuration.md) —
 and remember gtd evaluates that file on every command. A shared workflow package
 bundling its own `@pmelab/gtd` is checked against the running gtd and refused,

@@ -27,7 +27,6 @@ import {
   type PendingChange,
   type StateName,
 } from "../workflow/index.js"
-import type { Door } from "../flows/index.js"
 import {
   resolveSession,
   beatDocument,
@@ -188,7 +187,7 @@ export type Command =
     }
   | {
       readonly kind: "start"
-      /** A door or a workflow; absent lists both. */
+      /** A workflow; absent lists them. */
       readonly name?: string
       readonly args: readonly string[]
       readonly vars: Readonly<Record<string, string>>
@@ -673,48 +672,7 @@ const listingCommitted = (script: string, changes: readonly PendingChange[]): st
   return at === -1 ? script : `${script.slice(0, at)}\n\n${listing}${script.slice(at)}`
 }
 
-const doorSynopsis = (name: string, door: Door): string =>
-  [
-    name,
-    ...(door.args ?? []).map((arg) => (arg.optional === true ? `[${arg.name}]` : `<${arg.name}>`)),
-  ].join(" ")
-
-/** A door's start: its args mapped to process settings, `extra` (`--var`) pinned on top. */
-const startThroughDoor = (
-  name: string,
-  door: Door,
-  args: readonly string[],
-  extra: Readonly<Record<string, string>>,
-  json: JsonMode,
-  out: ArtifactOut,
-): Effect.Effect<void, Error, CommandRequirements> =>
-  Effect.gen(function* () {
-    const label = `gtd start ${name}`
-    const declared = door.args ?? []
-    const required = declared.filter((arg) => arg.optional !== true).length
-    if (args.length < required || args.length > declared.length) {
-      return yield* Effect.fail(
-        new GtdUsageError(
-          `${label}: ${args.length < required ? "missing" : "too many"} arguments — usage: gtd start ${doorSynopsis(name, door)}`,
-        ),
-      )
-    }
-    const named: Record<string, string | undefined> = {}
-    declared.forEach((arg, i) => {
-      named[arg.name] = args[i]
-    })
-    const vars = yield* Effect.try({
-      try: () => door.vars?.(named) ?? {},
-      catch: (e) => new Error(`${label}: ${e instanceof Error ? e.message : String(e)}`),
-    })
-    yield* startWorkflow(door.workflow, { ...vars, ...extra }, json, out, label)
-  })
-
-/**
- * `gtd start <name> [args…]`: a door when `<name>` is one — so a door shadows
- * the workflow it shares a name with — else a workflow, which takes no args.
- * No name lists both.
- */
+/** `gtd start <name> [--var k=v]`: a workflow, which takes no positional args. No name lists them. */
 const runStartCommand = (
   command: Extract<Command, { kind: "start" }>,
   json: JsonMode,
@@ -725,64 +683,39 @@ const runStartCommand = (
     if (name === undefined) return yield* runStartListCommand(json, out)
     const label = `gtd start ${name}`
     const config = yield* (yield* ConfigService).load
-    const door = config.doors.get(name)
-    if (door !== undefined) {
-      return yield* startThroughDoor(name, door, args, vars, json, out)
-    }
     if (config.workflowNamed(name) === undefined) {
       return yield* Effect.fail(
         new GtdUsageError(
-          `${label}: no workflow or door is named "${name}" — run \`gtd start\` to list them`,
+          `${label}: no workflow is named "${name}" — run \`gtd start\` to list them`,
         ),
       )
     }
     if (args.length > 0) {
       return yield* Effect.fail(
         new GtdUsageError(
-          `${label}: too many arguments — a workflow takes none, only --var <name>=<value>; got: ${args.join(", ")}`,
+          `${label}: too many arguments — a workflow takes none — pass settings with --var <name>=<value>; got: ${args.join(", ")}`,
         ),
       )
     }
     yield* startWorkflow(name, { ...vars }, json, out, label)
   })
 
-/**
- * Bare `gtd start`: every workflow startable by name, then every door — plain
- * lines, or one JSON array. A workflow a door shadows is left out: its name
- * opens the door.
- */
+/** Bare `gtd start`: every workflow startable by name — plain lines, or one JSON array. */
 const runStartListCommand = (
   json: JsonMode,
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
     const config = yield* (yield* ConfigService).load
-    const workflows = [...config.workflowNames].filter((name) => !config.doors.has(name)).sort()
-    const doors = [...config.doors]
-    const document = [
-      ...workflows.map((name) => ({ kind: "workflow", name })),
-      ...doors.map(([name, door]) => ({
-        kind: "door",
-        name,
-        workflow: door.workflow,
-        args: (door.args ?? []).map((arg) => ({
-          name: arg.name,
-          optional: arg.optional === true,
-        })),
-      })),
-    ]
+    const workflows = [...config.workflowNames].sort()
+    const document = workflows.map((name) => ({ kind: "workflow", name }))
     if (yield* writeJson(json, out, document)) return
     if (document.length === 0) {
       yield* (yield* Narrator).warn(
-        "gtd start: this config exports no workflow besides its default, which an ordinary start runs, and no door",
+        "gtd start: this config exports no workflow besides its default, which an ordinary start runs",
       )
     }
-    out.write(
-      [
-        ...workflows.map((name) => `workflow ${name}\n`),
-        ...doors.map(([n, d]) => `door ${doorSynopsis(n, d)} → ${d.workflow}\n`),
-      ].join(""),
-    )
+    out.write(workflows.map((name) => `workflow ${name}\n`).join(""))
   })
 
 /**

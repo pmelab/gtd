@@ -40,7 +40,6 @@ export {
   type AgentOptions,
   type Change,
   type Changes,
-  type Door,
   type Flow,
   type Human,
   type HumanOptions,
@@ -74,7 +73,6 @@ export {
   type WidgetHunk,
   type WidgetKind,
   type WorkflowBase,
-  type WorkflowDoors,
   type WorkflowOptions,
 } from "./runtime.js"
 export {

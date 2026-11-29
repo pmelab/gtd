@@ -193,7 +193,7 @@ Given("the working tree is committed with message:", (world: GtdWorld, message: 
 
 // The same, with `token` in the message replaced by a marked commit's hash —
 // history another gtd wrote names commits (`Gtd-Review-Base:`) this scenario
-// only creates at run time. Empty when the tree is clean, like a door's opening.
+// only creates at run time. Empty when the tree is clean, like a start's opening.
 Given(
   "the working tree is committed with the hash of {string} substituted for {string} in message:",
   (world: GtdWorld, name: string, token: string, rawMessage: string) => {

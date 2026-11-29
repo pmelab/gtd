@@ -16,14 +16,14 @@ repository root exports **workflows** — each an async flow wrapped in
 awaiting **steps** built from `@pmelab/gtd/flows`; the `default` export is the
 ordinary start and may be a plain flow. Any other exported function is a plain
 helper. A workflow's options — `defaults` (process settings), `envDefaults`
-(environment settings), `summary`, `base`, `steering`, `skills`, `access`,
-`doors` — go in `workflow(flow, { … })` or a factory build, never in file-level
-exports: exporting one of those names fails the load. `workflow()` returns a new
-function and leaves `flow` untouched, so an already-wrapped flow (one a library
-exports) can be wrapped again: `workflow(libraryFlow, { … })` — its options
-replace the library's, nothing is merged. Every step is a commit; gtd finds
-where a process rests by **replaying** the flow over the episode's commits, so
-the git history IS the state and nothing is stored anywhere else.
+(environment settings), `summary`, `base`, `steering`, `skills`, `access` — go
+in `workflow(flow, { … })` or a factory build, never in file-level exports:
+exporting one of those names fails the load. `workflow()` returns a new function
+and leaves `flow` untouched, so an already-wrapped flow (one a library exports)
+can be wrapped again: `workflow(libraryFlow, { … })` — its options replace the
+library's, nothing is merged. Every step is a commit; gtd finds where a process
+rests by **replaying** the flow over the episode's commits, so the git history
+IS the state and nothing is stored anywhere else.
 
 Your job is to produce or edit that module so it loads cleanly and does what the
 user wants. Driving a workflow once it exists is a separate concern — that is
@@ -132,10 +132,11 @@ copies under the same names.
   the flow's first step on an ordinary start — that step is where a finished
   process waits (typically a `human("idle", …)` step).
 - `gtd start <name>` starts a process on the exported workflow `<name>` (an
-  unknown name is a usage error), or through a door `<name> [args]`; bare
-  `gtd start` lists both. A workflow's `doors` option maps a door name to
-  `{ args?, vars? }`. A `base: (workflow, vars) => commitish | undefined` option
-  fixes a started process's diff base (blank = default-branch merge-base).
+  unknown name is a usage error; positional args are refused); bare `gtd start`
+  lists them. A workflow that needs a setting declares it in `defaults` and
+  calls `refuse(…)` while it is blank. A
+  `base: (workflow, vars) => commitish | undefined` option fixes a started
+  process's diff base (blank = default-branch merge-base).
   `--var <name>=<value>` only pins process settings: names the workflow's
   `defaults` declare — never an environment setting.
 

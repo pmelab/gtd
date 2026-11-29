@@ -580,17 +580,6 @@ When(
   },
 )
 
-When("gtd opens door {string}", async (world: TestkitWorld, door: string) => {
-  await world.repo().door(door)
-})
-
-When(
-  "gtd opens door {string} with {string}",
-  async (world: TestkitWorld, door: string, list: string) => {
-    await world.repo().door(door, ...args(list))
-  },
-)
-
 When("gtd lands", async (world: TestkitWorld) => {
   await world.repo().land()
 })
@@ -602,13 +591,6 @@ When("the process is driven", async (world: TestkitWorld) => {
 When("the process is driven leniently", async (world: TestkitWorld) => {
   await world.drive({ strict: false })
 })
-
-Then(
-  "opening door {string} is refused with {string}",
-  outcome(async (world, door: string, message: string) => {
-    await refusedWith(world.repo().door(door), message)
-  }),
-)
 
 Then(
   "starting workflow {string} with {string} is refused with {string}",

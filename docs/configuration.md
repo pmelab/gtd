@@ -94,7 +94,6 @@ fails the load:
   [Workflows](#workflows))
 - `skills` and `access` — per-scope skill lists and file access (see
   [Skills](#skills) and [File access](#file-access))
-- `doors` — named shortcuts onto the workflow (see [Doors](#doors))
 
 A plain default export takes none of them: wrap it in `workflow(flow, options)`
 to give it any. Earlier versions read these as file-level exports
@@ -107,8 +106,8 @@ gtd: config:
 ```
 
 `@pmelab/gtd/flows` types the options: `WorkflowOptions` as a whole, and
-`Steering`, `SkillsExport`, `AccessExport`, `Summary`, `WorkflowDoors` and
-`WorkflowBase` one by one.
+`Steering`, `SkillsExport`, `AccessExport`, `Summary` and `WorkflowBase` one by
+one.
 
 gtd resolves every `@pmelab/gtd/*` subpath but the testkit's (see
 [Entrypoints](https://github.com/pmelab/gtd/blob/main/README.md#entrypoints)),
@@ -493,11 +492,9 @@ export const greeter = defineWorkflow(
 ```
 
 The build may also return the keys `workflow(flow, options)` takes (see
-[Shape](#shape)): `doors`, keyed by door name, each a door without its
-`workflow` (see [Doors](#doors)); `base(workflow, vars)`, the workflow's diff
-base; and `skills`, `access`, `steering` and `summary`, so
-`export default feature()` alone is a whole config. A key it does not know fails
-the load.
+[Shape](#shape)): `base(workflow, vars)`, the workflow's diff base; and
+`skills`, `access`, `steering` and `summary`, so `export default feature()`
+alone is a whole config. A key it does not know fails the load.
 
 Read a setting through `settings`/`envSettings` in flow code when `--var` or
 `GTD_<NAME>` should reach it; an option read straight from `options` is fixed by
@@ -523,7 +520,7 @@ schema that transforms (trims, lowercases) or constrains a setting does not bind
 them. Keep the schema a plain check.
 
 `workflow()` and a factory build take the same options and are checked alike, so
-a plain flow needs no factory to declare settings, doors or a base.
+a plain flow needs no factory to declare settings or a base.
 
 Awaiting a factory's call inside a composed flow throws — compose the plain
 flows it is built from instead.
@@ -667,44 +664,34 @@ error (exit 2). Every process setting is recorded as a `Gtd-Var:` trailer on the
 process's first commit and stays in force for the whole process (see
 [Settings](#settings)).
 
-### Doors
+### Starting by name
 
-A door is a named shortcut for starting a workflow, so a person (or a driver)
-types `gtd start audit main` instead of
-`gtd start review --var reviewBase=main`. A workflow declares its doors in its
-`doors` option — `workflow(flow, { doors })` or a factory build — mapping each
-door name (`[a-z][a-z0-9-]*`) to:
+`gtd start <name> --var <key>=<value>` starts the workflow exported as `<name>`
+with the setting pinned, so a person (or a driver) types
+`gtd start review --var reviewBase=main`. Positional args after the name are a
+usage error (exit 2) that points at `--var`. Bare `gtd start` lists the
+workflows; `gtd start --json` prints them as data for a driver to offer.
+
+A workflow that needs a setting declares it in `defaults` with a blank value and
+calls `refuse(message)` when the setting is still blank, naming the `--var` to
+pass:
 
 ```ts
-export const review = workflow(reviewFlow, {
-  defaults: { reviewBase: "" },
-  doors: {
-    audit: {
-      args: [{ name: "since", optional: true }],
-      vars: ({ since }) => (since === undefined ? {} : { reviewBase: since }),
-    },
+export const review = workflow(
+  async () => {
+    if (settings.prNumber === "")
+      refuse(
+        "gtd start review: pass the PR number with --var prNumber=<number>",
+      )
+    // …
   },
-})
+  { defaults: { prNumber: "" } },
+)
 ```
 
-A door starts whatever name the config exports its workflow under. `args` is a
-static list of positional arguments (required ones first); `vars` is a pure
-function of the args returning a record of process settings — no git runs while
-it is evaluated. A config offers only the doors of the workflows it exports.
-
-A config's doors are those of every workflow it exports. A door several exported
-workflows build belongs to the one exported under the door's own name (the
-others build none, whatever the order); when none is, no workflow builds that
-door and loading warns (`gtd: warning: …` on every command that loads the
-config) until one of them is exported under that name. A door named like a
-workflow it does not start takes `gtd start <name>` from that workflow, and
-loading warns about it.
-
-`gtd start <door> [args...]` starts the process (printing the same script
-`gtd start <workflow>` does); the wrong number of args is a usage error (exit
-2). Bare `gtd start` lists every workflow and door — a workflow a door shadows
-only as that door, since its name opens the door; `gtd start --json` prints them
-as data for a driver to offer.
+`gtd start review` then refuses to start. A workflow that passes the
+positional-shortcut option of earlier versions fails the load; pass the setting
+with `--var` instead.
 
 ### Episodes, replay and divergence
 

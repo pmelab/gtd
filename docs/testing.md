@@ -213,13 +213,13 @@ not fit the questions fails the drive, echoing what was sent and the shape
 expected.
 
 The repository is also driven by hand: `repo.start(name, ...args)` (what
-`gtd start` does: a door of that name, or else the workflow; `repo.door` is the
-same), `repo.land()`, `repo.next()` and `repo.gtd(...args)`. It is read with
-`repo.read(path)`, `repo.show(ref, path)`, `repo.subjects()`, `repo.messages()`
-and `repo.hashes()`, and changed outside a process with `repo.write`,
-`repo.remove` and `repo.commit(message)`. `repo.commits()` lists every commit,
-oldest first, as `{ hash, subject, message, trailers }`; `trailers` maps each
-trailer of the message's last paragraph to its values in order:
+`gtd start` does), `repo.land()`, `repo.next()` and `repo.gtd(...args)`. It is
+read with `repo.read(path)`, `repo.show(ref, path)`, `repo.subjects()`,
+`repo.messages()` and `repo.hashes()`, and changed outside a process with
+`repo.write`, `repo.remove` and `repo.commit(message)`. `repo.commits()` lists
+every commit, oldest first, as `{ hash, subject, message, trailers }`;
+`trailers` maps each trailer of the message's last paragraph to its values in
+order:
 
 ```ts
 const last = repo.commits().at(-1)!
@@ -523,15 +523,12 @@ Actions:
 
 - `gtd starts workflow {string}`
 - `gtd starts workflow {string} with {string}`
-- `gtd opens door {string}`
-- `gtd opens door {string} with {string}`
 - `gtd lands`
 - `the process is driven`
 - `the process is driven leniently`
 
 Outcomes:
 
-- `opening door {string} is refused with {string}`
 - `starting workflow {string} with {string} is refused with {string}`
 - `landing is refused with {string}`
 - `driving the process is refused with {string}`
