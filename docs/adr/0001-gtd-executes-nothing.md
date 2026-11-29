@@ -1,5 +1,7 @@
 # gtd executes nothing; the driver does
 
+Superseded by ADR 0019.
+
 gtd never changes a repository and never performs a turn. It reads git and
 prints what should happen next — a message, a script, a prompt, or the landing
 script that records a turn — and a driver runs it. We chose this over gtd
