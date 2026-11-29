@@ -139,7 +139,7 @@ A step is one position a process can rest at. Each step function takes a
 | `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                              |
 | `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.              |
 | `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string the driver runs verbatim.                                                                        |
-| `ship(name, message, opts?)`   | `check`  | Squashes the process onto the user's branch when it lands. See [Shipping](#shipping).                                                    |
+| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                  |
 | `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                    |
 | `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                          |
 
@@ -175,7 +175,7 @@ that finishes a process), `Gtd-Mark:` (`<name>=<value>`, one per `mark()` call),
 `Gtd-Kept:` (only on the marker a `keep` step lands, see
 [Step options](#step-options)), `Gtd-Approved:` (only on the landing that
 completes an `approve` gate: one JSON object with the `step`, the git
-`user.name` and `user.email`), `Gtd-Exit:` (only on a `run` or `ship` step's
+`user.name` and `user.email`), `Gtd-Exit:` (only on a `run` or `commit` step's
 landing: the exit code of the step's body; absent on older commits). Every
 commit gtd writes also carries `Gtd-Format:` (see
 [History format](#history-format)).
@@ -211,29 +211,29 @@ Every step takes an options object; all keys are optional.
 | `onFail`      | `run`                | `"rest"`: a non-zero exit is recorded in `.gtd/run-failed.txt` and the process rests at the step as `stalled`, showing the failed output. Any tree change runs the script again; only a zero exit advances. Without it a failing body lands and the flow carries on.                                                                                                                                                                                                                                                                                                           |
 | `base`        | all                  | The commit this step reviews changes since — what `gtd base` prints while the process rests here. Without it, the process's `start()`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-### Shipping
+### Committing
 
-`ship(name, message)` hands the user's branch `<b>` the process's work as one
-commit, while the process itself runs on `gtd/<b>`. It rests like a `run` step
-whose script only prints; landing it:
+`commit(name, message)` (`ship` is a deprecated alias) hands the user's branch
+`<b>` the process's work as one commit, while the process itself runs on
+`gtd/<b>`. It rests like a `run` step whose script only prints; landing it:
 
 1. commits the tree being landed, with `.gtd/` as `<b>` has it, as one commit on
    `<b>` whose message is `message` alone — nothing on `<b>` names gtd — and
    moves `<b>` there. HEAD stays on `gtd/<b>`;
-2. lands the step as a merge commit whose second parent is that commit (when
-   nothing shipped, a plain one-parent commit), writes
+2. lands the step as a merge commit whose second parent is that commit (when no
+   commit was made, a plain one-parent commit), writes
    `refs/gtd/history/<entry>` at it, and force-pushes that ref to
    `historyRemote` when one is set (a failed push exits non-zero after landing
    and prints the retry).
 
-The step resolves to the shipped commit's hash. It resolves to `undefined`, and
+The step resolves to the new commit's hash. It resolves to `undefined`, and
 `<b>` stays where it is, when the tree `<b>` already has is the one being
-shipped, when HEAD is detached, or when the process runs on a branch with no
+committed, when HEAD is detached, or when the process runs on a branch with no
 user branch beside it (any branch not named `gtd/<b>`, or `gtd/<b>` with no
 `<b>`). While deciding the landing's target, the flow sees a stand-in hash; it
-must branch on whether something shipped, never on the hash itself.
+must branch on whether a commit was made, never on the hash itself.
 
-Calling it again ships again: each call adds one commit on top of the last ship.
+Calling it again commits again: each call adds one commit on top of the last.
 When `<b>` has a change the squash would revert — someone committed to it
 outside the process — the step rests as `stalled` and landing it is refused,
 naming the paths. Bring those changes into the working tree
@@ -241,9 +241,10 @@ naming the paths. Bring those changes into the working tree
 changed in the working tree counts as brought in.
 
 When the process finishes, its closing landing switches HEAD back to `<b>`:
-whatever the process committed after its last ship stays on `gtd/<b>` and in
-`refs/gtd/history/<entry>`, not on `<b>`. `gtd abandon` after a ship rewinds
-only to the last ship, leaving the unshipped work uncommitted on `<b>`.
+whatever the process committed after its last commit step stays on `gtd/<b>` and
+in `refs/gtd/history/<entry>`, not on `<b>`. `gtd abandon` after a commit step
+rewinds only to the last commit, leaving the uncommitted work uncommitted on
+`<b>`.
 
 Nothing else touches a remote: push `<b>` or open a pull request in a `run()`
 step of its own, e.g. `run("push", "git push origin <b>", { onFail: "rest" })`.
@@ -770,10 +771,10 @@ pin beats from `pin` and `unpin` to `gtd:pin` and `gtd:unpin` in commit
 subjects: a gtd that reads only format 3 would read them as steps. Commits in
 formats 2 and 3 keep their old names. Format 5 writes steering files as
 [widget documents](./steering.md), which no earlier gtd reads. The current
-format is 6: a ship step's landing is a merge whose second parent is the ship,
-where earlier formats name it in a `Gtd-Shipped` trailer, which gtd still reads
-on those commits. The retained tip is versioned by that same trailer on the
-commit it points at.
+format is 6: a commit step's landing is a merge whose second parent is the
+commit, where earlier formats name it in a `Gtd-Shipped` trailer, which gtd
+still reads on those commits. The retained tip is versioned by that same trailer
+on the commit it points at.
 
 The format changes only when one of those encodings does, independently of gtd's
 own version. A gtd reads its current format and, after a change, at least the
@@ -883,7 +884,7 @@ It has exactly these keys, all optional:
 - **`access`** — a flat scope full-name -> `{ read?, write? }` glob-array map.
   See [File access](#file-access).
 - **`historyRemote`** — a remote name. The landing that finishes a process, a
-  `ship` step's landing, and `gtd abandon`, force-push
+  `commit` step's landing, and `gtd abandon`, force-push
   `refs/gtd/history/<entry>` to it. A failed push exits non-zero after the
   commit landed and prints the `git push` to retry.
 

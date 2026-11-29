@@ -14,7 +14,7 @@ import {
   refuse,
   restart,
   run,
-  ship,
+  commit,
   scope,
   type Flow,
   type ScopeAccess,
@@ -550,12 +550,38 @@ describe("replay", () => {
     expect(outcome.kind === "failed" && outcome.message).toContain("shell script string")
   })
 
-  it("fails a ship step with an empty message", async () => {
+  it("fails a commit step with an empty message", async () => {
     const wf = async () => {
-      await ship("shipping", "  ")
+      await commit("shipping", "  ")
     }
     const outcome = await replayOf(wf, new History())
     expect(outcome.kind === "failed" && outcome.message).toContain("non-empty commit message")
+  })
+
+  it('treats the step kind "ship" from a bundled older copy as "commit"', async () => {
+    const seen: { value?: string | undefined } = {}
+    const wf = async () => {
+      const holder = globalThis as Record<symbol, { step: (r: unknown) => Promise<unknown> }>
+      const context = holder[Symbol.for("@pmelab/gtd/flow-context")]!
+      seen.value = (await context.step({
+        kind: "ship",
+        name: "shipping",
+        message: "feat: a thing",
+        options: { label: "x" },
+      })) as string
+      await human("after")
+    }
+    const message = formatCommitMessage({
+      actor: "check",
+      from: "shipping",
+      to: "after",
+      step: { name: "shipping", occurrence: 1 },
+    })
+    const h = new History().raw(message)
+    h.commits[0] = { ...h.commits[0]!, mergeParent: hashOf(99) } as never
+    const outcome = await replayOf(wf, h)
+    expect(restName(outcome)).toBe("after#1")
+    expect(seen.value).toBe(hashOf(99))
   })
 
   it("fails a flow that awaits something other than a step", async () => {
@@ -568,10 +594,10 @@ describe("replay", () => {
   })
 })
 
-describe("replay: a ship step's value", () => {
+describe("replay: a commit step's value", () => {
   const SHIP = hashOf(99)
   const shipFlow = (seen: { value?: string | undefined }) => async () => {
-    seen.value = await ship("shipping", "feat: a thing")
+    seen.value = await commit("shipping", "feat: a thing")
     await human("after")
   }
   const landing = (message: string, mergeParent?: string) => {

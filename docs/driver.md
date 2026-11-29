@@ -399,9 +399,9 @@ change. Either way it then lands:
   Landing it while the file is still there is refused.
 
 Every process runs on `gtd/<b>`: the script of the start landing switches to it
-first, and the closing landing's script switches back to `<b>`. A `ship()` step
-rests as an ordinary `script` beat whose content only prints; its landing script
-makes the squash onto `<b>` before the landing commit, writes
+first, and the closing landing's script switches back to `<b>`. A `commit()`
+step rests as an ordinary `script` beat whose content only prints; its landing
+script makes the squash onto `<b>` before the landing commit, writes
 `refs/gtd/history/<entry>` and pushes it like the closing landing does.
 
 Pin and unpin commits are no turns: replay steps over them, flow code never sees
@@ -818,7 +818,7 @@ non-zero-looking exits are not a failure at all:
 - **`gtd next` is `stalled` at a `run(…, { onFail: "rest" })` step.** The body
   exited non-zero; its output is the beat's `content`. Change the tree and the
   step's script runs again; only a zero exit advances.
-- **`gtd next` is `stalled` at a `ship()` step.** The user's branch carries a
+- **`gtd next` is `stalled` at a `commit()` step.** The user's branch carries a
   change the squash would revert; the beat's `content` names the paths. Bring
   them into the working tree (`git merge --squash --no-commit <b>`, or by hand)
   and land.

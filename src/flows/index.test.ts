@@ -17,6 +17,7 @@ describe("@pmelab/gtd/flows", () => {
         "check",
         "checkScript",
         "codeChanges",
+        "commit",
         "defineConfig",
         "defineWorkflow",
         "displayPath",
@@ -62,5 +63,9 @@ describe("@pmelab/gtd/flows", () => {
         "wrote",
       ].sort(),
     )
+  })
+
+  it("keeps ship as a deprecated alias of commit", () => {
+    expect(published.ship).toBe(published.commit)
   })
 })

@@ -83,10 +83,10 @@ const StepRow = ({ step }: { readonly step: RetroStep }) => {
               : `Failed · exit ${step.exit}`}
         </div>
       )}
-      {step.shipped !== undefined && (
-        <div className="text-small break-words" data-testid="retro-shipped">
-          Shipped {step.shipped.hash.slice(0, 7)}
-          {step.shipped.subject !== undefined && ` ${step.shipped.subject}`}
+      {step.committed !== undefined && (
+        <div className="text-small break-words" data-testid="retro-committed">
+          Committed {step.committed.hash.slice(0, 7)}
+          {step.committed.subject !== undefined && ` ${step.committed.subject}`}
         </div>
       )}
       {step.verdicts.map((v) => (
