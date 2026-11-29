@@ -95,7 +95,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And stdout contains "run gtd history fetch to pull them"
 
   @live
-  Scenario: gtd abandon writes no history ref
+  Scenario: gtd abandon keeps the abandoned tip under a history ref
     Given a file "NOTE.md" with:
       """
       Build a thing.
@@ -103,7 +103,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And gtd lands "gtd(human): idle → building"
     When I run gtd with args "abandon"
     Then it succeeds
-    And no ref under "refs/gtd/history/" was created
+    And a ref exists under "refs/gtd/history/"
 
   @live
   Scenario: a ref replays by entry hash prefix and by branch name after its branch is deleted
@@ -175,9 +175,9 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And I run the unpin beat
     When I run in the shell:
       """
-      git log -1 --format=%B | sed 's/^Gtd-Version: .*/Gtd-Version: 0.0.1 (dev)/' > "$(git rev-parse --git-dir)/gtd-msg"
-      git commit -q --amend -F "$(git rev-parse --git-dir)/gtd-msg"
-      git update-ref "refs/gtd/history/$(git rev-parse entry)" HEAD
+      ref="refs/gtd/history/$(git rev-parse entry)"
+      git log -1 --format=%B "$ref" | sed 's/^Gtd-Version: .*/Gtd-Version: 0.0.1 (dev)/' > "$(git rev-parse --git-dir)/gtd-msg"
+      git update-ref "$ref" "$(git commit-tree "$ref^{tree}" -p "$ref^" -F "$(git rev-parse --git-dir)/gtd-msg")"
       """
     And I run gtd with args "history show main"
     Then it succeeds

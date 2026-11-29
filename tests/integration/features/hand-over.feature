@@ -167,7 +167,11 @@ Feature: hand-over — a pinned process runs on its pin
     Then the last commit subject is "gtd(agent): checking → gtd:unpin"
     When I run the unpin beat
     Then it succeeds
-    And the last commit subject is "gtd(check): gtd:unpin → idle"
+    When I run in the shell:
+      """
+      git log -1 --format=%s gtd/main
+      """
+    Then stdout contains "gtd(check): gtd:unpin → idle"
 
   @live
   Scenario: a pin in a format this gtd does not know is refused
