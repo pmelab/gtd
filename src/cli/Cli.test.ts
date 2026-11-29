@@ -788,10 +788,10 @@ describe("parseArgv — gtd start", () => {
     expect(plan.kind === "usage" && plan.message).toContain("--var needs a <name>")
   })
 
-  it("its help names doors, workflows and --var, and no longer the --json=script idiom", () => {
+  it("its help names workflows and --var, and no longer the --json=script idiom", () => {
     const help = helpFor("help", "start")
     expect(help).toMatch(/^Usage: gtd start \[name\] \[args\.\.\.\] \[options\]\n/)
-    expect(help).toMatch(/A door\s+shadows a workflow of the same name/)
+    expect(help).not.toMatch(/door/i)
     expect(help).toContain("--var <name>=<value>")
     expect(help).not.toContain("--json=script")
   })

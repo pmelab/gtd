@@ -127,7 +127,7 @@ Feature: Command surface — bare gtd, unknown subcommands, --help, --version
     When I run gtd with args "start version"
     Then the exit code is 2
     And stdout is empty
-    And stderr contains "no workflow or door is named \"version\""
+    And stderr contains "no workflow is named \"version\""
 
   Scenario: a usage error under --json writes the envelope on stderr, leaving stdout byte-empty
     Given a test project

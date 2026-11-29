@@ -160,7 +160,8 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
 
   @live
   Scenario: a ref written by another gtd version warns and still prints the trail
-    Given a file "NOTE.md" with:
+    Given a new branch "feat/thing" is checked out
+    And a file "NOTE.md" with:
       """
       Build a thing.
       """
@@ -179,15 +180,15 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
       git log -1 --format=%B "$ref" | sed 's/^Gtd-Version: .*/Gtd-Version: 0.0.1 (dev)/' > "$(git rev-parse --git-dir)/gtd-msg"
       git update-ref "$ref" "$(git commit-tree "$ref^{tree}" -p "$ref^" -F "$(git rev-parse --git-dir)/gtd-msg")"
       """
-    And I run gtd with args "history show main"
+    And I run gtd with args "history show feat/thing"
     Then it succeeds
     And stdout contains "gtd(agent): building → gtd:unpin"
     And stderr contains "0.0.1"
     And stderr contains the gtd version under test
-    When I run gtd with args "history show main --json"
+    When I run gtd with args "history show feat/thing --json"
     Then it succeeds
     And stdout contains "\"versionWarning\""
-    When I run gtd with args "history show main --json=version.recorded"
+    When I run gtd with args "history show feat/thing --json=version.recorded"
     Then it succeeds
     And stdout is:
       """

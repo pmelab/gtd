@@ -1,6 +1,6 @@
 {
   "name": "@pmelab/gtd",
-  "version": "72.0.0",
+  "version": "73.0.0",
   "private": false,
   "description": "Git-aware CLI that emits the next prompt for an autonomous coding agent based on the current repository state",
   "bin": {
@@ -83,7 +83,6 @@
     "src/workflow/",
     "README.md",
     "LICENSE",
-    ".claude-plugin/plugin.json",
     "bin/",
     "skills/"
   ],

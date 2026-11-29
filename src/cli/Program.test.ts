@@ -107,7 +107,7 @@ export const hotfix = workflow(
     const { exitCode, stderr } = await run(repo, "start", "bogus")
     expect(exitCode).toBe(2)
     expect(repo.commitHistory()).toHaveLength(before)
-    expect(stderr).toContain('no workflow or door is named "bogus" — run `gtd start` to list them')
+    expect(stderr).toContain('no workflow is named "bogus" — run `gtd start` to list them')
   })
 
   it("commits every change in the working tree, whatever a path is called", async () => {
@@ -125,7 +125,7 @@ export const hotfix = workflow(
     const repo = seed(WORKFLOW)
     const { exitCode, stderr } = await run(repo, "start", "default")
     expect(exitCode).toBe(2)
-    expect(stderr).toContain('no workflow or door is named "default"')
+    expect(stderr).toContain('no workflow is named "default"')
   })
 
   it("--entry is an ordinary unknown flag", async () => {

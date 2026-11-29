@@ -141,10 +141,8 @@ export interface TestRepo {
   gtdStdin(stdin: string, ...args: string[]): Promise<CapturedCliResult>
   /** Runs an emitted script against the tree as `sh` would, git writes included: the exit status and what it printed. */
   sh(script: string): { readonly status: number; readonly output: string }
-  /** `gtd start <name> [...args]`, its script applied: a door of that name, or else the workflow. */
+  /** `gtd start <name> [...args]`, its script applied: the workflow it names. */
   start(name: string, ...args: string[]): Promise<CapturedCliResult>
-  /** The same as {@link TestRepo.start}. */
-  door(name: string, ...args: string[]): Promise<CapturedCliResult>
   land(): Promise<CapturedCliResult>
   /**
    * Delivers a signal to the process resting at a wait step, as `gtd signal` does: it
@@ -583,7 +581,6 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
       return { status: applied.status, output: applied.output }
     },
     start: (name, ...args) => begin(["start", name, ...args]),
-    door: (name, ...args) => begin(["start", name, ...args]),
     land: () => runWrite(["land"]),
     signal: async (kind, { data, fingerprint } = {}) => {
       const file = ".gtd-testkit-signal-data.json"

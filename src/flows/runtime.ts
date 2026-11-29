@@ -878,17 +878,3 @@ export type WorkflowBase = (
   workflow: string,
   vars: Readonly<Record<string, string>>,
 ) => string | undefined
-
-/** A named shortcut: `gtd start <name> [args…]` starts `workflow` with the positional args mapped to process settings. */
-export interface Door {
-  readonly workflow: string
-  /** Static, so `gtd start --json` can list them. */
-  readonly args?: readonly { readonly name: string; readonly optional?: boolean }[]
-  /** A pure function of the args: no git runs at declaration time. */
-  readonly vars?: (
-    args: Readonly<Record<string, string | undefined>>,
-  ) => Readonly<Record<string, string>>
-}
-
-/** Doors a workflow declares on itself: each starts whatever name the config exports the workflow under. */
-export type WorkflowDoors = Readonly<Record<string, Omit<Door, "workflow">>>

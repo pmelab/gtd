@@ -48,6 +48,9 @@ export default defineConfig({
         ],
         test: {
           name: "e2e-inmem",
+          // quickpickle bakes skipTags into the rendered module; a shared cache
+          // would let one project's render decide the other's skips.
+          fsModuleCachePath: "node_modules/.vitest-cache-e2e-inmem",
           pool: "threads",
           include: featuresTagged("@inmem"),
           setupFiles: [...SETUP_FILES],
@@ -85,6 +88,7 @@ export default defineConfig({
         ],
         test: {
           name: "e2e-live",
+          fsModuleCachePath: "node_modules/.vitest-cache-e2e-live",
           pool: "forks",
           // pool:'forks' + the package.json script's `--no-file-parallelism`
           // flag prevents cross-step IPC stalls in the @live tier (each

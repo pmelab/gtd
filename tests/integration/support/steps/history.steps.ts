@@ -202,22 +202,17 @@ Then(
   },
 )
 
+const refsUnder = (world: GtdWorld, prefix: string): string[] =>
+  world.tier === "inmem"
+    ? world.repo!.listRefs(prefix).map((r) => r.ref)
+    : git(world, "for-each-ref", "--format=%(refname)", prefix)
+        .split("\n")
+        .filter((line) => line !== "")
+
 Then("no ref exists under {string}", (world: GtdWorld, prefix: string) => {
-  const refs =
-    world.tier === "inmem"
-      ? world.repo!.listRefs(prefix).map((r) => r.ref)
-      : git(world, "for-each-ref", "--format=%(refname)", prefix)
-          .split("\n")
-          .filter((line) => line !== "")
-  assert.deepStrictEqual(refs, [], `Expected no ref under ${prefix}.`)
+  assert.deepStrictEqual(refsUnder(world, prefix), [], `Expected no ref under ${prefix}.`)
 })
 
 Then("a ref exists under {string}", (world: GtdWorld, prefix: string) => {
-  const refs =
-    world.tier === "inmem"
-      ? world.repo!.listRefs(prefix).map((r) => r.ref)
-      : git(world, "for-each-ref", "--format=%(refname)", prefix)
-          .split("\n")
-          .filter((line) => line !== "")
-  assert.ok(refs.length > 0, `Expected a ref under ${prefix}.`)
+  assert.ok(refsUnder(world, prefix).length > 0, `Expected a ref under ${prefix}.`)
 })

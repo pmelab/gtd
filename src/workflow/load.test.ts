@@ -139,12 +139,6 @@ export const review = defineWorkflow(settings({ reviewNoteActionable: "0.7" }), 
     await human("review-gate")
   },
   defaults: { ...defaults, reviewBase: "" },
-  doors: {
-    review: {
-      args: [{ name: "base", optional: true }],
-      vars: ({ base }) => (base === undefined ? {} : { reviewBase: base }),
-    },
-  },
   base: (_workflow, vars) => vars.reviewBase || "",
 }))
 
@@ -153,7 +147,6 @@ export const fix = defineWorkflow(settings({ judgeBudgetBytes: "65536" }), (defa
     await human("fix-precheck")
   },
   defaults,
-  doors: { fix: {} },
 }))
 
 export const rollout = defineWorkflow(settings({ flagRegistry: "flags.ts" }), (defaults) => ({
@@ -161,7 +154,6 @@ export const rollout = defineWorkflow(settings({ flagRegistry: "flags.ts" }), (d
     await human("flipping")
   },
   defaults: { ...defaults, flag: "" },
-  doors: { rollout: { args: [{ name: "flag" }], vars: ({ flag }) => ({ flag: flag ?? "" }) } },
 }))
 
 export const unwind = async () => {
@@ -392,7 +384,7 @@ describe("ConfigService", () => {
     expect(cfg.workflowNames).toEqual([])
   })
 
-  it.each(["defaults", "envDefaults", "skills", "access", "doors", "summary", "base"])(
+  it.each(["defaults", "envDefaults", "skills", "access", "summary", "base"])(
     "refuses a file-level %s export, naming its replacement",
     async (name) => {
       writeFileSync(
@@ -405,6 +397,17 @@ describe("ConfigService", () => {
       )
     },
   )
+
+  it("refuses a file-level doors export, naming `gtd start --var`", async () => {
+    writeFileSync(
+      join(projectDir, "gtd.config.ts"),
+      `${minimalWorkflow("first")}export const doors = {}\n`,
+    )
+
+    await expect(getConfig()).rejects.toThrow(
+      `gtd.config.ts: doors: the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --var <name>=<value>\``,
+    )
+  })
 
   it("the fingerprint covers gtd.config.ts AND a sibling module it imports from", async () => {
     writeFileSync(
@@ -493,7 +496,7 @@ describe("ConfigService", () => {
     [`{ summary: "text" }`, `workflow "default"'s "summary" is not a function`],
     [`{ base: "main" }`, `workflow "default"'s "base" is not a function`],
     [`{ steering: {} }`, `workflow "default" has unknown option(s) "steering"`],
-    [`{ doors: [] }`, `workflow "default"'s "doors" is not a record of doors`],
+    [`{ doors: [] }`, `workflow "default" passes "doors", which no longer exists`],
     [`{ defualts: {} }`, `workflow "default" has unknown option(s) "defualts" — known: defaults,`],
   ])("rejects malformed workflow() options: %s", async (options, message) => {
     writeFileSync(join(projectDir, "gtd.config.ts"), optionedWorkflow("first", options))
@@ -615,159 +618,19 @@ describe("ConfigService", () => {
     expect(cfg.workflow.initial).toBe("child-idle")
   })
 
-  describe("doors", () => {
-    const flow = (first: string) => `async () => {\n  await human("${first}")\n}`
-    const header = `import { human, workflow } from "@pmelab/gtd/flows"\n`
-    /** `hotfix` builds `doors`, a record of doors without their `workflow`. */
-    const withDoors = (doors: string, extra = ""): void =>
-      writeFileSync(
-        join(projectDir, "gtd.config.ts"),
-        [
-          header,
-          `export default ${flow("main")}`,
-          `export const hotfix = workflow(${flow("hot")}, { doors: ${doors} })`,
-          extra,
-          ``,
-        ].join("\n"),
-      )
-
-    it("exported factories bring their doors, review taking an optional base", async () => {
-      withFactories(`export { feature as default, review, fix } from "./workflows"\n`)
-      const { doors } = await getConfig()
-      expect([...doors.keys()].sort()).toEqual(["fix", "review"])
-      expect(doors.get("fix")?.workflow).toBe("fix")
-      expect(doors.get("review")?.args).toEqual([{ name: "base", optional: true }])
-    })
-
-    it("a config exporting only fix gets only fix's door", async () => {
-      withFactories(
-        [header, `export default ${flow("main")}`, `export { fix } from "./workflows"`, ``].join(
-          "\n",
-        ),
-      )
-      const { doors } = await getConfig()
-      expect([...doors.keys()]).toEqual(["fix"])
-    })
-
-    it("a door follows the name its workflow is exported under", async () => {
-      withFactories(`export { feature as default, review as audit } from "./workflows"\n`)
-      const door = (await getConfig()).doors.get("review")
-      expect(door?.workflow).toBe("audit")
-      expect(door?.vars?.({ base: "main" })).toEqual({ reviewBase: "main" })
-    })
-
-    it("a review factory exported as audit reviews the default branch, or an explicit base", async () => {
-      withFactories(`export { feature as default, review as audit } from "./workflows"\n`)
-      const audit = (await getConfig()).workflowNamed("audit")
-      expect(audit?.def.base?.("audit", {})).toBe("")
-      expect(audit?.def.base?.("audit", { reviewBase: "v1" })).toBe("v1")
-    })
-
-    it("a door several workflows build gets no door when none is exported under its name", async () => {
-      withFactories(`export { feature as default, fix as fix2, fix as fix3 } from "./workflows"\n`)
-      expect((await getConfig()).doors.get("fix")).toBeUndefined()
-    })
-
-    it("a door clash warns once at doors.<name>, builders sorted", async () => {
-      withFactories(
-        `export { feature as default, fix as fix3, fix as fix4, fix as fix2 } from "./workflows"\n`,
-      )
-      const cfg = await getConfig()
-      const clash = cfg.warnings.filter((w) => w.path[0] === "doors")
-      expect(clash).toEqual([
-        {
-          severity: "warning",
-          path: ["doors", "fix"],
-          origin: join(projectDir, "gtd.config.ts"),
-          message: `door "fix" is built by workflows "fix2", "fix3" and "fix4" and none is exported under that name — rename the export that should own it to "fix"`,
-        },
-      ])
-    })
-
-    it("no clash warning when an export is named after the door, or one workflow builds it", async () => {
-      for (const body of [
-        `export { feature as default, fix as fix2, fix } from "./workflows"\n`,
-        `export { feature as default, fix } from "./workflows"\n`,
-      ]) {
-        withFactories(body)
-        expect((await getConfig()).warnings.filter((w) => w.path[0] === "doors")).toEqual([])
-      }
-    })
-
-    it("door ownership does not depend on export order", async () => {
-      withFactories(`export { feature as default, fix as fix2, fix } from "./workflows"\n`)
-      expect((await getConfig()).doors.get("fix")?.workflow).toBe("fix")
-    })
-
-    it("rollout and a second instance of it load, door rollout running workflow rollout whichever export comes first", async () => {
-      for (const body of [
-        `export { rollout } from "./workflows"\nimport { rollout } from "./workflows"\nexport const elsewhere = rollout({ flagRegistry: "x.ts" })`,
-        `import { rollout } from "./workflows"\nexport const elsewhere = rollout({ flagRegistry: "x.ts" })\nexport { rollout }`,
-      ]) {
-        withFactories(`export { feature as default } from "./workflows"\n${body}\n`)
-        expect((await getConfig()).doors.get("rollout")?.workflow).toBe("rollout")
-      }
-    })
-
-    it("a config's doors are those of every workflow it exports, factory or workflow()", async () => {
-      withDoors(`{ hot: { args: [{ name: "ticket" }] } }`, 'export { fix } from "./workflows"')
-      writeFileSync(join(projectDir, "workflows.ts"), FACTORIES)
-      const { doors } = await getConfig()
-      expect([...doors.keys()].sort()).toEqual(["fix", "hot"])
-      expect(doors.get("fix")).toBeDefined()
-      expect(doors.get("hot")?.workflow).toBe("hotfix")
-      expect(doors.get("hot")?.args).toEqual([{ name: "ticket" }])
-    })
-
-    it("a door named like a workflow it does not start warns that it hides that workflow", async () => {
-      const config = (fixDoors: string): void =>
-        writeFileSync(
-          join(projectDir, "gtd.config.ts"),
-          [
-            `import { human, workflow } from "@pmelab/gtd/flows"`,
-            `export default workflow(${flow("main")})`,
-            `export const fix = workflow(${flow("fix")}${fixDoors})`,
-            `export const hotfix = workflow(${flow("hot")}, { doors: { fix: {} } })`,
-            ``,
-          ].join("\n"),
-        )
-      config("")
-      const cfg = await getConfig()
-      expect(cfg.doors.get("fix")?.workflow).toBe("hotfix")
-      expect(cfg.warnings.filter((w) => w.path[0] === "doors")).toEqual([
-        {
-          severity: "warning",
-          path: ["doors", "fix"],
-          origin: join(projectDir, "gtd.config.ts"),
-          message:
-            'door "fix" starts workflow "hotfix" and hides the workflow of the same name from `gtd start fix` — rename one of them',
-        },
-      ])
-      config(", { doors: { fix: {} } }")
-      expect((await getConfig()).warnings.filter((w) => w.path[0] === "doors")).toEqual([])
-    })
-
-    it("rejects a door name that is not lowercase-kebab", async () => {
-      withDoors(`{ Bad_Name: {} }`)
-      await expect(getConfig()).rejects.toThrow(/door "Bad_Name".*\^\[a-z\]\[a-z0-9-\]\*\$/)
-    })
-
-    it("rejects a required arg after an optional one", async () => {
-      withDoors(`{ go: { args: [{ name: "a", optional: true }, { name: "b" }] } }`)
-      await expect(getConfig()).rejects.toThrow(/door "go".*"b".*after an optional/)
-    })
-
-    it("rejects duplicate arg names", async () => {
-      withDoors(`{ go: { args: [{ name: "a" }, { name: "a" }] } }`)
-      await expect(getConfig()).rejects.toThrow(/door "go".*duplicate arg "a"/)
-    })
-
-    it("rejects doors that are not a record", async () => {
-      withDoors(`[1]`)
-      await expect(getConfig()).rejects.toThrow(
-        `workflow "hotfix"'s "doors" is not a record of doors`,
-      )
-    })
+  it("refuses a workflow that passes doors, naming --var as the replacement", async () => {
+    writeFileSync(
+      join(projectDir, "gtd.config.ts"),
+      [
+        `import { human, workflow } from "@pmelab/gtd/flows"`,
+        `export default async () => { await human("main") }`,
+        `export const hotfix = workflow(async () => { await human("hot") }, { doors: { fix: {} } })`,
+        ``,
+      ].join("\n"),
+    )
+    await expect(getConfig()).rejects.toThrow(
+      /workflow "hotfix" passes "doors".*gtd start hotfix --var <key>=<value>/,
+    )
   })
 
   it("rejects `config.ui`, naming ADR 0017 and the workspace gate page", async () => {
@@ -934,35 +797,16 @@ describe("ConfigService — workflow factory options", () => {
     expect(error).toMatch(/gtd\.config\.ts: testComand: workflow "default" option "testComand"/)
   })
 
-  it("a rejected factory reports the option error, not the doors it would build", async () => {
+  it("a rejected factory reports the option error", async () => {
     configWith(`export default feature({ testComand: "x" } as never)`)
 
     const error = await getConfig().catch((e: Error) => e.message)
 
     expect(error).toContain(`option "testComand"`)
-    expect(error).not.toContain("door")
   })
 })
 
 describe("ConfigService — a factory's built settings", () => {
-  it("a door a factory builds is held to the door-name rule, naming workflow and door", async () => {
-    writeFileSync(
-      join(projectDir, "gtd.config.ts"),
-      [
-        `import { defineWorkflow, human } from "@pmelab/gtd/flows"`,
-        `const any = { "~standard": { version: 1, vendor: "t", validate: (value) => ({ value }) } }`,
-        `export const audit = defineWorkflow(any, () => ({`,
-        `  flow: async () => { await human("idle") },`,
-        `  doors: { Bad_Name: {} },`,
-        `}))`,
-        `export default audit`,
-        ``,
-      ].join("\n"),
-    )
-
-    await expect(getConfig()).rejects.toThrow(/workflow "audit" builds door "Bad_Name", which/)
-  })
-
   it("are held to the setting-name rule, like workflow()'s", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),

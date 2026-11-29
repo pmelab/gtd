@@ -6,7 +6,7 @@ import { accessShapeFault, replay, type TreeView } from "../replay/index.js"
 import * as flows from "../flows/index.js"
 import { configure, isFactoryWorkflow, markedOptions, type OptionIssue } from "../flows/internal.js"
 import type { WorkflowDefinition } from "./Workflow.js"
-import type { Door, Flow, ScopeAccess } from "../flows/index.js"
+import type { Flow, ScopeAccess } from "../flows/index.js"
 import { Host, RepoFiles, type RepoFilesOps } from "../platform/index.js"
 import type { AgentAdapter } from "../flows/index.js"
 import { compileConfig, type CompiledConfig } from "./compile.js"
@@ -37,8 +37,6 @@ export interface ConfigOperations {
   /** Every workflow name `gtd start` accepts, sorted — never `"default"`. */
   readonly workflowNames: readonly string[]
   readonly workflowNamed: (name: string) => ResolvedWorkflow | undefined
-  /** Every door `gtd start` accepts. A door's `workflow` resolves through `workflowNamed`. */
-  readonly doors: ReadonlyMap<string, Door>
   readonly historyRemote?: string
   /** The configured agent adapter; `gtd drive` falls back to `claude()`. */
   readonly agent?: AgentAdapter
@@ -191,7 +189,6 @@ export const load: Effect.Effect<
     workflow: defaultWorkflow.def,
     defaultWorkflow,
     workflowNames: names,
-    doors: loaded.doors,
     workflowNamed: (name) => {
       const entry = loaded.catalogue.get(name)
       return entry === undefined ? undefined : resolve(name, entry)
@@ -256,7 +253,6 @@ interface LoadedWorkflow
   extends Settings, Pick<WorkflowDefinition, "summary" | "skills" | "access"> {
   readonly flow: Flow
   readonly file: LoadedFile
-  readonly doors?: flows.WorkflowDoors | undefined
   readonly base?: flows.WorkflowBase | undefined
 }
 
@@ -264,7 +260,6 @@ interface Loaded {
   readonly file: LoadedFile
   /** Every startable workflow. */
   readonly catalogue: ReadonlyMap<string, LoadedWorkflow>
-  readonly doors: ReadonlyMap<string, Door>
   /** What an ordinary start runs; absent only alongside an error in `diagnostics`. */
   readonly default: (LoadedWorkflow & { readonly name: string }) | undefined
   readonly config: CompiledConfig
@@ -433,9 +428,9 @@ const RETIRED_EXPORTS: ReadonlySet<string> = new Set([
   "defaults",
   "envDefaults",
   "steering",
+  "doors",
   "skills",
   "access",
-  "doors",
   "summary",
   "base",
 ])
@@ -454,7 +449,9 @@ const retiredExports = (exports: Record<string, unknown>, origin: string): Diagn
       message:
         name === "steering"
           ? `the "steering" export is no longer read — a step's \`file\` is all gtd needs to know a steering file`
-          : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name} })\`, or the build a workflow factory returns`,
+          : name === "doors"
+            ? `the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --var <name>=<value>\``
+            : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name} })\`, or the build a workflow factory returns`,
     }))
 
 /** The rules every declared setting meets. */
@@ -485,73 +482,6 @@ const checkSettings = (
     )
   }
 }
-
-const DOOR_NAME_RULE = /^[a-z][a-z0-9-]*$/
-
-/** Why one door's `args` are malformed, or `undefined` when they are well-formed. */
-const argsProblem = (args: unknown): string | undefined => {
-  if (args === undefined) return undefined
-  if (!Array.isArray(args)) return `has "args" that is not an array`
-  const seen = new Set<string>()
-  let optional = false
-  for (const arg of args as readonly { name?: unknown; optional?: unknown }[]) {
-    if (typeof arg?.name !== "string") return `has an arg without a "name"`
-    if (seen.has(arg.name)) return `declares duplicate arg "${arg.name}"`
-    seen.add(arg.name)
-    if (arg.optional === true) optional = true
-    else if (optional) return `declares required arg "${arg.name}" after an optional one`
-  }
-  return undefined
-}
-
-/** Why one door is malformed, or `undefined` when it is well-formed. */
-const doorProblem = (name: string, door: unknown): string | undefined => {
-  if (!DOOR_NAME_RULE.test(name)) {
-    return `is not a valid door name — it must match ${DOOR_NAME_RULE}`
-  }
-  const { workflow, args, vars } = (door ?? {}) as Partial<Door>
-  if (typeof workflow !== "string") return `must be an object with a "workflow" name`
-  const varsOk = vars === undefined || typeof vars === "function"
-  return argsProblem(args) ?? (varsOk ? undefined : `has "vars" that is not a function`)
-}
-
-/**
- * Each exported workflow's own doors, onto the name it is exported under. A
- * door several workflows build and none is exported under is a clash: no door.
- */
-const derivedDoors = (
-  catalogue: ReadonlyMap<string, LoadedWorkflow>,
-): {
-  readonly doors: ReadonlyMap<string, Door>
-  readonly clashes: ReadonlyMap<string, readonly string[]>
-} => {
-  const builders = new Map<string, Door[]>()
-  for (const [workflow, loaded] of catalogue) {
-    for (const [name, spec] of Object.entries(loaded.doors ?? {})) {
-      const door: Door = { ...spec, workflow }
-      const problem = doorProblem(name, door)
-      if (problem !== undefined)
-        throw new Error(`workflow "${workflow}" builds door "${name}", which ${problem}`)
-      builders.set(name, [...(builders.get(name) ?? []), door])
-    }
-  }
-  const doors = new Map<string, Door>()
-  const clashes = new Map<string, readonly string[]>()
-  for (const [name, built] of builders) {
-    const owner = ownerOf(name, built)
-    if (owner !== undefined) doors.set(name, owner)
-    else
-      clashes.set(
-        name,
-        built.map((door) => door.workflow),
-      )
-  }
-  return { doors, clashes }
-}
-
-/** The export named after the door owns it, else the sole builder; a clash of several builds no door. */
-const ownerOf = (name: string, built: readonly Door[]): Door | undefined =>
-  built.find((door) => door.workflow === name) ?? (built.length === 1 ? built[0] : undefined)
 
 const namespaceOf = (exported: unknown): Record<string, unknown> =>
   (typeof exported === "object" && exported !== null ? exported : {}) as Record<string, unknown>
@@ -585,48 +515,14 @@ const loadWorkflows = (origin: string, evaluated: Evaluated): Loaded => {
     }),
   )
   const defaultWorkflow = built.get(value)
-  const derived =
-    rejections.length > 0
-      ? { doors: new Map<string, Door>(), clashes: new Map<string, readonly string[]>() }
-      : derivedDoors(catalogue)
-  const doors = new Map([...derived.doors].sort(([a], [b]) => a.localeCompare(b)))
   return {
     file,
     catalogue,
-    doors,
     default: defaultWorkflow && { ...defaultWorkflow, name: defaultName },
     config: compileConfig(exports["config"], origin),
-    diagnostics: [
-      ...retiredExports(exports, file.origin),
-      ...nameRejections(rejections),
-      ...shadowingDoors(doors, catalogue, file.origin),
-      ...[...derived.clashes].map(([name, builders]): Diagnostic => {
-        const names = [...builders].sort().map((b) => JSON.stringify(b))
-        return {
-          severity: "warning",
-          message: `door "${name}" is built by workflows ${names.slice(0, -1).join(", ")} and ${names.at(-1)} and none is exported under that name — rename the export that should own it to "${name}"`,
-          path: ["doors", name],
-          origin: file.origin,
-        }
-      }),
-    ],
+    diagnostics: [...retiredExports(exports, file.origin), ...nameRejections(rejections)],
   }
 }
-
-/** `gtd start <name>` takes the door, so a door named like a workflow it does not start hides that workflow. */
-const shadowingDoors = (
-  doors: ReadonlyMap<string, Door>,
-  catalogue: ReadonlyMap<string, unknown>,
-  origin: string,
-): Diagnostic[] =>
-  [...doors]
-    .filter(([name, door]) => catalogue.has(name) && door.workflow !== name)
-    .map(([name, door]) => ({
-      severity: "warning",
-      message: `door "${name}" starts workflow ${JSON.stringify(door.workflow)} and hides the workflow of the same name from \`gtd start ${name}\` — rename one of them`,
-      path: ["doors", name],
-      origin,
-    }))
 
 // How a TypeScript module is found behind a relative specifier: as written,
 // its `.js` spelling as `.ts`, with `.ts` appended, or as a directory index.
@@ -966,7 +862,6 @@ const BUILD_KEYS: ReadonlySet<string> = new Set([
   "flow",
   "defaults",
   "envDefaults",
-  "doors",
   "base",
   "skills",
   "access",
@@ -980,6 +875,11 @@ const checkedBuild = (
   build: flows.WorkflowBuild,
 ): LoadedWorkflow => {
   const what = (key: string): string => `workflow "${name}"'s "${key}"`
+  if ("doors" in build) {
+    throw new Error(
+      `workflow "${name}" passes "doors", which no longer exists — start the workflow by name and pass its settings with \`gtd start ${name} --var <key>=<value>\``,
+    )
+  }
   const unknown = Object.keys(build).filter((key) => !BUILD_KEYS.has(key))
   if (unknown.length > 0) {
     throw new Error(
@@ -990,12 +890,6 @@ const checkedBuild = (
   const defaults = stringRecord(build.defaults, what("defaults"))
   const envDefaults = stringRecord(build.envDefaults, what("envDefaults"))
   checkSettings(defaults, envDefaults, (kind) => `workflow "${name}" declares ${kind}`)
-  if (
-    build.doors !== undefined &&
-    (typeof build.doors !== "object" || build.doors === null || Array.isArray(build.doors))
-  ) {
-    throw new Error(`${what("doors")} is not a record of doors`)
-  }
   return {
     flow: build.flow,
     file,
@@ -1004,7 +898,6 @@ const checkedBuild = (
     summary: optionalFunction<flows.Summary>(build.summary, what("summary")),
     skills: skillsFrom(build.skills, what("skills")),
     access: accessFrom(build.access, what("access")),
-    doors: build.doors,
     base: optionalFunction<flows.WorkflowBase>(build.base, what("base")),
   }
 }

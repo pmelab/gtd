@@ -1,15 +1,15 @@
 @inmem
-Feature: gtd start — start a workflow or a door by name
+Feature: gtd start — start a workflow by name
 
-  `gtd start <name> [args…] [--var k=v]` starts a new process: through a door
-  when `<name>` is one, else on the workflow of that name. Bare `gtd start`
-  lists what it can start. A door named like a workflow wins.
+  `gtd start <name> [--var k=v]` starts a new process on the workflow of that
+  name, its settings pinned by `--var`. Bare `gtd start` lists what it can
+  start. A workflow takes no positional args.
 
   Background:
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, refuse, settings, workflow } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "go" })
@@ -20,56 +20,54 @@ Feature: gtd start — start a workflow or a door by name
         async () => {
           await agent("patch", "Patch it.")
         },
-        {
-          defaults: { ticket: "", depth: "shallow" },
-          doors: {
-            patch: { args: [{ name: "ticket" }], vars: ({ ticket }) => ({ ticket }) },
-            audit: {},
-          },
-        },
+        { defaults: { ticket: "", depth: "shallow" } },
       )
 
-      export const audit = workflow(async () => {
-        await agent("auditing", "Audit it.")
-      })
+      export const review = workflow(
+        async () => {
+          if (settings.prNumber === "") refuse("gtd start review: needs a PR number — pass --var prNumber=<number>")
+          await agent("reviewing", "Review it.")
+        },
+        { defaults: { prNumber: "" } },
+      )
       """
 
-  Scenario: bare gtd start lists every workflow and door, writing nothing — a workflow a door shadows only as the door
+  Scenario: bare gtd start lists every workflow, writing nothing
     Given I record the commit count
     When I run gtd with args "start"
     Then it succeeds
     And stdout is:
       """
       workflow hotfix
-      door audit → hotfix
-      door patch <ticket> → hotfix
+      workflow review
       """
     And the commit count is unchanged
 
-  Scenario: bare gtd start --json prints the list as one array, a shadowed workflow only as its door
+  Scenario: bare gtd start --json prints the list as one array of workflows
     When I run gtd with args "start --json"
     Then it succeeds
-    And stdout contains "[{\"kind\":\"workflow\",\"name\":\"hotfix\"},{\"kind\":\"door\",\"name\":\"audit\",\"workflow\":\"hotfix\",\"args\":[]},{\"kind\":\"door\",\"name\":\"patch\",\"workflow\":\"hotfix\",\"args\":[{\"name\":\"ticket\",\"optional\":false}]}]"
+    And stdout contains "[{\"kind\":\"workflow\",\"name\":\"hotfix\"},{\"kind\":\"workflow\",\"name\":\"review\"}]"
+    And stdout does not contain "door"
 
   Scenario: gtd start <workflow> starts it, pinning --var settings
-    When I run gtd with args "start hotfix --var ticket=T-1"
+    When I run gtd with args "start hotfix --var ticket=T-1 --var depth=deep"
     Then it succeeds
     And the last commit subject is "gtd(human): patch"
     And the last commit body contains "Gtd-Workflow: hotfix"
     And the last commit body contains "Gtd-Var: ticket=T-1"
-
-  Scenario: gtd start <door> maps its args to settings, --var pinning more on top
-    When I run gtd with args "start patch T-42 --var depth=deep"
-    Then it succeeds
-    And the last commit body contains "Gtd-Workflow: hotfix"
-    And the last commit body contains "Gtd-Var: ticket=T-42"
     And the last commit body contains "Gtd-Var: depth=deep"
 
-  Scenario: a door shadows the workflow of the same name, with a warning
-    When I run gtd with args "start audit"
+  Scenario: a workflow with a required setting starts once --var gives it
+    When I run gtd with args "start review --var prNumber=123"
     Then it succeeds
-    And stderr contains "door \"audit\" starts workflow \"hotfix\" and hides the workflow of the same name"
-    And the last commit body contains "Gtd-Workflow: hotfix"
+    And the last commit body contains "Gtd-Var: prNumber=123"
+
+  Scenario: a workflow with a required setting refuses to start without it, naming --var
+    Given I record the commit count
+    When I run gtd with args "start review"
+    Then it fails
+    And stderr contains "--var prNumber=<number>"
+    And the commit count is unchanged
 
   Scenario: a --var the workflow does not declare is a usage error
     Given I record the commit count
@@ -91,28 +89,20 @@ Feature: gtd start — start a workflow or a door by name
       | doors              | unknown command 'doors'      |
       | install            | unknown command 'install'    |
 
-  Scenario: -- ends the options, so a door arg may start with a dash
-    When I run gtd with args "start patch -- --T-7"
-    Then it succeeds
-    And the last commit body contains "Gtd-Var: ticket=--T-7"
-
   Scenario: an unknown name is a usage error pointing at the list
     Given I record the commit count
     When I run gtd with args "start release"
     Then the exit code is 2
     And stdout is empty
-    And stderr contains "gtd start release: no workflow or door is named \"release\" — run `gtd start` to list them"
+    And stderr contains "gtd start release: no workflow is named \"release\" — run `gtd start` to list them"
     And the commit count is unchanged
 
-  Scenario: a workflow takes no positional args
-    When I run gtd with args "start hotfix T-1"
+  Scenario: positional args after a workflow name are refused, pointing at --var
+    Given I record the commit count
+    When I run gtd with args "start review 123"
     Then the exit code is 2
-    And stderr contains "gtd start hotfix: too many arguments — a workflow takes none"
-
-  Scenario: a door's wrong number of args names its synopsis under gtd start
-    When I run gtd with args "start patch"
-    Then the exit code is 2
-    And stderr contains "gtd start patch: missing arguments — usage: gtd start patch <ticket>"
+    And stderr contains "gtd start review: too many arguments — a workflow takes none — pass settings with --var <name>=<value>; got: 123"
+    And the commit count is unchanged
 
   Scenario: --var with no name is a usage error
     When I run gtd with args "start --var ticket=T-1"
@@ -135,7 +125,7 @@ Feature: gtd start — start a workflow or a door by name
     Given I record the commit count
     When I run in the shell:
       """
-      gtd start patch T-9
+      gtd start hotfix --var ticket=T-9
       """
     Then it succeeds
     And the commit count increased by 1
@@ -154,3 +144,24 @@ Feature: gtd start — start a workflow or a door by name
     Then it succeeds
     And stdout is empty
     And stderr contains "gtd start: this config exports no workflow besides its default"
+
+  Scenario: a workflow that still passes doors is refused when the config loads, naming --var
+    Given a gtd config file at "gtd.config.ts" with:
+      """
+      import { agent, human, workflow } from "@pmelab/gtd/flows"
+
+      export default async () => {
+        await human("idle", { message: "go" })
+      }
+
+      export const hotfix = workflow(
+        async () => {
+          await agent("patch", "Patch it.")
+        },
+        { defaults: { ticket: "" }, doors: { patch: {} } },
+      )
+      """
+    When I run gtd with args "start hotfix"
+    Then it fails
+    And stderr contains "\"doors\", which no longer exists"
+    And stderr contains "--var"

@@ -4,7 +4,7 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
   Before gtd stopped shipping its workflows as a built-in default, a repository
   with no `gtd.config.ts` ran them anyway. A process such a gtd started records
   what it ran the same way every process does: an ordinary start records no
-  workflow (it replays on the default export), a door or `gtd start <name>`
+  workflow (it replays on the default export), `gtd start <name>`
   records `Gtd-Workflow: <name>`. Once a config exports workflows under those
   same names, declaring the vars the history records, the process picks up
   where it stopped. The opening commits below are verbatim what gtd 20.3.0
@@ -91,7 +91,7 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
     Then it succeeds
     And stdout contains "State: start-gate.check"
 
-  Scenario: a review door process replays on the review export and lands its next turn
+  Scenario: a review process replays on the review export and lands its next turn
     Given a test project
     And I mark the current commit as "base"
     And a commit "feat: add calculator" that adds "src/calc.ts" with:

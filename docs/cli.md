@@ -14,7 +14,7 @@ Core loop:
   land                      Record what the tree now shows
 
 Start and stop:
-  start [name] [args...]    Start a workflow or door; bare, list them
+  start [name] [args...]    Start a workflow; bare, list them
   abandon                   Stop the process, keeping its changes
   restore                   Bring back the last abandoned process
   repin                     Pin the process to the live gtd and workflow
@@ -183,10 +183,10 @@ always adds `--json` still gets a parseable envelope on every failure, not only
 
 This covers every failure mode, not just a command's own refusal (exit 1): a
 **usage error** (an unknown flag, a missing argument, `gtd start nope`'s "no
-workflow or door is named" — exit 2) and a **defect** (a layer throwing outside
-the ordinary error channel — exit 1) both get the same envelope shape — there is
-no failure path that reaches `--json` without one — but a usage error's exit
-code is 2, never 1, so a driver can tell "you invoked gtd wrong" apart from "gtd
+workflow is named" — exit 2) and a **defect** (a layer throwing outside the
+ordinary error channel — exit 1) both get the same envelope shape — there is no
+failure path that reaches `--json` without one — but a usage error's exit code
+is 2, never 1, so a driver can tell "you invoked gtd wrong" apart from "gtd
 refused/broke" (see [Exit codes](#exit-codes)).
 
 A human-readable `gtd: <message>` line is also always written to **stderr**,
@@ -401,22 +401,19 @@ working tree holds. The process runs on the branch
 `gtd/<b>` (created, or reused when nothing on it would be lost), never on `<b>`;
 a branch already named `gtd/…` and a detached HEAD start in place.
 
-<name> is a door — a named shortcut whose positional args set the workflow's
-settings — or else a workflow the config exports, which takes no args. A door
-shadows a workflow of the same name. --var pins a setting either way.
+<name> is a workflow the config exports. It takes no positional args; --var pins
+one of its declared settings.
 
-With no <name>, list every workflow and door it can start. An unknown <name>,
-the wrong number of args, or a --var the workflow does not declare is a usage
-error (exit 2); a process already underway is a refusal (exit 1).
+With no <name>, list every workflow it can start. An unknown <name>, the wrong
+number of args, or a --var the workflow does not declare is a usage error (exit
+2); a process already underway is a refusal (exit 1).
 
 Options:
   --json[=<path>]     Print { schema, outcome }: what the command did. Bare,
-                      print the list as a JSON array of { kind, name } (a door
-                      adds workflow and args)
+                      print the list as a JSON array of { kind, name }
   --var <name>=<value>
                       Pin one of the workflow's declared settings for the new
-                      process (repeatable); through a door, on top of the
-                      settings its args set
+                      process (repeatable)
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 

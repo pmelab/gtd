@@ -100,13 +100,13 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     And I record the commit count
     When I run gtd with args "start release"
     Then the exit code is 2
-    And stderr contains "gtd start release: no workflow or door is named \"release\" — run `gtd start` to list them"
+    And stderr contains "gtd start release: no workflow is named \"release\" — run `gtd start` to list them"
     And the commit count is unchanged
 
   Scenario: "default" is not a startable name
     When I run gtd with args "start default"
     Then the exit code is 2
-    And stderr contains "no workflow or door is named \"default\""
+    And stderr contains "no workflow is named \"default\""
 
   Scenario: "--entry" is gone — an ordinary unknown flag
     When I run gtd with args "--entry review-gate.check"

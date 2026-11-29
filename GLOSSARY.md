@@ -116,7 +116,7 @@ _Avoid_: machine, state table, graph
 **Workflow module**: A TypeScript module in which every export passed through
 `workflow()` and every [workflow factory](#workflow-factory) (bar `default` and
 `config`) is a workflow named by its export; any other exported function is a
-helper. A workflow's settings, doors, base, skills, access and summary are its
+helper. A workflow's settings, base, skills, access and summary are its
 **workflow options** — `workflow(flow, options)` or a factory build — never
 file-level exports; `config` configures the repository. _Avoid_: machine,
 sub-workflow, fragment, reserved export (for an option)
