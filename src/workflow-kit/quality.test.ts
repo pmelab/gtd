@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { lensEntriesOf, lensesOf, lensOf, lensScopes } from "./quality.js"
+import { lensEntriesOf, lensesOf, lensOf } from "./quality.js"
 
 describe("lensesOf", () => {
   it("splits on commas, trims, drops blanks", () => {
@@ -28,14 +28,5 @@ describe("lensOf", () => {
 
   it("an entry without = has a blank hint", () => {
     expect(lensOf("a")).toEqual({ lens: "a", model: "" })
-  })
-})
-
-describe("lensScopes", () => {
-  it("keys one entry per lens under the given scope", () => {
-    expect(lensScopes("x.quality", ["a", "b"], (lens) => [lens])).toEqual({
-      "x.quality.a": ["a"],
-      "x.quality.b": ["b"],
-    })
   })
 })

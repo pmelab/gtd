@@ -5,7 +5,7 @@ Feature: workflow() makes an exported function a workflow
   factory (or a call of one) and the `default` export are workflows. Any
   other exported function is a plain helper: never startable, never warned
   about. `workflow()`'s options are the keys a factory build returns
-  (`defaults`, `envDefaults`, `base`, `skills`, `access`,
+  (`defaults`, `envDefaults`, `base`,
   `summary`), checked the same way. The file-level exports of
   those names are gone: exporting one fails the load, naming the
   replacement.
@@ -111,7 +111,5 @@ Feature: workflow() makes an exported function a workflow
       | name        | value                                 |
       | defaults    | { ticket: "none" }                    |
       | envDefaults | { testCommand: "npm test" }           |
-      | skills      | { build: ["tdd"] }                    |
-      | access      | { build: { write: [] } }              |
       | summary     | () => "summary"                       |
       | base        | () => undefined                       |

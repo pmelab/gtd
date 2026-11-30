@@ -74,8 +74,6 @@ interface Beat {
   readonly session?: { readonly id: string; readonly resume: boolean }
   readonly signal?: unknown
   readonly log: string
-  readonly skills?: readonly string[]
-  readonly access?: { readonly read?: readonly string[]; readonly write?: readonly string[] }
 }
 
 interface LandDocument {
@@ -220,8 +218,6 @@ const agentTurn = async (
       session: doc.session,
       model: doc.model,
       system: doc.system,
-      skills: doc.skills,
-      access: doc.access,
       log: doc.log,
       signal: controller.signal,
       cwd: io.cwd,
@@ -376,8 +372,6 @@ const land = async (
       session: doc.session === undefined ? undefined : { id: doc.session.id, resume: true },
       model: doc.model,
       system: doc.system,
-      skills: doc.skills,
-      access: doc.access,
       log: doc.log,
       signal: controller.signal,
       cwd: io.cwd,

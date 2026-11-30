@@ -16,8 +16,8 @@ repository root exports **workflows** — each an async flow wrapped in
 awaiting **steps** built from `@pmelab/gtd/flows`; the `default` export is the
 ordinary start and may be a plain flow. Any other exported function is a plain
 helper. A workflow's options — `defaults` (process settings), `envDefaults`
-(environment settings), `summary`, `base`, `steering`, `skills`, `access` — go
-in `workflow(flow, { … })` or a factory build, never in file-level exports:
+(environment settings), `summary`, `base`, `steering` — go in
+`workflow(flow, { … })` or a factory build, never in file-level exports:
 exporting one of those names fails the load. `workflow()` returns a new function
 and leaves `flow` untouched, so an already-wrapped flow (one a library exports)
 can be wrapped again: `workflow(libraryFlow, { … })` — its options replace the
@@ -109,13 +109,13 @@ across steps — a counter, the previous report, a review round's base — lives
 local variables; replay rebuilds them.
 
 Composition: `scope(name, fn)` prefixes step names (`build.fix`) and sets their
-**memory scope** (one scope = one agent conversation = one model/system/skills —
-mixing them inside a scope fails the process);
-`scope({ name?, model, system, skills }, fn)` also sets defaults for agent steps
-inside. Skills are declared per scope, never on `agent()`, and a driver
-restricts each turn to its scope's list where it can. `refuse(message)` refuses
-the pending landing — call it right after the step whose turn you reject.
-`@pmelab/gtd/flows` exports `requireProgress(file)`, `requireAnswers(file)` and
+**memory scope** (one scope = one agent conversation = one model/system — mixing
+them inside a scope fails the process); `scope({ name?, model, system }, fn)`
+also sets defaults for agent steps inside. gtd limits neither a turn's skills
+nor its reads and writes: the environment provides skills, and a validator
+checks `changes()`. `refuse(message)` refuses the pending landing — call it
+right after the step whose turn you reject. `@pmelab/gtd/flows` exports
+`requireProgress(file)`, `requireAnswers(file)` and
 `requireRevert(edited, base)` among its ready-made guards, and
 `check(name, command, report)` runs a command as a `run` step.
 `@pmelab/gtd/workflow-kit` adds larger building blocks (`healthy`, `qualityLap`,

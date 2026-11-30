@@ -13,7 +13,6 @@ describe("@pmelab/gtd/workflow-kit", () => {
         "healthy",
         "lensEntriesOf",
         "lensOf",
-        "lensScopes",
         "lensesOf",
         "qualityLap",
         "removedAssertions",

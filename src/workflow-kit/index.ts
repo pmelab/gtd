@@ -16,7 +16,6 @@ export {
   lensEntriesOf,
   lensOf,
   lensesOf,
-  lensScopes,
   qualityLap,
   type FindingsFix,
   type LensEntry,

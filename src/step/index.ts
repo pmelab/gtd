@@ -1,5 +1,4 @@
 export { planStep, type JudgeVerdict } from "./planStep.js"
-export { accessRefusal } from "./accessRefusal.js"
 export { planStart } from "./planStart.js"
 export { startBranchFor, GTD_BRANCH_PREFIX, userBranchOf } from "./startBranch.js"
 export type { GitWrite, LandStep, Outcome } from "./LandStep.js"

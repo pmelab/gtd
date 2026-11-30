@@ -1,6 +1,6 @@
 import { globMatches } from "../wire/index.js"
 
-/** Globs use the `access.write` dialect (`globMatches`). */
+/** Globs use the `glob()` dialect (`globMatches`). */
 export const strayPaths = (
   touched: ReadonlyArray<string>,
   allow: ReadonlyArray<string>,

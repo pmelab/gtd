@@ -1,12 +1,12 @@
 import type { Plugin as RolldownPlugin } from "rolldown"
 import { Context, Effect, Layer, Path } from "effect"
 import { GtdError, Narrator, NodeRuntime, nodeSyncIo } from "../platform/index.js"
-import { accessShapeFault, replay, type TreeView } from "../replay/index.js"
+import { replay, type TreeView } from "../replay/index.js"
 // The published facade: what a config's `@pmelab/gtd/flows` import is served.
 import * as flows from "../flows/index.js"
 import { configure, isFactoryWorkflow, markedOptions, type OptionIssue } from "../flows/internal.js"
 import type { WorkflowDefinition } from "./Workflow.js"
-import type { Flow, ScopeAccess } from "../flows/index.js"
+import type { Flow } from "../flows/index.js"
 import { Host, RepoFiles, type RepoFilesOps } from "../platform/index.js"
 import type { AgentAdapter } from "../flows/index.js"
 import { compileConfig, type CompiledConfig } from "./compile.js"
@@ -58,7 +58,7 @@ const configError = (diagnostics: readonly Diagnostic[]): GtdError =>
       .join("\n")}`,
   )
 
-export const failOnErrors = (diagnostics: readonly Diagnostic[]): Effect.Effect<void, GtdError> =>
+const failOnErrors = (diagnostics: readonly Diagnostic[]): Effect.Effect<void, GtdError> =>
   diagnostics.some((d) => d.severity === "error")
     ? Effect.fail(configError(diagnostics))
     : Effect.void
@@ -92,7 +92,7 @@ export const refuseLegacyRc: Effect.Effect<void, GtdError, Host | ConfigDiscover
           "    vars    → an option of the workflow factory in gtd.config.ts, or `workflow(flow, { defaults })`",
           "    env     → an option of the workflow factory in gtd.config.ts, or `workflow(flow, { envDefaults })`",
           "    judge   → ~/.config/gtd/judge.json, or GTD_JUDGE_PROVIDER / GTD_JUDGE_MODEL",
-          "    ui, skills, access → the `config` export of gtd.config.ts (`defineConfig`)",
+          "    ui → the `config` export of gtd.config.ts (`defineConfig`)",
           "    $schema → nothing; drop it",
           `  see ${MIGRATION_DOC}`,
         ].join("\n"),
@@ -170,11 +170,6 @@ export const load: Effect.Effect<
     flow: entry.flow,
     summary: entry.summary,
     base: (w, v) => entry.base?.(w, v),
-    skills: entry.skills,
-    configuredSkills: compiled.skills,
-    access: entry.access,
-    configuredAccess: compiled.access,
-    skillsOrigin: entry.file.origin,
     initial,
   })
   const names = [...loaded.catalogue.keys()].sort()
@@ -249,8 +244,7 @@ interface LoadedFile {
 }
 
 /** A startable workflow, built from a factory or a `workflow()` call's options. */
-interface LoadedWorkflow
-  extends Settings, Pick<WorkflowDefinition, "summary" | "skills" | "access"> {
+interface LoadedWorkflow extends Settings, Pick<WorkflowDefinition, "summary"> {
   readonly flow: Flow
   readonly file: LoadedFile
   readonly base?: flows.WorkflowBase | undefined
@@ -364,58 +358,6 @@ const stringRecord = (value: unknown, what: string): Readonly<Record<string, str
   return record as Readonly<Record<string, string>>
 }
 
-const isStringArray = (v: unknown): v is readonly string[] =>
-  Array.isArray(v) && v.every((entry) => typeof entry === "string")
-
-const checkSkillsRecord = (
-  value: unknown,
-  what: string,
-): Readonly<Record<string, readonly string[]>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Object.values(value).some((entry) => !isStringArray(entry))
-  ) {
-    throw new Error(`${what} is not a record of skill-name arrays`)
-  }
-  return value as Readonly<Record<string, readonly string[]>>
-}
-
-/** A workflow's `skills` option — a scope full name -> skill list record, or a function of the vars returning one. */
-const skillsFrom = (value: unknown, what: string): WorkflowDefinition["skills"] => {
-  if (typeof value === "function") {
-    return (vars) => checkSkillsRecord((value as (v: typeof vars) => unknown)(vars), what)
-  }
-  const record = checkSkillsRecord(value ?? {}, what)
-  return () => record
-}
-
-const checkAccessRecord = (value: unknown, what: string): Readonly<Record<string, ScopeAccess>> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(
-      `${what} is not a record of scope access (scope -> { read?, write? }) or a function returning one`,
-    )
-  }
-  for (const [scope, access] of Object.entries(value)) {
-    const fault = accessShapeFault(access)
-    if (fault !== undefined) throw new Error(`${what}: scope "${scope}": ${fault}`)
-  }
-  return value as Readonly<Record<string, ScopeAccess>>
-}
-
-/**
- * A workflow's `access` option — a scope full name -> `{ read?, write? }`
- * record, checked now, or a function of the vars returning one, checked when
- * the process's settings are known.
- */
-const accessFrom = (value: unknown, what: string): WorkflowDefinition["access"] => {
-  if (typeof value === "function") {
-    return (vars) => (value as (v: typeof vars) => never)(vars)
-  }
-  const record = checkAccessRecord(value ?? {}, what)
-  return () => record
-}
-
 const optionalFunction = <T>(value: unknown, what: string): T | undefined => {
   if (value === undefined) return undefined
   if (typeof value !== "function") throw new Error(`${what} is not a function`)
@@ -451,7 +393,9 @@ const retiredExports = (exports: Record<string, unknown>, origin: string): Diagn
           ? `the "steering" export is no longer read — a step's \`file\` is all gtd needs to know a steering file`
           : name === "doors"
             ? `the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --var <name>=<value>\``
-            : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name} })\`, or the build a workflow factory returns`,
+            : name === "skills" || name === "access"
+              ? `the "${name}" export was removed — see docs/adr/0025-gtd-enforces-no-access-control.md`
+              : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name} })\`, or the build a workflow factory returns`,
     }))
 
 /** The rules every declared setting meets. */
@@ -863,8 +807,6 @@ const BUILD_KEYS: ReadonlySet<string> = new Set([
   "defaults",
   "envDefaults",
   "base",
-  "skills",
-  "access",
   "summary",
 ])
 
@@ -896,8 +838,6 @@ const checkedBuild = (
     defaults,
     envDefaults,
     summary: optionalFunction<flows.Summary>(build.summary, what("summary")),
-    skills: skillsFrom(build.skills, what("skills")),
-    access: accessFrom(build.access, what("access")),
     base: optionalFunction<flows.WorkflowBase>(build.base, what("base")),
   }
 }
