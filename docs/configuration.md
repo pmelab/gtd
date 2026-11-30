@@ -169,9 +169,8 @@ judge question), `Gtd-Var:` (a process setting), `Gtd-Cost:` (a
 `gtd land --cost`), `Gtd-Review-Base:` (a workflow's fixed diff base),
 `Gtd-Branch:` (the user's branch `<b>`, never `gtd/<b>`; a `gtd/<timestamp>`
 branch from `/gtd throw` as is) and `Gtd-Version:` (both only on the landing
-that finishes a process), `Gtd-Mark:` (`<name>=<value>`, one per `mark()` call),
-`Gtd-Kept:` (only on the marker a `keep` step lands, see
-[Step options](#step-options)), `Gtd-Approved:` (only on the landing that
+that finishes a process), `Gtd-Kept:` (only on the marker a `keep` step lands,
+see [Step options](#step-options)), `Gtd-Approved:` (only on the landing that
 completes an `approve` gate: one JSON object with the `step`, the git
 `user.name` and `user.email`), `Gtd-Exit:` (only on a `run` or `commit` step's
 landing: the exit code of the step's body; absent on older commits). Every
@@ -310,12 +309,6 @@ landed step left — never the live working tree:
   `{ path, start, end }` (1-based, inclusive). A pure deletion gives the line it
   left behind; a deleted path gives none. `@pmelab/gtd/workflow-kit`'s review
   validators are built on it
-- `mark(name, value)` — record a fact on the landing that leaves the current
-  rest: one `Gtd-Mark: <name>=<value>` trailer per call, in call order, names
-  may repeat. `name` matches `/^[a-z][a-z0-9-]*$/`; `value` is one non-empty
-  line with no control character — anything else throws and fails the replay.
-  Calls made while replaying history are ignored. Needs a gtd that knows `mark`,
-  else it throws asking for an upgrade
 - `kept(name)` — the latest kept tip of step `name` (scoped from here, like
   `agent()`) in this episode, as `{ hash, changes }`: the kept commit and what
   it changed against the commit it diverged from (same shape as `changes()`).
@@ -735,8 +728,8 @@ default workflow's first step — that is where a finished process waits. A late
 repin can anchor again, on top of the first.
 
 Flow code never reads a commit an anchor set aside as a step's: its judge
-verdicts, marks, approvals and kept tips are gone, `changesSince()` on its hash
-fails, and `changes()` counts the whole set-aside range as part of the anchored
+verdicts, approvals and kept tips are gone, `changesSince()` on its hash fails,
+and `changes()` counts the whole set-aside range as part of the anchored
 commit's step. The review base, recorded on the process's first commit, stays.
 
 A workflow whose first step reads a process or environment setting (enumerating
@@ -843,10 +836,9 @@ exempt — it may do anything. Everything else follows
 
 A workflow's `summary` option sets the prompt `gtd summary` prints: a function
 receiving
-`{ entryCommit, processBase, processTip, humanCommits, processCost, processCostByModel, processCheckSeconds, processPromptSeconds, marks, vars, env }`
+`{ entryCommit, processBase, processTip, humanCommits, processCost, processCostByModel, processCheckSeconds, processPromptSeconds, vars, env }`
 and returning a string. `humanCommits` lists every human-authored commit of the
-process as `{ hash, state }`; `marks` lists every `Gtd-Mark` of the process as
-`{ name, value }`, oldest first. Without `summary`, `gtd summary` refuses.
+process as `{ hash, state }`. Without `summary`, `gtd summary` refuses.
 
 Authoring a workflow with a coding agent? `skills/authoring/SKILL.md` is the
 agent-facing guide.

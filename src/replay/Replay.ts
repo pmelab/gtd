@@ -10,7 +10,6 @@ import {
   type ScopeOptions,
   type StepRequest,
   type Flow,
-  type Mark,
 } from "../flows/internal.js"
 import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
@@ -129,15 +128,12 @@ export type ReplayOutcome =
       readonly trace: readonly ReachedStep[]
       /** The step the pending turn completed, when one was supplied. */
       readonly landed: ReachedStep | undefined
-      /** Marks the flow made after the pending turn's step resolved; [] without a pending turn. */
-      readonly marks: readonly Mark[]
     }
   | {
       readonly kind: "ended"
       readonly via: "return" | "restart"
       readonly trace: readonly ReachedStep[]
       readonly landed: ReachedStep | undefined
-      readonly marks: readonly Mark[]
     }
   | {
       readonly kind: "divergence"
@@ -502,7 +498,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     { readonly hash: string; readonly before: TreeView; readonly after: TreeView }
   >()
   let landed: ReachedStep | undefined
-  const marks: Mark[] = []
   let outcome: ReplayOutcome | undefined
   let signal: (() => void) | undefined
   const settled = new Promise<void>((resolve) => {
@@ -812,11 +807,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         rest: step,
         trace,
         landed,
-        marks,
       })
     }
     if (restsOnFail(step) && input.pending.tree.read(RUN_FAILED_PATH) !== undefined) {
-      return finish({ kind: "rest", rest: step, trace, landed, marks })
+      return finish({ kind: "rest", rest: step, trace, landed })
     }
     return landPending(step, input.pending)
   }
@@ -903,7 +897,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
           `gtd: the flow ended, but commit ${short(commits[cursor]!.hash)} continues the episode`,
           undefined,
         )
-      : { kind: "ended", via, trace, landed, marks }
+      : { kind: "ended", via, trace, landed }
   }
 
   const changesSince = (hash: string): readonly Change[] => {
@@ -947,9 +941,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     lineRanges: changedRanges,
     steeringFindings: (file, options) =>
       steeringStepFindings(file, position.tree.read(file), options),
-    mark: (name, value) => {
-      if (pendingUsed) marks.push({ name, value })
-    },
     kept: (name) => {
       const tip = keptTips.get(scoped(name))
       return tip === undefined

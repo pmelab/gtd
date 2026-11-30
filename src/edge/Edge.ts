@@ -49,7 +49,7 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import type { Mark, ScopeAccess, SummaryContext } from "../flows/index.js"
+import type { ScopeAccess, SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import {
@@ -180,8 +180,6 @@ export interface ProcessRun {
   readonly judgeVerdicts: readonly JudgeVerdictEntry[]
   /** Whether a pin commit has landed in this process. */
   readonly pinCommitted: boolean
-  /** Every process commit's `Gtd-Mark`s, oldest first. */
-  readonly marks: readonly Mark[]
   /** Oldest first. */
   readonly approvals: readonly ApprovalEntry[]
   /** The process settings recorded in the process's first commit (empty for a process started before pinning existed). */
@@ -274,7 +272,7 @@ const approvalEntryOf = (
         },
       ]
 
-// What an anchor set aside answers no step: it records no mark, approval or
+// What an anchor set aside answers no step: it records no approval or
 // verdict. An anchor naming no commit is replay's to refuse.
 const setAsideIn = (history: History, location: EpisodeLocation): ReadonlySet<string> => {
   const anchored = setAsideBy(
@@ -317,7 +315,6 @@ const buildRun = (
     ),
     judgeVerdicts: answering.flatMap((m) => m.judge),
     pinCommitted: allParsed.some((m) => m.pin === "add"),
-    marks: answering.flatMap((m) => m.marks),
     approvals: answeringCommits.flatMap((c, i) => approvalEntryOf(c.hash, answering[i]!)),
     pinnedVars: { ...first?.vars },
     headTurn: headTurnOf(head),
@@ -1587,7 +1584,6 @@ const landingTo = (
   to: StateName,
   branch: Option.Option<string>,
   approver: Option.Option<AuthorIdent>,
-  marks: readonly Mark[],
   carry?: string,
 ): Landing => {
   if (isSettledNoop(rest, to)) return { kind: "noop", settled: true }
@@ -1609,7 +1605,6 @@ const landingTo = (
       from: rest.state,
       to: landsAt,
       step: rest.step.id,
-      ...(marks.length > 0 && { marks }),
       ...approvedTrailer(rest, approver),
       ...startTrailers(rest, starts),
       ...(finishes ? closingTrailers(branch) : {}),
@@ -1669,9 +1664,6 @@ const pinRefusal = (pin: PinChange): Landing => ({
 
 const startTrailers = (rest: Rest, starts: boolean) => (starts ? { vars: rest.vars } : {})
 
-const outcomeMarks = (outcome: ReplayOutcome): readonly Mark[] =>
-  outcome.kind === "rest" || outcome.kind === "ended" ? outcome.marks : []
-
 /**
  * What landing the pending turn at `rest` does — a pure decision from a
  * replay with the working tree as the pending turn. The target step is
@@ -1729,7 +1721,7 @@ const decideLanding = (
         message: `gtd land: ${outcome.rest.name} carries the kept pass of ${rest.step.name}, which this landing sets aside — a carry needs an earlier landing; run \`gtd abandon\` or change the workflow`,
       }
     }
-    return landingTo(rest, to, branch, approver, outcomeMarks(outcome), carry)
+    return landingTo(rest, to, branch, approver, carry)
   })
 
 /** The user's branch: `<b>` for a process on `gtd/<b>` while `<b>` still exists; any other branch as is. */
@@ -2035,7 +2027,6 @@ const summaryInput = (
     processCostByModel: byModel,
     processCheckSeconds: secondsOf(run, (actor) => actor === "check"),
     processPromptSeconds: secondsOf(run, (actor) => actor !== "check"),
-    marks: run.marks,
     ...settings,
   }
 }

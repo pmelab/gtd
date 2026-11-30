@@ -30,7 +30,6 @@ describe("@pmelab/gtd/flows", () => {
         "judge",
         "judgeDiffShape",
         "kept",
-        "mark",
         "matches",
         "moveScript",
         "numeric",

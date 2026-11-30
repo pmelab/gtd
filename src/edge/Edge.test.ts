@@ -23,7 +23,6 @@ import {
 import { GTD_VERSION } from "../install/index.js"
 import { keptRef, processHistoryRef, shippedRef } from "../platform/index.js"
 import { GitService, RepoFiles, type GitOperations, type RepoFilesOps } from "../platform/index.js"
-import type { Mark } from "../flows/index.js"
 import { formatCommitMessage, type CommitSpec } from "../replay/index.js"
 import { StartFlags } from "../workflow/index.js"
 import {
@@ -620,65 +619,6 @@ describe("summaryRun", () => {
   })
 })
 
-describe("process marks", () => {
-  const SUMMARISED = LINEAR.replace(
-    "export default",
-    `const summary = (it) => it.marks.map((m) => m.name + "=" + m.value).join("|")\n\nexport default`,
-  ).replaceAll("{ defaults, base }", "{ defaults, base, summary }")
-  const opening = (marks: readonly Mark[]): CommitSpec => ({
-    actor: "human",
-    from: "idle",
-    to: "building",
-    step: { name: "idle", occurrence: 1 },
-    marks,
-  })
-
-  it("buildRun collects marks from the process's commits only, oldest first", async () => {
-    const repo = repoWith(SUMMARISED)
-    commit(
-      repo,
-      {
-        actor: "agent",
-        from: "checking",
-        to: "idle",
-        marks: [{ name: "risk-tier", value: "high" }],
-      },
-      { "old.txt": "o\n" },
-    )
-    commit(
-      repo,
-      opening([
-        { name: "production-signal", value: "one" },
-        { name: "production-signal", value: "two" },
-      ]),
-      { "a.txt": "a\n" },
-    )
-    commit(
-      repo,
-      {
-        actor: "agent",
-        from: "building",
-        to: "checking",
-        step: { name: "building", occurrence: 1 },
-        marks: [{ name: "production-signal", value: "three" }],
-      },
-      { "b.txt": "b\n" },
-    )
-    const run = await provide(currentRun, repo)
-    expect(run.marks).toEqual([
-      { name: "production-signal", value: "one" },
-      { name: "production-signal", value: "two" },
-      { name: "production-signal", value: "three" },
-    ])
-  })
-
-  it("is empty for a process whose commits carry no marks", async () => {
-    const repo = repoWith(SUMMARISED)
-    await land(repo, { "a.txt": "a\n" })
-    expect((await provide(currentRun, repo)).marks).toEqual([])
-  })
-})
-
 const withTipMessage = (
   repo: InMemRepo,
   edit: (message: string) => string,
@@ -695,13 +635,12 @@ const withTipMessage = (
 }
 
 describe("summaryFor", () => {
-  const SUMMARISED_FLOW = `import { agent, human, mark, workflow } from "@pmelab/gtd/flows"
+  const SUMMARISED_FLOW = `import { agent, human, workflow } from "@pmelab/gtd/flows"
 
 const summary = (it) => JSON.stringify(it)
 
 export default workflow(async () => {
   await human("idle", { message: "idle-message" })
-  mark("risk-tier", "high")
   await agent("building", "build-prompt")
   await human("gate", { message: "gate-message" })
   await agent("checking", "check-prompt")
@@ -732,7 +671,6 @@ export default workflow(async () => {
     processCostByModel: { model: string; cost: number }[]
     processCheckSeconds: number
     processPromptSeconds: number
-    marks: Mark[]
   }
 
   /** Entry (human, idle→building), build agent, human gate, check agent closing. */
@@ -751,14 +689,13 @@ export default workflow(async () => {
     return JSON.parse(prompt!) as Rendered
   }
 
-  it("renders the whole process: its range, human commits, cost and marks", async () => {
+  it("renders the whole process: its range, human commits and cost", async () => {
     const { repo, boundary, entry, gate, closing } = await finished()
     const whole = await render(repo)
     expect(whole.entryCommit).toBe(entry)
     expect([whole.processBase, whole.processTip]).toEqual([boundary, closing])
     expect(whole.humanCommits.map((c) => c.hash)).toEqual([gate])
     expect(whole.processCost).toBe(1111)
-    expect(whole.marks.length).toBeGreaterThan(0)
   })
 
   it("sums recorded durations per kind: check turns apart from every other turn", async () => {
@@ -1925,58 +1862,6 @@ export default async () => {
       'Gtd-Approved: {"step":"gate#1","name":"Test","email":"test@test.com"}',
     )
     expect((await provide(currentRest, repo)).state).toBe("after")
-  })
-})
-
-describe("marks on a landing", () => {
-  const MARKING = `import { agent, human, mark } from "@pmelab/gtd/flows"
-
-export default async () => {
-  await human("idle", { message: "idle-message" })
-  mark("risk-tier", "high")
-  mark("production-signal", "error rate")
-  await agent("building", "build-prompt")
-  await agent("checking", "check-prompt")
-}
-`
-
-  const landingOf = async (repo: InMemRepo) => {
-    const rest = await provide(currentRest, repo)
-    const snapshot = await provide(snapshotFromRest(rest), repo)
-    const landing = snapshot.landing
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    return landing
-  }
-
-  it("writes the outcome's marks, in order, into the landing's commit spec", async () => {
-    const repo = repoWith(MARKING)
-    repo.writeFile("TODO.md", "go\n")
-    const landing = await landingOf(repo)
-    expect(landing.spec.marks).toEqual([
-      { name: "risk-tier", value: "high" },
-      { name: "production-signal", value: "error rate" },
-    ])
-  })
-
-  it("writes the marks of a flow that ends right after marking", async () => {
-    const repo = repoWith(`import { human, mark } from "@pmelab/gtd/flows"
-
-export default async () => {
-  await human("idle", { message: "idle-message" })
-  mark("done", "yes")
-}
-`)
-    repo.writeFile("TODO.md", "go\n")
-    const landing = await landingOf(repo)
-    expect(landing.spec.marks).toEqual([{ name: "done", value: "yes" }])
-  })
-
-  it("leaves marks off a landing the flow marked nothing on", async () => {
-    const repo = repoWith(MARKING)
-    await land(repo, { "TODO.md": "go\n" })
-    repo.writeFile("a.txt", "a\n")
-    const landing = await landingOf(repo)
-    expect(landing.spec.marks).toBeUndefined()
   })
 })
 
