@@ -35,3 +35,4 @@ export {
   type ReviewOutcome,
   type ReviewPolicy,
 } from "./review.js"
+export { reviewCoverage, reviewPointers } from "./reviewRules.js"

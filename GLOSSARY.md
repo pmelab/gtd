@@ -292,6 +292,11 @@ resting step names, falling back to the [process base](#process-base). What
 flow code: the commit before the process began, or the one a workflow's `base`
 export (or its factory's) fixed when `gtd start` started it.
 
+**Review rules**: What makes a review complete — each 🔍 pointer lies in the
+change since the review base, every changed range is listed. They belong to the
+workflow, as the workflow-kit validators `reviewPointers` and `reviewCoverage`;
+core only knows the 🔍 widget format.
+
 **Base**: Never alone — say [review base](#review-base) or
 [process base](#process-base). The `base` step option sets the first, the `base`
 export the second.

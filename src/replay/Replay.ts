@@ -13,7 +13,7 @@ import {
   type Mark,
 } from "../flows/internal.js"
 import { sectionBodies, sections } from "../steering/index.js"
-import { steeringStepFindings } from "../steering/internal.js"
+import { changedRanges, steeringStepFindings } from "../steering/internal.js"
 import { flowWidgets } from "./FlowWidgets.js"
 import { accessShapeFault, foldAccess, sameAccess } from "./Access.js"
 import { globMatches, PIN_PATH, RUN_FAILED_PATH, SIGNAL_PATH } from "../wire/index.js"
@@ -334,7 +334,6 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     "exhausted",
     "correction",
     "widgets",
-    "coverage",
   ]),
   human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve"]),
   run: new Set(["label", "base", "onFail", "noHooks"]),
@@ -399,25 +398,25 @@ const WIDGET_KINDS = new Set([
 const isWidgetList = (value: unknown): boolean =>
   Array.isArray(value) && value.every((kind) => WIDGET_KINDS.has(kind as string))
 
-const widgetShapeFault = (widgets: unknown, coverage: unknown): string | undefined => {
-  if (widgets !== undefined && !isWidgetList(widgets))
-    return `widgets must list widget kinds (${[...WIDGET_KINDS].join(", ")}) in agent() options`
-  if (coverage !== undefined && typeof coverage !== "boolean")
-    return "coverage must be a boolean in agent() options"
-  return undefined
-}
+const widgetShapeFault = (widgets: unknown): string | undefined =>
+  widgets !== undefined && !isWidgetList(widgets)
+    ? `widgets must list widget kinds (${[...WIDGET_KINDS].join(", ")}) in agent() options`
+    : undefined
 
-// `widgets` and `coverage` narrow what a steering file may hold; with no file they mean nothing.
+// `widgets` narrows what a steering file may hold; with no file it means nothing.
 const widgetOptionsFault = (step: ReachedStep): string | undefined => {
   if (step.request.kind !== "agent") return undefined
-  const { widgets, coverage, file } = step.request.options
-  if (widgets === undefined && coverage === undefined) return undefined
+  const { widgets, file } = step.request.options
+  if (widgets === undefined) return undefined
   const fault =
-    file === undefined
-      ? "widgets and coverage require file in agent() options"
-      : widgetShapeFault(widgets, coverage)
+    file === undefined ? "widgets requires file in agent() options" : widgetShapeFault(widgets)
   return fault === undefined ? undefined : `gtd: step "${step.name}": ${fault}`
 }
+
+const coverageFault = (step: ReachedStep): string | undefined =>
+  step.request.kind === "agent" && "coverage" in step.request.options
+    ? `gtd: step "${step.name}": the coverage option is gone from agent() options — add reviewCoverage(file, base) from @pmelab/gtd/workflow-kit to validate instead`
+    : undefined
 
 // The pin is the engine's, not the process's: flow code never sees it, so a
 // pin commit is an empty diff replay can step over.
@@ -721,6 +720,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       )
     }
     const error =
+      coverageFault(step) ??
       unknownOptions(step) ??
       onFailFault(step) ??
       approveConflict(step) ??
@@ -944,19 +944,9 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     sections,
     sectionBodies,
     widgets: flowWidgets,
+    lineRanges: changedRanges,
     steeringFindings: (file, options) =>
-      steeringStepFindings(
-        file,
-        position.tree.read(file),
-        changesBetween(
-          (options.base === undefined ? undefined : treeAt(options.base)) ??
-            treeAt(input.start) ??
-            input.startTree ??
-            input.episode.base.tree,
-          position.tree,
-        ),
-        options,
-      ),
+      steeringStepFindings(file, position.tree.read(file), options),
     mark: (name, value) => {
       if (pendingUsed) marks.push({ name, value })
     },

@@ -119,9 +119,11 @@ the pending landing — call it right after the step whose turn you reject.
 `requireRevert(edited, base)` among its ready-made guards, and
 `check(name, command, report)` runs a command as a `run` step.
 `@pmelab/gtd/workflow-kit` adds larger building blocks (`healthy`, `qualityLap`,
-`review`, …; see its reference, `docs/workflow-kit.md`). `sections`, `threads`
-and `openQuestions` throw outside a replay; `@pmelab/gtd/steering` exports pure
-copies under the same names.
+`review`, `reviewPointers`, `reviewCoverage`, …; see its reference,
+`docs/workflow-kit.md`). A review step passes them to `validate:`; core only
+checks the 🔍 format, and `changedRanges(changes)` gives the changed line
+ranges. `sections`, `threads` and `openQuestions` throw outside a replay;
+`@pmelab/gtd/steering` exports pure copies under the same names.
 
 ## Names, commits and history
 

@@ -13,6 +13,7 @@ describe("@pmelab/gtd/flows", () => {
         "answered",
         "applyScript",
         "changes",
+        "changedRanges",
         "changesSince",
         "check",
         "checkScript",

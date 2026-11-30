@@ -18,6 +18,8 @@ describe("@pmelab/gtd/workflow-kit", () => {
         "qualityLap",
         "removedAssertions",
         "review",
+        "reviewCoverage",
+        "reviewPointers",
         "reviewToHandOff",
         "untilSettled",
       ].sort(),
