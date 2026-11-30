@@ -9,3 +9,11 @@ started by emoji headings, which gtd itself validates and serializes. A
 repository can narrow the widgets a step allows, but it can no longer plug in
 its own format or validator — that freedom is what kept every surface from
 understanding every file.
+
+## Amendment: a steering schema narrows the structure
+
+A step can declare a steering schema for its file: fixed sections matched by
+heading text, repeated parts, and the widget kinds each part takes. The schema
+narrows where widgets appear; it does not change the format, and gtd still
+validates it. gtd checks every agent and human turn against the schema, shows it
+in the prompt and on the gate page, and reads the file back through it.

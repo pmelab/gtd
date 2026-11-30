@@ -13,9 +13,11 @@ what a process has already committed, it decides which [step](#step) comes next.
 gtd ships none: every workflow is written in the repository that uses it.
 _Avoid_: state machine, pipeline, config
 
-**Step**: One named place a process can rest, where one [actor](#actor) is
-expected to act. A commit lands at a step by name, so [history](#history) reads
-as a sequence of steps. _Avoid_: state, node, phase
+**Step**: One place a process can rest, where one [actor](#actor) is expected to
+act. A commit lands at a step by name, so [history](#history) reads as a
+sequence of steps. The name is derived from the enclosing function, the
+[scope](#scope) and the call order, never written out; a **label** is the name
+people read. _Avoid_: state, node, phase
 
 **History**: The first-parent commits of a process's branch. The only state gtd
 has: everything it knows about a process, it reads back from here. _Avoid_:
@@ -40,24 +42,25 @@ command, provider (a judge's)
 **Message**: Text for a person. The driver shows it and stops, because only a
 human can move the process on.
 
-**Script**: A shell script the driver runs as the turn itself — a check step's
+**Script**: A shell script the driver runs as the turn itself — a run step's
 command.
 
-**Prompt**: Text for an agent, with the model, [memory scope](#memory-scope) and
-validation that go with it. The driver hands it to the agent and lands what the
-agent left in the tree. _Avoid_: task, instruction
+**Prompt**: Text for an agent, with the [conversation](#conversation) and
+[validator](#validator) that go with it. The driver hands it to the agent and
+lands what the agent left in the tree. _Avoid_: task, instruction
 
 **Beat kind**: What a driver is told to do at a rest — the content kind, unless
-the tree or history overrides it: `capture`, `message`, `script`, `prompt` or
-`stalled`. Every rest resolves to exactly one, and the set is closed.
+the tree or history overrides it: `capture`, `message`, `script`, `prompt`,
+`commit` or `stalled`. Every rest resolves to exactly one, and the set is
+closed.
 
 **Capture**: The beat kind of a [message](#message) rest on a dirty tree: the
 person already acted, so the driver lands at once. Making the commit is
 [landing](#land), never capturing.
 
-**Stall**: The beat kind of an agent step whose last turn changed nothing, on a
-clean tree. Dispatching again would only repeat it, so the driver stops. Derived
-from history, never stored, and sticky until something changes.
+**Stall**: The beat kind of a rest that dispatching again cannot move on — a
+[commit step](#commit-step) whose user branch has moved. The driver stops until
+a person acts. Derived from history, never stored.
 
 **Judgment**: The questions a judge step asks about a turn. A **verdict**
 answers them, from a model or a person. A judge step rests as a message, never
@@ -100,34 +103,31 @@ resting at `gtd:unpin`, marked `pin: "remove"` that deletes
 a turn. _Avoid_: thaw, unfreeze
 
 **Config export**: `gtd.config.ts`'s reserved `config` export, built with
-`defineConfig` — the repository settings a workflow does not own: modes,
-per-scope skills and access, the [agent adapter](#agent-adapter). Web settings
-(`ui`) live in `gtd.workspace.ts`. _Avoid_: `.gtdrc` (removed), rc config
+`defineConfig` — the repository settings a workflow does not own: the
+[agent adapter](#agent-adapter) and the history remote. Web settings (`ui`) live
+in `gtd.workspace.ts`. _Avoid_: `.gtdrc` (removed), rc config
 
 **Feature flag**: An env-only boolean, `GTD_FLAG_<NAME>`, a flag gtd knows; an
-unknown `GTD_FLAG_*` is ignored; no-promise tier. Distinct from a process or
-environment setting — except a workflow's own release flag, a `flag_<name>`
-process setting that `GTD_FLAG_<NAME>` pins at process start.
+unknown `GTD_FLAG_*` is ignored; no-promise tier. Distinct from a parameter or an
+environment variable — except a workflow's own release flag, a `flag_<name>`
+parameter that `GTD_FLAG_<NAME>` pins at process start.
 
 **Flow**: An async function that awaits [steps](#step) — plain code, branching
 over what the last step left in the tree. The workflow's one kind of logic.
 _Avoid_: machine, state table, graph
 
-**Workflow module**: A TypeScript module in which every export passed through
-`workflow()` and every [workflow factory](#workflow-factory) (bar `default` and
-`config`) is a workflow named by its export; any other exported function is a
-helper. A workflow's settings, base, skills, access and summary are its
-**workflow options** — `workflow(flow, options)` or a factory build — never
-file-level exports; `config` configures the repository. _Avoid_: machine,
-sub-workflow, fragment, reserved export (for an option)
+**Workflow module**: A TypeScript module in which every export but `config` is a
+workflow named by its export; an export that is not a function fails the load.
+Code a workflow reuses lives in modules it imports. A workflow's
+[parameters](#parameter) and [environment variables](#environment-variable) are
+its **workflow options** — `workflow(flow, options)` — never file-level
+exports. _Avoid_: machine, sub-workflow, fragment, helper export, workflow
+factory and `defineWorkflow` (removed)
 
-**Workflow factory**: A function, made with `defineWorkflow`, that returns a
-workflow configured by its options; gtd validates the options when it loads the
-config. _Avoid_: preset, template, builder
-
-**Actor**: Who is expected to act at a step — `agent`, `human`, `check` (a `run`
-step, executed by the driver), `judge` or `signal` (a [wait step](#wait-step),
-`Awaits: signal`). gtd itself executes nothing. _Avoid_: role, party, runner
+**Actor**: Who is expected to act at a step — `agent`, `human`, `check` (a run
+step, executed by the driver), `judge`, `signal` (a [wait step](#wait-step),
+`Awaits: signal`) or `commit` (a [commit step](#commit-step)). _Avoid_: role,
+party, runner
 
 **Wait step**: A step where a process rests until a [signal](#signal) it accepts
 arrives. `wait(name, { kinds, timeout? })` resolves to that signal.
@@ -141,7 +141,7 @@ transition, a landing at the same step, an abandon, a restore. _Avoid_: report,
 log line
 
 **Rest**: Where a process currently waits, fully resolved — the step plus its
-content, its model, and its memory key. What `gtd next` prints. _Avoid_: current
+content and its [conversation](#conversation). What `gtd next` prints. _Avoid_: current
 state, position
 
 **Process**: One pass through a workflow, from its first step to the flow's end
@@ -155,8 +155,7 @@ process branch holds the link to every such commit and `<b>` holds no link back.
 _Avoid_: background branch, shadow branch
 
 **Episode**: The commits one run of the flow answers — first-parent history
-since the episode began. It ends when the flow returns or calls `restart()`; the
-next begins at the flow's first step on an ordinary start. _Avoid_: session, run
+since the episode began. It ends when the flow returns; the next begins at the flow's first step on an ordinary start. _Avoid_: session, run
 
 **Divergence**: History that no longer replays — a commit naming a step the
 current workflow does not reach there. gtd refuses loudly and points at
@@ -183,9 +182,9 @@ version, facade version
 **Turn**: What an actor actually did — the work sitting in the tree, landed as
 one commit. _Avoid_: action, move
 
-**Attempt**: An agent turn that changed nothing, committed anyway as an empty
-`gtd(agent): <step>` — so the fruitless dispatch is in history rather than
-invisible. The process stays at the step, unless it sets `allowEmpty`.
+**Attempt**: A landed turn that its step's [validator](#validator) rejected. The
+same actor tries again at `<step>#<n>`, so every failed attempt stays in
+history.
 
 **Land**: Recording what an actor did — gtd decides what the turn was and writes
 it to git. The verb for the third move of a [beat](#beat). Actorless: which
@@ -209,39 +208,36 @@ removed or renamed, never for an added one. Not the
 [history format](#history-format) and not the package version. _Avoid_: wire
 version, protocol version
 
-**Refusal**: A landing rejected before anything is recorded — a guard saying no,
-or the flow calling `refuse()` because nothing it branches on explains the turn.
-
-**No-op**: A landing that authors nothing: a clean tree at a human step without
-`acceptClean`. An agent step's equivalent is an [attempt](#attempt), not a
-no-op.
+**Refusal**: A landing the engine rejects before anything is recorded, because
+it breaks one of gtd's own rules — such as a landing at the default workflow's
+first step. Flow code never refuses; it validates. _Avoid_: `refuse()`
+(removed)
 
 **Settled**: A landing with nothing left to do — a clean run whose replay leads
 straight back to the same step, so re-running it cannot change anything.
 Reported as `settled: true` by `gtd land --json` so a loop exits rather than
 spins. _Avoid_: done, finished, idle
 
-**Gate**: A human step — the process rests there until a person acts. The
-workflow kit's `gate()` is a loop around one: it holds a scope until a condition
-passes, resting at the step it is given between tries. _Avoid_: checkpoint,
-approval, the bare "the gate"
+**Gate**: A human step — the process rests there until a person acts. Every
+landing completes it, unless its [validator](#validator) rejects the turn.
+_Avoid_: checkpoint, approval, the bare "the gate"
 
-**Check**: Three things, never the bare word: a **check step** — a `run()` step,
-whose actor is `check` (the driver runs its script); `check()`, the flow helper
-that is one such step running a command and keeping a failure's output in a
-report file; and `gtd check`, which checks one steering file's widgets and reads
-no workflow. Flow code turning a turn away is a [guard](#guard), not a check.
-_Avoid_: "check" alone
+**Check**: Two things, never the bare word: a **check step** — a `run()` step,
+whose actor is `check` (the driver runs its script); and `gtd check`, which
+checks one steering file's widgets and reads no workflow. Flow code testing a
+landed turn is a [validator](#validator), not a check. _Avoid_: "check" alone
 
-**Guard**: A test in flow code that refuses a turn right after the step that
-took it (`requireProgress`, `requireRevert`, or any `refuse()`). The opposite of
-a gate: a gate waits for someone, a guard turns them away.
+**Validator**: A function a step runs on each landed turn, for agents and people
+alike. It returns nothing (the step completes), errors (the actor tries again
+at `<step>#<n>`), or a stop (the step resolves with the errors and the flow
+decides). _Avoid_: guard, `refuse()`, check
 
 **Steering file**: A file a step declares via `file`: an ordered list of
 [widgets](#widget), and the only channel between agent and human: the agent
 writes widgets; the human answers them, edits the file directly, or adds
 [annotations](#annotation). Every steering file has the same one format; gtd
-validates it, never a repository. _Avoid_: state file, gate file, doc, mode,
+validates it, never a repository. A [steering schema](#steering-schema) narrows
+which widgets go where. _Avoid_: state file, gate file, doc, mode,
 steering format, declared format, document type
 
 **Widget**: One typed unit of a steering file that the agent places and the
@@ -253,6 +249,12 @@ widget's own markdown, never beside it. A single select and a review checklist
 must be answered in full unless the human annotated the file. _Avoid_: block,
 control, component, field, id
 
+**Steering schema**: The structure a step declares for its steering file: fixed
+sections matched by heading text, repeated parts, and the widget kinds each part
+takes. gtd checks every agent and human turn against it, shows it in the prompt
+and on the gate page, and reads the file back through it. _Avoid_: format,
+template, declared format
+
 **Steering step**: An agent step that declares a steering file. Its turn writes
 that file and nothing else — it never implements — and the file is the only
 thing it says to the human. _Avoid_: planning step, doc step
@@ -261,45 +263,48 @@ thing it says to the human. _Avoid_: planning step, doc step
 steering file. The next steering step integrates it into the document and
 removes it; it is never answered in place. _Avoid_: thread, comment, note
 
-**Commit step**: A `commit()` step (formerly `ship()`): one commit on the user's
-branch `<b>` carrying the process's tree minus `.gtd/` and the workflow's
-message, made while the process keeps every turn on `gtd/<b>`. gtd never
-rewrites history — the commit is a new commit, and the turns stay reachable
-through the process's history ref. The commit leaves no [trace](#trace).
-_Avoid_: ship, squash (no commit is rewritten), merge, release
+**Commit step**: A `commit()` step, actor `commit`, beat kind `commit`: one
+commit on the user's branch `<b>` carrying the process's tree minus `.gtd/` and
+the workflow's message, made while the process keeps every turn on `gtd/<b>`.
+Nothing executes; the driver lands at once. gtd never rewrites history — the
+commit is a new commit, and the turns stay reachable through the process's
+history ref. The commit leaves no [trace](#trace). _Avoid_: ship, squash (no
+commit is rewritten), merge, release
 
 **Trace**: Anything gtd leaves where someone other than the user would see it —
 a commit, trailer or file on the user's branch, a pushed ref, a pull request.
 gtd leaves none unless the workflow asks for it. _Avoid_: footprint, marker
 
-**Memory scope**: The span of a process over which one agent conversation
-persists — a step name up to its last dot, i.e. its `scope()` prefixes (`root`
-when there are none). One scope, one model, system prompt and skill list.
-_Avoid_: session, context window, conversation
+**Scope**: A named block of flow code that hands the block its steps, prefixes
+their names, and owns one [conversation](#conversation) with one model, system
+prompt and skill list. An agent step exists only inside a scope. _Avoid_:
+group, namespace, context
 
-**Session id**: The agent CLI's own conversation handle — DERIVED from a memory
-scope's key (a `uuidv5` hash), never stored anywhere, so the same scope-run
+**Conversation**: The agent turns of one scope, which resume one agent session.
+_Avoid_: memory scope, session, context window
+
+**Session id**: The agent CLI's own conversation handle — DERIVED from a
+conversation's key (a `uuidv5` hash), never stored anywhere, so the same scope-run
 always re-derives the same id (`gtd next --json`'s
 `session.id`/`session.resume`) and a driver can resume the same agent
 conversation across turns in one scope. The one place "session" is the right
-word — the _Avoid_ on **Memory scope** stands.
+word — the _Avoid_ on **Conversation** stands.
 
-**Review base**: The commit a review is measured against — the `base` the
-resting step names, falling back to the [process base](#process-base). What
-`gtd base` prints.
+**Review base**: The commit a review is measured against — the `since` of the
+review checklist in the resting step's steering schema, falling back to the
+[process base](#process-base). What `gtd base` prints.
 
 **Process base**: The commit a process's diff is measured from — `start()` in
-flow code: the commit before the process began, or the one a workflow's `base`
-export (or its factory's) fixed when `gtd start` started it.
+flow code: HEAD when the process started. A workflow that diffs against
+something else, such as a merge-base, computes that commit in a run step.
 
 **Review rules**: What makes a review complete — each 🔍 pointer lies in the
-change since the review base, every changed range is listed. They belong to the
-workflow, as the workflow-kit validators `reviewPointers` and `reviewCoverage`;
-core only knows the 🔍 widget format.
+change since the review base, every changed range is listed. A review
+checklist in a steering schema declares them, and gtd checks them.
 
 **Base**: Never alone — say [review base](#review-base) or
-[process base](#process-base). The `base` step option sets the first, the `base`
-export the second.
+[process base](#process-base). A review checklist's `since` sets the first, the
+process start the second.
 
 **Retained history**: A rewound process's turn-by-turn commits, kept behind a
 ref so `gtd restore` can bring them back — written only when `gtd abandon`
@@ -311,22 +316,23 @@ rewinds an in-flight process. _Avoid_ for a finished process: see
 distinct from [retained history](#retained-history), which `gtd restore`
 consumes.
 
-**Kept tip**: A `keep: true` agent step's turn, set aside off the branch at
-`refs/gtd/kept/<entry>/<step>/<hash>`; the branch gets an empty marker commit
-carrying `Gtd-Kept: <hash>` instead. Never listed by `gtd history`, never
-deleted by a landing. _Avoid_: beat tip, discarded tip.
+**Parameter**: A flat string value flow code reads as `params` and may branch on
+— the workflow's default, then `--param` on `gtd start`, then `GTD_<NAME>`.
+Every parameter can be overridden at start. Resolved once at process start and
+recorded in the process's first commit; a later edit does not reach the running
+process. A value a start cannot override is code, not a parameter. gtd blesses
+no names. _Avoid_: process setting, setting, var, option
 
-**Process setting**: A flat string value flow code reads as `settings` and may
-branch on — the workflow's `defaults` (or a factory option), then the `--var` on
-`gtd start`, then `GTD_<NAME>`. Resolved once at process start and recorded in
-the process's first commit; a later edit does not reach the running process. gtd
-blesses no names. Avoid: "Vars", `vars` (removed name).
+**Environment variable**: A flat string value that changes only how a step runs
+on this machine — the workflow's `env` default, then `GTD_<NAME>`. Flow code
+names it but never reads it: a script reads the shell variable `GTD_<NAME>`, a
+prompt says `{{env.<name>}}`, and the driver fills both in. Never recorded, so
+it may hold a secret. _Avoid_: environment setting, `envSettings` (removed)
 
-**Environment setting**: A flat string value flow code reads as `envSettings`,
-only where it cannot change the next step — the workflow's `envDefaults`, then
-`GTD_<NAME>`. Read live on every call, never recorded; a test command is a
-workflow's data, not a key gtd interprets. Avoid: "Vars", `env` (removed name),
-"env var" (that is a shell variable).
+**Run log**: The output of one run step — stdout and stderr merged in order,
+UTF-8, without colour codes — committed with the step's landing at
+`.gtd/run/<step>#<n>.log` and removed from the tree right after. The step
+resolves to it with the exit code. _Avoid_: report file, output file
 
 **Chunk**: One review checklist widget: a coherent group of changes, with a
 title, a sentence on what it changes and why, and its hunk pointers.
