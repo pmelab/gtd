@@ -46,8 +46,6 @@ const turn = (dir: string, overrides: Partial<AgentTurn> = {}): AgentTurn => ({
   session: { id: "sid", resume: true },
   model: undefined,
   system: undefined,
-  skills: undefined,
-  access: undefined,
   log: join(dir, "log"),
   signal: new AbortController().signal,
   cwd: dir,

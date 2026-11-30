@@ -1,8 +1,5 @@
 # Setup
 
-The skills an agent turn loads are the workflow's: it names them, and the
-machine running the agent must have them installed.
-
 ## Repository requirements
 
 - **Single writer, linear branch.** A process's history is walked via

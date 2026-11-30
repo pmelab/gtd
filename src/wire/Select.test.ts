@@ -50,25 +50,16 @@ describe("selectPath — absent vs unknown", () => {
   })
 
   it("returns unknown for an out-of-range index against a list", () => {
-    expect(selectPath({ skills: ["a"] }, "skills.1")).toEqual({
+    expect(selectPath({ changes: ["a"] }, "changes.1")).toEqual({
       kind: "unknown",
-      path: "skills.1",
+      path: "changes.1",
     })
   })
 
   it("returns unknown for a non-numeric segment against a list — no inherited array member (length, map, ...) resolves", () => {
-    expect(selectPath({ skills: ["a"] }, "skills.length")).toEqual({
+    expect(selectPath({ changes: ["a"] }, "changes.length")).toEqual({
       kind: "unknown",
-      path: "skills.length",
-    })
-  })
-})
-
-describe("selectPath — array indexing", () => {
-  it("skills.0 reads the first declared skill, matching a driver's own read", () => {
-    expect(selectPath({ skills: ["code-review", "testing"] }, "skills.0")).toEqual({
-      kind: "value",
-      text: "code-review",
+      path: "changes.length",
     })
   })
 })

@@ -16,8 +16,6 @@ import {
   resolveVars,
   resolveStartVars,
   StartFlags,
-  resolveScopeAccess,
-  resolveScopeSkills,
   type ConfigFingerprint,
   type ConfigOperations,
   type ResolvedWorkflow,
@@ -49,7 +47,7 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import type { Mark, ScopeAccess, SummaryContext } from "../flows/index.js"
+import type { Mark, SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import {
@@ -68,13 +66,12 @@ import {
   UNATTRIBUTED_MODEL,
   type ApprovalEntry,
   type ModelCost,
-  type StepAccess,
 } from "../wire/index.js"
 
 import { GTD_VERSION } from "../install/index.js"
 import { keptRef, processHistoryRef, shippedRef } from "../platform/index.js"
 import { GTD_BRANCH_PREFIX, startBranchFor, userBranchOf } from "../step/index.js"
-import { accessRefusal, type Landing, type RepoSnapshot } from "../step/index.js"
+import { type Landing, type RepoSnapshot } from "../step/index.js"
 
 export { UNATTRIBUTED_MODEL }
 
@@ -676,8 +673,6 @@ interface ReplaySetup {
   readonly vars: Record<string, string>
   readonly env: Record<string, string>
   readonly budget: number
-  readonly skills: Record<string, readonly string[]>
-  readonly access: Record<string, ScopeAccess>
   readonly repoFiles: RepoFilesOps
   /**
    * The episode's base tree and every commit's, built ONCE — after
@@ -722,10 +717,6 @@ const replayFor = (
         ? treeFromRecord({})
         : commitTree(setup.repoFiles, setup.run.diffBase),
     budgetBytes: setup.budget,
-    skills: setup.skills,
-    configuredSkills: setup.def.configuredSkills,
-    access: setup.access,
-    configuredAccess: setup.def.configuredAccess,
     ...(pending !== undefined ? { pending } : {}),
   })
 
@@ -778,12 +769,7 @@ type RequestOf<K extends ReachedStep["request"]["kind"]> = Extract<
   { kind: K }
 >
 
-const promptDef = (
-  common: StepCommon,
-  request: RequestOf<"agent">,
-  skills: readonly string[] | undefined,
-  access: StepAccess | undefined,
-): StepDef => ({
+const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => ({
   ...common,
   kind: "prompt",
   content: request.prompt,
@@ -792,8 +778,6 @@ const promptDef = (
   ...optional("allowEmpty", request.options.allowEmpty),
   ...optional("keep", request.options.keep),
   ...optional("original", request.original),
-  ...optional("skills", skills),
-  ...optional("access", access),
 })
 
 const scriptDef = (common: StepCommon, request: RequestOf<"run">): StepDef => ({
@@ -856,7 +840,7 @@ const stepDefOf = (step: ReachedStep): StepDef => {
   const common = commonOf(step)
   switch (request.kind) {
     case "agent":
-      return promptDef(common, request, step.skills, step.access)
+      return promptDef(common, request)
     case "run":
       return scriptDef(common, request)
     case "commit":
@@ -896,7 +880,7 @@ const memoryOf = (
 
 /**
  * A rest's hints, as the wire carries them. Optional keys are omitted, never
- * `undefined`. Not strings-only: `skills` carries an array, already split —
+ * `undefined`. Strings and objects, already parsed —
  * the wire does no parsing of its own.
  */
 export interface RestHints {
@@ -907,8 +891,6 @@ export interface RestHints {
   readonly judgeFile?: string
   readonly signal?: NonNullable<StepDef["signal"]>
   readonly system?: string
-  readonly skills?: readonly string[]
-  readonly access?: StepAccess
 }
 
 const hintsOf = (def: StepDef): RestHints => ({
@@ -919,8 +901,6 @@ const hintsOf = (def: StepDef): RestHints => ({
   ...optional("judgeFile", def.judgeFile),
   ...optional("signal", def.signal),
   ...optional("system", def.system),
-  ...optional("skills", def.skills),
-  ...optional("access", def.access),
 })
 
 const normalizeStatus = (raw: string): ChangeStatus => (raw === "A" ? "A" : raw === "D" ? "D" : "M")
@@ -995,8 +975,6 @@ const setupFor = (
       startOverrides,
       startFlags,
     )
-    const skills = yield* resolveScopeSkills(def, vars)
-    const access = yield* resolveScopeAccess(def, skills, vars)
     const budget = yield* Effect.try({
       try: () => judgeBudgetBytes(vars),
       catch: (e) => (e instanceof Error ? e : new Error(String(e))),
@@ -1036,8 +1014,6 @@ const setupFor = (
       vars,
       env,
       budget,
-      skills,
-      access,
       repoFiles,
       base,
       episode,
@@ -1282,8 +1258,6 @@ export const startRefusal = (
   Effect.gen(function* () {
     const host = yield* Host
     const { vars, env } = settingsFor(resolved, {}, host.env, startVars, yield* StartFlags)
-    const skills = yield* resolveScopeSkills(resolved.def, vars)
-    const access = yield* resolveScopeAccess(resolved.def, skills, vars)
     const repoFiles = rest.setup.repoFiles
     const outcome = yield* Effect.promise(() =>
       replay({
@@ -1296,10 +1270,6 @@ export const startRefusal = (
         env,
         start: "",
         budgetBytes: rest.setup.budget,
-        skills,
-        configuredSkills: resolved.def.configuredSkills,
-        access,
-        configuredAccess: resolved.def.configuredAccess,
       }),
     )
     if (outcome.kind === "rest") return { firstStep: outcome.rest.name }
@@ -1697,10 +1667,6 @@ const decideLanding = (
     if (unready !== undefined) return unready
     const unsignalled = signalRefusal(rest)
     if (unsignalled !== undefined) return unsignalled
-    if (rest.stepDef.kind === "prompt" && rest.stepDef.access?.write != null) {
-      const message = accessRefusal(rest.changes, rest.stepDef.access.write)
-      if (message !== undefined) return { kind: "refusal", message }
-    }
     const landing = pendingTree(
       rest.setup.repoFiles,
       rest.setup.pendingWorktree(),

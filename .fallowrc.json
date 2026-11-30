@@ -50,6 +50,8 @@
   // `tests/tooling/vp-run.test.ts`'s own "keeps browser-only web-client packages out of
   // dependencies" test pins this the other way from fallow's own default heuristic.
   "ignoreDependencies": [
+    // Loaded by name through the `conventionalcommits` preset in .releaserc.json.
+    "conventional-changelog-conventionalcommits",
     "jiti",
     "@stryker-mutator/core",
     "@stryker-mutator/vitest-runner",

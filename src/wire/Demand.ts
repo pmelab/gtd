@@ -1,11 +1,4 @@
-import type {
-  Actor,
-  ContentKind,
-  PinMark,
-  RenderedDemandSource,
-  StateName,
-  StepAccess,
-} from "./types.js"
+import type { Actor, ContentKind, PinMark, RenderedDemandSource, StateName } from "./types.js"
 
 /** The whole beat vocabulary a driver acts on — what to DO with a rest, not merely whether dispatching it is safe. */
 export type BeatKind = "capture" | "message" | "script" | "prompt" | "stalled"
@@ -93,21 +86,19 @@ export type Demand =
       readonly content: string
       readonly session: DemandSession | undefined
       readonly fresh: string | null
-      readonly skills: readonly string[] | undefined
-      readonly access: StepAccess
     }
 
 /**
  * Assemble one `Demand` — the ONLY place a rest's resolved content becomes
  * `Demand.content` (`stallDiagnosis` at `kind === "stalled"`, the rendered
- * content otherwise), and the only place `session`/`skills`/`access` are
+ * content otherwise), and the only place `session` is
  * attached, which the `prompt` variant's own type makes impossible to do at
  * any other kind.
  */
 export const demandOf = (input: {
   readonly rendered: Pick<
     RenderedDemandSource,
-    "actor" | "content" | "state" | "skills" | "access" | "pin" | "failure" | "blocked"
+    "actor" | "content" | "state" | "pin" | "failure" | "blocked"
   >
   readonly kind: BeatKind
   readonly session?: DemandSession
@@ -118,10 +109,7 @@ export const demandOf = (input: {
     kind === "stalled"
       ? stallDiagnosis(rendered.state, rendered.actor, rendered.failure, rendered.blocked)
       : rendered.content
-  const skills =
-    rendered.skills !== undefined && rendered.skills.length > 0 ? rendered.skills : undefined
-  const access = rendered.access ?? { read: null, write: null }
-  if (kind === "prompt") return { kind, content, session, fresh, skills, access }
+  if (kind === "prompt") return { kind, content, session, fresh }
   if (kind === "script" && rendered.pin !== undefined) return { kind, content, pin: rendered.pin }
   return { kind, content }
 }

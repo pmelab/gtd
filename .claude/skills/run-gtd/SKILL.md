@@ -99,8 +99,8 @@ records it. Read `gtd next --json=kind`:
 | `stalled` | the process is stuck: `gtd next --json=content` says why                      |
 
 Land with `gtd land`: it makes the git write itself and exits non-zero when it
-refuses. `gtd next --json` shows the whole state: `state`, `file`,
-`access.write`, `validate`. `git log --oneline` is the process's history.
+refuses. `gtd next --json` shows the whole state: `state`, `file`, `validate`.
+`git log --oneline` is the process's history.
 
 To run many beats at once, run `gtd drive` in the scratch repository with a
 `claude` stand-in on `PATH` (below). It stops at the first human rest.
@@ -124,8 +124,8 @@ then land. Changing nothing and landing accepts a gate that allows it.
 No run needs the network or a model, with judge gates on
 `GTD_JUDGE_PROVIDER=fixed`.
 
-**An agent turn, by hand.** Read the prompt (`gtd next`), write only the files
-`gtd next --json=access.write` allows, run the step's validator, land:
+**An agent turn, by hand.** Read the prompt (`gtd next`), write the files the
+prompt names, run the step's validator, land:
 
 ```bash
 gtd next | less                          # the prompt the agent would get

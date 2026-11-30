@@ -2,9 +2,9 @@
 
 A repository's configuration is one file, **`gtd.config.ts`**: a TypeScript
 module that says which steps a process goes through, with which settings, plus
-the repository settings in its [`config` export](#the-config-export) — per-scope
-skills and access. It is required: without one, every command that resolves
-workflow state fails. gtd ships no workflow: you write your own.
+the repository settings in its [`config` export](#the-config-export) — the agent
+adapter and the history remote. It is required: without one, every command that
+resolves workflow state fails. gtd ships no workflow: you write your own.
 
 Settings that belong to a machine rather than a repository live outside it: the
 judge `gtd drive` asks (see [Judge settings](#judge-settings)), plus
@@ -91,8 +91,6 @@ fails the load:
 - `summary` — the prompt `gtd summary` prints (see [Summary](#summary))
 - `base` — the diff base of a process `gtd start` starts (see
   [Workflows](#workflows))
-- `skills` and `access` — per-scope skill lists and file access (see
-  [Skills](#skills) and [File access](#file-access))
 
 A plain default export takes none of them: wrap it in `workflow(flow, options)`
 to give it any. Earlier versions read these as file-level exports
@@ -189,7 +187,7 @@ Every step takes an options object; all keys are optional.
 | Option        | Steps                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `label`       | all                  | Display name shown by `gtd next` and viewers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `file`        | `agent`, `human`     | The step's [steering file](./steering.md), a repository path under `.gtd/`. On an agent step it makes the step a steering step: gtd checks the turn itself, and the step may write that file and nothing else.                                                                                                                                                                                                                                                                                                                                                                 |
+| `file`        | `agent`, `human`     | The step's [steering file](./steering.md), a repository path under `.gtd/`. On an agent step it makes the step a steering step: gtd checks the turn itself.                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `widgets`     | `agent`, with `file` | The widget kinds the steering file may hold: `"single-select"`, `"multi-select"`, `"boolean"`, `"review-checklist"` (static content is always allowed). Another kind sends the turn back.                                                                                                                                                                                                                                                                                                                                                                                      |
 | `message`     | `human`, `judge`     | The text shown to the person at this rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `judgeFile`   | `judge`              | The repository file the judgment is about, which a person may want to open at this rest. Not a steering file: gtd neither checks nor rewrites it. `gtd next --json` reports it as `judgeFile`.                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -382,16 +380,9 @@ while (true) {
   conversation, free to differ. Steps with no prefix share the `root` scope.
   `scope({ name, model, system }, fn)` also gives every agent step inside `fn`
   that `model`/`system` unless it sets its own; `name` is optional there.
-  `scope({ name, skills }, fn)` declares the skill names (`readonly string[]`)
-  every agent turn inside `fn` carries — what `gtd drive` hands the agent. A
-  nested scope inherits its parent's list unless it sets its own, which replaces
-  it wholesale. Skills belong to the conversation, one list per conversation:
-  agent steps in one conversation that resolve to different `model`, `system` or
-  `skills` fail the process. `agent()` takes no `skills` option — passing one is
-  an error. `scope({ name, access }, fn)` declares the file access every agent
-  turn inside `fn` runs with; see [File access](#file-access). `agent()` takes
-  no `access` option either: narrower access for one step needs its own
-  `scope()`.
+  `scope()` takes no other option, and neither does `agent()`: skills belong to
+  the environment, and gtd limits neither what a turn reads nor what it writes
+  (see [ADR 0025](./adr/0025-gtd-enforces-no-access-control.md)).
 - `refuse(message)` — refuse the pending landing: nothing lands, `gtd land`
   exits 1 with `message`, and the process stays where it rests. Call it right
   after a step whose turn left something the flow does not accept.
@@ -494,8 +485,8 @@ export const greeter = defineWorkflow(
 
 The build may also return the keys `workflow(flow, options)` takes (see
 [Shape](#shape)): `base(workflow, vars)`, the workflow's diff base; and
-`skills`, `access`, `steering` and `summary`, so `export default feature()`
-alone is a whole config. A key it does not know fails the load.
+`steering` and `summary`, so `export default feature()` alone is a whole config.
+A key it does not know fails the load.
 
 Read a setting through `settings`/`envSettings` in flow code when `--var` or
 `GTD_<NAME>` should reach it; an option read straight from `options` is fixed by
@@ -862,16 +853,12 @@ import { defineConfig } from "@pmelab/gtd/flows"
 export { default } from "./workflow.ts"
 
 export const config = defineConfig({
-  skills: { "feature.plan": ["tdd"] },
+  historyRemote: "origin",
 })
 ```
 
 It has exactly these keys, all optional:
 
-- **`skills`** — a flat scope full-name -> skill-name array map, one entry per
-  scope whose skill list you want to change. See [Skills](#skills).
-- **`access`** — a flat scope full-name -> `{ read?, write? }` glob-array map.
-  See [File access](#file-access).
 - **`agent`** — the [agent adapter](#agent) `gtd drive` runs agent turns with.
   Absent: `claude()`.
 - **`historyRemote`** — a remote name. The landing that finishes a process, a
@@ -884,13 +871,15 @@ is installed for editor type-checking, and a load error naming the key either
 way — `defineConfig` throws while `gtd.config.ts` loads, and gtd checks a plain
 object exported as `config` the same way. A key that moved out of the repository
 config (`vars`, `env`, `judge`) therefore fails loudly instead of doing nothing,
-and so do the removed `modes` and `ui`, naming what replaced them:
+and so do the removed `modes`, `ui`, `skills` and `access`, naming what replaced
+them:
 
 ```text
 gtd: config:
   - /repo/gtd.config.ts: config.env: is not a known key
   - /repo/gtd.config.ts: config.modes: was removed: every steering file is a widget document gtd checks itself
   - /repo/gtd.config.ts: config.ui: was removed: only `gtd workspace` serves gate pages, at /<project>/<worktree>/gate — see docs/adr/0017-gate-pages-only-in-the-workspace.md
+  - /repo/gtd.config.ts: config.skills: was removed: skills belong to the environment, not to gtd
 ```
 
 Process and environment settings are not here: they are the workflow's, set as
@@ -920,96 +909,6 @@ is passed as a model name. `env` is added to the agent's environment. An adapter
 is an object with a `run(turn)` method that resolves to how the turn ended; the
 adapter is pinned with the process.
 
-### Skills
-
-`config.skills` is a flat map, scope full name -> array of skill names. Skills
-are declared per SCOPE (`scope({ name, skills }, …)`), not per step: every agent
-turn in a scope carries that scope's list. An entry REPLACES the list the
-workflow declares for that scope wholesale — it never merges into it — and also
-is what `gtd drive` hands the agent at each turn in that scope; `[]` means no
-skills at all for that scope, and no skills preamble either.
-
-```ts
-export const config = defineConfig({
-  skills: {
-    "implement.fix.suite": ["debugging-and-error-recovery"],
-    build: ["debugging-and-error-recovery", "my-org-runbook"],
-  },
-})
-```
-
-Which scope names exist is the workflow's. A nested scope with no entry of its
-own inherits its parent's list, so a key on a parent reaches every scope beneath
-it that sets none. A scope that only groups others runs no turn and carries no
-key. A workflow's scopes are addressable through its `skills` option (a factory
-build carries it, so a config exporting the workflow gets it too); the option
-may be a function of the resolved vars, and must list every scope holding an
-agent step. The type can check an entry's VALUE (an array of strings) but never
-its KEY, since scope names come from the workflow actually in play — there is no
-editor autocompletion of scope names here.
-
-A key that is not a scope running a turn is a load error, exit 1 — a group
-scope, or a step name rather than its scope. The message lists the known scope
-keys. Keying config on a scope's full name widens what renaming a scope breaks:
-it also orphans every `config.skills` entry naming it, which becomes an unknown
-key and exits 1.
-
-### File access
-
-A scope can say which files its agent turns may read and write:
-
-```ts
-scope({ name: "review", access: { read: ["src/**", "docs/**"], write: [".gtd/REVIEW.md"] } }, …)
-```
-
-- `read` and `write` are lists of globs in the same dialect as `glob()` and
-  `changes()` (`*` stays inside one path segment, `**` crosses them).
-- A missing side is unrestricted; `[]` allows nothing on that side.
-- `read` and `write` are independent: a `write` glob grants no read.
-- A nested scope inherits its parent's access unless it sets its own, which
-  replaces the parent's wholesale (never merged). `{}` reopens everything a
-  parent restricted.
-- The step's own steering file is always readable, so a restricted turn can
-  still answer its prompt. A steering step (an agent step with `file`) may write
-  that file and nothing else, whatever its scope's `write` says.
-- `agent()` takes no `access` option; narrower access for one step needs its own
-  `scope()`.
-
-`gtd drive` hands the result to the agent adapter on every prompt.
-
-**`write` is enforced by gtd**: `gtd land` refuses a turn that changed a path
-outside it, exit 1, nothing lands. **`read` is not a security boundary unless
-the agent adapter enforces it at the OS level**: gtd cannot see what an agent
-reads, and a prompt-level hint or a tool-level deny is bypassable by a shell
-command. A `write` restriction has one more gap: a write to a gitignored path
-never shows up in the tree gtd checks, so it escapes the landing check.
-
-#### `config.access`
-
-`config.access` is a flat scope full-name -> `{ read?, write? }` map, one entry
-per scope whose access you want to change. An entry REPLACES the scope's
-declared access wholesale and reaches every nested scope that sets none of its
-own, like a `skills` entry.
-
-```ts
-export const config = defineConfig({
-  access: {
-    "build.review": { write: [".gtd/REVIEW.md", "docs/**"] },
-    design: {}, // lift the workflow's restriction
-  },
-})
-```
-
-An entry key other than `read`/`write`, or a scope name that is not a scope
-running a turn, is a load error, exit 1; the message lists the known scopes. A
-custom workflow's own scopes are addressable through its `access` option (a
-record, or a function of the resolved vars, of scope -> `{ read?, write? }`). A
-record is checked when the config loads: an entry that is not
-`{ read?, write? }` glob arrays fails every command, naming the scope. A
-function's result is checked once the process's settings are known. Precedence:
-`config.access` entry, then a `scope()` option, then the workflow's `access`
-option.
-
 ### Validation and errors
 
 Config problems — an unknown `config` key, a wrong type, a `gtd.config.ts` that
@@ -1020,16 +919,7 @@ file and the config path:
 
 ```
 gtd: config:
-  - /path/to/repo/gtd.config.ts: config.skills.a: must be an array of skill names
-```
-
-A `config.skills` key that is not a scope running a turn fails the same way,
-listing the known scope keys. It is reported when gtd resolves the current
-state, not by every config read (see [Skills](#skills)):
-
-```
-gtd: config:
-  - /path/to/repo/gtd.config.ts: config.skills.build.fix: "skills.build.fix" is not a scope that runs a turn — known scopes: build, build.fix.quality, …
+  - /path/to/repo/gtd.config.ts: config.vars: is not a known key
 ```
 
 A workflow declaring one name in both `defaults` and `envDefaults` fails to
@@ -1172,8 +1062,8 @@ file and exits **1**. Move each key, then delete the file:
 | `judge`      | `~/.config/gtd/judge.json` (`$XDG_CONFIG_HOME/gtd/judge.json`), or `GTD_JUDGE_PROVIDER` / `GTD_JUDGE_MODEL` — see [Judge settings](#judge-settings) |
 | `modes`      | Nothing: every steering file is a [widget document](./steering.md) gtd checks itself                                                                |
 | `ui`         | The `ui` key of `gtd.workspace.ts` — see [the workspace](./workspace.md)                                                                            |
-| `skills`     | `config.skills` — see [Skills](#skills)                                                                                                             |
-| `access`     | `config.access` — see [File access](#file-access)                                                                                                   |
+| `skills`     | Nothing: skills belong to the environment                                                                                                           |
+| `access`     | Nothing: gtd enforces no access control                                                                                                             |
 | `$schema`    | Nothing: drop it. gtd no longer publishes `schema.json`; `defineConfig` types the config instead                                                    |
 
 A `.gtdrc` in a directory above several checkouts (a worktree parent) has no

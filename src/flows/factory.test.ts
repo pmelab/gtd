@@ -86,11 +86,9 @@ describe("defineWorkflow", () => {
     })
   })
 
-  it("hands on the skills, access, steering and summary a build carries", () => {
+  it("hands on the steering and summary a build carries", () => {
     const carried = {
       flow,
-      skills: (vars: Readonly<Record<string, string>>) => ({ work: [vars.skill ?? "x"] }),
-      access: { work: { write: ["out/**"] } },
       steering: { ".gtd/PLAN.md": "qa" },
       summary: () => "done",
     }

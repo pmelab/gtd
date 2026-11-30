@@ -5,8 +5,6 @@ import {
   type Change,
   type JudgeAnswer,
   type JudgeQuestion,
-  type ScopeAccess,
-  type AccessDef,
   type ScopeOptions,
   type StepRequest,
   type Flow,
@@ -15,7 +13,6 @@ import {
 import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
 import { flowWidgets } from "./FlowWidgets.js"
-import { accessShapeFault, foldAccess, sameAccess } from "./Access.js"
 import { globMatches, PIN_PATH, RUN_FAILED_PATH, SIGNAL_PATH } from "../wire/index.js"
 import { refNameFault } from "./RefName.js"
 import { diffTrees, isEmptyDiff, withoutPath, type TreeView } from "./Tree.js"
@@ -75,14 +72,6 @@ export interface ReplayInput {
   readonly startTree?: TreeView
   readonly budgetBytes: number
   readonly pending?: PendingTurn
-  /** Bundled skill lists keyed by scope full name — `WorkflowDefinition.skills` applied to the process's vars. The fallback beneath a `scope()` option and `configuredSkills`. */
-  readonly skills?: Readonly<Record<string, readonly string[]>>
-  /** `config.skills` entries by scope full name; kept apart from `skills` so they outrank a `scope()` option while the bundled export does not. */
-  readonly configuredSkills?: Readonly<Record<string, readonly string[]>>
-  /** Bundled access keyed by scope full name — the fallback beneath a `scope()` option and `configuredAccess`. */
-  readonly access?: Readonly<Record<string, ScopeAccess>>
-  /** `config.access` entries by scope full name; they outrank a `scope()` option. */
-  readonly configuredAccess?: Readonly<Record<string, ScopeAccess>>
 }
 
 export type StepKind = Exclude<StepRequest["kind"], "restart">
@@ -110,10 +99,6 @@ export interface ReachedStep {
   readonly request: Exclude<StepRequest, { kind: "restart" }>
   /** Everything before the name's last `.` — `""` at the root. */
   readonly memoryScope: string
-  /** The scope's resolved skill list, for an agent step; absent when none. */
-  readonly skills?: readonly string[] | undefined
-  /** The scope's resolved access with the step's steering file folded in, for an agent step. */
-  readonly access?: AccessDef | undefined
   /** The commit replay stood on when it reached this step. */
   readonly enteredAt: string
   /** Whether the judge budget cut this step's evidence. */
@@ -257,19 +242,10 @@ const budgeted = (
 interface Identity {
   readonly model: string | undefined
   readonly system: string | undefined
-  readonly skills: readonly string[] | undefined
-  /** Scope-level and unfolded: two steps differing only in steering file share a conversation. */
-  readonly access: ScopeAccess | undefined
 }
 
-const sameSkills = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean =>
-  (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((skill, i) => skill === b?.[i])
-
 const samePersona = (a: Identity, b: Identity): boolean =>
-  a.model === b.model &&
-  a.system === b.system &&
-  sameSkills(a.skills, b.skills) &&
-  sameAccess(a.access, b.access)
+  a.model === b.model && a.system === b.system
 
 interface Position {
   readonly hash: string
@@ -569,64 +545,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
 
   const judgeCuts = new WeakMap<object, readonly string[]>()
 
-  // Resolved per memory scope `memory`: for each prefix of it, innermost
-  // first, a `config` entry, then the innermost `scope()` call at that prefix
-  // (an unnamed scope counts at its parent's prefix), then the bundled export.
-  const resolveScoped = <T>(
-    memory: string,
-    pick: (s: (typeof scopes)[number]) => T | undefined,
-    configured: Readonly<Record<string, T>> | undefined,
-    bundled: Readonly<Record<string, T>> | undefined,
-  ): T | undefined => {
-    const own = new Map<string, T>()
-    const names: string[] = []
-    for (const s of scopes) {
-      if (s.name !== undefined) names.push(s.name)
-      const v = pick(s)
-      if (v !== undefined) own.set(names.join("."), v)
-    }
-    const parts = memory === "" ? [] : memory.split(".")
-    const prefixes = parts.map((_, i) => parts.slice(0, parts.length - i).join(".")).concat("")
-    return prefixes
-      .map((p) => configured?.[p] ?? own.get(p) ?? bundled?.[p])
-      .find((r) => r !== undefined)
-  }
-
-  // An empty result collapses to `undefined` so it is absent on the wire.
-  const resolveSkills = (memory: string): readonly string[] | undefined => {
-    const hit = resolveScoped(memory, (s) => s.skills, input.configuredSkills, input.skills)
-    return hit === undefined || hit.length === 0 ? undefined : hit
-  }
-
-  // `{}` is a hit meaning unrestricted.
-  const resolveAccess = (memory: string): ScopeAccess | undefined =>
-    resolveScoped(memory, (s) => s.access, input.configuredAccess, input.access)
-
-  // A steering step writes its steering file and nothing else (ADR 0010).
-  const foldedAccessFor = (
-    scopeAccess: ScopeAccess | undefined,
-    file: string | undefined,
-  ): AccessDef => {
-    const access = foldAccess(scopeAccess, file)
-    return file === undefined ? access : { read: access.read, write: [file] }
-  }
-
-  const scopeAccessFault = (): string | undefined => {
-    for (const [i, s] of scopes.entries()) {
-      if (s.access === undefined) continue
-      const fault = accessShapeFault(s.access)
-      if (fault === undefined) continue
-      const name = scopes
-        .slice(0, i + 1)
-        .flatMap((o) => (o.name === undefined ? [] : [o.name]))
-        .join(".")
-      return `gtd: scope "${name || "root"}": ${fault}`
-    }
-    return undefined
-  }
-
-  const unfoldedAccess = new WeakMap<ReachedStep, ScopeAccess | undefined>()
-
   const resolve = (
     request: Exclude<StepRequest, { kind: "restart" }>,
   ): Exclude<StepRequest, { kind: "restart" }> => {
@@ -652,8 +570,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const occurrence = (occurrences.get(name) ?? 0) + 1
     occurrences.set(name, occurrence)
     const resolved = resolve(request)
-    const memory = memoryScopeOf(name)
-    const scopeAccess = resolved.kind === "agent" ? resolveAccess(memory) : undefined
     const reached: ReachedStep = {
       id: { name, occurrence },
       name,
@@ -661,17 +577,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       actor: actorOfKind(resolved.kind),
       request: resolved,
       memoryScope: memoryScopeOf(name),
-      ...(resolved.kind === "agent"
-        ? {
-            skills: resolveSkills(memory),
-            access: foldedAccessFor(scopeAccess, resolved.options.file),
-          }
-        : {}),
       enteredAt: position.hash,
       truncated: (judgeCuts.get(resolved) ?? []).length > 0,
       scopeCalls: namedScopeCalls(),
     }
-    if (resolved.kind === "agent") unfoldedAccess.set(reached, scopeAccess)
     trace.push(reached)
     return reached
   }
@@ -681,8 +590,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const identity: Identity = {
       model: step.request.options.model,
       system: step.request.options.system,
-      skills: step.skills,
-      access: unfoldedAccess.get(step),
     }
     // Keyed like the memory key: a fresh scope() call is a fresh conversation, free to differ.
     const conversation = `${step.memoryScope}#${scopeRunStart(trace, step.memoryScope)}`
@@ -693,7 +600,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     }
     return samePersona(seen, identity)
       ? undefined
-      : `gtd: "${step.name}" runs with a different model, system prompt, skills or file access than an earlier agent step in its conversation in memory scope "${step.memoryScope || "root"}" — a conversation has one identity`
+      : `gtd: "${step.name}" runs with a different model or system prompt than an earlier agent step in its conversation in memory scope "${step.memoryScope || "root"}" — a conversation has one identity`
   }
 
   const DIVERGED = pinned
@@ -869,7 +776,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         return `gtd: step "${name}": keep: true files the turn under a git ref named after the step, but ${refFault}`
       }
     }
-    return scopeAccessFault()
+    return undefined
   }
 
   const handleStep = async (received: StepRequest): Promise<unknown> => {
@@ -959,9 +866,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     vars: input.vars,
     env: input.env,
     start: () => input.start,
-    skillsFor: (localName) => resolveSkills(memoryScopeOf(scoped(localName))) ?? [],
-    accessFor: (localName, file) =>
-      foldedAccessFor(resolveAccess(memoryScopeOf(scoped(localName))), file),
     // At the rest, trailing attempts sit above the last step commit: the head a
     // prompt names is the commit the process actually stands on.
     head: () => {

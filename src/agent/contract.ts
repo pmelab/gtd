@@ -20,8 +20,6 @@ const turn = (overrides: Partial<AgentTurn> = {}): AgentTurn => ({
   session: { id: "3f2b6a52-0000-4000-8000-000000000001", resume: false },
   model: undefined,
   system: undefined,
-  skills: undefined,
-  access: undefined,
   log: join(mkdtempSync(join(tmpdir(), "gtd-agent-contract-")), "turn.log"),
   signal: new AbortController().signal,
   cwd: process.cwd(),

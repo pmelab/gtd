@@ -106,18 +106,6 @@ lensesOf("correctness, security=opus") // ["correctness", "security"]
 lensOf("security=opus") // { lens: "security", model: "opus" }
 ```
 
-### `lensScopes(scope, lenses, entry)`
-
-One `<scope>.<lens>` entry per lens — the per-lens part of a workflow's `skills`
-or `access` option.
-
-```ts
-const skills = lensScopes("quality", ["correctness", "security"], (lens) => [
-  lens,
-])
-// { "quality.correctness": ["correctness"], "quality.security": ["security"] }
-```
-
 ### `qualityLap(lenses, review, findings)`
 
 One `review(lens)` turn per lens, each appending to `findings`; resolves
@@ -128,7 +116,7 @@ const outcome = await qualityLap(
   lensesOf(settings.qualityReviews ?? ""),
   (lens) =>
     scope("quality", () =>
-      scope({ name: lens, skills: [lens] }, () =>
+      scope({ name: lens }, () =>
         agent(
           "review",
           `Review the change as ${lens}; append findings to .gtd/FINDINGS.md.`,

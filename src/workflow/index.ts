@@ -23,7 +23,6 @@ export {
   isSettingName,
   SETTING_NAME_RULE,
 } from "./vars.js"
-export { resolveScopeAccess, resolveScopeSkills } from "./skills.js"
 export {
   type ChangeStatus,
   type PendingChange,

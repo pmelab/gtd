@@ -93,7 +93,7 @@ Feature: the packed package — gtd installed from its own tarball
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "wire schema 3"
+    And stdout contains "wire schema 4"
 
   Scenario: the installed gtd refuses a history in an unsupported Gtd-Format
     Given a gtd config file at "gtd.config.ts" with:
