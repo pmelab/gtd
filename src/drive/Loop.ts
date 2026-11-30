@@ -145,10 +145,10 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
         return exit(0)
       }
       let gateArgs = args
-      if (doc.judge !== undefined && doc.judge !== "" && doc.state !== judged) {
+      if (doc.judge !== undefined && doc.judge !== "" && head !== judged) {
         const answered = await judgeGate(doc, io)
         if (answered) {
-          judged = doc.state
+          judged = head
           beat++
           continue
         }
