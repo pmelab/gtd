@@ -18,7 +18,7 @@ Feature: flow branches read their paths from "vars"
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-        if (!changes(settings.outFile ?? "").some((c) => c.status === "added")) {
+        if (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added")) {
           refuse(`gtd land: no declared pattern matches — declared patterns: A ${settings.outFile}`)
         }
         await human("captured", { message: "done" })
@@ -51,7 +51,7 @@ Feature: flow branches read their paths from "vars"
         await human("idle", { message: "start" })
         do {
           await agent("working", "do the work")
-        } while (!changes(settings.outFile ?? "").some((c) => c.status === "added"))
+        } while (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added"))
         await human("captured", { message: "done" })
       }, { defaults })
       """
@@ -82,7 +82,7 @@ Feature: flow branches read their paths from "vars"
         await human("idle", { message: "start" })
         do {
           await agent("working", "do the work")
-        } while (!changes(settings.outFile ?? "").some((c) => c.status === "added"))
+        } while (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added"))
         await human("captured", { message: "done" })
       }, { defaults })
       """

@@ -208,7 +208,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
       """
       import { agent, changes, human, judge, read, run } from "@pmelab/gtd/flows"
 
-      const wrote = (path: string): boolean => changes(path).some((c) => c.status !== "deleted")
+      const wrote = (path: string): boolean => changes({ paths: path }).some((c) => c.status !== "deleted")
 
       export default async () => {
         await human("start", { message: "go" })
@@ -309,7 +309,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
       """
       import { agent, changes, human, judge, read, run } from "@pmelab/gtd/flows"
 
-      const wrote = (path: string): boolean => changes(path).some((c) => c.status !== "deleted")
+      const wrote = (path: string): boolean => changes({ paths: path }).some((c) => c.status !== "deleted")
 
       export default async () => {
         await human("start", { message: "go" })

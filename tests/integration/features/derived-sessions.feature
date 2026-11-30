@@ -19,12 +19,12 @@ Feature: Derived sessions — session.id is UUIDv5(memory key), never stored
         await human("idle", { message: "write NOTE.md to start" })
         for (;;) {
           await agent("working", "do the work")
-          if (changes("CHECKFILE.md").some((c) => c.status !== "deleted")) {
+          if (changes({ paths: "CHECKFILE.md" }).some((c) => c.status !== "deleted")) {
             await scope("checking", async () => {
               await run("verify", "echo verify")
               await agent("ask", "confirm before returning")
             })
-          } else if (!changes("NOTE.md").some((c) => c.status === "modified")) {
+          } else if (!changes({ paths: "NOTE.md" }).some((c) => c.status === "modified")) {
             refuse("working: modify NOTE.md or write CHECKFILE.md")
           }
         }

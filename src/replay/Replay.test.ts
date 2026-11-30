@@ -4,7 +4,6 @@ import {
   FLOWS_PROTOCOL,
   agent,
   changes,
-  changesSince,
   head,
   human,
   judge,
@@ -104,7 +103,11 @@ class History {
 const replayOf = (
   wf: Flow,
   h: History,
-  extra: { pending?: Record<string, string>; verdicts?: JudgeVerdict[] } = {},
+  extra: {
+    pending?: Record<string, string>
+    verdicts?: JudgeVerdict[]
+    treeAt?: (hash: string) => TreeView | undefined
+  } = {},
 ): Promise<ReplayOutcome> =>
   replay({
     flow: wf,
@@ -113,6 +116,7 @@ const replayOf = (
     env: {},
     start: hashOf(0),
     budgetBytes: 1024,
+    ...(extra.treeAt !== undefined ? { treeAt: extra.treeAt } : {}),
     ...(extra.pending !== undefined
       ? {
           pending: {
@@ -341,7 +345,7 @@ describe("replay", () => {
   it("reads helpers against the replay position, not the working tree", async () => {
     const wf = async () => {
       await human("write")
-      if (changes(".gtd/*.md").some((c) => c.status === "added"))
+      if (changes({ paths: ".gtd/*.md" }).some((c) => c.status === "added"))
         await agent("saw", read(".gtd/NOTE.md") ?? "")
       else await agent("missed", "nothing")
     }
@@ -374,13 +378,13 @@ describe("replay", () => {
     ])
   })
 
-  it("changesSince(hash) diffs the tree at hash to the tree replay stands on", async () => {
+  it("changes({ since }) diffs the tree at hash to the tree replay stands on", async () => {
     let seen: unknown
     const wf = async () => {
       const since = hashOf(1)
       for (;;) {
         await human("write")
-        seen = changesSince(since).map(({ path, status }) => ({ path, status }))
+        seen = changes({ since }).map(({ path, status }) => ({ path, status }))
       }
     }
     const h = new History()
@@ -394,14 +398,36 @@ describe("replay", () => {
     ])
   })
 
-  it("changesSince(hash) resolves against the episode base, and is empty over a zero-length range", async () => {
+  it("changes({ since }) reaches a commit before the episode through treeAt, and { to } ends earlier", async () => {
+    let fromOlder: unknown
+    let upTo: unknown
+    let filtered: unknown
+    const older = "f".repeat(40)
+    const wf = async () => {
+      for (;;) {
+        await human("write")
+        fromOlder = changes({ since: older }).paths
+        upTo = changes({ since: hashOf(0), to: hashOf(1) }).paths
+        filtered = changes({ since: hashOf(0), paths: ["a", "nope"] }).paths
+      }
+    }
+    const h = new History()
+      .land("human", "write", 1, "write", { a: "1" })
+      .land("human", "write", 2, "write", { b: "1" })
+    await replayOf(wf, h, { treeAt: (hash) => (hash === older ? treeFromRecord({}) : undefined) })
+    expect(fromOlder).toEqual(["a", "b"])
+    expect(upTo).toEqual(["a", "README.md"])
+    expect(filtered).toEqual(["a"])
+  })
+
+  it("changes({ since }) resolves against the episode base, and is empty over a zero-length range", async () => {
     let seenFromBase: unknown
     let seenFromLast: unknown
     const wf = async () => {
       for (;;) {
         await human("write")
-        seenFromBase = changesSince(hashOf(0)).paths
-        seenFromLast = changesSince(hashOf(2)).paths
+        seenFromBase = changes({ since: hashOf(0) }).paths
+        seenFromLast = changes({ since: hashOf(2) }).paths
       }
     }
     const h = new History()
@@ -419,12 +445,12 @@ describe("replay", () => {
   // state, from another branch, or otherwise fabricated. This case models
   // that: a hash real in one episode, handed to a second, unrelated episode
   // that never held it.
-  it("fails the step when changesSince is given a hash that resolved in an earlier episode but not this one", async () => {
+  it("fails the step when changes({ since }) is given a hash that resolved in an earlier episode but not this one", async () => {
     const hash = hashOf(2)
     const wf = async () => {
       for (;;) {
         await human("write")
-        changesSince(hash)
+        changes({ since: hash })
       }
     }
     // First: prove `hash` really does resolve — a two-commit episode where it
@@ -441,7 +467,7 @@ describe("replay", () => {
     const outcome = await replayOf(wf, squashed)
     expect(outcome.kind).toBe("failed")
     expect(outcome.kind === "failed" && outcome.message).toContain(
-      `changesSince(${hash}): ${hash} is not the episode base or one of its commits`,
+      `changes(since: ${hash}): ${hash} is not a commit on this branch`,
     )
     expect(outcome.kind === "failed" && outcome.message).toContain("pass a hash this run read from")
   })
@@ -1294,10 +1320,10 @@ describe("replay: a repin's anchor", () => {
     expect(afterBuild).toEqual(["c.txt"])
   })
 
-  it("fails changesSince() on a commit it set aside", async () => {
+  it("fails changes({ since }) on a commit it set aside", async () => {
     const flow: Flow = async () => {
       await human("idle")
-      changesSince(hashOf(2))
+      changes({ since: hashOf(2) })
       await agent("build", "p")
     }
     const outcome = await replayOf(flow, anchoredHistory())

@@ -275,10 +275,8 @@ export interface FlowContext {
   readonly popScope: () => void
   readonly read: (path: string) => string | undefined
   readonly glob: (pattern: string) => readonly string[]
-  /** The last step's changes, content read on demand. */
-  readonly changes: () => readonly Change[]
-  /** Every change from the tree at `hash` to the tree replay stands on. Throws when `hash` resolves to neither. */
-  readonly changesSince: (hash: string) => readonly Change[]
+  /** The changes from `since` (default: the last step's start) to `to` (default: the tree replay stands on), content read on demand. Throws when a hash names no commit on the branch. */
+  readonly changes: (range: { readonly since?: string; readonly to?: string }) => readonly Change[]
   readonly matches: (path: string, pattern: string) => boolean
   readonly sections: (text: string) => readonly string[]
   readonly sectionBodies: (text: string) => readonly Section[]
@@ -389,7 +387,7 @@ const noValidatorStep = (kind: string, name: string): void => {
 
 const noteValidatorPaths = (): void => {
   const validating = validatingBy.get(ctx())
-  if (validating !== undefined) for (const c of ctx().changes()) validating.paths.add(c.path)
+  if (validating !== undefined) for (const c of ctx().changes({})) validating.paths.add(c.path)
 }
 
 const errorList = (result: ValidateResult): readonly string[] =>
@@ -439,11 +437,13 @@ export const agent = async (
   const agentPaths = new Set<string>()
   let validated = base
   const validateNow = async (): Promise<readonly string[]> => {
-    for (const c of context.changesSince(validated)) agentPaths.add(c.path)
+    for (const c of context.changes({ since: validated })) agentPaths.add(c.path)
     const turn: ValidateTurn = {
       get changes() {
         return toChanges(
-          context.changesSince(base).filter((c) => !own.has(c.path) || agentPaths.has(c.path)),
+          context
+            .changes({ since: base })
+            .filter((c) => !own.has(c.path) || agentPaths.has(c.path)),
         )
       },
     }
@@ -601,25 +601,26 @@ const toChanges = (list: readonly Change[]): Changes =>
 /** Whether `path` matches `pattern` in the `glob()`/`changes()` dialect. */
 export const matches = (path: string, pattern: string): boolean => ctx().matches(path, pattern)
 
-/** What the last step changed, optionally only the paths matching a glob. */
-export const changes = (pattern?: string): Changes => {
-  const context = ctx()
-  const all = context.changes()
-  return toChanges(
-    pattern === undefined ? all : all.filter((c) => context.matches(c.path, pattern)),
-  )
+/** What `changes()` reads: from `since` to `to`, only the paths matching `paths`. */
+export interface ChangesOptions {
+  /** Defaults to the commit the last landed step started from; any ancestor of the episode base. */
+  readonly since?: string
+  /** Defaults to the current commit; must be on the branch. */
+  readonly to?: string
+  /** One glob or a list; a path matching any is kept. */
+  readonly paths?: string | readonly string[]
 }
 
-/**
- * Every change from the tree at `hash` to the tree replay stands on — this
- * package's own range, when `hash` is captured at its first step. `hash` must
- * be the episode's base or one of its commits; anything else fails the step.
- */
-export const changesSince = (hash: string, pattern?: string): Changes => {
+/** What changed between `since` and `to` — by default, what the last step changed. */
+export const changes = (options: ChangesOptions = {}): Changes => {
   const context = ctx()
-  const all = context.changesSince(hash)
+  const all = context.changes({
+    ...(options.since !== undefined ? { since: options.since } : {}),
+    ...(options.to !== undefined ? { to: options.to } : {}),
+  })
+  const globs = options.paths === undefined ? undefined : [options.paths].flat()
   return toChanges(
-    pattern === undefined ? all : all.filter((c) => context.matches(c.path, pattern)),
+    globs === undefined ? all : all.filter((c) => globs.some((g) => context.matches(c.path, g))),
   )
 }
 

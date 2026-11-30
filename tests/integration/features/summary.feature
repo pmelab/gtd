@@ -32,7 +32,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
         await agent("building", "build it")
         await human("gate", { message: "confirm before finishing" })
         await agent("finishing", "write DONE.md")
-        if (!changes("DONE.md").some((c) => c.status !== "deleted")) {
+        if (!changes({ paths: "DONE.md" }).some((c) => c.status !== "deleted")) {
           refuse("finishing must write DONE.md")
         }
       }, { summary })

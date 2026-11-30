@@ -32,7 +32,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
             acceptClean: true,
             message: "sign off (clean tree) or send back for changes",
           })
-          if (changes("FEEDBACK.md").some((c) => c.status === "added")) continue
+          if (changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) continue
           if (changes().length === 0) return
           refuse("deciding: add FEEDBACK.md or land a clean tree")
         }
