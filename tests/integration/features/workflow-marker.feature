@@ -1,10 +1,8 @@
 @inmem
 Feature: workflow() makes an exported function a workflow
 
-  Only an export passed through `workflow(flow, options?)`, a workflow
-  factory (or a call of one) and the `default` export are workflows. Any
-  other exported function is a plain helper: never startable, never warned
-  about. `workflow()`'s options are the keys a factory build returns
+  Every export of gtd.config.ts except `config` is a workflow, named by its
+  export. An export that is not a function fails the load. `workflow()`'s options are the keys a factory build returns
   (`defaults`, `envDefaults`, `base`,
   `summary`), checked the same way. The file-level exports of
   those names are gone: exporting one fails the load, naming the
@@ -13,18 +11,14 @@ Feature: workflow() makes an exported function a workflow
   Background:
     Given a test project
 
-  Scenario: an unmarked exported function is a helper, not a workflow
+  Scenario: a plain exported function is a startable workflow
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, workflow } from "@pmelab/gtd/flows"
+      import { human } from "@pmelab/gtd/flows"
 
-      export const helper = async () => {
+      export const x = async () => {
         await human("helping")
       }
-
-      export const hotfix = workflow(async () => {
-        await helper()
-      })
 
       export default async () => {
         await human("idle")
@@ -32,11 +26,24 @@ Feature: workflow() makes an exported function a workflow
       """
     When I run gtd with args "start"
     Then it succeeds
-    And stdout contains "hotfix"
-    And stdout does not contain "helper"
-    And stderr does not contain "warning"
-    When I run gtd with args "start helper"
-    Then the exit code is 2
+    And stdout contains "x"
+    When I run gtd with args "start x"
+    Then it succeeds
+
+  Scenario: an export that is not a function fails the load, naming it
+    Given a gtd config file at "gtd.config.ts" with:
+      """
+      import { human } from "@pmelab/gtd/flows"
+
+      export default async () => {
+        await human("idle")
+      }
+
+      export const testCommand = "npm test"
+      """
+    When I run gtd next
+    Then it fails
+    And stderr contains "the \"testCommand\" export is not a function"
 
   Scenario: workflow() carries the settings a factory build declares
     Given a gtd config file at "gtd.config.ts" with:
