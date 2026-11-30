@@ -20,8 +20,8 @@ agents and people alike.
 
 - A forbidden write is committed to the process branch before the retry. It
   reaches the user's branch only if a later turn keeps it.
-- The human-step modes (accept as-is, sign-off) become validators; every
-  landing completes a human step unless its validator says otherwise.
+- The human-step modes (accept as-is, sign-off) become validators; every landing
+  completes a human step unless its validator says otherwise.
 - Retry caps and escalation are flow code: a validator returns `stop`, and the
   step resolves with the errors.
 - Flow code throws no control signals, so `try`/`catch` around a step is safe.

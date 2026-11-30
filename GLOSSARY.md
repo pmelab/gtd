@@ -108,8 +108,8 @@ a turn. _Avoid_: thaw, unfreeze
 in `gtd.workspace.ts`. _Avoid_: `.gtdrc` (removed), rc config
 
 **Feature flag**: An env-only boolean, `GTD_FLAG_<NAME>`, a flag gtd knows; an
-unknown `GTD_FLAG_*` is ignored; no-promise tier. Distinct from a parameter or an
-environment variable — except a workflow's own release flag, a `flag_<name>`
+unknown `GTD_FLAG_*` is ignored; no-promise tier. Distinct from a parameter or
+an environment variable — except a workflow's own release flag, a `flag_<name>`
 parameter that `GTD_FLAG_<NAME>` pins at process start.
 
 **Flow**: An async function that awaits [steps](#step) — plain code, branching
@@ -120,9 +120,9 @@ _Avoid_: machine, state table, graph
 workflow named by its export; an export that is not a function fails the load.
 Code a workflow reuses lives in modules it imports. A workflow's
 [parameters](#parameter) and [environment variables](#environment-variable) are
-its **workflow options** — `workflow(flow, options)` — never file-level
-exports. _Avoid_: machine, sub-workflow, fragment, helper export, workflow
-factory and `defineWorkflow` (removed)
+its **workflow options** — `workflow(flow, options)` — never file-level exports.
+_Avoid_: machine, sub-workflow, fragment, helper export, workflow factory and
+`defineWorkflow` (removed)
 
 **Actor**: Who is expected to act at a step — `agent`, `human`, `check` (a run
 step, executed by the driver), `judge`, `signal` (a [wait step](#wait-step),
@@ -141,8 +141,8 @@ transition, a landing at the same step, an abandon, a restore. _Avoid_: report,
 log line
 
 **Rest**: Where a process currently waits, fully resolved — the step plus its
-content and its [conversation](#conversation). What `gtd next` prints. _Avoid_: current
-state, position
+content and its [conversation](#conversation). What `gtd next` prints. _Avoid_:
+current state, position
 
 **Process**: One pass through a workflow, from its first step to the flow's end
 or an abandonment. It does not return to where it started. _Avoid_: cycle, run,
@@ -155,7 +155,8 @@ process branch holds the link to every such commit and `<b>` holds no link back.
 _Avoid_: background branch, shadow branch
 
 **Episode**: The commits one run of the flow answers — first-parent history
-since the episode began. It ends when the flow returns; the next begins at the flow's first step on an ordinary start. _Avoid_: session, run
+since the episode began. It ends when the flow returns; the next begins at the
+flow's first step on an ordinary start. _Avoid_: session, run
 
 **Divergence**: History that no longer replays — a commit naming a step the
 current workflow does not reach there. gtd refuses loudly and points at
@@ -210,8 +211,7 @@ version, protocol version
 
 **Refusal**: A landing the engine rejects before anything is recorded, because
 it breaks one of gtd's own rules — such as a landing at the default workflow's
-first step. Flow code never refuses; it validates. _Avoid_: `refuse()`
-(removed)
+first step. Flow code never refuses; it validates. _Avoid_: `refuse()` (removed)
 
 **Settled**: A landing with nothing left to do — a clean run whose replay leads
 straight back to the same step, so re-running it cannot change anything.
@@ -228,8 +228,8 @@ checks one steering file's widgets and reads no workflow. Flow code testing a
 landed turn is a [validator](#validator), not a check. _Avoid_: "check" alone
 
 **Validator**: A function a step runs on each landed turn, for agents and people
-alike. It returns nothing (the step completes), errors (the actor tries again
-at `<step>#<n>`), or a stop (the step resolves with the errors and the flow
+alike. It returns nothing (the step completes), errors (the actor tries again at
+`<step>#<n>`), or a stop (the step resolves with the errors and the flow
 decides). _Avoid_: guard, `refuse()`, check
 
 **Steering file**: A file a step declares via `file`: an ordered list of
@@ -237,8 +237,8 @@ decides). _Avoid_: guard, `refuse()`, check
 writes widgets; the human answers them, edits the file directly, or adds
 [annotations](#annotation). Every steering file has the same one format; gtd
 validates it, never a repository. A [steering schema](#steering-schema) narrows
-which widgets go where. _Avoid_: state file, gate file, doc, mode,
-steering format, declared format, document type
+which widgets go where. _Avoid_: state file, gate file, doc, mode, steering
+format, declared format, document type
 
 **Widget**: One typed unit of a steering file that the agent places and the
 human reads or answers: review checklist, single select, multi select, boolean,
@@ -277,15 +277,15 @@ gtd leaves none unless the workflow asks for it. _Avoid_: footprint, marker
 
 **Scope**: A named block of flow code that hands the block its steps, prefixes
 their names, and owns one [conversation](#conversation) with one model, system
-prompt and skill list. An agent step exists only inside a scope. _Avoid_:
-group, namespace, context
+prompt and skill list. An agent step exists only inside a scope. _Avoid_: group,
+namespace, context
 
 **Conversation**: The agent turns of one scope, which resume one agent session.
 _Avoid_: memory scope, session, context window
 
 **Session id**: The agent CLI's own conversation handle — DERIVED from a
-conversation's key (a `uuidv5` hash), never stored anywhere, so the same scope-run
-always re-derives the same id (`gtd next --json`'s
+conversation's key (a `uuidv5` hash), never stored anywhere, so the same
+scope-run always re-derives the same id (`gtd next --json`'s
 `session.id`/`session.resume`) and a driver can resume the same agent
 conversation across turns in one scope. The one place "session" is the right
 word — the _Avoid_ on **Conversation** stands.
@@ -299,8 +299,8 @@ flow code: HEAD when the process started. A workflow that diffs against
 something else, such as a merge-base, computes that commit in a run step.
 
 **Review rules**: What makes a review complete — each 🔍 pointer lies in the
-change since the review base, every changed range is listed. A review
-checklist in a steering schema declares them, and gtd checks them.
+change since the review base, every changed range is listed. A review checklist
+in a steering schema declares them, and gtd checks them.
 
 **Base**: Never alone — say [review base](#review-base) or
 [process base](#process-base). A review checklist's `since` sets the first, the
