@@ -3,10 +3,7 @@ import { configProblems, defineConfig } from "./config.js"
 
 describe("defineConfig", () => {
   it("returns a valid config as given", () => {
-    const config = {
-      skills: { "feature.plan": ["tdd"] },
-      access: { "feature.plan": { write: [".gtd/**"] } },
-    }
+    const config = { historyRemote: "origin" }
     expect(defineConfig(config)).toBe(config)
   })
 
@@ -15,6 +12,17 @@ describe("defineConfig", () => {
     expect(() => defineConfig({ vars: { testCommand: "npm test" } })).toThrow(
       "config.vars: is not a known key",
     )
+  })
+
+  it("rejects the removed `skills` and `access` keys, saying why", () => {
+    expect(configProblems({ skills: {}, access: {} })).toEqual([
+      { path: ["skills"], message: "was removed: skills belong to the environment, not to gtd" },
+      {
+        path: ["access"],
+        message:
+          "was removed: gtd enforces no access control — see docs/adr/0025-gtd-enforces-no-access-control.md",
+      },
+    ])
   })
 
   it("says what replaced `modes` and `ui`", () => {
@@ -33,29 +41,6 @@ describe("defineConfig", () => {
 })
 
 describe("configProblems", () => {
-  it("finds every malformed value", () => {
-    expect(
-      configProblems({
-        skills: { a: "tdd" },
-        access: { a: { read: "*", other: [] } },
-      }),
-    ).toEqual([
-      { path: ["skills", "a"], message: "must be an array of skill names" },
-      { path: ["access", "a", "other"], message: "is not a known key" },
-      { path: ["access", "a", "read"], message: "must be an array of glob strings" },
-    ])
-  })
-
-  it("rejects a container of the wrong shape", () => {
-    expect(configProblems({ skills: [], access: { a: "x" } })).toEqual([
-      { path: ["skills"], message: "must be an object of skill-name arrays" },
-      { path: ["access", "a"], message: "must be an object of { read?, write? } glob arrays" },
-    ])
-    expect(configProblems({ access: [] })).toEqual([
-      { path: ["access"], message: "must be an object of scope access" },
-    ])
-  })
-
   it("rejects a config that is no object", () => {
     expect(configProblems([])).toEqual([{ path: [], message: "must be an object" }])
   })

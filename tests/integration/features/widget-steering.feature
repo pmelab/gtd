@@ -3,7 +3,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
 
   An agent step that declares `file` is a steering step. gtd checks its turn
   itself: the file must exist and hold valid widgets, no annotation may be
-  left in it, and the turn may change no other path. Every problem goes back
+  left in it. Every problem goes back
   to the agent in the same session; after the cap the process rests at
   `<step>.invalid`.
 
@@ -41,15 +41,6 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(agent): plan → answer"
-
-  Scenario: a turn that writes no steering file is sent back
-    Given a file ".gtd/OTHER.md" with:
-      """
-      notes
-      """
-    When I run gtd land
-    Then it fails
-    And stderr contains ".gtd/OTHER.md"
 
   Scenario: a broken widget goes back to the agent with its line
     Given a file ".gtd/PLAN.md" with:
@@ -117,10 +108,6 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     Then it succeeds
     When I run gtd next with "--json"
     Then stdout contains "\"state\":\"plan.invalid\""
-
-  Scenario: gtd next tells the driver the step writes only its steering file
-    When I run gtd next with "--json"
-    Then stdout contains "\"write\":[\".gtd/PLAN.md\"]"
 
   Scenario: a turn that only reflows the steering file changes nothing
     Given a file ".gtd/PLAN.md" with:

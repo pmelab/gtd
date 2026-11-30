@@ -20,6 +20,5 @@ export {
   LEGACY_PIN_STATES,
   PIN_STATES,
 } from "./Trailers.js"
-export { accessShapeFault } from "./Access.js"
 export { formatFault } from "./Format.js"
 export { refNameFault } from "./RefName.js"

@@ -429,9 +429,9 @@ scenario scripted that no drive used, each marked `(Background)` or
 `(scenario)`.
 
 `the resting step's {word} is {string}` and `… includes {string}` read a field
-of the beat document by its dotted path — `model`, `idle`, `skills`,
-`access.write`. A string is compared as is, anything else as JSON; `includes`
-looks for an element of an array, or a substring of a string.
+of the beat document by its dotted path — `model`, `idle`, `signal.timeout`. A
+string is compared as is, anything else as JSON; `includes` looks for an element
+of an array, or a substring of a string.
 
 `with {string}` splits its arguments on spaces; a word in quotes keeps them:
 `gtd starts workflow "feature" with "--var 'title=a calculator'"`.

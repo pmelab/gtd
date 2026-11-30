@@ -75,9 +75,7 @@ An agent step with a `file` is a steering step. gtd checks its turn itself:
 
 - the file exists, and every widget in it is well formed;
 - no annotation is left in it;
-- with the step's `widgets` option, it holds only those widget kinds;
-- the turn changed no other path — a steering step writes its file and nothing
-  else.
+- with the step's `widgets` option, it holds only those widget kinds.
 
 Whether a hunk pointer lies in a change, or every changed range is listed, is
 the workflow's rule: add `reviewPointers(file, base)` or

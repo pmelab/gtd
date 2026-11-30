@@ -476,7 +476,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
       """
     When I run gtd land
     Then it fails
-    And stderr contains "runs with a different model, system prompt, skills or file access"
+    And stderr contains "runs with a different model or system prompt than"
     And stderr contains "a conversation has one identity"
 
   Scenario: a step-level "memory:" option is rejected at load time — the scope is computed, so there is no authored label to honour or ignore

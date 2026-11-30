@@ -65,8 +65,6 @@ const beat = (kind: BeatKind): string => {
     label: "Fixing",
     judge: JUDGE,
     judgeFile: ".gtd/REQUIREMENTS.md",
-    skills: ["code-review"],
-    access: { read: null, write: [".gtd/TODO.md"] },
   }
   const demand = demandOf(
     kind === "prompt"

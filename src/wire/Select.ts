@@ -31,7 +31,7 @@ const ARRAY_INDEX = /^\d+$/
  * One step of the walk: looks `segment` up on `current`, or reports
  * `NOT_FOUND` for a key that was never there (a primitive has no keys).
  * Against an array, only an all-digits segment resolves — an in-range index
- * (`skills.0` reads the first declared skill), never a non-index own key
+ * (`changes.0` reads the first change), never a non-index own key
  * (`length`/`map`/every other inherited array member stays `NOT_FOUND`).
  * Against an object, presence is an OWN-property test
  * (`Object.prototype.hasOwnProperty`), never the `in` operator — `in` walks

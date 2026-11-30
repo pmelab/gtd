@@ -17,11 +17,6 @@ export interface AgentTurn {
   /** The step's model hint: a real model name, or a hint (`smart`, `base`) the adapter maps. */
   readonly model: string | undefined
   readonly system: string | undefined
-  /** Given to every adapter; an adapter that cannot limit them ignores them. */
-  readonly skills: readonly string[] | undefined
-  readonly access:
-    | { readonly read?: readonly string[]; readonly write?: readonly string[] }
-    | undefined
   /** The loop's log file: the adapter appends the agent's raw output. */
   readonly log: string
   /** Aborts the turn (Ctrl+C for one step). */

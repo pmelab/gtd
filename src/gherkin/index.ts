@@ -640,7 +640,7 @@ Then(
   }),
 )
 
-/** A beat field by its dotted path (`model`, `access.write`), as text: a string as is, anything else as JSON. */
+/** A beat field by its dotted path (`model`, `signal.timeout`), as text: a string as is, anything else as JSON. */
 const beatField = async (world: TestkitWorld, path: string): Promise<unknown> => {
   let value: unknown = await world.repo().next()
   for (const key of path.split(".")) {
