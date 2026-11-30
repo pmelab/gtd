@@ -17,6 +17,8 @@ interface Project {
   readonly twin: DriveTwin
   exit: number | undefined
   atGate: string | undefined
+  readonly verdicts: boolean[]
+  judged: number
 }
 
 const projects = new WeakMap<GtdWorld, Project>()
@@ -29,10 +31,22 @@ const project = (world: GtdWorld): Project => {
 Given("a drive project with the workflow:", (world: GtdWorld, source: string) => {
   const repo = testRepo({ workflow: String(source) })
   const twin = driveTwin(repo, {
-    judge: () => JSON.stringify([{ id: "ready", answer: true, p: 0.9 }]),
+    judge: () => {
+      const p = projects.get(world)!
+      p.judged++
+      return JSON.stringify([{ id: "ready", answer: p.verdicts.shift() ?? true, p: 0.9 }])
+    },
     edit: (file, r) => r.write(file, "# edited\n"),
   })
-  projects.set(world, { repo, twin, exit: undefined, atGate: undefined })
+  projects.set(world, { repo, twin, exit: undefined, atGate: undefined, verdicts: [], judged: 0 })
+})
+
+Given("the judge answers {string} the first time", (world: GtdWorld, answer: string) => {
+  project(world).verdicts.push(answer === "yes")
+})
+
+Then("the judge was asked {int} times", (world: GtdWorld, n: number) => {
+  assert.strictEqual(project(world).judged, n)
 })
 
 Given("the drive file {string} holds:", (world: GtdWorld, path: string, content: string) => {
