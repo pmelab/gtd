@@ -497,6 +497,16 @@ const loadWorkflows = (origin: string, evaluated: Evaluated): Loaded => {
   const exported = Object.entries(exports).filter(
     ([name, value]) => !RESERVED_EXPORTS.has(name) && isWorkflow(value),
   )
+  const notWorkflows: Diagnostic[] = Object.entries(exports)
+    .filter(
+      ([name, value]) => !RESERVED_EXPORTS.has(name) && name !== "__esModule" && !isWorkflow(value),
+    )
+    .map(([name]) => ({
+      severity: "error",
+      path: [name],
+      origin,
+      message: `the "${name}" export is not a function — every export of gtd.config.ts except \`config\` is a workflow; keep a value in an imported module`,
+    }))
   const value = defaultExport(exports)
   // A default that is also a named export goes by that name.
   const defaultName = exported.find(([, other]) => other === value)?.[0] ?? "default"
@@ -520,7 +530,11 @@ const loadWorkflows = (origin: string, evaluated: Evaluated): Loaded => {
     catalogue,
     default: defaultWorkflow && { ...defaultWorkflow, name: defaultName },
     config: compileConfig(exports["config"], origin),
-    diagnostics: [...retiredExports(exports, file.origin), ...nameRejections(rejections)],
+    diagnostics: [
+      ...retiredExports(exports, file.origin),
+      ...notWorkflows,
+      ...nameRejections(rejections),
+    ],
   }
 }
 
@@ -826,7 +840,7 @@ const requireRolldown = (): Rolldown =>
   NodeRuntime.createRequire(import.meta.url)("rolldown") as Rolldown
 
 const isWorkflow = (value: unknown): boolean =>
-  markedOptions(value) !== undefined || isFactoryWorkflow(value)
+  typeof value === "function" || markedOptions(value) !== undefined || isFactoryWorkflow(value)
 
 const defaultExport = (exports: Record<string, unknown>): unknown => {
   const value = exports.default

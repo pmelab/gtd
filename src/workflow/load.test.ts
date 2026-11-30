@@ -361,7 +361,7 @@ describe("ConfigService", () => {
     expect(cfg.workflow.initial).toBe("custom-idle")
   })
 
-  it("reads `defaults`, `summary` and `base` off workflow()'s options and ignores other exports", async () => {
+  it("reads `defaults`, `summary` and `base` off workflow()'s options and starts a plain function export by name", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
@@ -369,7 +369,6 @@ describe("ConfigService", () => {
           "first",
           `{ defaults: { greeting: "hi" }, summary: () => "sum", base: () => undefined }`,
         ),
-        `export const helper = 42`,
         `export const plain = async () => {}`,
         ``,
       ].join("\n"),
@@ -381,7 +380,17 @@ describe("ConfigService", () => {
     expect(cfg.defaultWorkflow.vars).toEqual({ greeting: "hi" })
     expect(typeof cfg.workflow.summary).toBe("function")
     expect(typeof cfg.workflow.base).toBe("function")
-    expect(cfg.workflowNames).toEqual([])
+    expect(cfg.workflowNames).toEqual(["plain"])
+    expect(cfg.workflowNamed("plain")?.name).toBe("plain")
+  })
+
+  it("fails the load for an export that is not a function, naming it", async () => {
+    writeFileSync(
+      join(projectDir, "gtd.config.ts"),
+      `${minimalWorkflow("first")}export const testCommand = "npm test"\n`,
+    )
+
+    await expect(getConfig()).rejects.toThrow(/"testCommand" export is not a function/)
   })
 
   it.each(["defaults", "envDefaults", "skills", "access", "summary", "base"])(

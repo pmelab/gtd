@@ -44,14 +44,16 @@ step names.
 
 ### Shape
 
-A workflow is an export passed through **`workflow(flow, options?)`** from
-`@pmelab/gtd/flows`, an exported [workflow factory](#workflow-factories) or a
-call of one, named by its export; `gtd start <name>` starts it (see
-[Workflows](#workflows)). The `default` export is the ordinary start — what a
-bare change in the tree begins — and is required: a plain function, a
-`workflow()` call or a factory. A default that is also a named export goes by
-that name. Every other exported function is a plain helper: never startable,
-never warned about. The names `default` and `config` are reserved.
+Every export of `gtd.config.ts` except `config` is a workflow, named by its
+export: any exported function, a `workflow(flow, options?)` call from
+`@pmelab/gtd/flows` (it only attaches options), or an exported
+[workflow factory](#workflow-factories) or a call of one; `gtd start <name>`
+starts it (see [Workflows](#workflows)). The `default` export is the ordinary
+start — what a bare change in the tree begins — and is required: a plain
+function, a `workflow()` call or a factory. A default that is also a named
+export goes by that name. An export that is not a function fails the load,
+naming the export: code a workflow reuses lives in imported modules. The names
+`default` and `config` are reserved.
 
 ```ts
 import { agent, human, run, workflow } from "@pmelab/gtd/flows"
