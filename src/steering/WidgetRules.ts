@@ -7,26 +7,10 @@ import {
   type WidgetKind,
 } from "./Widgets.js"
 
-/** One changed post-image range of the review base diff, 1-based and inclusive. */
-export interface ChangedRange {
-  readonly path: string
-  readonly start: number
-  readonly end: number
-}
-
 export interface AgentRuleOptions {
   /** The widget kinds the step allows; static content is always allowed. */
   readonly allow?: readonly WidgetKind[] | undefined
-  /** The review base diff. Without it, hunk pointers are not checked against it. */
-  readonly diff?: readonly ChangedRange[] | undefined
-  /** Every range of `diff` must be listed by some hunk pointer. */
-  readonly coverage?: boolean | undefined
 }
-
-const normalizePath = (path: string): string => path.replace(/^\.\//, "")
-
-const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }): boolean =>
-  a.start <= b.end && b.start <= a.end
 
 /** Whether the human annotated the file; an annotation lifts every answer rule. */
 export const isAnnotated = (doc: WidgetDocument): boolean =>
@@ -93,33 +77,6 @@ const allowFindings = (doc: WidgetDocument, allow: readonly WidgetKind[]): Steer
   )
 }
 
-const diffFindings = (
-  doc: WidgetDocument,
-  diff: readonly ChangedRange[],
-  coverage: boolean,
-): SteeringFinding[] => {
-  const hunks = doc.widgets.flatMap((w) => (w.kind === "review-checklist" ? w.hunks : []))
-  const listed = (range: ChangedRange): boolean =>
-    hunks.some((hunk) => normalizePath(hunk.path) === range.path && overlaps(range, hunk))
-  const outside = hunks
-    .filter(
-      (hunk) =>
-        !diff.some((range) => range.path === normalizePath(hunk.path) && overlaps(range, hunk)),
-    )
-    .map((hunk) => ({
-      line: hunk.line,
-      message: `${hunk.pointer} is not part of the change under review: point at lines the diff changes`,
-    }))
-  const unlisted = coverage
-    ? diff
-        .filter((range) => !listed(range))
-        .map((range) => ({
-          message: `./${range.path}#${range.start}-${range.end} is changed but no 🔍 widget lists it`,
-        }))
-    : []
-  return [...outside, ...unlisted]
-}
-
 /** What a steering step's turn must fix before the file reaches the human. Structural findings come from `parseWidgets`. */
 export const agentFindings = (
   doc: WidgetDocument,
@@ -128,9 +85,6 @@ export const agentFindings = (
   [
     ...annotationFindings(doc),
     ...(options.allow === undefined ? [] : allowFindings(doc, options.allow)),
-    ...(options.diff === undefined
-      ? []
-      : diffFindings(doc, options.diff, options.coverage === true)),
   ].sort(
     (a: SteeringFinding, b: SteeringFinding) =>
       (a.line ?? Number.MAX_SAFE_INTEGER) - (b.line ?? Number.MAX_SAFE_INTEGER),

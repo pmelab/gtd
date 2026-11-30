@@ -54,18 +54,7 @@ describe("agentFindings", () => {
     ).toEqual(['3: "Ok?": this step does not take a ❔ boolean widget; use single-select'])
   })
 
-  it("refuses a hunk pointer outside the diff and, with coverage, an unlisted change", () => {
-    const content = lines("## 🔍 Chunk", "", "- [ ] ./a.ts#1-5", "- [ ] ./b.ts#10-12")
-    const diff = [
-      { path: "a.ts", start: 3, end: 4 },
-      { path: "c.ts", start: 1, end: 9 },
-    ]
-    expect(agent(content, { diff })).toEqual([
-      "4: ./b.ts#10-12 is not part of the change under review: point at lines the diff changes",
-    ])
-    expect(agent(content, { diff, coverage: true })).toEqual([
-      "4: ./b.ts#10-12 is not part of the change under review: point at lines the diff changes",
-      "-: ./c.ts#1-9 is changed but no 🔍 widget lists it",
-    ])
+  it("accepts a hunk pointer wherever it points", () => {
+    expect(agent(lines("## 🔍 Chunk", "", "- [ ] ./b.ts#10-12"))).toEqual([])
   })
 })

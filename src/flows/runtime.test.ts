@@ -4,6 +4,7 @@ import {
   FlowsProtocolError,
   envSettings,
   envSettingsOf,
+  changedRanges,
   head,
   human,
   installContext,
@@ -298,5 +299,39 @@ describe("step options", () => {
     expectTypeOf<{ keep: true; allowEmpty: false }>().toMatchTypeOf<AgentOptions>()
     // @ts-expect-error -- keep excludes allowEmpty
     expectTypeOf<{ keep: true; allowEmpty: true }>().toMatchTypeOf<AgentOptions>()
+  })
+})
+
+describe("changedRanges", () => {
+  const lineRanges = (before: string, after: string) => {
+    const a = before.split("\n")
+    const b = after.split("\n")
+    const start = a.findIndex((line, i) => line !== b[i])
+    return start === -1 ? [] : [{ start: start + 1, end: start + 1 }]
+  }
+  const change = (path: string, before: string | undefined, after: string | undefined) => ({
+    path,
+    status: "modified" as const,
+    before,
+    after,
+  })
+
+  it("ranges every path with a post-image and skips a deleted path", () => {
+    installContext({ lineRanges } as unknown as FlowContext)
+    expect(
+      changedRanges([
+        change("added.ts", undefined, "x"),
+        change("changed.ts", "a\nb\nc", "a\nB\nc"),
+        change("gone.ts", "a", undefined),
+      ]),
+    ).toEqual([
+      { path: "added.ts", start: 1, end: 1 },
+      { path: "changed.ts", start: 2, end: 2 },
+    ])
+  })
+
+  it("tells an older engine to be upgraded", () => {
+    installContext({} as unknown as FlowContext)
+    expect(() => changedRanges([])).toThrow("changedRanges() needs a newer gtd")
   })
 })

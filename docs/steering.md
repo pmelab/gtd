@@ -76,10 +76,13 @@ An agent step with a `file` is a steering step. gtd checks its turn itself:
 - the file exists, and every widget in it is well formed;
 - no annotation is left in it;
 - with the step's `widgets` option, it holds only those widget kinds;
-- every hunk pointer lies in the change since the step's review base, and with
-  `coverage: true` every changed range is listed;
 - the turn changed no other path — a steering step writes its file and nothing
   else.
+
+Whether a hunk pointer lies in a change, or every changed range is listed, is
+the workflow's rule: add `reviewPointers(file, base)` or
+`reviewCoverage(file, base)` from `@pmelab/gtd/workflow-kit` to `validate:`. The
+`coverage` option is gone; a workflow that passes it is refused.
 
 A turn that fails any of these goes back to the agent in the same session with
 each problem as `file:line: message`; after `cap` tries the process rests at

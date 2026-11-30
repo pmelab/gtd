@@ -1158,9 +1158,12 @@ describe("human({ approve })", () => {
   })
 
   it.each([
-    [{ widgets: ["boolean"] }, "widgets and coverage require file in agent() options"],
+    [{ widgets: ["boolean"] }, "widgets requires file in agent() options"],
     [{ file: ".gtd/A.md", widgets: ["select"] }, "widgets must list widget kinds"],
-    [{ file: ".gtd/A.md", coverage: "yes" }, "coverage must be a boolean in agent() options"],
+    [
+      { file: ".gtd/A.md", coverage: true },
+      "add reviewCoverage(file, base) from @pmelab/gtd/workflow-kit",
+    ],
   ])("refuses agent options %j", async (options, message) => {
     const flow = async () => agent("gate", "p", options as never)
     const outcome = await replayOf(flow, new History())

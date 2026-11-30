@@ -36,8 +36,6 @@ interface AgentCommon {
   readonly system?: string | undefined
   /** With `file`: the widget kinds the steering file may hold. Static content is always allowed. */
   readonly widgets?: readonly WidgetKind[] | undefined
-  /** With `file`: every change since the review base must be listed by a 🔍 widget. */
-  readonly coverage?: boolean | undefined
   /** Runs after each landed turn; errors it returns become the correction the next try gets. Only `check`, `run` and `judge` may run inside. */
   readonly validate?: ((turn: ValidateTurn) => Promise<ValidateResult>) | undefined
   /** Retries before `exhausted` runs. Default 3. */
@@ -285,6 +283,11 @@ export interface FlowContext {
   readonly sections: (text: string) => readonly string[]
   readonly sectionBodies: (text: string) => readonly Section[]
   readonly widgets: (text: string) => readonly Widget[]
+  /** Absent on an engine older than `changedRanges`. */
+  readonly lineRanges?: (
+    before: string,
+    after: string,
+  ) => readonly { readonly start: number; readonly end: number }[]
   /** Everything a steering step's turn must still fix in `file`, as `file:line: message` lines. */
   readonly steeringFindings: (file: string, options: SteeringCheck) => readonly string[]
   readonly vars: Readonly<Record<string, string>>
@@ -403,9 +406,7 @@ const withSteeringCheck = (options: AgentOptions): AgentOptions["validate"] => {
     const others = turn.changes.paths.filter((path) => path !== file)
     const errors = [
       ...ctx().steeringFindings(file, {
-        base: options.base,
         widgets: options.widgets,
-        coverage: options.coverage,
       }),
       ...(others.length === 0
         ? []
@@ -622,6 +623,31 @@ export const changesSince = (hash: string, pattern?: string): Changes => {
   )
 }
 
+/** One changed line range of a path: post-image lines, 1-based and inclusive. */
+export interface ChangedRange {
+  readonly path: string
+  readonly start: number
+  readonly end: number
+}
+
+/**
+ * The post-image line ranges `changes` touched, per path in order. Added and
+ * changed lines give their lines; a pure deletion gives the line it left
+ * behind. A deleted path has no post-image and gives none.
+ */
+export const changedRanges = (changes: readonly Change[]): readonly ChangedRange[] => {
+  const context = ctx()
+  if (typeof context.lineRanges !== "function") {
+    throw new Error("gtd: changedRanges() needs a newer gtd — upgrade the gtd that runs it")
+  }
+  const lineRanges = context.lineRanges
+  return changes
+    .filter((c) => c.after !== undefined)
+    .flatMap((c) =>
+      lineRanges(c.before ?? "", c.after ?? "").map((range) => ({ path: c.path, ...range })),
+    )
+}
+
 export interface KeptTip {
   /** The kept commit. `""` while the keeping turn is still pending (a landing decision): never branch on it, the landed replay sees the real hash. */
   readonly hash: string
@@ -798,9 +824,7 @@ export type Widget =
   | (WidgetBase & { readonly kind: "static"; readonly markdown: string })
 
 export interface SteeringCheck {
-  readonly base?: string | undefined
   readonly widgets?: readonly WidgetKind[] | undefined
-  readonly coverage?: boolean | undefined
 }
 
 /** The widgets of steering file `file` in file order; none when it does not exist. */
