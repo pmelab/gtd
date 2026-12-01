@@ -28,26 +28,21 @@ describe("the commit-message codec", () => {
     const message = formatCommitMessage({
       actor: "human",
       to: "review-gate.check",
-      reviewBase: "abc",
       vars: { reviewBase: "main=x" },
     })
     const parsed = parseCommitMessage(message)
     expect(parsed.subject).toBe("gtd(human): review-gate.check")
     expect(parsed.step).toBeUndefined()
-    expect(parsed.reviewBase).toBe("abc")
     expect(parsed.vars).toEqual({ reviewBase: "main=x" })
   })
 
-  it("round-trips the workflow trailer, written after Gtd-Step and before Gtd-Review-Base", () => {
+  it("round-trips the workflow trailer, written after Gtd-Step", () => {
     const message = formatCommitMessage({
       actor: "human",
       to: "fix-precheck",
       workflow: "fix",
-      reviewBase: "abc",
     })
-    expect(message).toBe(
-      "gtd(human): fix-precheck\n\nGtd-Workflow: fix\nGtd-Review-Base: abc\nGtd-Format: 6",
-    )
+    expect(message).toBe("gtd(human): fix-precheck\n\nGtd-Workflow: fix\nGtd-Format: 6")
     expect(parseCommitMessage(message).workflow).toBe("fix")
     expect(parseCommitMessage("gtd(human): fix-precheck").workflow).toBeUndefined()
   })

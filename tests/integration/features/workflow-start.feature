@@ -9,11 +9,6 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   supplies that process's fixed vars, which must already be declared by the
   workflow's `defaults` option (or its factory's options).
 
-  A workflow's `base` option fixes its diff base: below, `review`'s is
-  the merge-base of `--param reviewBase=<commitish>` and HEAD; the empty string
-  means the default branch (`origin/HEAD`, else `main`). A base with nothing
-  between it and HEAD is refused. `fix` has no base and needs no `--param`.
-
   Resting at the initial state is required — a process already underway
   refuses. The working tree need not be clean: whatever it carries is CAPTURED
   into the opening commit, exactly like an ordinary `gtd land`.
@@ -24,14 +19,10 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
       import { agent, human, run, scope, start, workflow } from "@pmelab/gtd/flows"
 
-      const defaults = { reviewBase: "" }
-      const base = (workflow, vars) =>
-        workflow === "review" ? (vars.reviewBase ?? "") : undefined
-
       export default workflow(async function feature() {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "develop the note")
-      }, { params: defaults, base })
+      })
 
       export const review = workflow(async function review() {
         await scope("review-gate", () => run("check", "true"))
@@ -39,11 +30,11 @@ Feature: gtd start <name> — start a brand new process on a named workflow
           await scope("health", () => run("check", "true"))
           await scope("review", () => agent("reviewing", `Review everything since ${start()}.`))
         })
-      }, { params: defaults, base })
+      })
 
       export const fix = workflow(async function fix() {
         await run("fix-precheck", "true")
-      }, { params: defaults, base })
+      })
       """
 
   Scenario: happy path — a local branch started for review, gated then resting at build.review.reviewing
@@ -52,7 +43,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
       export const add = (a: number, b: number) => a + b
       """
-    When I run gtd with args "start review --param reviewBase=base"
+    When I run gtd with args "start review"
     Then it succeeds
     And the last commit subject is "gtd(human): review-gate.check"
     When I run the pin beat
@@ -64,8 +55,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     And the last commit subject is "gtd(check): build.health.check → build.review.reviewing"
     When I run gtd next
     Then it succeeds
-    # The reviewing prompt names the fixed base: `start()` is the review base.
-    And stdout contains the hash of "base"
+    And stdout contains "Review everything since"
     And stdout does not contain "## Full diff under review"
     And stdout does not contain "diff --git"
 
@@ -79,7 +69,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
       not committed yet
       """
-    When I run gtd with args "start review --param reviewBase=base"
+    When I run gtd with args "start review"
     Then it succeeds
     And the last commit subject is "gtd(human): review-gate.check"
 
@@ -129,53 +119,6 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     When I run gtd with args "start review --param bogus=1"
     Then the exit code is 2
     And stderr contains "--param name(s) not declared by this workflow"
-
-  Scenario: a blank "reviewBase" reviews since the default branch's merge-base
-    Given I mark the current commit as "main"
-    And a commit "feat: add calculator" that adds "src/calc.ts" with:
-      """
-      export const add = (a: number, b: number) => a + b
-      """
-    When I run gtd with args "start review"
-    Then it succeeds
-    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "main"
-    And the last commit subject is "gtd(human): review-gate.check"
-
-  Scenario: a blank "reviewBase" with nothing beyond the default branch is refused — nothing to review
-    When I run gtd with args "start review"
-    Then it fails
-    And stderr contains "nothing to review: HEAD has no commits beyond main"
-
-  Scenario: a "reviewBase" on a diverged branch pins the merge-base, not the named tip
-    Given a commit "feat: shared work" that adds "shared.txt" with:
-      """
-      shared
-      """
-    And I mark the current commit as "shared"
-    And a commit "feat: branch a work" that adds "a.txt" with:
-      """
-      a
-      """
-    And I mark the current commit as "branch-a"
-    And I hard-reset to "shared"
-    And a commit "feat: branch b work" that adds "b.txt" with:
-      """
-      b
-      """
-    When I run gtd with args "start review --param reviewBase=branch-a"
-    Then it succeeds
-    And the last commit body contains "Gtd-Review-Base: " followed by the hash of "shared"
-
-  Scenario: refuses a "reviewBase" that does not resolve
-    When I run gtd with args "start review --param reviewBase=no-such-ref"
-    Then it fails
-    And stderr contains "\"no-such-ref\" does not resolve to a commit"
-
-  Scenario: refuses a "reviewBase" that resolves to HEAD — nothing to review
-    Given I mark the current commit as "here"
-    When I run gtd with args "start review --param reviewBase=here"
-    Then it fails
-    And stderr contains "nothing to review: HEAD has no commits beyond here"
 
   Scenario: two exported functions plus a default — "gtd start hotfix" starts hotfix, an ordinary start runs the default, and every later command replays on the pinned workflow
     Given a gtd config file at "gtd.config.ts" with:

@@ -201,35 +201,6 @@ export const hotfix = workflow(
   })
 })
 
-describe("gtd start <name> — a workflow that fixes its diff base", () => {
-  const WORKFLOW = `import { human, workflow } from "@pmelab/gtd/flows"
-
-export default async () => {
-  await human("idle", { message: "hi" })
-}
-
-export const review = workflow(
-  async () => {
-    await human("checking", { message: "check" })
-  },
-  { params: { reviewBase: "" }, base: (_workflow, vars) => vars.reviewBase },
-)
-`
-
-  it("start review --param reviewBase=<base> anchors the process to that base", async () => {
-    const repo = seed(WORKFLOW)
-    const base = repo.commitHistory().at(-1)!.hash
-    repo.writeFile("scratch.txt", "more work\n")
-    repo.seedCommit("chore: more work")
-    const { exitCode } = await run(repo, "start", "review", "--param", `reviewBase=${base}`)
-    expect(exitCode).toBe(0)
-    const message = repo.lastCommitMessage()
-    expect(message).toContain("gtd(human): checking")
-    expect(message).toContain("Gtd-Workflow: review")
-    expect(message).toContain(`Gtd-Review-Base: ${base}`)
-  })
-})
-
 describe("config loading", () => {
   it('gtd next --verbose narrates "config: module" exactly once — the extra load that surfaces warnings is silent', async () => {
     const repo = seedIdle()

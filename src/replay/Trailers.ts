@@ -102,7 +102,6 @@ export interface CommitMessage {
   readonly workflow: string | undefined
   readonly judge: readonly JudgeVerdict[]
   readonly vars: Readonly<Record<string, string>>
-  readonly reviewBase: string | undefined
   readonly cost: readonly CostEntry[]
   /** `Gtd-Duration`: seconds the turn took; a malformed value is skipped. */
   readonly duration: number | undefined
@@ -173,7 +172,6 @@ const HASH_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 interface Trailers {
   step: StepId | undefined
   workflow: string | undefined
-  reviewBase: string | undefined
   branch: string | undefined
   version: string | undefined
   approved: Approval | undefined
@@ -203,9 +201,6 @@ const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) =
   "Gtd-Var": (value, into) => {
     const kv = VAR_RE.exec(value)
     if (kv !== null) into.vars[kv[1]!] = kv[2]!
-  },
-  "Gtd-Review-Base": (value, into) => {
-    into.reviewBase ??= value.split(/\s/)[0]
   },
   "Gtd-Branch": (value, into) => {
     if (value !== "") into.branch ??= value
@@ -251,7 +246,6 @@ export const parseCommitMessage = (message: string): CommitMessage => {
   const trailers: Trailers = {
     step: undefined,
     workflow: undefined,
-    reviewBase: undefined,
     branch: undefined,
     version: undefined,
     approved: undefined,
@@ -280,7 +274,6 @@ export interface CommitSpec {
   readonly from?: string
   readonly step?: StepId
   readonly workflow?: string
-  readonly reviewBase?: string
   readonly vars?: Readonly<Record<string, string>>
   readonly cost?: { readonly cost: number; readonly model?: string }
   readonly duration?: number
@@ -307,7 +300,6 @@ export const formatCommitMessage = (spec: CommitSpec): string => {
   const lines = [
     ...trailer("Step", spec.step && formatStepId(spec.step)),
     ...trailer("Workflow", spec.workflow),
-    ...trailer("Review-Base", spec.reviewBase),
     ...sortedEntries(spec.vars).map(([name, value]) => `Gtd-Var: ${name}=${value}`),
     ...trailer("Cost", costValue(spec.cost)),
     ...trailer("Duration", spec.duration?.toString()),

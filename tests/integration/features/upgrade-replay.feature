@@ -59,24 +59,21 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         judgeBudgetBytes: "32768",
         judgeIdenticalMinP: "0.7",
         qualityReviews: "",
-        reviewBase: "",
         reviewNoteActionable: "0.7",
       }
-      const base = (workflow, vars) =>
-        workflow === "review" ? (vars.reviewBase ?? "") : undefined
 
       export default workflow(async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
-      }, { params: defaults, base })
+      }, { params: defaults })
 
       export const review = workflow(async () => {
         await scope("review-gate", () => run("check", "true"))
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "Review it."))),
         )
-      }, { params: defaults, base })
+      }, { params: defaults })
       """
     And I run the pin beat
     When I run gtd next
@@ -119,24 +116,21 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         judgeBudgetBytes: "32768",
         judgeIdenticalMinP: "0.7",
         qualityReviews: "",
-        reviewBase: "",
         reviewNoteActionable: "0.7",
       }
-      const base = (workflow, vars) =>
-        workflow === "review" ? (vars.reviewBase ?? "") : undefined
 
       export default workflow(async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
-      }, { params: defaults, base })
+      }, { params: defaults })
 
       export const review = workflow(async () => {
         await scope("review-gate", () => run("check", "true"))
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "Review it."))),
         )
-      }, { params: defaults, base })
+      }, { params: defaults })
       """
     And I run the pin beat
     When I run gtd next

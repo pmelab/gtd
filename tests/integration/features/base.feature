@@ -154,25 +154,25 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And stderr contains "gtd base: refused"
 
   @inmem
-  Scenario: gtd base names the diff base a started workflow's base export fixes, and that range is the reviewed one
+  Scenario: gtd base names the diff base a run step computed with git merge-base, and that range is the reviewed one
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
-
-      const defaults = { reviewBase: "" }
-      const base = (workflow, vars) => (workflow === "review" ? vars.reviewBase : undefined)
+      import { agent, changes, human, run, workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-      }, { params: defaults, base })
+      })
 
       export const review = workflow(async function review() {
-        await agent("reviewing", "review the branch into REVIEW.md")
-        await human("await-review", { message: "read REVIEW.md" })
-      }, { params: defaults, base })
+        const base = (await run("merge-base", "git merge-base HEAD main")).output.trim()
+        const files = changes({ since: base }).map((c) => c.path)
+        await agent("reviewing", `review ${files.join(" and ")} into REVIEW.md`, { base })
+        await human("await-review", { message: "read REVIEW.md", base })
+      })
       """
     And I mark the current commit as "boundary"
+    And the shell command "git merge-base HEAD main" prints the hash of "boundary"
     And a commit "feat: add calculator" that adds "src/calc.ts" with:
       """
       export const add = (a: number, b: number) => a + b
@@ -181,10 +181,15 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       """
       export const untouched = () => true
       """
-    When I run gtd with args "start review --param reviewBase=boundary"
+    When I run gtd with args "start review"
     Then it succeeds
-    And the last commit subject is "gtd(human): reviewing"
+    And the last commit subject is "gtd(human): merge-base"
     And I run the pin beat
+    When I run the script beat
+    Then it succeeds
+    And the last commit subject is "gtd(check): merge-base → reviewing"
+    When I run gtd next
+    Then stdout contains "review src/calc.ts and src/other.ts into REVIEW.md"
 
     When I run gtd with args "base"
     Then it succeeds

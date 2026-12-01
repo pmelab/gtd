@@ -173,7 +173,7 @@ export interface ProcessRun {
   readonly startHash: string
   /** The parent of the process's first commit — the empty tree when that is the root commit. */
   readonly startParentHash: string
-  /** The diff base prompts name: `startParentHash`, unless the opening commit fixed a `Gtd-Review-Base`. */
+  /** The diff base prompts name: `startParentHash`. */
   readonly diffBase: string
   readonly trace: readonly TraceEntry[]
   readonly costEntries: readonly CostEntry[]
@@ -320,7 +320,7 @@ const buildRun = (
     legacyOpening: location.legacyOpening,
     startHash: hashAt(history, location.processStart) ?? head?.hash ?? EMPTY_TREE,
     startParentHash,
-    diffBase: first?.reviewBase ?? startParentHash,
+    diffBase: startParentHash,
     trace: processCommits.map((c, i) => traceEntryOf(c.hash, parsed[i]!)),
     costEntries: parsed.flatMap((m, i) => costEntriesOf(processCommits[i]!.hash, m)),
     durationEntries: parsed.flatMap((m) =>

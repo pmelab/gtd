@@ -474,7 +474,7 @@ Then("the last commit body contains {string}", (world: GtdWorld, text: string) =
 })
 
 // Resolves `name` (a mark, or any other commitish) to its full hash, per tier.
-function resolveHash(world: GtdWorld, name: string): string {
+export function resolveHash(world: GtdWorld, name: string): string {
   const hash =
     world.tier === "inmem"
       ? world.repo!.resolveRef(name)
