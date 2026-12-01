@@ -39,6 +39,7 @@ describe("@pmelab/gtd/flows", () => {
         "paramsOf",
         "showScript",
         "start",
+        "stop",
         "unanswered",
         "widgets",
         "workflow",

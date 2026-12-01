@@ -182,9 +182,8 @@ const rest = await repo.drive({
   step without one fails a strict drive.
 - **A commit step.** Never a rest: the drive lands it, as `gtd drive` does, and
   reads the next beat.
-- **A stall.** An agent actor that changes nothing lands one empty attempt, and
-  the drive returns a beat whose `kind` is `stalled` — unless the step sets
-  `allowEmpty`.
+- **A stall.** A ship step whose landing is refused returns a beat whose `kind`
+  is `stalled`.
 - **Idle.** When no process is underway — before the first start, or after the
   flow returns — the beat has `idle: true` and names the default workflow's
   first step. With an actor for that step, the drive starts a new process there,

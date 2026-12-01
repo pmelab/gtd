@@ -18,6 +18,7 @@ export {
   head,
   read,
   refuse,
+  stop,
   restart,
   sectionBodies,
   sections,

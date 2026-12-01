@@ -312,14 +312,11 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     "model",
     "system",
     "skills",
-    "allowEmpty",
     "validate",
-    "cap",
-    "exhausted",
     "correction",
     "widgets",
   ]),
-  human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve"]),
+  human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve", "validate"]),
   run: new Set(["label", "base", "noHooks"]),
   commit: new Set(["label", "base"]),
   judge: new Set(["label", "base", "message", "judgeFile", "noHooks"]),
@@ -330,16 +327,13 @@ const validatorOptionFault = (
   name: string,
   options: Extract<StepRequest, { kind: "agent" }>["options"],
 ): string | undefined => {
-  const { validate, cap, exhausted, correction } = options
+  const { validate, correction } = options
   const prefix = `gtd: step "${name}": `
-  const notFunction = Object.entries({ validate, exhausted, correction }).find(
+  const notFunction = Object.entries({ validate, correction }).find(
     ([, value]) => value !== undefined && typeof value !== "function",
   )
   if (notFunction !== undefined)
     return `${prefix}${notFunction[0]} must be a function in agent() options`
-  if (cap !== undefined && !(Number.isInteger(cap) && cap > 0)) {
-    return `${prefix}cap must be a positive integer in agent() options`
-  }
   return undefined
 }
 

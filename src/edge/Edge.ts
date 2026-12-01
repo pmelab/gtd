@@ -27,7 +27,6 @@ import {
 import {
   formatFault,
   formatStepId,
-  formatSubject,
   isRecordableApproval,
   parseCommitMessage,
   replay,
@@ -808,7 +807,6 @@ const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => 
   ...optional("model", request.options.model),
   ...optional("system", request.options.system),
   ...optional("skills", request.options.skills),
-  ...optional("allowEmpty", request.options.allowEmpty),
   ...optional("original", request.original),
 })
 
@@ -1399,19 +1397,8 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> => {
   })
 }
 
-/**
- * Derived, restart-proof stall detection: the tree is clean, HEAD is an empty
- * attempt at this very agent rest, and another dispatch would repeat it.
- */
-export const stalledAt = (rest: Rest): boolean =>
-  rest.shipBlocked !== undefined ||
-  (rest.changes.length === 0 &&
-    rest.stepDef.kind === "prompt" &&
-    rest.stepDef.allowEmpty !== true &&
-    rest.run.headTurn?.state === rest.state &&
-    rest.run.headTurn.actor === rest.actor &&
-    !rest.run.headTurn.step &&
-    rest.run.headTurn.empty)
+/** A ship step whose landing is refused stalls the process. */
+export const stalledAt = (rest: Rest): boolean => rest.shipBlocked !== undefined
 
 /** No process is underway: the default workflow's first step, first visit — a dirty tree there is a turn not yet landed, not a process. */
 export const noProcessUnderway = (rest: Rest): boolean =>
@@ -1453,12 +1440,6 @@ const approvalRefusal = (rest: Rest, approver: Option.Option<AuthorIdent>): Land
 const cleanLanding = (rest: Rest): Landing | undefined => {
   if (rest.changes.length > 0) return undefined
   const def = rest.stepDef
-  if (def.kind === "prompt" && def.allowEmpty !== true) {
-    return {
-      kind: "attempt",
-      subject: formatSubject(rest.actor, rest.state),
-    }
-  }
   if (rest.actor === "human" && def.acceptClean !== true) return { kind: "noop", settled: false }
   if (rest.actor === "signal") return { kind: "noop", settled: false }
   return undefined

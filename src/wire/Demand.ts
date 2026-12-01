@@ -45,16 +45,8 @@ export const beatKindOf = (input: {
  * the ways out. The first line is shaped so a stderr grep for
  * `stalled at "<state>"` stays a stable substring.
  */
-export const stallDiagnosis = (state: StateName, actor: Actor, blocked?: string): string =>
-  blocked !== undefined
-    ? `stalled at "${state}": landing this ship step is refused.\n\n${blocked}\n`
-    : `stalled at "${state}": the last gtd(${actor}): ${state} turn landed an empty ` +
-      `attempt, the tree is clean, and another dispatch would repeat it.\n\n` +
-      `Two ways out:\n` +
-      `  - sharpen the step's prompt so the turn has something concrete to author\n` +
-      `  - pass allowEmpty: true to the step, so an empty turn completes it and the\n` +
-      `    flow decides what follows — finishing, or an escalation step after N\n` +
-      `    empty turns\n`
+export const stallDiagnosis = (state: StateName, _actor: Actor, blocked: string): string =>
+  `stalled at "${state}": landing this ship step is refused.\n\n${blocked}\n`
 
 /** One dispatch session — `resume`'s own meaning lives with `src/wire/Sessions.ts`'s `resolveSession`, which produces it. */
 export interface DemandSession {
@@ -100,7 +92,7 @@ export const demandOf = (input: {
   const { rendered, kind, session, fresh = null } = input
   const content =
     kind === "stalled"
-      ? stallDiagnosis(rendered.state, rendered.actor, rendered.blocked)
+      ? stallDiagnosis(rendered.state, rendered.actor, rendered.blocked ?? "")
       : rendered.content
   if (kind === "prompt") return { kind, content, session, fresh }
   if (kind === "script" && rendered.pin !== undefined) return { kind, content, pin: rendered.pin }

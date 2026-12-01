@@ -113,7 +113,7 @@ describe("beatDocument / renderBeatJson", () => {
   it("uses the stall diagnosis as content, never the rendered content, at kind stalled", () => {
     const line = renderJsonLine({ rendered: rendered(), kind: "stalled" })
     const parsed = JSON.parse(line) as { content: string }
-    expect(parsed.content).toBe(stallDiagnosis("build.fixing", "agent"))
+    expect(parsed.content).toBe(stallDiagnosis("build.fixing", "agent", ""))
     expect(parsed.content).not.toBe("fix it")
   })
 

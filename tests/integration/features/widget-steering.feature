@@ -4,8 +4,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
   An agent step that declares `file` is a steering step. gtd checks its turn
   itself: the file must exist and hold valid widgets, no annotation may be
   left in it. Every problem goes back
-  to the agent in the same session; after the cap the process rests at
-  `<step>.invalid`.
+  to the agent in the same session.
 
   Background:
     Given a test project
@@ -81,31 +80,6 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     Then it succeeds
     When I run gtd next with "--json"
     Then stdout contains "annotation [^1] is still in the file"
-
-  Scenario: after the cap the process rests at the invalid gate
-    Given a file ".gtd/PLAN.md" with:
-      """
-      ## ❔ One?
-      """
-    When I run gtd land
-    Given a file ".gtd/PLAN.md" with:
-      """
-      ## ❔ Two?
-      """
-    When I run gtd land
-    Given a file ".gtd/PLAN.md" with:
-      """
-      ## ❔ Three?
-      """
-    When I run gtd land
-    Given a file ".gtd/PLAN.md" with:
-      """
-      ## ❔ Four?
-      """
-    When I run gtd land
-    Then it succeeds
-    When I run gtd next with "--json"
-    Then stdout contains "\"state\":\"plan.invalid\""
 
   Scenario: a turn that only reflows the steering file changes nothing
     Given a file ".gtd/PLAN.md" with:

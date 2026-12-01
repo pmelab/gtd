@@ -23,7 +23,7 @@ Feature: gtd's own stdout never carries a real ANSI escape byte
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "do the work described in NOTE.md", { allowEmpty: true })
+        await agent("working", "do the work described in NOTE.md")
         await run("checking", "echo hi")
       })
       """

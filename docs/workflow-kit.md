@@ -123,9 +123,6 @@ const outcome = await qualityLap(
         agent(
           "review",
           `Review the change as ${lens}; append findings to .gtd/FINDINGS.md.`,
-          {
-            allowEmpty: true,
-          },
         ),
       ),
     ),

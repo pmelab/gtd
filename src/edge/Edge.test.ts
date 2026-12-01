@@ -140,7 +140,7 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
 
 export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
-  await agent("tidying", "tidy-prompt", { allowEmpty: true })
+  await agent("tidying", "tidy-prompt")
 }), { params: defaults })
 
 `
@@ -242,7 +242,7 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
 export const again = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   await agent("fixing", "fix-prompt")
-  await agent("tidying", "tidy-prompt", { allowEmpty: true })
+  await agent("tidying", "tidy-prompt")
 }))
 `
     const repo = repoWith(STARTS_AT_INITIAL)
@@ -423,20 +423,6 @@ export const again = workflow(async ({ human, scope }) => scope({}, async ({ age
       await land(repo, { "a.txt": "a\n" })
       expect(repo.lastCommitSubject()).toBe("gtd(check): gtd:pin → building")
       expect((await provide(currentRun, repo)).headTurn).toBeUndefined()
-    })
-
-    it("describes an attempt: a step-less, empty commit", async () => {
-      const repo = repoWith(LINEAR)
-      await land(repo, { "a.txt": "a\n" })
-      await land(repo)
-      expect(repo.lastCommitMessage()).toBe("gtd(agent): building\n\nGtd-Format: 7")
-      const run = await provide(currentRun, repo)
-      expect(run.headTurn).toEqual({
-        state: "building",
-        actor: "agent",
-        empty: true,
-        step: false,
-      })
     })
 
     it("is undefined at a non-gtd HEAD", async () => {
@@ -1150,15 +1136,6 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
 })
 
 describe("stalledAt", () => {
-  it("is true on a clean tree when HEAD is an empty attempt at this agent rest", async () => {
-    const repo = repoWith(LINEAR)
-    await land(repo, { "a.txt": "a\n" })
-    await land(repo)
-    const rest = await provide(currentRest, repo)
-    expect(rest.state).toBe("building")
-    expect(stalledAt(rest)).toBe(true)
-  })
-
   it("is false on a dirty tree", async () => {
     const repo = repoWith(LINEAR)
     await land(repo, { "a.txt": "a\n" })
@@ -1171,16 +1148,6 @@ describe("stalledAt", () => {
     const repo = repoWith(LINEAR)
     await land(repo, { "a.txt": "a\n" })
     expect(stalledAt(await provide(currentRest, repo))).toBe(false)
-  })
-
-  it("is false at an allowEmpty step, even with an empty attempt at HEAD", async () => {
-    const repo = repoWith(LINEAR)
-    await enter(repo, "side")
-    await land(repo, { "fix.txt": "x\n" })
-    repo.seedCommit("gtd(agent): tidying")
-    const rest = await provide(currentRest, repo)
-    expect(rest.state).toBe("tidying")
-    expect(stalledAt(rest)).toBe(false)
   })
 })
 

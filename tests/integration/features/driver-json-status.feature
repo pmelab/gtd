@@ -583,28 +583,6 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And stdout contains "nothing to do"
     And stdout does not contain "git commit"
 
-  Scenario: gtd land is not settled at a prompt rest that matched nothing — that's an attempt, not a terminal state
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { changes, refuse } from "@pmelab/gtd/flows"
-
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "do the work described in NOTE.md")
-        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
-      })
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    And gtd lands "gtd(human): idle → working"
-    And I run the pin beat
-    When I run gtd land with "--json"
-    Then it succeeds
-    And stdout contains "\"settled\":false"
-
   Scenario: gtd land lands an ordinary commit for a green re-entry into the initial state — the closing commit lands on gtd/<b>, HEAD back on <b>
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
