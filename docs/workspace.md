@@ -248,6 +248,32 @@ lands it. A worktree at a wait shows **Waiting** on the dashboard, with the
 kinds it accepts and, when it accepts `person`, a **Continue** button with an
 optional note.
 
+### Jobs
+
+A job is a named export made with `job()` from `@pmelab/gtd/workspace`. It runs
+scheduled work that starts nothing:
+
+```ts
+import { job } from "@pmelab/gtd/workspace"
+
+export const deploys = job({
+  project: "workbench",
+  every: "5m",
+  run: async (ctx) => {
+    await ctx.exec(["deploy", "status"])
+  },
+})
+```
+
+gtd runs `run` once when the supervisor starts, then once per `every`, with the
+same `ctx` as a feed poll (`exec`, `fetch`, `log`). A `run` that throws fails
+the job like a feed (`feedFailing`). A [pause](#pause) of the workspace, of the
+project or of the job's name holds the job until `resume`. A job never adds
+anything to the Inbox or to dispatch.
+
+A reload runs each job again at once, also a job that ran a short time ago. A
+job whose `run` still goes on is not started a second time.
+
 ### Testing feeds
 
 `testFeed(feed, { exec, fetch, clock, name })` from `@pmelab/gtd/testkit` runs a
