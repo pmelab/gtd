@@ -80,10 +80,37 @@ type NoSteeringFile = { readonly file?: undefined }
 
 export type RunOptions = SteeringCommon & NoSteeringFile
 
+/** What a step's landing recorded. `cost` and `seconds` are absent when unknown, never zero. */
+export interface Landing {
+  /** The landing commit; empty while the turn is still pending. */
+  readonly commit: string
+  /** The actor the landing is attributed to. */
+  readonly author: string
+  /** Summed from the landing's `Gtd-Cost:` trailers. */
+  readonly cost?: number
+  /** The driver's recorded duration of the turn. */
+  readonly seconds?: number
+}
+
+/** Every step's result carries its landing. */
+export interface Landed {
+  readonly landing: Landing
+}
+
 /** What a run step resolves to: the body's exit status and its stdout and stderr, merged in order, colour codes stripped. */
-export interface RunResult {
+export interface RunResult extends Landed {
   readonly exit: number
   readonly output: string
+}
+
+/** What an agent or human step resolves to: the changes the turn made. */
+export interface TurnResult extends Landed {
+  readonly changes: Changes
+}
+
+/** What a commit step resolves to: the commit it put on the user's branch, `undefined` when nothing was committed. */
+export interface CommitResult extends Landed {
+  readonly shipped: string | undefined
 }
 
 /** News a feed delivered to a process resting at a wait step. */
@@ -139,7 +166,7 @@ export interface JudgeAnswer {
   readonly p: number
 }
 
-export interface Judgment<Id extends string = string> {
+export interface Judgment<Id extends string = string> extends Landed {
   /**
    * Every question's answer, `undefined` when the turn landed without a verdict for it.
    * Keyed by the question ids: literal ids allow only themselves, a computed id reads as any string.
@@ -371,20 +398,43 @@ const refuseScopeOptions = (name: string, options: object): void => {
   }
 }
 
+// The engine answers a turn with its landing; the changes are read at once, before a validator moves on.
+const turnOf = (reply: unknown): TurnResult => ({
+  ...(reply as Landed),
+  changes: toChanges(ctx().changes({})),
+})
+
+const sumOptional = (a: number | undefined, b: number | undefined): number | undefined =>
+  a === undefined ? b : b === undefined ? a : a + b
+
+/** `later` is the latest turn; cost and seconds add up, absent only when both are absent. */
+const addTurn = (total: TurnResult, later: TurnResult): TurnResult => {
+  const cost = sumOptional(total.landing.cost, later.landing.cost)
+  const seconds = sumOptional(total.landing.seconds, later.landing.seconds)
+  return {
+    ...later,
+    landing: {
+      ...later.landing,
+      ...(cost !== undefined ? { cost } : {}),
+      ...(seconds !== undefined ? { seconds } : {}),
+    },
+  }
+}
+
 /** An agent turn: `prompt` is emitted, the driver lands the diff. */
 export const agent = async (
   name: string,
   prompt: string,
   options: AgentOptions = {},
-): Promise<void> => {
+): Promise<TurnResult> => {
   noValidatorStep("agent", name)
   refuseScopeOptions(name, options)
   const context = ctx()
   const { cap = DEFAULT_CAP, exhausted, correction } = options
   const validate = withSteeringCheck(options)
   const base = typeof validate === "function" ? context.head() : ""
-  await context.step({ kind: "agent", name, prompt, options })
-  if (typeof validate !== "function") return
+  let result = turnOf(await context.step({ kind: "agent", name, prompt, options }))
+  if (typeof validate !== "function") return result
 
   const own = new Set<string>()
   // Paths an agent turn or a person changed. Whatever changed since the last validator returned
@@ -417,9 +467,12 @@ export const agent = async (
     if (retries >= cap) {
       if (exhausted !== undefined) await exhausted(errors)
       else
-        await human(`${name}.invalid`, errors.join("\n"), {
-          acceptClean: true,
-        })
+        result = addTurn(
+          result,
+          await human(`${name}.invalid`, errors.join("\n"), {
+            acceptClean: true,
+          }),
+        )
       retries = 0
     } else {
       retries++
@@ -427,22 +480,28 @@ export const agent = async (
         correction !== undefined
           ? correction(errors)
           : `The result did not pass validation. Fix these errors:\n\n${errors.join("\n")}\n`
-      await context.step({
-        kind: "agent",
-        name,
-        prompt: text,
-        options,
-        original: prompt,
-      })
+      result = addTurn(
+        result,
+        turnOf(
+          await context.step({
+            kind: "agent",
+            name,
+            prompt: text,
+            options,
+            original: prompt,
+          }),
+        ),
+      )
     }
     errors = await validateNow()
   }
+  return { ...result, changes: toChanges(context.changes({ since: base })) }
 }
 
 export interface Human {
   /** `message` is what the person sees; it is positional only. */
-  (name: string, message: string, options?: HumanOptions): Promise<void>
-  (name: string, options?: HumanOptions): Promise<void>
+  (name: string, message: string, options?: HumanOptions): Promise<TurnResult>
+  (name: string, options?: HumanOptions): Promise<TurnResult>
 }
 
 /** A human gate: the process rests until a person lands a turn. */
@@ -450,21 +509,23 @@ export const human: Human = (
   name: string,
   messageOrOptions?: string | HumanOptions,
   options?: HumanOptions,
-): Promise<void> => {
+): Promise<TurnResult> => {
   noValidatorStep("human", name)
   const message = typeof messageOrOptions === "string" ? messageOrOptions : undefined
-  return ctx().step({
-    kind: "human",
-    name,
-    ...(message === undefined ? {} : { message }),
-    options: (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {},
-  }) as Promise<void>
+  return ctx()
+    .step({
+      kind: "human",
+      name,
+      ...(message === undefined ? {} : { message }),
+      options: (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {},
+    })
+    .then(turnOf)
 }
 
 /** A wait step: the process rests until a signal of one of `options.kinds` arrives, and resolves to it. */
-const wait = (name: string, options: WaitOptions): Promise<Signal> => {
+const wait = (name: string, options: WaitOptions): Promise<Signal & Landed> => {
   noValidatorStep("wait", name)
-  return ctx().step({ kind: "wait", name, options }) as Promise<Signal>
+  return ctx().step({ kind: "wait", name, options }) as Promise<Signal & Landed>
 }
 
 /** A check: `body` runs at the edge and its effect on the tree is committed. */
@@ -486,15 +547,20 @@ export const run = async (
 /**
  * Squashes HEAD's tree, with `.gtd/` as the user's branch has it, into one commit on the user's branch
  * with `message`, and moves that branch there; HEAD stays on `gtd/<b>`.
- * Resolves to the new commit's hash, or `undefined` when nothing was committed.
+ * Resolves to the new commit's hash as `shipped` — `undefined` when nothing was committed — and its landing.
  */
 const commit = (
   name: string,
   message: string,
   options: CommitOptions = {},
-): Promise<string | undefined> => {
+): Promise<CommitResult> => {
   noValidatorStep("commit", name)
-  return ctx().step({ kind: "commit", name, message, options }) as Promise<string | undefined>
+  return ctx().step({
+    kind: "commit",
+    name,
+    message,
+    options,
+  }) as Promise<CommitResult>
 }
 
 /** A judge gate: resolves to what the judge answered, for the flow to decide on. */
@@ -556,7 +622,7 @@ const inScope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T>): P
 
 /** The steps of one conversation: reusable flow code takes these as an argument. */
 export interface Steps {
-  readonly agent: (name: string, prompt: string, options?: AgentOptions) => Promise<void>
+  readonly agent: (name: string, prompt: string, options?: AgentOptions) => Promise<TurnResult>
   readonly human: Human
   readonly wait: typeof wait
   readonly run: typeof run
@@ -659,7 +725,7 @@ export const changedRanges = (changes: readonly Change[]): readonly ChangedRange
 /** The commit the process stands on at this point of the flow. */
 export const head = (): string => ctx().head()
 
-/** The process's diff base: the commit before it began, or the base `gtd start` fixed. */
+/** The process's diff base: the commit before it began. */
 export const start = (): string => ctx().start()
 
 const settingsProxy = (
@@ -783,7 +849,7 @@ export const annotations = (list: readonly Widget[]): readonly string[] =>
 // ── The workflow ────────────────────────────────────────────────────────────
 
 /** A workflow's one flow. */
-export type Flow = (steps: RootSteps) => Promise<void>
+export type Flow = (steps: RootSteps) => Promise<unknown>
 
 // Registered, like the replay context: any copy of this file marks for the engine's.
 const MARKED = Symbol.for("@pmelab/gtd/workflow")
@@ -798,8 +864,6 @@ export interface WorkflowOptions {
   readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
   /** Environment variables this workflow names, with defaults: scripts read `GTD_<NAME>`, prompts say `{{env.<name>}}`. */
   readonly env?: Readonly<Record<string, string>> | undefined
-  /** This workflow's diff base. */
-  readonly base?: WorkflowBase | undefined
   /** `gtd summary`'s prompt for this workflow. */
   readonly summary?: Summary | undefined
 }
@@ -846,13 +910,3 @@ export interface SummaryContext {
 
 /** `gtd summary`'s prompt — a workflow's optional `summary` option. */
 export type Summary = (context: SummaryContext) => string
-
-/**
- * A workflow's optional `base` option: the commitish that fixes the diff base
- * of a process `gtd start <workflow>` starts, or `undefined` for none. Runs
- * when the process is started, with the parameters `--param` sets.
- */
-export type WorkflowBase = (
-  workflow: string,
-  vars: Readonly<Record<string, string>>,
-) => string | undefined

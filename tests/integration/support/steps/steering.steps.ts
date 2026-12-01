@@ -1,5 +1,6 @@
 import { Given } from "quickpickle"
 import type { GtdWorld } from "../world.js"
+import { resolveHash } from "./common.steps.js"
 
 // Scripts one `bash` command for the @inmem tier's fake shell
 // (`applyEmittedScript`): real subprocess execution is unreachable against an
@@ -11,5 +12,16 @@ Given(
   "the shell command {string} exits {int} with:",
   (world: GtdWorld, command: string, status: number, output: string) => {
     world.scriptedCommands.set(command, { kind: "exit", status, output })
+  },
+)
+
+Given(
+  "the shell command {string} prints the hash of {string}",
+  (world: GtdWorld, command: string, name: string) => {
+    world.scriptedCommands.set(command, {
+      kind: "exit",
+      status: 0,
+      output: `${resolveHash(world, name)}\n`,
+    })
   },
 )

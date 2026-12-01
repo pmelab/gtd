@@ -45,6 +45,10 @@ export {
   type ValidateResult,
   type ValidateTurn,
   type Judgment,
+  type Landed,
+  type Landing,
+  type TurnResult,
+  type CommitResult,
   type RunOptions,
   type RunResult,
   type ScopeOptions,
@@ -62,7 +66,6 @@ export {
   type WidgetCustomAnswer,
   type WidgetHunk,
   type WidgetKind,
-  type WorkflowBase,
   type WorkflowOptions,
 } from "./runtime.js"
 export {

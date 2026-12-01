@@ -19,13 +19,6 @@ export const working = workflow(
   { params: { base: "" } },
 )
 
-export const reviewcheck = workflow(
-  async ({ scope }) => scope({}, async ({ agent }) => {
-    await agent("work", "work-prompt")
-  }),
-  { params: { base: "" }, base: (_workflow, vars) => vars.base ?? "" },
-)
-
 export const gated = workflow(
   async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("work", "work-prompt")
@@ -137,71 +130,6 @@ describe("planStart", () => {
     it("starts when every rule holds", async () => {
       expect(await gated({ ticket: "1", mode: "slow", retries: "3" })).toMatchObject({
         kind: "start",
-      })
-    })
-  })
-
-  describe("a workflow's diff base", () => {
-    const REVIEW = { workflow: "reviewcheck", commandLabel: "gtd test" }
-
-    it("resolves a blank base to the default branch's merge-base with HEAD", async () => {
-      const repo = repoAt()
-      const fork = repo.resolveRef("HEAD")!
-      repo.updateRef("main", fork)
-      repo.writeFile("a.txt", "a")
-      repo.seedCommit("feat: ahead of main")
-      const plan = await start(repo, "idle", "human", { ...REVIEW, vars: {} })
-      if (plan.kind !== "start") throw new Error(`expected start, got ${JSON.stringify(plan)}`)
-      const write = plan.steps.find((s) => s.kind === "gitWrite" && s.write.kind === "commitAll")
-      if (write?.kind !== "gitWrite" || write.write.kind !== "commitAll")
-        throw new Error("expected a gitWrite step")
-      expect(write.write.message).toContain(`Gtd-Review-Base: ${fork}`)
-    })
-
-    it("pins the merge-base, not the named base, when the base has diverged", async () => {
-      const repo = repoAt()
-      const fork = repo.resolveRef("HEAD")!
-      repo.writeFile("other.txt", "o")
-      repo.seedCommit("feat: other branch")
-      repo.updateRef("other", repo.resolveRef("HEAD")!)
-      repo.hardResetTo(fork)
-      repo.writeFile("mine.txt", "m")
-      repo.seedCommit("feat: my branch")
-      const plan = await start(repo, "idle", "human", { ...REVIEW, vars: { base: "other" } })
-      if (plan.kind !== "start") throw new Error(`expected start, got ${JSON.stringify(plan)}`)
-      const write = plan.steps.find((s) => s.kind === "gitWrite" && s.write.kind === "commitAll")
-      if (write?.kind !== "gitWrite" || write.write.kind !== "commitAll")
-        throw new Error("expected a gitWrite step")
-      expect(write.write.message).toContain(`Gtd-Review-Base: ${fork}`)
-    })
-
-    it("refuses a base that does not resolve", async () => {
-      const plan = await start(repoAt(), "idle", "human", { ...REVIEW, vars: { base: "nope" } })
-      expect(plan).toEqual({
-        kind: "refusal",
-        message: 'gtd test: "nope" does not resolve to a commit',
-      })
-    })
-
-    it("refuses a base that shares no common ancestor with HEAD", async () => {
-      const repo = repoAt()
-      repo.updateRef("old-root", repo.resolveRef("HEAD")!)
-      repo.mixedResetTo("4b825dc642cb6eb9a060e54bf8d69288fbee4904")
-      repo.writeFile("gtd.config.ts", WORKFLOW)
-      repo.seedCommit("chore: a second root")
-      const plan = await start(repo, "idle", "human", { ...REVIEW, vars: { base: "old-root" } })
-      expect(plan).toEqual({
-        kind: "refusal",
-        message: 'gtd test: "old-root" shares no common ancestor with HEAD',
-      })
-    })
-
-    it("refuses when HEAD has no commits beyond the base", async () => {
-      const repo = repoAt()
-      const plan = await start(repo, "idle", "human", { ...REVIEW, vars: {} })
-      expect(plan).toEqual({
-        kind: "refusal",
-        message: "gtd test: nothing to review: HEAD has no commits beyond main",
       })
     })
   })

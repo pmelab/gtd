@@ -348,7 +348,7 @@ test("the build prompt quotes the plan", async () => {
 ```
 
 A step's promise resolves to what `step` returns — a judge step's
-`{ answers, truncated }`, say — so a test can steer the code past it.
+`{ answers, truncated, landing }`, say — so a test can steer the code past it.
 
 ## Gherkin steps
 

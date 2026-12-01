@@ -75,6 +75,7 @@ const recording = (reply?: unknown) => {
       requests.push(request)
       return reply
     },
+    changes: () => [],
     vars: { greeting: "hi" },
     env: { testCommand: "npm test" },
   } as unknown as FlowContext)
@@ -239,7 +240,6 @@ describe("workflow()", () => {
       params: { a: "1" },
       env: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
-      base: () => undefined,
       summary: () => "s",
     })
     // @ts-expect-error -- the flow is the first argument

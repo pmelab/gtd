@@ -261,14 +261,11 @@ describe("ConfigService", () => {
     expect(cfg.workflow.initial).toBe("custom-idle")
   })
 
-  it("reads `defaults`, `summary` and `base` off workflow()'s options and starts a plain function export by name", async () => {
+  it("reads `defaults` and `summary` off workflow()'s options and starts a plain function export by name", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
-        optionedWorkflow(
-          "first",
-          `{ params: { greeting: "hi" }, summary: () => "sum", base: () => undefined }`,
-        ),
+        optionedWorkflow("first", `{ params: { greeting: "hi" }, summary: () => "sum" }`),
         `export const plain = async () => {}`,
         ``,
       ].join("\n"),
@@ -279,7 +276,6 @@ describe("ConfigService", () => {
     expect(cfg.workflow.initial).toBe("first")
     expect(cfg.defaultWorkflow.vars).toEqual({ greeting: "hi" })
     expect(typeof cfg.workflow.summary).toBe("function")
-    expect(typeof cfg.workflow.base).toBe("function")
     expect(cfg.workflowNames).toEqual(["plain"])
     expect(cfg.workflowNamed("plain")?.name).toBe("plain")
   })
@@ -415,7 +411,7 @@ describe("ConfigService", () => {
   it.each([
     [`{ params: { n: 1 } }`, `workflow "default"'s "params" is not a record of strings`],
     [`{ summary: "text" }`, `workflow "default"'s "summary" is not a function`],
-    [`{ base: "main" }`, `workflow "default"'s "base" is not a function`],
+    [`{ base: "main" }`, `workflow "default" has unknown option(s) "base"`],
     [`{ steering: {} }`, `workflow "default" has unknown option(s) "steering"`],
     [`{ doors: [] }`, `workflow "default" passes "doors", which no longer exists`],
     [`{ defualts: {} }`, `workflow "default" has unknown option(s) "defualts" — known: params,`],

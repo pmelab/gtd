@@ -11,6 +11,7 @@ describe("the flow-context harness", () => {
       read: (path: string) => (path === "PLAN.md" ? "add a button" : undefined),
       pushScope: () => undefined,
       popScope: () => undefined,
+      changes: () => [],
       step: async (request: StepRequest) => {
         requests.push(request)
       },
