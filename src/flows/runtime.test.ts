@@ -75,6 +75,7 @@ const recording = (reply?: unknown) => {
       requests.push(request)
       return reply
     },
+    changes: () => [],
     vars: { greeting: "hi" },
     env: { testCommand: "npm test" },
   } as unknown as FlowContext)

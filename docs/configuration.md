@@ -136,24 +136,38 @@ A step is one position a process can rest at. Each step function a flow receives
 takes a **literal string name** first, and resolves once that step's turn has
 landed.
 
-| Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                    |
-| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree.                                                                                                |
-| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                                                                                                               |
-| `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                                                                                                               |
-| `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim. Always lands; resolves to `{ exit, output }`: the exit status and the stdout and stderr merged in order, without colour codes. A non-zero exit does not stop the flow. |
-| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                                                                                                                   |
-| `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                                                                                                                     |
-| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                                                                                                                           |
+| Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                             |
+| ------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree.                                                                                                         |
+| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                                                                                                                        |
+| `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                                                                                                                        |
+| `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim. Always lands; resolves to `{ exit, output, landing }`: the exit status and the stdout and stderr merged in order, without colour codes. A non-zero exit does not stop the flow. |
+| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                                                                                                                            |
+| `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                                                                                                                              |
+| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                                                                                                                                    |
+
+### Step results and landings
+
+Every step resolves to its result plus
+`landing: { commit, author, cost?, seconds? }`: `commit` is the landing commit,
+`author` the actor it is attributed to, `cost` the sum of its `Gtd-Cost:`
+trailers and `seconds` the driver's recorded duration. A missing `cost` or
+`seconds` is unknown, never zero. A judge step resolves to
+`{ answers, truncated, landing }`, a commit step to `{ shipped, landing }`, and
+an agent or human step to `{ changes, landing }` (the changes the turn made). A
+flow sums `landing.cost` over its turns to report what it spent; replay returns
+the same landing on every run. While a turn is still pending, `landing.commit`
+is empty.
 
 ### Waiting for signals
 
 `await wait(name, { kinds, timeout? })` rests the process until a signal of one
-of `kinds` arrives, and resolves to `{ kind, fingerprint, at, data }`. Branch on
-`signal.kind` in plain code. `data` belongs to the feed and the workflow; gtd
-never reads it. With `timeout` (`"30s"`, `"5m"`, `"1h"`, `"2d"`), gtd itself
-delivers a `timeout` signal once the wait has rested that long, and the wait
-accepts that kind too. A `person` signal comes from Continue on the dashboard.
+of `kinds` arrives, and resolves to `{ kind, fingerprint, at, data, landing }`.
+Branch on `signal.kind` in plain code. `data` belongs to the feed and the
+workflow; gtd never reads it. With `timeout` (`"30s"`, `"5m"`, `"1h"`, `"2d"`),
+gtd itself delivers a `timeout` signal once the wait has rested that long, and
+the wait accepts that kind too. A `person` signal comes from Continue on the
+dashboard.
 
 While a process waits, `gtd drive` exits and nothing runs; the process has not
 ended, so auto-clean keeps its worktree. The flow ends itself, for example when
@@ -221,12 +235,13 @@ Every step takes an options object; all keys are optional.
    `historyRemote` when one is set (a failed push exits non-zero after landing
    and prints the retry).
 
-The step resolves to the new commit's hash. It resolves to `undefined`, and
-`<b>` stays where it is, when the tree `<b>` already has is the one being
-committed, when HEAD is detached, or when the process runs on a branch with no
-user branch beside it (any branch not named `gtd/<b>`, or `gtd/<b>` with no
-`<b>`). While deciding the landing's target, the flow sees a stand-in hash; it
-must branch on whether a commit was made, never on the hash itself.
+The step resolves to `{ shipped, landing }`. `shipped` is the new commit's hash,
+or `undefined`, and `<b>` stays where it is, when the tree `<b>` already has is
+the one being committed, when HEAD is detached, or when the process runs on a
+branch with no user branch beside it (any branch not named `gtd/<b>`, or
+`gtd/<b>` with no `<b>`). While deciding the landing's target, the flow sees a
+stand-in hash; it must branch on whether a commit was made, never on the hash
+itself.
 
 Calling it again commits again: each call adds one commit on top of the last.
 When `<b>` has a change the squash would revert — someone committed to it

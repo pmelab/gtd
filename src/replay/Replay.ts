@@ -10,6 +10,7 @@ import {
   type StepRequest,
   type Flow,
   type RunResult,
+  type Landing,
 } from "../flows/internal.js"
 import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
@@ -55,6 +56,9 @@ export interface PendingTurn {
   readonly verdicts?: readonly JudgeVerdict[]
   /** What a pending ship step resolves to: a stand-in hash when it will ship, the real one exists only once it landed. */
   readonly shipped?: string
+  /** The turn's recorded cost and duration, as the land options carry them: the landing commit must replay to the same landing. */
+  readonly cost?: number
+  readonly seconds?: number
 }
 
 export interface ReplayInput {
@@ -390,7 +394,10 @@ const coverageFault = (step: ReachedStep): string | undefined =>
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g
 
-const runResult = (exit: number | undefined, log: string | undefined): RunResult => ({
+const runResult = (
+  exit: number | undefined,
+  log: string | undefined,
+): Omit<RunResult, "landing"> => ({
   exit: exit === undefined || Number.isNaN(exit) ? 0 : exit,
   output: (log ?? "").replace(ANSI, ""),
 })
@@ -520,23 +527,27 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   }
 
   const replyFor = (
-    request: Exclude<StepRequest, { kind: "restart" }>,
+    step: ReachedStep,
+    landing: Landing,
     verdicts: readonly JudgeVerdict[],
     shipped: string | undefined,
-    result?: RunResult,
-  ): unknown =>
-    request.kind === "run"
-      ? result
+    result?: Omit<RunResult, "landing">,
+  ): unknown => {
+    const request = step.request
+    return request.kind === "run"
+      ? { ...result, landing }
       : request.kind === "wait"
-        ? signalOf()
+        ? { ...(signalOf() as object | undefined), landing }
         : request.kind === "judge"
           ? {
               answers: answersFrom(verdicts, request.questions),
               truncated: judgeCuts.get(request) ?? [],
+              landing,
             }
           : request.kind === "commit"
-            ? shipped
-            : undefined
+            ? { shipped, landing }
+            : { landing }
+  }
 
   const judgeCuts = new WeakMap<object, readonly string[]>()
 
@@ -544,7 +555,11 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     request: Exclude<StepRequest, { kind: "restart" }>,
   ): Exclude<StepRequest, { kind: "restart" }> => {
     if (request.kind === "agent") {
-      const persona: { model?: string; system?: string; skills?: readonly string[] } = {}
+      const persona: {
+        model?: string
+        system?: string
+        skills?: readonly string[]
+      } = {}
       for (const s of scopes) {
         if (s.model !== undefined) persona.model = s.model
         if (s.system !== undefined) persona.system = s.system
@@ -642,7 +657,15 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     expectNextOf(commit)
     skipPins()
     return replyFor(
-      step.request,
+      step,
+      {
+        commit: commit.hash,
+        author: step.actor,
+        ...(commit.parsed.cost.length > 0
+          ? { cost: commit.parsed.cost.reduce((sum, c) => sum + c.cost, 0) }
+          : {}),
+        ...(commit.parsed.duration !== undefined ? { seconds: commit.parsed.duration } : {}),
+      },
       commit.parsed.judge,
       commit.parsed.format >= 6 ? commit.mergeParent : commit.parsed.shipped,
       step.request.kind === "run"
@@ -662,7 +685,13 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     landed = step
     advance({ hash: "", tree: pending.tree })
     return replyFor(
-      step.request,
+      step,
+      {
+        commit: "",
+        author: step.actor,
+        ...(pending.cost !== undefined ? { cost: pending.cost } : {}),
+        ...(pending.seconds !== undefined ? { seconds: pending.seconds } : {}),
+      },
       pending.verdicts ?? [],
       pending.shipped,
       step.request.kind === "run"
