@@ -375,30 +375,50 @@ fields to fill in. Start actions begin work in an idle worktree. _Avoid_: task
 (in the dashboard), button, command
 
 **Feed**: Workspace code that looks at a source (a board, a tracker, open pull
-requests) on a schedule and returns the [items](#item) that match now. _Avoid_:
-trigger, rule, watcher, poller
+requests) on a schedule and returns the [items](#item) that match now and the
+[signals](#signal) for the processes that wait. Leaving out work that is
+blocked, in progress or done is the feed's job. _Avoid_: trigger, rule, watcher,
+poller
 
-**Inbox**: The items a workspace knows about that have not started, or failed to
-start. _Avoid_: queue, backlog
+**Item**: One piece of work a feed found: its key, the workflow that does it and
+the [parameters](#parameter) that workflow starts with. _Avoid_: queue item,
+ticket, job
 
-**Item**: One piece of work a feed found, with the start action that begins it.
-_Avoid_: queue item, ticket, job
+**Item key**: The name of an item, unique in its feed and stable while the
+source lists the work, such as a ticket id. With the feed's name it identifies
+the item. _Avoid_: item id
 
-**Propose / Queue**: The two modes of a feed. A proposed item waits for a person
-to Start or [Dismiss](#dismiss) it; a queued item is dispatched without one.
+**Claim**: The mark on a worktree's branch that names the item the worktree
+holds. An item is claimed while a worktree exists on a branch that carries its
+claim; an unclaimed item that its feed still returns starts. Only removing the
+worktree releases a claim. _Avoid_: consumed, started, lock
 
-**Dispatch**: Starting an item: making or choosing its worktree and running its
-start action, within the limits and pauses. _Avoid_: launch, schedule
+**Inbox**: The items that the latest polls return and that no worktree claims.
+_Avoid_: queue, backlog
+
+**Tag**: A word a feed puts on an item, such as `bug` or `review`, for
+[priority rules](#priority-rule) to match. _Avoid_: label, type, category
+
+**Priority rule**: An entry of the workspace's ordered priority list that
+matches items by project, feed or tag. The first rule an item matches sets its
+rank. _Avoid_: weight, score
+
+**Dispatch**: Starting an item: making or choosing its worktree, putting the
+item's claim on its branch and starting its workflow with the item's parameters,
+within the limits and pauses. _Avoid_: launch, schedule
+
+**Restart**: Removing a worktree, its changes included, so that its item starts
+again from the source. _Avoid_: retry, reset
 
 **Drive**: A worktree whose driver runs, or where an item is starting. The
 limits `maxDrives` and `wip` count drives. _Avoid_: slot, run, job
 
-**Dismiss**: Hiding a proposed or failed item until its feed stops returning it.
-_Avoid_: reject, delete
-
 **Note**: A message that workspace code puts on a worktree, for things gtd does
 not track itself, such as an open pull request or a failed deploy. An **error
 note** turns the worktree status to error. _Avoid_: mark, event, label, flag
+
+**Job**: Workspace code that gtd runs on a schedule and that starts no work,
+such as a deploy after a merge. _Avoid_: cron, task, feed
 
 **Reaction**: Workspace code that runs when a worktree status changes, for
 example to try a fix when it turns to error. _Avoid_: hook, handler, listener
