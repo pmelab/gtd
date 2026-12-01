@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock("../flows/index.js", () => ({
-  changesSince: () => [],
+  changes: () => [],
   changedRanges: () => state.ranges,
   widgets: () => [{ kind: "review-checklist", hunks: state.hunks }, { kind: "static" }],
 }))

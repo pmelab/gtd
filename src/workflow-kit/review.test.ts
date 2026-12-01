@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../flows/index.js", () => ({
   annotations: () => state.annotations,
-  changesSince: () => state.since,
+  changes: () => state.since,
   head: () => state.head,
   read: (path: string) => state.files[path],
   refuse: (m: string) => {

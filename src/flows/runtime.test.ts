@@ -10,8 +10,6 @@ import {
   installContext,
   markedOptions,
   judge,
-  kept,
-  mark,
   protocolMismatch,
   params,
   paramsOf,
@@ -69,77 +67,6 @@ describe("the flows protocol handshake", () => {
   })
 })
 
-describe("mark()", () => {
-  const withMark = () => {
-    const calls: [string, string][] = []
-    installContext({ mark: (n: string, v: string) => calls.push([n, v]) } as unknown as FlowContext)
-    return calls
-  }
-
-  it("forwards name and value to the context", () => {
-    const calls = withMark()
-    mark("risk-tier", "high")
-    mark("production-signal", "error rate")
-    expect(calls).toEqual([
-      ["risk-tier", "high"],
-      ["production-signal", "error rate"],
-    ])
-  })
-
-  it("throws the upgrade message on a context without mark", () => {
-    installContext(context)
-    expect(() => mark("a", "b")).toThrow(
-      "gtd: mark() needs a newer gtd — upgrade the gtd that runs it",
-    )
-  })
-
-  it.each(["", "Risk", "1a", "a_b", "-a", "risk-tier\n"])("rejects the name %j", (name) => {
-    const calls = withMark()
-    expect(() => mark(name, "v")).toThrow(/mark\(\)/)
-    expect(calls).toEqual([])
-  })
-
-  it.each(["", " ", " x ", "x\t", "a\nGtd-Approved: {}", "a\rb", "a\u001bb", "a\u2028b", "high\n"])(
-    "rejects the value %j",
-    (value) => {
-      const calls = withMark()
-      expect(() => mark("risk-tier", value)).toThrow(/one line/)
-      expect(calls).toEqual([])
-    },
-  )
-})
-
-describe("kept()", () => {
-  const change = { path: "a.ts", status: "added", before: undefined, after: "a" } as const
-  const withKept = (tip: unknown) =>
-    installContext({
-      kept: (name: string) => (name === "naive" ? tip : undefined),
-    } as unknown as FlowContext)
-
-  it("returns undefined as given", () => {
-    withKept(undefined)
-    expect(kept("naive")).toBeUndefined()
-  })
-
-  it("wraps a tip's changes with paths and get", () => {
-    withKept({ hash: "abc", changes: [change] })
-    const tip = kept("naive")
-    expect(tip?.hash).toBe("abc")
-    expect(tip?.changes.paths).toEqual(["a.ts"])
-    expect(tip?.changes.get("a.ts")?.after).toBe("a")
-    expect(tip?.changes.get("b.ts")).toBeUndefined()
-    expect(tip?.changes).toHaveLength(1)
-    expect(kept("other")).toBeUndefined()
-  })
-
-  it("throws the upgrade message on a context without kept", () => {
-    installContext(context)
-    expect(() => kept("naive")).toThrow(
-      "gtd: kept() needs a newer gtd — upgrade the gtd that runs it",
-    )
-  })
-})
-
 /** A context that records every step request and resolves it with `reply`. */
 const recording = (reply?: unknown) => {
   const requests: StepRequest[] = []
@@ -169,14 +96,20 @@ describe("human()", () => {
 
   it("types the positional form without a message option", () => {
     expectTypeOf(human).toBeCallableWith("gate", "Sign off.")
-    expectTypeOf(human).toBeCallableWith("gate", { message: "m" } satisfies HumanOptions)
+    expectTypeOf(human).toBeCallableWith("gate", {
+      message: "m",
+    } satisfies HumanOptions)
     // @ts-expect-error -- the message is positional in this form
     void (() => human("gate", "m", { message: "twice" }))
   })
 })
 
 describe("judge()", () => {
-  const question = { id: "ok", instructions: "Is it?", criteria: "yes or no" } as const
+  const question = {
+    id: "ok",
+    instructions: "Is it?",
+    criteria: "yes or no",
+  } as const
 
   it("hands a yesno question on as noul, and passes base through", async () => {
     const requests = recording({ answers: {}, truncated: [] })
@@ -290,13 +223,16 @@ describe("step options", () => {
   it("reject the combinations replay refuses", () => {
     // @ts-expect-error -- a run step rests on no steering file
     expectTypeOf<{ file: ".gtd/A.md" }>().toMatchTypeOf<RunOptions>()
-    expectTypeOf<{ file: ".gtd/A.md"; widgets: ["boolean"] }>().toMatchTypeOf<AgentOptions>()
-    expectTypeOf<{ approve: true; message: "m" }>().toMatchTypeOf<HumanOptions>()
+    expectTypeOf<{
+      file: ".gtd/A.md"
+      widgets: ["boolean"]
+    }>().toMatchTypeOf<AgentOptions>()
+    expectTypeOf<{
+      approve: true
+      message: "m"
+    }>().toMatchTypeOf<HumanOptions>()
     // @ts-expect-error -- approve excludes file
     expectTypeOf<{ approve: true; file: ".gtd/A.md" }>().toMatchTypeOf<HumanOptions>()
-    expectTypeOf<{ keep: true; allowEmpty: false }>().toMatchTypeOf<AgentOptions>()
-    // @ts-expect-error -- keep excludes allowEmpty
-    expectTypeOf<{ keep: true; allowEmpty: true }>().toMatchTypeOf<AgentOptions>()
   })
 })
 

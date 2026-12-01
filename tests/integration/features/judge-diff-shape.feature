@@ -10,13 +10,13 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("naive", "write the naive version", { keep: true })
+        await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
-          changes: kept("naive")?.changes ?? [],
+          changes: changes(),
           allow: ["src/**"],
         })
         if (judgment?.truncated.length) {
@@ -47,13 +47,13 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("naive", "write the naive version", { keep: true })
+        await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
-          changes: kept("naive")?.changes ?? [],
+          changes: changes(),
           allow: ["src/**"],
         })
         if (judgment?.truncated.length) {
@@ -102,13 +102,13 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("naive", "write the naive version", { keep: true })
+        await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
-          changes: kept("naive")?.changes ?? [],
+          changes: changes(),
           allow: ["src/**"],
         })
         if (judgment?.truncated.length) {
@@ -145,15 +145,15 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, judgeDiffShape, changes, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { judgeShapeMinP: "0.95" }
 
       export default workflow(async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("naive", "write the naive version", { keep: true })
+        await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
-          changes: kept("naive")?.changes ?? [],
+          changes: changes(),
           allow: ["src/**"],
         })
         if (judgment?.truncated.length) {
@@ -188,17 +188,17 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     And the last commit subject is "gtd(judge): shape → refactoring"
 
   @inmem
-  Scenario: the judge's strays equal what gtd strays prints for the kept range
+  Scenario: the judge's strays equal what gtd strays prints for the landed range
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("naive", "write the naive version", { keep: true })
+        await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
-          changes: kept("naive")?.changes ?? [],
+          changes: changes(),
           allow: ["src/**"],
         })
         if (judgment?.truncated.length) {
@@ -240,8 +240,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     And stdout contains "=== tests/fixture.ts (added)"
     And stdout contains "export const fixture = 1"
     And stdout does not contain "export const naive"
-    Given I mark the kept ref of "entry" for step "naive" as "kept"
-    When I run gtd with args "strays before..kept src/**"
+    When I run gtd with args "strays before..HEAD src/**"
     Then the exit code is 10
     And stdout is:
       """
@@ -258,13 +257,13 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     And the working tree is committed as "chore: add old"
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("naive", "write the naive version", { keep: true })
+        await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
-          changes: kept("naive")?.changes ?? [],
+          changes: changes(),
           allow: ["src/**"],
         })
         if (judgment?.truncated.length) {

@@ -16,7 +16,10 @@ describe("defineConfig", () => {
 
   it("rejects the removed `skills` and `access` keys, saying why", () => {
     expect(configProblems({ skills: {}, access: {} })).toEqual([
-      { path: ["skills"], message: "was removed: skills belong to the environment, not to gtd" },
+      {
+        path: ["skills"],
+        message: "was removed: skills belong to the environment, not to gtd",
+      },
       {
         path: ["access"],
         message:

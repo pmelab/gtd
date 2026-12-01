@@ -127,32 +127,6 @@ describe("the commit-message codec", () => {
   })
 })
 
-describe("Gtd-Kept", () => {
-  const hash = "0123456789abcdef0123456789abcdef01234567"
-
-  it("parses a 40-hex hash", () => {
-    expect(parseCommitMessage(`gtd(agent): a → b\n\nGtd-Step: a#1\nGtd-Kept: ${hash}`).kept).toBe(
-      hash,
-    )
-  })
-
-  it("parses a 64-hex (sha256) hash", () => {
-    const sha256 = hash.repeat(2).slice(0, 64)
-    expect(parseCommitMessage(`gtd(agent): a → b\n\nGtd-Kept: ${sha256}`).kept).toBe(sha256)
-  })
-
-  it("skips a non-hash value", () => {
-    expect(parseCommitMessage("gtd(agent): a → b\n\nGtd-Kept: not-a-hash").kept).toBeUndefined()
-    expect(parseCommitMessage(`gtd(agent): a → b\n\nGtd-Kept: ${hash}0`).kept).toBeUndefined()
-  })
-
-  it("reads undefined when absent, and leaves Gtd-Format at the current format", () => {
-    const parsed = parseCommitMessage(formatCommitMessage({ actor: "agent", to: "b" }))
-    expect(parsed.kept).toBeUndefined()
-    expect(parsed.format).toBe(6)
-  })
-})
-
 describe("Gtd-Approved", () => {
   const approved = {
     step: { name: "seam", occurrence: 2 },
@@ -258,56 +232,11 @@ describe("isRecordableApproval", () => {
 })
 
 describe("Gtd-Mark", () => {
-  const body = (...lines: string[]) => `gtd(human): a → b\n\n${lines.join("\n")}`
-
-  it("round-trips in order, names repeating", () => {
-    const message = formatCommitMessage({
-      actor: "human",
-      from: "a",
-      to: "b",
-      marks: [
-        { name: "risk-tier", value: "high" },
-        { name: "production-signal", value: "error rate = 0" },
-        { name: "production-signal", value: "p95" },
-      ],
-    })
-    expect(parseCommitMessage(message).marks).toEqual([
-      { name: "risk-tier", value: "high" },
-      { name: "production-signal", value: "error rate = 0" },
-      { name: "production-signal", value: "p95" },
-    ])
-  })
-
-  it("is written after Gtd-Judge and before Gtd-Approved, with no Gtd-Format bump", () => {
-    const lines = formatCommitMessage({
-      actor: "human",
-      to: "b",
-      judge: [{ id: "v", answer: "x", p: 1 }],
-      marks: [{ name: "risk-tier", value: "high" }],
-      approved: { step: { name: "s", occurrence: 1 }, name: "Ada", email: "a@x.io" },
-    }).split("\n")
-    const at = lines.findIndex((l) => l.startsWith("Gtd-Mark:"))
-    expect(lines[at - 1]).toMatch(/^Gtd-Judge:/)
-    expect(lines[at + 1]).toMatch(/^Gtd-Approved:/)
-    expect(lines).toContain("Gtd-Format: 6")
-  })
-
-  it("writes nothing without marks", () => {
-    expect(formatCommitMessage({ actor: "human", to: "b" })).not.toContain("Gtd-Mark")
-    expect(parseCommitMessage("gtd(human): a → b").marks).toEqual([])
-  })
-
-  it("skips a malformed line, a missing =, an empty value or a control character", () => {
+  it("is ignored: a process written by an older gtd still parses", () => {
     const parsed = parseCommitMessage(
-      body(
-        "Gtd-Mark: no-equals",
-        "Gtd-Mark: Bad_Name=x",
-        "Gtd-Mark: empty=",
-        "Gtd-Mark: ctl=a\u001bb",
-        "Gtd-Mark: ok=fine",
-      ),
+      "gtd(human): a → b\n\nGtd-Step: a#1\nGtd-Mark: risk-tier=high",
     )
-    expect(parsed.marks).toEqual([{ name: "ok", value: "fine" }])
+    expect(parsed.step).toEqual({ name: "a", occurrence: 1 })
   })
 })
 

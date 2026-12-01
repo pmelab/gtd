@@ -100,8 +100,7 @@ stops at the gates that need you.
   ([ADR 0011](https://github.com/pmelab/gtd/blob/main/docs/adr/0011-no-trace-on-shared-history.md)).
 - **Your environment.** `gtd drive` runs in your shell and your git, so secrets,
   commit signing and your tools work as usual. Git hooks run on every landing
-  except an approval, a commit step and a `keep: true` turn, which gtd builds
-  with `git commit-tree`
+  except an approval and a commit step, which gtd builds with `git commit-tree`
   ([ADR 0019](https://github.com/pmelab/gtd/blob/main/docs/adr/0019-gtd-drives-its-own-processes.md)).
 
 See [gtd --help](https://github.com/pmelab/gtd/blob/main/docs/cli.md) for the
@@ -376,11 +375,6 @@ The second line makes every plain `git fetch` include them. It has no leading
 `+`, so a conflicting local ref fails instead of being overwritten: after a
 forced `historyRemote` push, a clone holding the old tip deletes its local ref
 (`git update-ref -d <ref>`) and fetches again.
-
-A step declared with `keep: true` files its turn under `refs/gtd/kept/` instead
-of on the branch (see [Kept tips](docs/configuration.md#kept-tips)). Those refs
-are not process history: `gtd history` does not list them, and the
-`refs/gtd/history/*` refspecs above neither push nor fetch them.
 
 A workflow can rest at an approval gate (`human(name, { approve: true })`; the
 `seamGate` helper does this for a `refactor-first` diff-shape judgment). Only a

@@ -14,7 +14,7 @@ Feature: Refusals — no-match steps commit nothing
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "develop the note, then write COMMIT_MSG.md with the final message")
-        if (!changes("COMMIT_MSG.md").some((c) => c.status !== "deleted")) {
+        if (!changes({ paths: "COMMIT_MSG.md" }).some((c) => c.status !== "deleted")) {
           refuse(
             "gtd land: no declared pattern matches the pending changes — expected A COMMIT_MSG.md or M COMMIT_MSG.md",
           )

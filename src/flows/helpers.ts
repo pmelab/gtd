@@ -28,9 +28,6 @@ export const numeric = (value: string | undefined, fallback: number): number => 
   return value === undefined || value.trim() === "" || !Number.isFinite(n) ? fallback : n
 }
 
-/** Whether the last step added or rewrote `path`. */
-export const wrote = (path: string): boolean => changes(path).some((c) => c.status !== "deleted")
-
 /** `check()`'s options beside its report path. */
 export interface CheckOptions {
   readonly label?: string | undefined
@@ -65,16 +62,19 @@ export const check: Check = async (name, command, report, options = {}) => {
   const { label, sweep, sweepOnGreen, preamble } = options
   await run(
     name,
-    checkScript(command, { report, stamp: head().slice(0, 7), sweep, sweepOnGreen, preamble }),
+    checkScript(command, {
+      report,
+      stamp: head().slice(0, 7),
+      sweep,
+      sweepOnGreen,
+      preamble,
+    }),
     { label },
   )
-  return !wrote(report)
+  return !changes({ paths: report }).some((c) => c.status !== "deleted")
 }
 
 const isCode = (path: string): boolean => path !== ".gtd" && !path.startsWith(".gtd/")
-
-/** The last step's changes outside `.gtd/`. */
-export const codeChanges = (): readonly Change[] => changes().filter((c) => isCode(c.path))
 
 /** Validator form of `requireProgress`: the agent-addressed error, or `undefined` when the turn is valid. */
 export const progressErrors = (file: string, turnChanges: Changes): string | undefined => {
@@ -115,7 +115,7 @@ export type DiffShape = (typeof SHAPES)[number]
 
 export interface DiffShapeOptions {
   readonly changes: readonly Change[]
-  /** Globs in the `changes(pattern)` / `gtd strays` dialect. */
+  /** Globs in the `changes({ paths })` / `gtd strays` dialect. */
   readonly allow: readonly string[]
   /** Exact paths never strays; compared by equality, so a `*` in one covers nothing else. */
   readonly exempt?: readonly string[] | undefined
@@ -172,7 +172,12 @@ export const judgeDiffShape = async (
     .filter(isStray)
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     // Read each (possibly lazy) side once, so readable() and strayContent() agree.
-    .map(({ path, status, before, after }) => ({ path, status, before, after }))
+    .map(({ path, status, before, after }) => ({
+      path,
+      status,
+      before,
+      after,
+    }))
   const strays = strayChanges.map((c) => c.path)
   if (strays.length === 0)
     return { choice: "land", strays: [], unreadable: [], judgment: undefined }
@@ -180,7 +185,12 @@ export const judgeDiffShape = async (
   // refactor cannot make it readable, so a caller routes `unreadable` to a human.
   const unreadable = strayChanges.filter((c) => !readable(c)).map((c) => c.path)
   if (unreadable.length > 0) {
-    return { choice: "refactor-first", strays, unreadable, judgment: undefined }
+    return {
+      choice: "refactor-first",
+      strays,
+      unreadable,
+      judgment: undefined,
+    }
   }
 
   const minP =

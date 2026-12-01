@@ -168,14 +168,11 @@ judge question), `Gtd-Var:` (a process setting), `Gtd-Cost:` (a
 `gtd land --cost`), `Gtd-Review-Base:` (a workflow's fixed diff base),
 `Gtd-Branch:` (the user's branch `<b>`, never `gtd/<b>`; a `gtd/<timestamp>`
 branch from `/gtd throw` as is) and `Gtd-Version:` (both only on the landing
-that finishes a process), `Gtd-Mark:` (`<name>=<value>`, one per `mark()` call),
-`Gtd-Kept:` (only on the marker a `keep` step lands, see
-[Step options](#step-options)), `Gtd-Approved:` (only on the landing that
-completes an `approve` gate: one JSON object with the `step`, the git
-`user.name` and `user.email`), `Gtd-Exit:` (only on a `run` or `commit` step's
-landing: the exit code of the step's body; absent on older commits). Every
-commit gtd writes also carries `Gtd-Format:` (see
-[History format](#history-format)).
+that finishes a process), `Gtd-Approved:` (only on the landing that completes an
+`approve` gate: one JSON object with the `step`, the git `user.name` and
+`user.email`), `Gtd-Exit:` (only on a `run` or `commit` step's landing: the exit
+code of the step's body; absent on older commits). Every commit gtd writes also
+carries `Gtd-Format:` (see [History format](#history-format)).
 
 A step name starting with `gtd:` is reserved for gtd's own beats, such as
 `gtd:pin` and `gtd:unpin` (see pin and unpin beats); replay fails the process
@@ -185,26 +182,24 @@ when the flow reaches one.
 
 Every step takes an options object; all keys are optional.
 
-| Option        | Steps                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `label`       | all                  | Display name shown by `gtd next` and viewers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `file`        | `agent`, `human`     | The step's [steering file](./steering.md), a repository path under `.gtd/`. On an agent step it makes the step a steering step: gtd checks the turn itself.                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `widgets`     | `agent`, with `file` | The widget kinds the steering file may hold: `"single-select"`, `"multi-select"`, `"boolean"`, `"review-checklist"` (static content is always allowed). Another kind sends the turn back.                                                                                                                                                                                                                                                                                                                                                                                      |
-| `message`     | `human`, `judge`     | The text shown to the person at this rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `judgeFile`   | `judge`              | The repository file the judgment is about, which a person may want to open at this rest. Not a steering file: gtd neither checks nor rewrites it. `gtd next --json` reports it as `judgeFile`.                                                                                                                                                                                                                                                                                                                                                                                 |
-| `model`       | `agent`              | An opaque model hint passed through to the agent adapter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `system`      | `agent`              | A system prompt passed through to the agent adapter — a full replacement for the harness's own, not an addition.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `allowEmpty`  | `agent`              | An agent turn that changes nothing completes the step. Without it, such a turn is an **attempt** (see [Landing rules](#landing-rules)).                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `keep`        | `agent`              | Cannot be combined with `allowEmpty`. Set the turn aside: it lands off the branch under `refs/gtd/kept/<entry>/<step>/<hash>` and the branch gets an empty marker commit (subject, `Gtd-Step:`, `Gtd-Kept: <hash>`) instead. See [Kept tips](#kept-tips).                                                                                                                                                                                                                                                                                                                      |
-| `carry`       | `agent`              | With `keep: true`: a `kept(name)` tip. The landing that enters the step puts that tip's changes back into the working tree, uncommitted, so the turn starts on top of the previous pass and its kept commit holds both. When the tip does not apply, the landing stops with a message naming the kept hash; restore the pass by hand or steer. See [Kept tips](#kept-tips).                                                                                                                                                                                                    |
-| `validate`    | `agent`              | `async ({ changes }) => string \| string[] \| undefined`, run after each landed turn inside `scope("<step>.validate")`: only `check`, `run` and `judge` may run there. `undefined` or `[]` accepts the turn; the errors become the next try's `content` (`<step>#2`, same session, `session.resume: true`), and `gtd next --json` carries `fresh`, the original prompt plus the correction, for a driver that must start a new session. `changes` is cumulative since before the first try, without the files the validator's own steps wrote. Cannot be combined with `keep`. |
-| `cap`         | `agent`              | With `validate`: retries before `exhausted` runs. A positive integer; default 3.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `exhausted`   | `agent`              | With `validate`: `async (errors) => void`, run once `cap` retries failed. Default: a `<step>.invalid` human gate showing the errors that takes a clean landing. When it resolves the validator runs again; a failure starts another round of retries with a fresh `cap` (agent cost is unbounded while a human keeps landing the gate).                                                                                                                                                                                                                                        |
-| `correction`  | `agent`              | With `validate`: `(errors) => string`, the retry's `content` instead of the default wording.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `acceptClean` | `human`              | A landing that changes nothing completes the gate — "accept as-is". Without it, a clean landing is a no-op and the gate keeps waiting for an edit.                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `approve`     | `human`              | A sign-off gate; implies `acceptClean`. Only a **clean** `gtd land` completes it — any edit is refused, and git must have an author identity. Cannot be combined with `file` (refused when replay reaches the step, so earlier steps may already have landed). That commit carries `Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}`. Git hooks do not run on that commit; `commit.gpgSign` still applies (a failing signer refuses the approval). See [`seamGate`](#judges).                                                                            |
-| `onFail`      | `run`                | `"rest"`: a non-zero exit is recorded in `.gtd/run-failed.txt` and the process rests at the step as `stalled`, showing the failed output. Any tree change runs the script again; only a zero exit advances. Without it a failing body lands and the flow carries on.                                                                                                                                                                                                                                                                                                           |
-| `base`        | all                  | The commit this step reviews changes since — what `gtd base` prints while the process rests here. Without it, the process's `start()`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Option        | Steps                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | all                  | Display name shown by `gtd next` and viewers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `file`        | `agent`, `human`     | The step's [steering file](./steering.md), a repository path under `.gtd/`. On an agent step it makes the step a steering step: gtd checks the turn itself.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `widgets`     | `agent`, with `file` | The widget kinds the steering file may hold: `"single-select"`, `"multi-select"`, `"boolean"`, `"review-checklist"` (static content is always allowed). Another kind sends the turn back.                                                                                                                                                                                                                                                                                                                                                      |
+| `message`     | `human`, `judge`     | The text shown to the person at this rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `judgeFile`   | `judge`              | The repository file the judgment is about, which a person may want to open at this rest. Not a steering file: gtd neither checks nor rewrites it. `gtd next --json` reports it as `judgeFile`.                                                                                                                                                                                                                                                                                                                                                 |
+| `model`       | `agent`              | An opaque model hint passed through to the agent adapter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `system`      | `agent`              | A system prompt passed through to the agent adapter — a full replacement for the harness's own, not an addition.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `allowEmpty`  | `agent`              | An agent turn that changes nothing completes the step. Without it, such a turn is an **attempt** (see [Landing rules](#landing-rules)).                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `validate`    | `agent`              | `async ({ changes }) => string \| string[] \| undefined`, run after each landed turn inside `scope("<step>.validate")`: only `check`, `run` and `judge` may run there. `undefined` or `[]` accepts the turn; the errors become the next try's `content` (`<step>#2`, same session, `session.resume: true`), and `gtd next --json` carries `fresh`, the original prompt plus the correction, for a driver that must start a new session. `changes` is cumulative since before the first try, without the files the validator's own steps wrote. |
+| `cap`         | `agent`              | With `validate`: retries before `exhausted` runs. A positive integer; default 3.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `exhausted`   | `agent`              | With `validate`: `async (errors) => void`, run once `cap` retries failed. Default: a `<step>.invalid` human gate showing the errors that takes a clean landing. When it resolves the validator runs again; a failure starts another round of retries with a fresh `cap` (agent cost is unbounded while a human keeps landing the gate).                                                                                                                                                                                                        |
+| `correction`  | `agent`              | With `validate`: `(errors) => string`, the retry's `content` instead of the default wording.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `acceptClean` | `human`              | A landing that changes nothing completes the gate — "accept as-is". Without it, a clean landing is a no-op and the gate keeps waiting for an edit.                                                                                                                                                                                                                                                                                                                                                                                             |
+| `approve`     | `human`              | A sign-off gate; implies `acceptClean`. Only a **clean** `gtd land` completes it — any edit is refused, and git must have an author identity. Cannot be combined with `file` (refused when replay reaches the step, so earlier steps may already have landed). That commit carries `Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}`. Git hooks do not run on that commit; `commit.gpgSign` still applies (a failing signer refuses the approval). See [`seamGate`](#judges).                                            |
+| `onFail`      | `run`                | `"rest"`: a non-zero exit is recorded in `.gtd/run-failed.txt` and the process rests at the step as `stalled`, showing the failed output. Any tree change runs the script again; only a zero exit advances. Without it a failing body lands and the flow carries on.                                                                                                                                                                                                                                                                           |
+| `base`        | all                  | The commit this step reviews changes since — what `gtd base` prints while the process rests here. Without it, the process's `start()`.                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### Committing
 
@@ -244,48 +239,6 @@ rewinds only to the last commit, leaving the uncommitted work uncommitted on
 Nothing else touches a remote: push `<b>` or open a pull request in a `run()`
 step of its own, e.g. `run("push", "git push origin <b>", { onFail: "rest" })`.
 
-### Kept tips
-
-An agent step with `keep: true` takes its turn off the branch. Landing it
-commits the turn as a commit **outside** the branch, parented on the commit the
-turn started from, and points `refs/gtd/kept/<entry>/<step>/<hash>` at it
-(`<entry>` is the process's first commit, or the commit it started from when the
-keep step is the flow's initial step; `<step>` the step's full name; `<hash>`
-the kept commit). The branch itself returns to where it was and gains one empty
-marker commit carrying the step's usual subject and `Gtd-Step:` plus
-`Gtd-Kept: <hash>`; the turn's files never appear in the branch's history, and a
-process that replays past the marker never reaches the keep step again.
-
-- The step's full name must pass `git check-ref-format` as a ref component and
-  must not contain `/`. `keep` cannot be combined with `allowEmpty`: a turn that
-  changes nothing has nothing to keep. Neither is checked at load: the process
-  fails, with a message naming the step, when it reaches the step — so a keep
-  step behind a branch not yet taken can fail after earlier steps have landed.
-- `carry: kept(name)` on a repeated keep step starts the turn on the previous
-  pass instead of a clean tree, so the new kept pass holds both.
-- Every pass keeps its own ref, so keeping the same step again never drops the
-  earlier pass. A kept ref lives until you delete it: no landing deletes it, and
-  a finished process does not either.
-- Commit hooks do not run on the marker commit (its tree is always the commit
-  the turn started from); commit signing (`commit.gpgSign`) still applies. If
-  the marker cannot be written (a failing signer, the branch moving underneath):
-  the landing exits 1, the turn is left in the working tree, and no kept ref
-  remains, unless restoring the turn itself fails, in which case the kept ref
-  stays. If only the final working-tree cleanup fails, the marker has already
-  landed: the turn is still in the working tree and under its kept ref; discard
-  it by hand before asking gtd again, or it lands on the branch with the next
-  step.
-- `kept(name)` answers from the `Gtd-Kept:` object, which exists only in the
-  clone that landed the turn. Refs are never pushed or fetched. Deleting the ref
-  of a live process lets `git gc` drop the object, and a flow that routed on
-  `kept(name)` then replays a different path. Delete kept refs only once the
-  process is finished.
-- Read a kept tip back with `kept(name)` (see
-  [helpers](#branching-helpers-read-the-tree-the-last-step-left)), or inspect it
-  by hand with `git log <ref>`.
-- `gtd history` neither lists nor fetches kept refs, and `Gtd-Format` stays `1`:
-  `Gtd-Kept:` is additive.
-
 ### Branching: helpers read the tree the last step left
 
 Flow code decides what happens next with ordinary `if`/`while`/`for` over pure
@@ -295,36 +248,23 @@ landed step left — never the live working tree:
 - `read(path)` — a file's content, `undefined` when absent
 - `glob(pattern)` — every path matching `pattern` (`*` stays inside one path
   segment, `**` crosses them)
-- `changes(glob?)` — what the last step changed, optionally only the paths
-  matching a glob: one `{ path, status, before, after }` per path, where
-  `status` is `"added"`, `"modified"` or `"deleted"` and `before`/`after` are
-  the content on either side (`undefined` on the side where the path is absent,
-  or whose content could not be read, such as a submodule or an oversized file).
-  The list also has `paths` and `get(path)`. A landing that changed nothing
-  yields an empty list
-- `changesSince(hash, glob?)` — the same shape as `changes()`, but over every
-  commit from `hash` to where replay stands. `hash` must be a commit this run
-  read from `head()` or `start()`; any other hash fails the step
+- `changes()` — what the last step changed, optionally only the paths matching
+  `paths` (one glob or a list): one `{ path, status, before, after }` per path,
+  where `status` is `"added"`, `"modified"` or `"deleted"` and `before`/`after`
+  are the content on either side (`undefined` on the side where the path is
+  absent, or whose content could not be read, such as a submodule or an
+  oversized file). The list also has `paths` and `get(path)`. A landing that
+  changed nothing yields an empty list
+- `changes({ since?, to?, paths? })` also reads any other range. `since`
+  defaults to the commit the last landed step started from, and accepts a hash
+  this run read from `head()` or `start()`, or any ancestor of the episode base,
+  such as a merge-base before the episode. `to` defaults to the current commit
+  and must be on the branch. `paths` is one glob or a list. A hash that names no
+  commit on the branch fails the step
 - `changedRanges(changes)` — the post-image line ranges those changes touch, as
   `{ path, start, end }` (1-based, inclusive). A pure deletion gives the line it
   left behind; a deleted path gives none. `@pmelab/gtd/workflow-kit`'s review
   validators are built on it
-- `mark(name, value)` — record a fact on the landing that leaves the current
-  rest: one `Gtd-Mark: <name>=<value>` trailer per call, in call order, names
-  may repeat. `name` matches `/^[a-z][a-z0-9-]*$/`; `value` is one non-empty
-  line with no control character — anything else throws and fails the replay.
-  Calls made while replaying history are ignored. Needs a gtd that knows `mark`,
-  else it throws asking for an upgrade
-- `kept(name)` — the latest kept tip of step `name` (scoped from here, like
-  `agent()`) in this episode, as `{ hash, changes }`: the kept commit and what
-  it changed against the commit it diverged from (same shape as `changes()`).
-  `undefined` when none; a `restart()` starts over with nothing kept. While the
-  keeping turn is still landing, `hash` is `""`: never branch on it. Needs a gtd
-  that knows `keep`, else it throws asking for an upgrade. See
-  [Kept tips](#kept-tips)
-- `matches(path, pattern)` — whether `path` matches `pattern` in the same glob
-  dialect as `glob()` and `changes(glob)`. `@pmelab/gtd/wire`'s `globMatches` is
-  the same check outside a replay
 - `sections(text)` — the top-level `## ` headings of markdown `text`
 - `sectionBodies(text)` — the same sections as `{ title, body }`, `body` being
   the section's own markdown, its heading line included
@@ -363,7 +303,10 @@ while (true) {
   await agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
     file: ".gtd/FEEDBACK.md",
   })
-  if (changes(".gtd/FEEDBACK.md").get(".gtd/FEEDBACK.md")?.status === "deleted")
+  if (
+    changes({ paths: ".gtd/FEEDBACK.md" }).get(".gtd/FEEDBACK.md")?.status ===
+    "deleted"
+  )
     continue
   refuse("fix: delete .gtd/FEEDBACK.md once it is addressed")
 }
@@ -411,8 +354,6 @@ is how a larger workflow is written.
   list of exact paths, compared by equality and never as globs, so an exempt
   path holding `*` covers nothing else. Resolves
   `{ choice, strays, unreadable, judgment }`; see [Judges](#judges)
-- `wrote(path)` and `codeChanges()` — whether the last step wrote `path`, and
-  its changes outside `.gtd/`
 
 The `require*` checks refuse a turn from flow code, called right after the step
 whose turn they check:
@@ -527,9 +468,9 @@ default workflow's first step — that is where a finished process waits. A late
 repin can anchor again, on top of the first.
 
 Flow code never reads a commit an anchor set aside as a step's: its judge
-verdicts, marks, approvals and kept tips are gone, `changesSince()` on its hash
-fails, and `changes()` counts the whole set-aside range as part of the anchored
-commit's step. The review base, recorded on the process's first commit, stays.
+verdicts and approvals are gone, `changes({ since })` on its hash fails, and
+`changes()` counts the whole set-aside range as part of the anchored commit's
+step. The review base, recorded on the process's first commit, stays.
 
 A workflow whose first step reads a process or environment setting (enumerating
 them included) fails to load: that step is where a finished process waits. A
@@ -635,10 +576,9 @@ exempt — it may do anything. Everything else follows
 
 A workflow's `summary` option sets the prompt `gtd summary` prints: a function
 receiving
-`{ entryCommit, processBase, processTip, humanCommits, processCost, processCostByModel, processCheckSeconds, processPromptSeconds, marks, vars, env }`
+`{ entryCommit, processBase, processTip, humanCommits, processCost, processCostByModel, processCheckSeconds, processPromptSeconds, vars, env }`
 and returning a string. `humanCommits` lists every human-authored commit of the
-process as `{ hash, state }`; `marks` lists every `Gtd-Mark` of the process as
-`{ name, value }`, oldest first. Without `summary`, `gtd summary` refuses.
+process as `{ hash, state }`. Without `summary`, `gtd summary` refuses.
 
 Authoring a workflow with a coding agent? `skills/authoring/SKILL.md` is the
 agent-facing guide.

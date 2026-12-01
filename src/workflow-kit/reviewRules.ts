@@ -1,4 +1,4 @@
-import { changedRanges, changesSince, widgets, type ChangedRange } from "../flows/index.js"
+import { changedRanges, changes, widgets, type ChangedRange } from "../flows/index.js"
 
 const normalize = (path: string): string => path.replace(/^\.\//, "")
 
@@ -10,7 +10,9 @@ const hunksOf = (file: string) =>
 
 /** The ranges changed since `base`, `.gtd/` left out. */
 const reviewRanges = (base: string): readonly ChangedRange[] =>
-  changedRanges(changesSince(base)).filter((r) => r.path !== ".gtd" && !r.path.startsWith(".gtd/"))
+  changedRanges(changes({ since: base })).filter(
+    (r) => r.path !== ".gtd" && !r.path.startsWith(".gtd/"),
+  )
 
 /** A `validate:` that refuses a 🔍 pointer in `file` outside the change since `base`. */
 export const reviewPointers = (file: string, base: string) => async (): Promise<string[]> => {

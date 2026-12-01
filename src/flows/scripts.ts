@@ -111,7 +111,10 @@ export const applyScript = (
  */
 export const restoreScript = (
   commit: string,
-  paths: { readonly restore: readonly string[]; readonly remove: readonly string[] },
+  paths: {
+    readonly restore: readonly string[]
+    readonly remove: readonly string[]
+  },
   source?: string,
 ): string => {
   const unchanged = (path: string): string => `git diff --quiet ${quote(commit)} -- ${quote(path)}`

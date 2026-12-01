@@ -731,9 +731,9 @@ describe("gtd next — Next: preview of where landing the pending turn would go"
 export default async () => {
   await human("idle", { message: "write NOTE.md to start a process" })
   await human("working", { message: "do the work described in NOTE.md" })
-  if (changes("PLAN.md").some((c) => c.status === "added")) {
+  if (changes({ paths: "PLAN.md" }).some((c) => c.status === "added")) {
     await human("accepted", { message: "plan accepted" })
-  } else if (!changes("REVIEW.md").some((c) => c.status === "modified")) {
+  } else if (!changes({ paths: "REVIEW.md" }).some((c) => c.status === "modified")) {
     refuse("expected a new PLAN.md or an edited REVIEW.md")
   }
 }
@@ -796,7 +796,7 @@ export default async () => {
   await agent("working", "go")
   do {
     await run("checking", "run-checks")
-  } while (!changes("OUT.txt").some((c) => c.status === "added"))
+  } while (!changes({ paths: "OUT.txt" }).some((c) => c.status === "added"))
 }
 `
 
@@ -962,7 +962,7 @@ describe("gtd land — exit code does not name the post-land rest's owner", () =
 export default async () => {
   await human("idle", { message: "write NOTE.md to start a process" })
   await agent("working", "do the work described in NOTE.md")
-  if (changes("DONE.md").some((c) => c.status === "added")) {
+  if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) {
     await human("waiting", { message: "confirm before continuing" })
   } else {
     await run("checking", "run-checks")
@@ -1230,7 +1230,7 @@ export default async () => {
     await agent("working", "go", { base })
     base = head()
     await human("deciding", { message: "decide", base, acceptClean: true })
-    if (!changes("FEEDBACK.md").some((c) => c.status === "added")) return
+    if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) return
   }
 }
 `

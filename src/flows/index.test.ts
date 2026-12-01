@@ -13,10 +13,8 @@ describe("@pmelab/gtd/flows", () => {
         "applyScript",
         "changes",
         "changedRanges",
-        "changesSince",
         "check",
         "checkScript",
-        "codeChanges",
         "commit",
         "defineConfig",
         "displayPath",
@@ -27,9 +25,6 @@ describe("@pmelab/gtd/flows", () => {
         "human",
         "judge",
         "judgeDiffShape",
-        "kept",
-        "mark",
-        "matches",
         "moveScript",
         "numeric",
         "progressErrors",
@@ -58,7 +53,6 @@ describe("@pmelab/gtd/flows", () => {
         "widgets",
         "workflow",
         "writeScript",
-        "wrote",
       ].sort(),
     )
   })
