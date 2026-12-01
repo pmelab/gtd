@@ -649,15 +649,13 @@ describe("outcomes — step no-op / abandon no-op / restore", () => {
 describe("gtd next — Next: preview of where landing the pending turn would go", () => {
   // A human rest past the initial step: plain `gtd next` prints no header at a
   // `prompt` rest, so the plain `Next:` line needs a non-prompt one.
-  const WORKFLOW = `import { changes, refuse } from "@pmelab/gtd/flows"
+  const WORKFLOW = `import { changes } from "@pmelab/gtd/flows"
 
 export default async ({ human }) => {
   await human("idle", "write NOTE.md to start a process")
   await human("working", "do the work described in NOTE.md")
   if (changes({ paths: "PLAN.md" }).some((c) => c.status === "added")) {
     await human("accepted", "plan accepted")
-  } else if (!changes({ paths: "REVIEW.md" }).some((c) => c.status === "modified")) {
-    refuse("expected a new PLAN.md or an edited REVIEW.md")
   }
 }
 `
@@ -694,13 +692,6 @@ export default async ({ human }) => {
     const { stdout, exitCode } = await run(repo, "next")
     expect(exitCode).toBe(0)
     expect(stdout).toContain("Next: → accepted")
-  })
-
-  it("a pending turn the flow would refuse previews as present-but-null, and plain says nothing would land", async () => {
-    const repo = await atWorking()
-    repo.writeFile("OTHER.md", "unrelated\n")
-    expect(await nextOf(repo)).toBeNull()
-    expect((await run(repo, "next")).stdout).toContain("Next: (nothing would land)")
   })
 
   it("a clean tree previews nothing", async () => {
@@ -879,7 +870,7 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
 })
 
 describe("gtd land — exit code does not name the post-land rest's owner", () => {
-  const WORKFLOW = `import { changes, refuse } from "@pmelab/gtd/flows"
+  const WORKFLOW = `import { changes } from "@pmelab/gtd/flows"
 
 export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
   await human("idle", "write NOTE.md to start a process")
@@ -888,7 +879,6 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
     await human("waiting", "confirm before continuing")
   } else {
     await run("checking", "run-checks")
-    refuse("checking accepts no turn")
   }
 })
 `
@@ -896,12 +886,6 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
   const atWorking = async (): Promise<InMemRepo> => {
     const repo = seed(WORKFLOW)
     await landTurn(repo, { "NOTE.md": "a note\n" })
-    return repo
-  }
-
-  const atChecking = async (): Promise<InMemRepo> => {
-    const repo = await atWorking()
-    await landTurn(repo, { "OUT.txt": "all green\n" })
     return repo
   }
 
@@ -923,26 +907,6 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
     const { stdout, exitCode } = await run(repo, "land")
     expect(exitCode).toBe(0)
     expect(stdout).toContain("working → waiting")
-  })
-
-  it("a refusal exits 1 and emits nothing", async () => {
-    const repo = await atChecking()
-    repo.writeFile("scratch.txt", "an unrelated pending change\n")
-    const before = repo.commitHistory().length
-    const { stdout, stderr, exitCode } = await run(repo, "land")
-    expect(exitCode).toBe(1)
-    expect(stdout).toBe("")
-    expect(stderr).toContain("checking accepts no turn")
-    expect(repo.commitHistory()).toHaveLength(before)
-  })
-
-  it("a refusal under --json stays stdout byte-empty (the error envelope is on stderr)", async () => {
-    const repo = await atChecking()
-    repo.writeFile("scratch.txt", "an unrelated pending change\n")
-    const { stdout, stderr, exitCode } = await run(repo, "land", "--json")
-    expect(exitCode).toBe(1)
-    expect(stdout).toBe("")
-    expect(stderr).toContain('"state":"error"')
   })
 })
 

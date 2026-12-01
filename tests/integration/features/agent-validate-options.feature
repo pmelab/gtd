@@ -193,4 +193,3 @@ Feature: agent() validate — steps in the validator, options and misuse
       | agent   | agent("sneaky", "no")         |
       | human   | human("sneaky", "no")         |
       | commit  | commit("sneaky", "feat: no")  |
-      | restart | restart()                     |

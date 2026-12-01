@@ -45,13 +45,11 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
         await agent("working", "do it")
-        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added"))
-          refuse("gtd land: no declared pattern matches — expected A DONE.md")
         await human("waiting", "confirm before continuing")
       })
       """
@@ -92,30 +90,6 @@ Feature: gtd land — the one landing verb, actorless
     When I run gtd land
     Then the exit code is 0
     And stdout contains "nothing to do at \"checking\""
-  @inmem
-  Scenario: a dirty no-match exits 1 authoring nothing
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { changes, refuse } from "@pmelab/gtd/flows"
-
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "write NOTE.md to start a process")
-        if (!changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
-          refuse("gtd land: no declared pattern matches — expected A NOTE.md")
-        await agent("working", "do it")
-      })
-      """
-    And a file "scratch.txt" with:
-      """
-      an unrelated pending change
-      """
-    And I record the commit count
-    When I run gtd land
-    Then the exit code is 1
-    And stderr contains "no declared pattern matches"
-    And the commit count is unchanged
-
   @inmem
   Scenario: gtd land human is a usage error — exit 2
     Given a test project
