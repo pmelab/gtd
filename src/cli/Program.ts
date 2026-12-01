@@ -1113,6 +1113,7 @@ const gatherBeatDocument = (
       cost: rest.cost.total,
       costByModel: rest.cost.byModel,
       approvals: rest.run.approvals,
+      env: rest.envDefaults,
     })
     return beatDocument(demand, status)
   })

@@ -8,15 +8,15 @@ Feature: "--param" pins parameters only
       import { agent, human, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
-      const envDefaults = { checker: "make check" }
+      const env = { checker: "make check" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
 
       export const working = workflow(async () => {
         await agent("working", "do the work")
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
       """
 
   Scenario: "--param" naming an environment setting is a usage error

@@ -15,7 +15,6 @@ import {
   agent,
   check,
   commit,
-  envSettings as env,
   human,
   judge,
   moveScript,
@@ -570,9 +569,9 @@ describe("testRepo", () => {
       default: workflow(
         async (): Promise<void> => {
           await agent("wake", "Wake up.")
-          await agent("greet", `Say ${env["greeting"]}, flag ${vars["flag_probe"]}.`)
+          await agent("greet", `Say {{env.greeting}}, flag ${vars["flag_probe"]}.`)
         },
-        { envDefaults: { greeting: "hi" }, params: { flag_probe: "0" } },
+        { env: { greeting: "hi" }, params: { flag_probe: "0" } },
       ),
     }
     const greet = async (repo: TestRepo): Promise<string> => {
@@ -580,14 +579,12 @@ describe("testRepo", () => {
       return rest.content
     }
 
-    it("changes a variable gtd sees from the next call on", async () => {
+    it("never lets a variable change what gtd prints: the prompt keeps its placeholder", async () => {
       const repo = testRepo({ workflow: greeter })
       repo.write("go", "\n")
-      expect(await greet(repo)).toContain("Say hi")
+      expect(await greet(repo)).toContain("Say {{env.greeting}}")
       repo.setEnv("GTD_GREETING", "hello")
-      expect((await repo.next()).content).toContain("Say hello")
-      repo.setEnv("GTD_GREETING", undefined)
-      expect((await repo.next()).content).toContain("Say hi")
+      expect((await repo.next()).content).toContain("Say {{env.greeting}}")
     })
 
     it("keeps the runner's GTD_FLAG_* out when ambient flags are off", async () => {

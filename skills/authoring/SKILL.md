@@ -18,14 +18,14 @@ attaches options). The `default` export is the ordinary start and is required.
 An export that is not a function fails the load, so never export a helper or a
 value (`export const testCommand = "npm test"`) — a helper function would be
 listed by `gtd start` as a workflow. Put helpers and values in imported modules.
-A workflow's options — `params` (parameters), `envDefaults` (environment
-settings), `summary`, `base` — go in `workflow(flow, { … })` never in file-level
-exports: exporting one of those names fails the load. `workflow()` returns a new
-function and leaves `flow` untouched, so an already-wrapped flow (one a library
-exports) can be wrapped again: `workflow(libraryFlow, { … })` — its options
-replace the library's, nothing is merged. Every step is a commit; gtd finds
-where a process rests by **replaying** the flow over the episode's commits, so
-the git history IS the state and nothing is stored anywhere else.
+A workflow's options — `params` (parameters), `env` (environment variables),
+`summary`, `base` — go in `workflow(flow, { … })` never in file-level exports:
+exporting one of those names fails the load. `workflow()` returns a new function
+and leaves `flow` untouched, so an already-wrapped flow (one a library exports)
+can be wrapped again: `workflow(libraryFlow, { … })` — its options replace the
+library's, nothing is merged. Every step is a commit; gtd finds where a process
+rests by **replaying** the flow over the episode's commits, so the git history
+IS the state and nothing is stored anywhere else.
 
 Your job is to produce or edit that module so it loads cleanly and does what the
 user wants. Driving a workflow once it exists is a separate concern — that is
@@ -103,12 +103,10 @@ left, never the live working tree): `read(path)`, `glob(pattern)`,
 per path, `status` one of `"added"`/`"modified"`/`"deleted"`, plus `paths` and
 `get(path)`), `sections(text)` (`## ` headings), `openQuestions(text)` (a `qa`
 document's unanswered questions), `params` (parameters, pinned at process start
-— safe to branch on), `envSettings` (environment settings, read live — only for
-prompt text, step options and `run()` bodies, never a branch) —
-`paramsOf(params)` types them by the declared names — `head()` (the commit the
-flow stands on) and `start()` (the process's diff base). State a flow needs
-across steps — a counter, the previous report, a review round's base — lives in
-local variables; replay rebuilds them.
+— safe to branch on), `paramsOf(params)` types them by the declared names —
+`head()` (the commit the flow stands on) and `start()` (the process's diff
+base). State a flow needs across steps — a counter, the previous report, a
+review round's base — lives in local variables; replay rebuilds them.
 
 Composition: `scope(name, fn)` prefixes step names (`build.fix`) and sets their
 **memory scope** (one scope = one agent conversation = one model/system — mixing
@@ -163,7 +161,7 @@ Branch on what the step left, not on who acted:
 ```ts
 await run(
   "check",
-  `${envSettings.testCommand} >.gtd/FEEDBACK.md 2>&1 && rm -f.gtd/FEEDBACK.md`,
+  "$GTD_TESTCOMMAND >.gtd/FEEDBACK.md 2>&1 && rm -f.gtd/FEEDBACK.md",
 )
 if (read(".gtd/FEEDBACK.md") !== undefined) {
   await agent("fix", "Fix what.gtd/FEEDBACK.md reports, then delete it.", {
@@ -181,11 +179,11 @@ certainly a bug.
 Flow code is replayed on every command, so it must reach the same steps every
 time it sees the same history. Only `run()` bodies are exempt: module top-level
 code and every local import are evaluated on every command too, so they read no
-`process.env`, clock, network or files either (a per-machine value is an
-`envDefaults` setting). A process records the config's hashes when it starts and
-warns whenever it differs. gtd does not read the source ahead of time: breaking
-a rule shows up when replay runs, as an error or, for nondeterminism, as a
-divergence later.
+`process.env`, clock, network or files either (a per-machine value is an `env`
+variable, read as `GTD_<NAME>` in scripts or `{{env.<name>}}` in prompts). A
+process records the config's hashes when it starts and warns whenever it
+differs. gtd does not read the source ahead of time: breaking a rule shows up
+when replay runs, as an error or, for nondeterminism, as a divergence later.
 
 - No IO or nondeterminism in flow code — no clock, randomness, environment,
   network or filesystem. Read the tree through the helpers; do IO inside a

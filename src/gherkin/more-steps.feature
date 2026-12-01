@@ -4,19 +4,19 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
   Background:
     Given a gtd config with:
       """
-      import { agent, check, envSettings, human, scope, params, workflow } from "@pmelab/gtd/flows"
+      import { agent, check, human, scope, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { title: "untitled" }
-      const envDefaults = { greeting: "hi" }
+      const env = { greeting: "hi" }
 
       export const tested = workflow(async () => {
         await scope({ name: "build", model: "smart" }, async () => {
           await agent("plan", "Plan.", { model: "smart" })
         })
         const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
-        await agent(green ? "ship" : "repair", `Say ${envSettings.greeting} to ${params.title}.`)
+        await agent(green ? "ship" : "repair", `Say {{env.greeting}} to ${params.title}.`)
         await human("done")
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
 
       export default tested
       """
@@ -37,7 +37,7 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
     And check step "test" passes
     When gtd starts workflow "tested" with "--param 'title=a calculator'"
     And the process is driven
-    Then the resting step's content contains "Say hi to a calculator."
+    Then the resting step's content contains "Say {{env.greeting}} to a calculator."
 
   Scenario: an agent step that changes nothing stalls
     Given step "build.plan" changes nothing
@@ -45,7 +45,7 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
     And the process is driven
     Then the process stalls at "build.plan"
 
-  Scenario: a passing check step goes on, and a variable changed mid-process is seen from then on
+  Scenario: a passing check step goes on, and a variable changed mid-process never changes what gtd prints
     Given step "build.plan" writes "PLAN.md" with:
       """
       add two numbers
@@ -54,9 +54,9 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
     When gtd starts workflow "tested"
     And the process is driven
     Then the process rests at "ship"
-    And the resting step's content contains "Say hi to untitled."
+    And the resting step's content contains "Say {{env.greeting}} to untitled."
     Given from now on the environment variable "GTD_GREETING" is "hello"
-    Then the resting step's content contains "Say hello to untitled."
+    Then the resting step's content contains "Say {{env.greeting}} to untitled."
 
   Scenario: a failing check step writes its report
     Given the environment variable "GTD_GREETING" is "hey"
@@ -72,7 +72,7 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
     And the process is driven
     Then the process rests at "repair"
     And ".gtd/FEEDBACK.md" contains "1 test failing"
-    And the resting step's content contains "Say hey to untitled."
+    And the resting step's content contains "Say {{env.greeting}} to untitled."
 
   Scenario: a check step scripted at a step that is no check refuses the drive
     Given check step "build.plan" passes

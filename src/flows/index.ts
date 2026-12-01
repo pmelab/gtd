@@ -13,8 +13,6 @@ export {
   agent,
   changes,
   changedRanges,
-  envSettings,
-  envSettingsOf,
   FLOWS_PROTOCOL,
   FlowsProtocolError,
   glob,

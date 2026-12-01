@@ -300,8 +300,8 @@ context; no engine, git or driver is involved.
 `installContext(context)` from `@pmelab/gtd/testkit` installs `context` for
 every `@pmelab/gtd/flows` call that follows, and `installContext(undefined)`
 removes it. A `FlowContext` answers the reads (`read`, `glob`, `changes`,
-`settings` as `vars`, `envSettings` as `env`, …) and receives each step as a
-`StepRequest`; implement only what the code under test touches.
+`settings` as `vars`, …) and receives each step as a `StepRequest`; implement
+only what the code under test touches.
 
 ```ts
 import assert from "node:assert/strict"

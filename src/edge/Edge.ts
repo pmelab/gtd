@@ -13,7 +13,6 @@ import {
   ConfigDiscovery,
   ConfigService,
   multilineSetting,
-  resolveVars,
   resolveStartVars,
   StartFlags,
   type ConfigFingerprint,
@@ -61,6 +60,7 @@ import {
   UNATTRIBUTED_MODEL,
   type ApprovalEntry,
   type ModelCost,
+  envRefs,
 } from "../wire/index.js"
 
 import { GTD_VERSION } from "../install/index.js"
@@ -628,12 +628,11 @@ const pendingTree = (
 /**
  * The one resolver of both setting kinds. Process settings: the recorded
  * (pinned) value wins per name, anything unrecorded resolves live — the
- * fallback for a process started before pinning existed. Environment settings
- * are always live. `startOverrides` are `--param` values, passed only while a
+ * fallback for a process started before pinning existed. `startOverrides` are `--param` values, passed only while a
  * process is being started.
  */
 const settingsFor = (
-  workflow: Pick<ResolvedWorkflow, "vars" | "env">,
+  workflow: Pick<ResolvedWorkflow, "vars">,
   pinnedVars: Readonly<Record<string, string>>,
   hostEnv: Readonly<Record<string, string | undefined>>,
   startOverrides: Readonly<Record<string, string>> = {},
@@ -641,13 +640,11 @@ const settingsFor = (
   startFlags: Readonly<Record<string, string>>,
 ): {
   readonly vars: Record<string, string>
-  readonly env: Record<string, string>
 } => ({
   vars: {
     ...resolveStartVars(workflow.vars, startFlags, startOverrides, hostEnv),
     ...pinnedVars,
   },
-  env: resolveVars(workflow.env, {}, hostEnv),
 })
 
 /** The workflow a run replays on: its pinned one, else the default. */
@@ -696,7 +693,6 @@ interface ReplaySetup {
   readonly def: WorkflowDefinition
   readonly run: ProcessRun
   readonly vars: Record<string, string>
-  readonly env: Record<string, string>
   readonly budget: number
   readonly repoFiles: RepoFilesOps
   /**
@@ -735,7 +731,6 @@ const replayFor = (
     flow: setup.def.flow,
     episode: { base: setup.base, commits: setup.episode },
     vars: setup.vars,
-    env: setup.env,
     start: setup.run.diffBase,
     startTree:
       setup.run.diffBase === EMPTY_TREE
@@ -957,7 +952,7 @@ interface Rest extends ResolvedRest {
   readonly trace: readonly ReachedStep[]
   readonly run: ProcessRun
   readonly vars: Record<string, string>
-  readonly env: Record<string, string>
+  readonly envDefaults: Readonly<Record<string, string>>
   readonly changes: readonly PendingChange[]
   readonly memory: string | undefined
   readonly memoryResumed: boolean
@@ -1000,13 +995,7 @@ const setupFor = (
     const resolved = yield* workflowOf(config, run)
     const def = resolved.def
     const startFlags = run.trace.length === 0 ? yield* StartFlags : {}
-    const { vars, env } = settingsFor(
-      resolved,
-      run.pinnedVars,
-      host.env,
-      startOverrides,
-      startFlags,
-    )
+    const { vars } = settingsFor(resolved, run.pinnedVars, host.env, startOverrides, startFlags)
     const budget = yield* Effect.try({
       try: () => judgeBudgetBytes(vars),
       catch: (e) => (e instanceof Error ? e : new Error(String(e))),
@@ -1043,14 +1032,13 @@ const setupFor = (
       def,
       run,
       vars,
-      env,
       budget,
       repoFiles,
       base,
       episode,
       pendingWorktree: () => (pendingMemo ??= repoFiles.worktreeSync()),
     }
-    return { resolved, def, vars, env, setup }
+    return { resolved, def, vars, setup }
   })
 
 const UNTRACKED_LIMIT = 1000
@@ -1097,7 +1085,7 @@ export const restAt = (
     const repoFiles = yield* RepoFiles
     const host = yield* Host
     const run = yield* computeProcessRun(git, config.workflow, ref)
-    const { resolved, def, vars, env, setup } = yield* setupFor(
+    const { resolved, def, vars, setup } = yield* setupFor(
       config,
       run,
       repoFiles,
@@ -1150,7 +1138,7 @@ export const restAt = (
       trace: reached.trace,
       run,
       vars,
-      env,
+      envDefaults: resolved.env,
       changes,
       memory: memory.key,
       memoryResumed: memory.resumed,
@@ -1294,7 +1282,7 @@ export const startRefusal = (
 > =>
   Effect.gen(function* () {
     const host = yield* Host
-    const { vars, env } = settingsFor(resolved, {}, host.env, startVars, yield* StartFlags)
+    const { vars } = settingsFor(resolved, {}, host.env, startVars, yield* StartFlags)
     const repoFiles = rest.setup.repoFiles
     const outcome = yield* Effect.promise(() =>
       replay({
@@ -1307,7 +1295,6 @@ export const startRefusal = (
           commits: [],
         },
         vars,
-        env,
         start: "",
         budgetBytes: rest.setup.budget,
       }),
@@ -1347,6 +1334,9 @@ const personEdit = (rest: Rest, file: string): string | undefined => {
   return personEditNote(file, read(parent), read(turn.hash))
 }
 
+/** Person-written text must never be checked or expanded as a reference: break `{{` so the driver leaves it alone. */
+const inert = (text: string): string => text.replaceAll("{{", "{\u200B{")
+
 /** A steering step's prompt opens with gtd's own rules and what the person last changed in the file. */
 const steeringPrompt = (rest: Rest): { readonly content: string; readonly original?: string } => {
   const def = rest.stepDef
@@ -1355,26 +1345,44 @@ const steeringPrompt = (rest: Rest): { readonly content: string; readonly origin
       ? { content: def.content }
       : { content: def.content, original: def.original }
   if (def.kind !== "prompt" || !isWidgetStep(def)) return plain
-  const lead = [steeringPreamble(def.file), personEdit(rest, def.file)]
-    .filter((part) => part !== undefined)
-    .join("\n\n")
+  const lead = inert(
+    [steeringPreamble(def.file), personEdit(rest, def.file)]
+      .filter((part) => part !== undefined)
+      .join("\n\n"),
+  )
   return def.original === undefined
     ? { content: `${lead}\n\n${def.content}` }
     : { content: def.content, original: `${lead}\n\n${def.original}` }
 }
 
-export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
-  Effect.succeed({
+/** Only flow-authored text is checked: the step's own content and original. */
+const unknownEnvRef = (rest: Rest) =>
+  [...envRefs(rest.stepDef.content), ...envRefs(rest.stepDef.original ?? "")].find(
+    (name) => !Object.hasOwn(rest.envDefaults, name),
+  )
+
+export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> => {
+  const prompt = steeringPrompt(rest)
+  const unknown = unknownEnvRef(rest)
+  if (unknown !== undefined) {
+    return Effect.fail(
+      new Error(
+        `gtd: config: step "${rest.state}" says {{env.${unknown}}}, which workflow "${rest.workflowName}" does not declare in its "env" option`,
+      ),
+    )
+  }
+  return Effect.succeed({
     state: rest.state,
     actor: rest.actor,
     kind: rest.stepDef.kind,
-    ...steeringPrompt(rest),
+    ...prompt,
     ...rest.hints,
     ...(rest.shipBlocked !== undefined ? { blocked: rest.shipBlocked } : {}),
     ...(rest.memory !== undefined ? { memory: rest.memory } : {}),
     memoryResumed: rest.memoryResumed,
     ...(rest.pin !== undefined ? { pin: rest.pin } : {}),
   })
+}
 
 /**
  * Derived, restart-proof stall detection: the tree is clean, HEAD is an empty
@@ -1977,10 +1985,7 @@ const humanCommitsOf = (
 const secondsOf = (run: ProcessRun, pick: (actor: string) => boolean): number =>
   run.durationEntries.filter((d) => pick(d.actor)).reduce((sum, d) => sum + d.seconds, 0)
 
-const summaryInput = (
-  run: ProcessRun,
-  settings: Pick<SummaryContext, "vars" | "env">,
-): SummaryContext => {
+const summaryInput = (run: ProcessRun, settings: Pick<SummaryContext, "vars">): SummaryContext => {
   const entryCommit = run.trace[0]!.hash
   const { total, byModel } = costTotals(run.costEntries)
   return {

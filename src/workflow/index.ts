@@ -15,7 +15,6 @@ export {
 } from "./discovery.js"
 export { formatDiagnostic } from "./Diagnostic.js"
 export {
-  resolveVars,
   ownFlagRefusal,
   resolveStartVars,
   StartFlags,
