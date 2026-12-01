@@ -11,7 +11,7 @@ Feature: steering steps — a validator can stop a steering step that keeps fail
       import { stop } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("plan", "write the plan", {
           file: ".gtd/PLAN.md",
           widgets: ["single-select"],

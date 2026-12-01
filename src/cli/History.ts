@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { historyTrail } from "../edge/index.js"
+import { historyTrail, type HistoryStep } from "../edge/index.js"
 import { combinedScript, fetchHistoryRefs } from "../emit/index.js"
 import { GitService, Narrator, PROCESS_HISTORY_PREFIX } from "../platform/index.js"
 import { parseCommitMessage } from "../replay/index.js"
@@ -99,6 +99,19 @@ export const runHistoryListCommand = (
     )
   })
 
+const stepLines = (step: HistoryStep): ReadonlyArray<string> => [
+  `${seven(step.hash)} ${step.subject}${step.label === undefined ? "" : ` [${step.label}]`}`,
+  ...(step.committed === undefined
+    ? []
+    : [
+        `  committed ${seven(step.committed.hash)}${step.committed.subject === undefined ? "" : ` ${step.committed.subject}`}`,
+      ]),
+  ...step.verdicts.map((v) => `  judge ${v.id} = ${v.answer} (p=${v.p})`),
+  ...(step.approval === undefined
+    ? []
+    : [`  approved ${step.approval.step} by ${step.approval.name} <${step.approval.email}>`]),
+]
+
 export const runHistoryShowCommand = (
   ref: string,
   json: JsonMode,
@@ -113,20 +126,7 @@ export const runHistoryShowCommand = (
       yield* (yield* Narrator).warn(trail.versionWarning)
     }
     const lines = [`${entry.ref} (branch ${entry.branch ?? "-"}, tip ${seven(entry.tip)})`]
-    for (const step of trail.steps) {
-      lines.push(`${seven(step.hash)} ${step.subject}`)
-      if (step.committed !== undefined) {
-        lines.push(
-          `  committed ${seven(step.committed.hash)}${step.committed.subject === undefined ? "" : ` ${step.committed.subject}`}`,
-        )
-      }
-      for (const v of step.verdicts) lines.push(`  judge ${v.id} = ${v.answer} (p=${v.p})`)
-      if (step.approval !== undefined) {
-        lines.push(
-          `  approved ${step.approval.step} by ${step.approval.name} <${step.approval.email}>`,
-        )
-      }
-    }
+    for (const step of trail.steps) lines.push(...stepLines(step))
     lines.push(`ended (${trail.ended})`)
     out.write(`${lines.join("\n")}\n`)
   })

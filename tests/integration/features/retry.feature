@@ -13,19 +13,19 @@ Feature: Retry redirection — a state's entry cap redirects at write time
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         let fixes = 0
         for (;;) {
           await run("checking", "npm test")
           if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) break
           if (fixes >= 1) {
-            await human("escalate", { message: "stuck" })
+            await human("escalate", "stuck")
             break
           }
           fixes++
           await agent("fixing", "fix it")
         }
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -62,19 +62,19 @@ Feature: Retry redirection — a state's entry cap redirects at write time
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         let fixes = 0
         for (;;) {
           await run("checking", "npm test")
           if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) break
           if (fixes >= 0) {
-            await human("escalate", { message: "stuck" })
+            await human("escalate", "stuck")
             break
           }
           fixes++
           await agent("fixing", "fix it")
         }
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:

@@ -3,8 +3,8 @@ Feature: workflow() makes an exported function a workflow
 
   Every export of gtd.config.ts except `config` is a workflow, named by its
   export. An export that is not a function fails the load. `workflow()`'s options are the keys a factory build returns
-  (`defaults`, `envDefaults`, `base`,
-  `summary`), checked the same way. The file-level exports of
+  (`defaults`, `envDefaults`, `base`),
+  checked the same way. The file-level exports of
   those names are gone: exporting one fails the load, naming the
   replacement.
 
@@ -110,5 +110,17 @@ Feature: workflow() makes an exported function a workflow
       | name        | target      | value                                 |
       | defaults    | params      | { ticket: "none" }                    |
       | envDefaults | env         | { testCommand: "npm test" }           |
-      | summary     | summary     | () => "summary"                       |
       | base        | base        | () => undefined                       |
+
+  Scenario: a file-level summary export fails the load as removed
+    Given a gtd config file at "gtd.config.ts" with:
+      """
+      export default async ({ human }) => {
+        await human("idle")
+      }
+
+      export const summary = () => "summary"
+      """
+    When I run gtd next
+    Then it fails
+    And stderr contains "summary: the \"summary\" export was removed — see docs/configuration.md#a-closing-prompt-from-landings"

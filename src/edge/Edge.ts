@@ -47,7 +47,6 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import type { SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
@@ -66,7 +65,7 @@ import {
 
 import { GTD_VERSION } from "../install/index.js"
 import { processHistoryRef, shippedRef } from "../platform/index.js"
-import { GTD_BRANCH_PREFIX, startBranchFor, userBranchOf } from "../step/index.js"
+import { startBranchFor, userBranchOf } from "../step/index.js"
 import { type Landing, type RepoSnapshot } from "../step/index.js"
 
 export { UNATTRIBUTED_MODEL }
@@ -517,21 +516,6 @@ const runAtTip = (
   })
 
 /**
- * The process HEAD closes or sits inside — `gtd summary`'s run. On `<b>`, where
- * a finished process leaves HEAD, it is the one `gtd/<b>`'s tip closes, while
- * `<b>` holds nothing since: its start, or its last ship.
- */
-export const summaryRun: Effect.Effect<ProcessRun, Error, ConfigRequirements> = Effect.gen(
-  function* () {
-    const git = yield* GitService
-    const def = (yield* (yield* ConfigService).load).workflow
-    const head = (yield* git.subjectHistory(1, 0))[0]
-    const left = head === undefined ? undefined : yield* leftProcessTip(git, head)
-    return yield* runAtTip(git, def, left ?? head)
-  },
-)
-
-/**
  * Whether `tip` contains the ship `commit`: git ancestry, since a ship landing
  * merges the ship. A ship an older gtd made links only through its `Gtd-Tip`
  * trailer or the `refs/gtd/shipped/` ref.
@@ -547,22 +531,6 @@ export const shipLinked = (
       parseCommitMessage(yield* git.lastCommitMessage(commit)).tip ??
       Option.getOrUndefined(yield* git.readRefOption(shippedRef(commit)))
     return legacy !== undefined && (yield* git.isAncestor(legacy, tip))
-  })
-
-const leftProcessTip = (
-  git: GitOperations,
-  head: { readonly hash: string; readonly subject: string },
-) =>
-  Effect.gen(function* () {
-    if (parseCommitMessage(head.subject).parsed !== undefined) return undefined
-    const current = yield* git.currentBranch()
-    if (Option.isNone(current) || userBranchOf(current.value) !== undefined) return undefined
-    const tip = yield* git.readRefOption(`refs/heads/${GTD_BRANCH_PREFIX}${current.value}`)
-    if (Option.isNone(tip)) return undefined
-    const message = yield* git.lastCommitMessage(tip.value)
-    if (parseCommitMessage(message).parsed?.to === undefined) return undefined
-    if (!(yield* shipLinked(git, head.hash, tip.value))) return undefined
-    return { hash: tip.value, subject: message.split("\n")[0]! }
   })
 
 // ── Trees ───────────────────────────────────────────────────────────────────
@@ -823,13 +791,12 @@ const shipDef = (common: StepCommon, request: RequestOf<"commit">): StepDef => (
 })
 
 const judgeDef = (common: StepCommon, request: RequestOf<"judge">, step: ReachedStep): StepDef => {
-  const message = request.options.message ?? DEFAULT_JUDGE_MESSAGE
+  const message = DEFAULT_JUDGE_MESSAGE
   return {
     ...common,
     kind: "message",
     content: step.truncated ? `${message}\n\n${TRUNCATION_NOTICE}` : message,
     ...optional("judge", judgeDocument(step)),
-    ...optional("judgeFile", request.options.judgeFile),
   }
 }
 
@@ -854,7 +821,7 @@ const messageDef = (
 ): StepDef => ({
   ...common,
   kind: "message",
-  content: request.options.message ?? request.options.label ?? step.name,
+  content: request.message ?? request.options.label ?? step.name,
   ...optional("acceptClean", request.options.approve === true || request.options.acceptClean),
   ...optional("approve", request.options.approve),
 })
@@ -923,7 +890,6 @@ export interface RestHints {
   readonly label?: string
   readonly file?: string
   readonly judge?: string
-  readonly judgeFile?: string
   readonly signal?: NonNullable<StepDef["signal"]>
   readonly system?: string
   readonly skills?: readonly string[]
@@ -934,7 +900,6 @@ const hintsOf = (def: StepDef): RestHints => ({
   ...optional("label", def.label),
   ...optional("file", def.file),
   ...optional("judge", def.judge),
-  ...optional("judgeFile", def.judgeFile),
   ...optional("signal", def.signal),
   ...optional("system", def.system),
   ...optional("skills", def.skills),
@@ -1976,59 +1941,14 @@ export const snapshotFromRest = (
     return snapshotOf(rest, yield* withBranchAndPush(decided))
   })
 
-// ── Summary ─────────────────────────────────────────────────────────────────
-
-interface SummaryResult {
-  readonly prompt: string | undefined
-}
-
-const humanCommitsOf = (
-  trace: ProcessRun["trace"],
-  entryCommit: string,
-): { hash: string; state: StateName }[] =>
-  trace
-    .filter((entry) => entry.actor === "human" && entry.hash !== entryCommit)
-    .map((entry) => ({ hash: entry.hash, state: entry.state }))
-
-const secondsOf = (run: ProcessRun, pick: (actor: string) => boolean): number =>
-  run.durationEntries.filter((d) => pick(d.actor)).reduce((sum, d) => sum + d.seconds, 0)
-
-const summaryInput = (run: ProcessRun, settings: Pick<SummaryContext, "vars">): SummaryContext => {
-  const entryCommit = run.trace[0]!.hash
-  const { total, byModel } = costTotals(run.costEntries)
-  return {
-    entryCommit,
-    processBase: run.startParentHash,
-    processTip: run.trace[run.trace.length - 1]!.hash,
-    humanCommits: humanCommitsOf(run.trace, entryCommit),
-    processCost: total,
-    processCostByModel: byModel,
-    processCheckSeconds: secondsOf(run, (actor) => actor === "check"),
-    processPromptSeconds: secondsOf(run, (actor) => actor !== "check"),
-    ...settings,
-  }
-}
-
-export const summaryFor = (
-  run: ProcessRun,
-): Effect.Effect<SummaryResult, Error, RestRequirements> =>
-  Effect.gen(function* () {
-    const config = yield* (yield* ConfigService).load
-    const host = yield* Host
-    const resolved = yield* workflowOf(config, run)
-    const summary = resolved.def.summary
-    if (summary === undefined || run.trace.length === 0) return { prompt: undefined }
-    return {
-      prompt: summary(summaryInput(run, settingsFor(resolved, run.pinnedVars, host.env, {}, {}))),
-    }
-  })
-
 export interface HistoryStep {
   readonly hash: string
   readonly subject: string
   readonly actor: string
   readonly from: StateName | undefined
   readonly to: StateName
+  /** The label declared on the step this commit completed, when it declares one. */
+  readonly label?: string
   readonly verdicts: readonly JudgeVerdict[]
   readonly approval?: ApprovalEntry
   /** The commit this commit step put on the user's branch; no `subject` when that commit is gone. */
@@ -2110,8 +2030,9 @@ const shippedOf = (
     return Option.isSome(subject) ? { hash: ship, subject: subject.value } : { hash: ship }
   })
 
-const historySteps = (git: GitOperations, run: ProcessRun) =>
+const historySteps = (git: GitOperations, run: ProcessRun, reached: readonly ReachedStep[]) =>
   Effect.gen(function* () {
+    const labels = new Map(reached.map((r) => [r.name, r.request.options.label]))
     const messages = new Map(run.episode.commits.map((c) => [c.hash, c.message]))
     const steps: HistoryStep[] = []
     for (const entry of run.trace) {
@@ -2122,6 +2043,7 @@ const historySteps = (git: GitOperations, run: ProcessRun) =>
         actor: entry.actor,
         from: message.parsed?.from,
         to: entry.state,
+        ...optional("label", labels.get(message.parsed?.from ?? "")),
         verdicts: message.judge,
         ...optional("approval", approvalEntryOf(entry.hash, message)[0]),
         ...optional("committed", yield* shippedOf(git, entry.hash, message)),
@@ -2153,7 +2075,7 @@ export const historyTrail = (tip: string): Effect.Effect<HistoryTrail, Error, Re
     })
     return {
       tip: hash,
-      steps: yield* historySteps(git, run),
+      steps: yield* historySteps(git, run, outcome.trace),
       ended: outcome.via,
       version: { recorded, running: GTD_VERSION },
       ...(versionWarning !== undefined ? { versionWarning } : {}),

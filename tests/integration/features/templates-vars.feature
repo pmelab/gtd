@@ -15,7 +15,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       const defaults = { reviewer: "alice" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", `Assigned reviewer: ${params.reviewer}`)
       }), { params: defaults })
       """
@@ -38,7 +38,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       const defaults = { reviewer: "alice" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", `Assigned reviewer: ${params.reviewer}`)
       }), { params: defaults })
       """
@@ -61,7 +61,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       import { params } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", `Brand new: ${params.brandNew}`)
       })
       """
@@ -85,7 +85,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       const defaults = { testCommand: "npm test" }
 
       export default workflow(async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("building", "build")
         await run("checking", `${params.testCommand} > .gtd/.check-output 2>&1`)
       }), { params: defaults })
@@ -116,7 +116,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       const defaults = { reviewModel: "opus" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await scope({ model: params.reviewModel }, () => agent("working", "do the work"))
       }), { params: defaults })
       """
@@ -157,7 +157,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       const env = { runner: "alice" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", `Runner: {{env.runner}}`)
       }), { env })
       """
@@ -177,7 +177,7 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
       const env = { runner: "bob" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", `Runner: {{env.runner}}`)
       }), { env })
       """

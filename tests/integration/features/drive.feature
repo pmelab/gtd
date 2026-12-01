@@ -12,9 +12,9 @@ Feature: gtd drive runs a process in a worktree
       import { workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("build", "Build it.")
-        await human("review", { message: "read the result", acceptClean: true })
+        await human("review", "read the result", { acceptClean: true })
       }))
       """
     And the drive file ".gtd/NEXT.md" holds:

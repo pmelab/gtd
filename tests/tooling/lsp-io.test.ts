@@ -17,7 +17,7 @@ const GTD_BIN = resolve(import.meta.dirname, "../../dist/gtd.bundle.mjs")
 const FILES = {
   "gtd.config.ts": [
     "export default async ({ human, scope }) => scope({}, async ({ agent }) => {",
-    '  await human("idle", { message: "go", file: ".gtd/PLAN.md" })',
+    '  await human("idle", "go", { file: ".gtd/PLAN.md" })',
     '  await agent("working", "work")',
     "})",
     "",

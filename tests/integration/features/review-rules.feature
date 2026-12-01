@@ -10,7 +10,7 @@ Feature: review rules live in the workflow kit, not in core
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("review", "write the review", { file: ".gtd/REVIEW.md", widgets: ["review-checklist"] })
         await human("done", "finished")
       })
@@ -40,7 +40,7 @@ Feature: review rules live in the workflow kit, not in core
       import { reviewPointers } from "@pmelab/gtd/workflow-kit"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("review", "write the review", {
           file: ".gtd/REVIEW.md",
           widgets: ["review-checklist"],
@@ -75,7 +75,7 @@ Feature: review rules live in the workflow kit, not in core
       import { reviewCoverage, reviewPointers } from "@pmelab/gtd/workflow-kit"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("review", "write the review", {
           file: ".gtd/REVIEW.md",
           widgets: ["review-checklist"],
@@ -107,7 +107,7 @@ Feature: review rules live in the workflow kit, not in core
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("review", "write the review", { file: ".gtd/REVIEW.md", coverage: true } as never)
       })
       """

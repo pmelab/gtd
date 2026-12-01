@@ -20,7 +20,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { start, workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async function feature({ human, scope }) { return scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "develop the note")
       }) })
 
@@ -78,7 +78,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "do it")
       })
 
@@ -125,7 +125,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -165,11 +165,11 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(async ({ human }) => {
-        await human("patching", { message: "patch" })
+        await human("patching", "patch")
       })
       """
     When I run gtd next
@@ -195,7 +195,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export const feature = async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const unwind = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -216,7 +216,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -228,7 +228,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     And "gtd.config.ts" is modified to:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     When I run gtd next
@@ -242,7 +242,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -256,7 +256,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("something-else", { message: "go" })
+        await human("something-else", "go")
       }
 
       export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -273,7 +273,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -313,12 +313,12 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
-        await human("idle", { message: "done?" })
+        await human("idle", "done?")
         await agent("verify", "Verify it.")
       }))
       """

@@ -170,7 +170,6 @@ export const load: Effect.Effect<
   const initial = yield* firstStep(loaded.default, headTree(yield* RepoFiles))
   const define = (entry: LoadedWorkflow): WorkflowDefinition => ({
     flow: entry.flow,
-    summary: entry.summary,
     initial,
   })
   const names = [...loaded.catalogue.keys()].sort()
@@ -249,7 +248,7 @@ interface LoadedFile {
 }
 
 /** A startable workflow, built from a `workflow()` call's options. */
-interface LoadedWorkflow extends Settings, Pick<WorkflowDefinition, "summary"> {
+interface LoadedWorkflow extends Settings {
   readonly flow: Flow
   readonly file: LoadedFile
 }
@@ -362,12 +361,6 @@ const stringRecord = (value: unknown, what: string): Readonly<Record<string, str
   return record as Readonly<Record<string, string>>
 }
 
-const optionalFunction = <T>(value: unknown, what: string): T | undefined => {
-  if (value === undefined) return undefined
-  if (typeof value !== "function") throw new Error(`${what} is not a function`)
-  return value as T
-}
-
 // What each file-level export of earlier versions became: an option of the
 // workflow it configured. Exporting one is a load error, never silently ignored.
 const RETIRED_EXPORTS: ReadonlySet<string> = new Set([
@@ -378,8 +371,8 @@ const RETIRED_EXPORTS: ReadonlySet<string> = new Set([
   "doors",
   "skills",
   "access",
-  "summary",
   "base",
+  "summary",
 ])
 
 /** Names that are never a workflow. */
@@ -402,7 +395,9 @@ const retiredExports = (exports: Record<string, unknown>, origin: string): Diagn
             ? `the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --param <name>=<value>\``
             : name === "skills" || name === "access"
               ? `the "${name}" export was removed — see docs/adr/0025-gtd-enforces-no-access-control.md`
-              : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${RENAMED_OPTION[name] ?? name} })\``,
+              : name === "summary"
+                ? `the "summary" export was removed — see docs/configuration.md#a-closing-prompt-from-landings`
+                : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${RENAMED_OPTION[name] ?? name} })\``,
     }))
 
 /** The rules every declared setting meets. */
@@ -803,14 +798,7 @@ const defaultExport = (exports: Record<string, unknown>): unknown => {
 const buildWorkflow = (name: string, value: unknown, file: LoadedFile): LoadedWorkflow =>
   checkedBuild(name, file, { ...markedOptions(value), flow: value as Flow })
 
-const BUILD_KEYS: ReadonlySet<string> = new Set([
-  "flow",
-  "params",
-  "required",
-  "checks",
-  "env",
-  "summary",
-])
+const BUILD_KEYS: ReadonlySet<string> = new Set(["flow", "params", "required", "checks", "env"])
 
 /** A `workflow()` call's options with its flow, held to one set of rules. */
 const checkedBuild = (
@@ -848,7 +836,6 @@ const checkedBuild = (
     required,
     checks,
     env,
-    summary: optionalFunction<flows.Summary>(build.summary, what("summary")),
   }
 }
 

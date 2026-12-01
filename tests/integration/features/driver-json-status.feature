@@ -24,7 +24,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await run("checking", "echo hi")
       }
       """
@@ -46,7 +46,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -68,7 +68,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -86,7 +86,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await run("checking", "echo hi")
       }
       """
@@ -108,7 +108,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         for (;;) {
           await agent("working", "...")
           if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) break
@@ -116,7 +116,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
             refuse("working must add DONE.md or edit .gtd/FEEDBACK.md")
           await agent("fixing", "...")
         }
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -152,10 +152,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "...")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -182,10 +182,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "...")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -210,7 +210,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await scope({ model: "smart" }, () => agent("working", "do the work described in NOTE.md"))
       })
       """
@@ -233,7 +233,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -256,7 +256,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await scope({ system: "You are a careful senior engineer." }, () =>
           agent("working", "do the work described in NOTE.md"),
         )
@@ -284,7 +284,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -307,7 +307,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await scope({ system: "You are a careful senior engineer." }, () =>
           agent("working", "do the work described in NOTE.md"),
         )
@@ -328,7 +328,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -351,7 +351,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -368,7 +368,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md", { label: "Doing the work" })
       })
       """
@@ -391,7 +391,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -416,10 +416,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "...")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -447,7 +447,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md", { file: ".gtd/PLAN.md" })
       })
       """
@@ -470,7 +470,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -492,7 +492,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/TODO.md to start a process", file: ".gtd/TODO.md" })
+        await human("idle", "write .gtd/TODO.md to start a process", { file: ".gtd/TODO.md" })
         await agent("working", "do the work described in .gtd/TODO.md")
       })
       """
@@ -516,11 +516,11 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         for (;;) {
-          await human("gate", { message: routes, acceptClean: true })
+          await human("gate", routes, { acceptClean: true })
           if (changes().length === 0) break
           await agent("revise", "revise")
         }
-        await human("accept", { message: "accept" })
+        await human("accept", "accept")
       })
       """
     When I run gtd next
@@ -537,7 +537,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -550,7 +550,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
       })
       """
@@ -566,7 +566,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, run }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         do {
           await run("checking", "echo hi")
         } while (!changes({ paths: "OUT.txt" }).some((c) => c.status === "added"))
@@ -588,7 +588,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await run("checking", "echo hi")
       }
       """

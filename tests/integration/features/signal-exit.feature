@@ -21,7 +21,7 @@ Feature: A signal death reports the promised exit status and leaves nothing half
       import { read } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
       })
       """
@@ -45,7 +45,7 @@ Feature: A signal death reports the promised exit status and leaves nothing half
       import { read } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
       })
       """
@@ -69,7 +69,7 @@ Feature: A signal death reports the promised exit status and leaves nothing half
       import { read } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
       })
       """

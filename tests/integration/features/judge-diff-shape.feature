@@ -13,7 +13,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
           changes: changes(),
@@ -50,7 +50,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
           changes: changes(),
@@ -105,7 +105,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
           changes: changes(),
@@ -150,7 +150,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       const defaults = { judgeShapeMinP: "0.95" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
           changes: changes(),
@@ -195,7 +195,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
           changes: changes(),
@@ -259,7 +259,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       import { agent, human, judgeDiffShape, changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, judgment } = await judgeDiffShape("shape", {
           changes: changes(),
@@ -310,7 +310,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       import { judgeDiffShape } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("naive", "write the naive version")
         const { choice, unreadable } = await judgeDiffShape("shape", {
           changes: [{ path: "vendor/big.bin", status: "modified", before: undefined, after: "x" }],

@@ -15,14 +15,14 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
       const leaf = ({ scope }) => scope("inner", ({ agent }) => agent("work", "do the work"))
 
       const mid = async (steps) => {
-        await steps.human("gate", { message: "approve?" })
+        await steps.human("gate", "approve?")
         await leaf(steps)
       }
 
       export default async ({ human, scope }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await scope("nested", mid)
-        await human("done", { message: "done" })
+        await human("done", "done")
       }
       """
     And a file "NOTE.md" with:
@@ -60,11 +60,11 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
       import { check } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         let fixes = 0
         while (!(await check("check", "npm test", ".gtd/FEEDBACK.md"))) {
           if (++fixes > 2) {
-            await human("stuck", { message: "too many fixes" })
+            await human("stuck", "too many fixes")
             return
           }
           await agent("fix", "fix it")
@@ -123,9 +123,9 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("reviewing", "review it", { file: ".gtd/REVIEW.md" })
-        await human("await-review", { message: "read the review", file: ".gtd/REVIEW.md" })
+        await human("await-review", "read the review", { file: ".gtd/REVIEW.md" })
       })
       """
     And a file "NOTE.md" with:

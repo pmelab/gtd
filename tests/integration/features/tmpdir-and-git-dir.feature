@@ -18,7 +18,7 @@ Feature: Honoring $TMPDIR and $GIT_DIR — gtd assumes nothing about /tmp or <cw
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write a change to start a process" })
+        await human("idle", "write a change to start a process")
         await agent("working", "develop the change")
       })
       """

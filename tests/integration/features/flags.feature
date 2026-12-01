@@ -10,7 +10,7 @@ Feature: GTD_FLAG_* variables belong to feature flags, not to settings
       const defaults = { flag_beta: "off" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", "do the work")
       }), { params: defaults })
 

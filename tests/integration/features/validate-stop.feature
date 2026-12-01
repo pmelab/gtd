@@ -8,7 +8,7 @@ Feature: validators — attempt, stop and human steps
       import { stop } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         const turn = await agent("work", "write src/a.ts", {
           validate: async ({ attempt }) => attempt >= 2 ? stop("giving up after " + attempt) : "try again",
         })
@@ -44,9 +44,8 @@ Feature: validators — attempt, stop and human steps
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
-        await human("review", {
-          message: "write REVIEW.md",
+        await human("idle", "write NOTE.md to start a process")
+        await human("review", "write REVIEW.md", {
           validate: async ({ changes }) =>
             changes.get("REVIEW.md")?.after?.includes("ok") ? undefined : "REVIEW.md must say ok",
         })

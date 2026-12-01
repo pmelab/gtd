@@ -61,7 +61,6 @@ interface AgentCommon {
 export type AgentOptions = SteeringOptions & AgentCommon
 
 interface HumanCommon {
-  readonly message?: string | undefined
   /** Runs after each landed turn; errors it returns rest at `<step>#<n>`, shown as the message. */
   readonly validate?: Validate | undefined
   /**
@@ -171,10 +170,6 @@ export type JudgeSpec<Q extends readonly JudgeQuestionInput[] = readonly JudgeQu
       readonly questions: Q
       /** What the judge sees. The `judgeBudgetBytes` budget is split evenly across the keys; a value over its share keeps its end. */
       readonly evidence: Readonly<Record<string, string>>
-      /** The human-facing message a driver unaware of judge gates shows. */
-      readonly message?: string | undefined
-      /** The repository file this judgment is about — `gtd next --json`'s `judgeFile`. Not a steering file. */
-      readonly judgeFile?: string | undefined
     }
 
 /** One recorded answer. A `noul`'s boolean reads as `"yes"`/`"no"`, a `score` as its decimal string. */
@@ -237,6 +232,7 @@ export type StepRequest =
   | {
       readonly kind: "human"
       readonly name: string
+      readonly message?: string
       readonly options: HumanOptions
     }
   | {
@@ -261,11 +257,7 @@ export type StepRequest =
       readonly name: string
       readonly questions: readonly JudgeQuestion[]
       readonly evidence: Readonly<Record<string, string>>
-      readonly options: SteeringCommon &
-        NoSteeringFile & {
-          readonly message?: string | undefined
-          readonly judgeFile?: string | undefined
-        }
+      readonly options: SteeringCommon & NoSteeringFile
     }
   | { readonly kind: "restart" }
 
@@ -589,12 +581,9 @@ const settle = async (
   }
 }
 
-// `Omit` over a union collapses it; this keeps each member's own rules.
-type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-
 export interface Human {
-  /** `message` is what the person sees, so `options` take none. */
-  (name: string, message: string, options?: OmitEach<HumanOptions, "message">): Promise<TurnResult>
+  /** `message` is what the person sees; it is positional only. */
+  (name: string, message: string, options?: HumanOptions): Promise<TurnResult>
   (name: string, options?: HumanOptions): Promise<TurnResult>
   /** Derived name. */
   (options?: HumanOptions): Promise<TurnResult>
@@ -604,28 +593,29 @@ export interface Human {
 export const human: Human = async (
   first?: string | HumanOptions,
   messageOrOptions?: string | HumanOptions,
-  options?: OmitEach<HumanOptions, "message">,
+  options?: HumanOptions,
 ): Promise<TurnResult> => {
   const literal = typeof first === "string"
   const name = literal ? first : deriveName("human", human)
   if (!literal) messageOrOptions = first
   noValidatorStep("human", name)
   const context = ctx()
-  const resolved: HumanOptions =
-    typeof messageOrOptions === "string"
-      ? { ...options, message: messageOrOptions }
-      : (messageOrOptions ?? {})
+  const message = typeof messageOrOptions === "string" ? messageOrOptions : undefined
+  const resolved = (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {}
   const { validate } = resolved
   const base = typeof validate === "function" ? context.head() : ""
-  const result = turnOf(await context.step({ kind: "human", name, options: resolved }))
+  const result = turnOf(
+    await context.step({
+      kind: "human",
+      name,
+      ...(message === undefined ? {} : { message }),
+      options: resolved,
+    }),
+  )
   if (typeof validate !== "function") return result
   return settle(name, validate, base, result, async (errors) =>
     turnOf(
-      await context.step({
-        kind: "human",
-        name,
-        options: { ...resolved, message: errors.join("\n") },
-      }),
+      await context.step({ kind: "human", name, message: errors.join("\n"), options: resolved }),
     ),
   )
 }
@@ -1016,8 +1006,6 @@ export interface WorkflowOptions {
   readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
   /** Environment variables this workflow names, with defaults: scripts read `GTD_<NAME>`, prompts say `{{env.<name>}}`. */
   readonly env?: Readonly<Record<string, string>> | undefined
-  /** `gtd summary`'s prompt for this workflow. */
-  readonly summary?: Summary | undefined
 }
 
 /**
@@ -1039,26 +1027,3 @@ export const markedOptions = (value: unknown): Readonly<Record<string, unknown>>
   typeof value === "function" && MARKED in value
     ? (value as unknown as Record<symbol, Readonly<Record<string, unknown>>>)[MARKED]
     : undefined
-
-export interface SummaryContext {
-  readonly entryCommit: string
-  readonly processBase: string
-  readonly processTip: string
-  readonly humanCommits: readonly {
-    readonly hash: string
-    readonly state: string
-  }[]
-  readonly processCost: number
-  readonly processCostByModel: readonly {
-    readonly model: string
-    readonly cost: number
-  }[]
-  /** Seconds recorded by `gtd land --duration` on check turns. */
-  readonly processCheckSeconds: number
-  /** Seconds recorded by `gtd land --duration` on every other turn. */
-  readonly processPromptSeconds: number
-  readonly vars: Readonly<Record<string, string>>
-}
-
-/** `gtd summary`'s prompt — a workflow's optional `summary` option. */
-export type Summary = (context: SummaryContext) => string

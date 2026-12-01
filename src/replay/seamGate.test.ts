@@ -42,7 +42,7 @@ describe("seamGate", () => {
   it("lists every stray in order, marks only the unreadable, names gtd land and gtd abandon", async () => {
     const rest = await restOf(shape("refactor-first", ["a.ts", "b/c.ts", "z.bin"], ["b/c.ts"]))
     if (rest.request.kind !== "human") throw new Error("expected a human step")
-    const message = rest.request.options.message ?? ""
+    const message = rest.request.message ?? ""
     const lines = message.split("\n")
     const strays = lines.filter((line) => line.startsWith("- "))
     expect(strays).toEqual(["- a.ts", "- b/c.ts (unreadable — not judged)", "- z.bin"])
@@ -53,9 +53,7 @@ describe("seamGate", () => {
   it("quotes a stray path with a control character", async () => {
     const rest = await restOf(shape("refactor-first", ["a\nb", "c\u001b[2K"]))
     if (rest.request.kind !== "human") throw new Error("expected a human step")
-    const strays = (rest.request.options.message ?? "")
-      .split("\n")
-      .filter((line) => line.startsWith("- "))
+    const strays = (rest.request.message ?? "").split("\n").filter((line) => line.startsWith("- "))
     expect(strays).toEqual(['- "a\\nb"', '- "c\\u001b[2K"'])
   })
 })

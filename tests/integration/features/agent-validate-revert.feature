@@ -8,7 +8,7 @@ Feature: validator form revertErrors
       import { revertErrors } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("work", "undo the edit", {
           validate: async () => [revertErrors([{ path: "src/x.ts", status: "modified", before: "export const x = 1\n" }], "abc1234")].filter((e) => e !== undefined),
         })

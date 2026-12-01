@@ -19,10 +19,10 @@ An export that is not a function fails the load, so never export a helper or a
 value (`export const testCommand = "npm test"`) — a helper function would be
 listed by `gtd start` as a workflow. Put helpers and values in imported modules.
 A workflow's options — `params` (parameters), `env` (environment variables),
-`summary`, `base` — go in `workflow(flow, { … })` never in file-level exports:
-exporting one of those names fails the load. `workflow()` returns a new function
-and leaves `flow` untouched, so an already-wrapped flow (one a library exports)
-can be wrapped again: `workflow(libraryFlow, { … })` — its options replace the
+`base` — go in `workflow(flow, { … })` never in file-level exports: exporting
+one of those names fails the load. `workflow()` returns a new function and
+leaves `flow` untouched, so an already-wrapped flow (one a library exports) can
+be wrapped again: `workflow(libraryFlow, { … })` — its options replace the
 library's, nothing is merged. Every step is a commit; gtd finds where a process
 rests by **replaying** the flow over the episode's commits, so the git history
 IS the state and nothing is stored anywhere else.

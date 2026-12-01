@@ -1,6 +1,5 @@
 export {
   currentRun,
-  summaryRun,
   restAt,
   currentRest,
   lastSignalFingerprint,
@@ -16,6 +15,6 @@ export {
   shipLinked,
   previewLanding,
   snapshotFromRest,
-  summaryFor,
   historyTrail,
+  type HistoryStep,
 } from "./Edge.js"

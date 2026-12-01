@@ -11,7 +11,7 @@ Feature: commit() squashes the process onto the user's branch
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ commit, human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
         const shipped = (await commit("shipping", "feat: a thing")).shipped
         await agent(shipped === undefined ? "unshipped" : "shipped", "report")

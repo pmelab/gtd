@@ -94,7 +94,6 @@ loads — an unknown key fails the load:
 - `required` and `checks` — parameters `gtd start` refuses to leave empty, and
   the check a value must pass: the allowed values, or `"number"`
 - `env` — the workflow's [environment variables](#settings), with defaults
-- `summary` — the prompt `gtd summary` prints (see [Summary](#summary))
 
 A plain default export takes none of them: wrap it in `workflow(flow, options)`
 to give it any. Earlier versions read these as file-level exports
@@ -107,7 +106,7 @@ gtd: config:
 ```
 
 `@pmelab/gtd/flows` types the options: `WorkflowOptions` as a whole, and
-`Steering`, `SkillsExport`, `AccessExport` and `Summary` one by one.
+`Steering`, `SkillsExport` and `AccessExport` one by one.
 
 gtd resolves every `@pmelab/gtd/*` subpath but the testkit's (see
 [Entrypoints](https://github.com/pmelab/gtd/blob/main/README.md#entrypoints)),
@@ -215,7 +214,6 @@ Every step takes an options object; all keys are optional.
 | `label`       | all                  | Display name shown by `gtd next` and viewers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `file`        | `agent`, `human`     | The step's [steering file](./steering.md), a repository path under `.gtd/`. On an agent step it makes the step a steering step: gtd checks the turn itself.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `widgets`     | `agent`, with `file` | The widget kinds the steering file may hold: `"single-select"`, `"multi-select"`, `"boolean"`, `"review-checklist"` (static content is always allowed). Another kind sends the turn back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `message`     | `human`, `judge`     | The text shown to the person at this rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `judgeFile`   | `judge`              | The repository file the judgment is about, which a person may want to open at this rest. Not a steering file: gtd neither checks nor rewrites it. `gtd next --json` reports it as `judgeFile`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `model`       | `agent`              | An opaque model hint passed through to the agent adapter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `system`      | `agent`              | A system prompt passed through to the agent adapter — a full replacement for the harness's own, not an addition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -525,12 +523,11 @@ on the commit it points at.
 The format changes only when one of those encodings does, independently of gtd's
 own version. A gtd reads its current format and, after a change, at least the
 one before it. A history containing a gtd commit in a format this gtd does not
-read is refused by every command that reads it — `gtd abandon`, `gtd restore`
-and `gtd summary` included — before anything acts on it: exit `1`, naming the
-commit, the format it found and the format it reads, never reported as a
-divergence. Run a gtd release that reads that format to continue the process. A
-commit gtd did not write (its subject does not start with `gtd`) is never read
-for a format.
+read is refused by every command that reads it — `gtd abandon` and `gtd restore`
+included — before anything acts on it: exit `1`, naming the commit, the format
+it found and the format it reads, never reported as a divergence. Run a gtd
+release that reads that format to continue the process. A commit gtd did not
+write (its subject does not start with `gtd`) is never read for a format.
 
 ### Config purity
 
@@ -596,13 +593,32 @@ exempt — it may do anything. Everything else follows
   `{{env.<name>}}` the workflow does not declare is an error when the process
   reaches that step.
 
-### Summary
+### A closing prompt from landings
 
-A workflow's `summary` option sets the prompt `gtd summary` prints: a function
-receiving
-`{ entryCommit, processBase, processTip, humanCommits, processCost, processCostByModel, processCheckSeconds, processPromptSeconds, vars, env }`
-and returning a string. `humanCommits` lists every human-authored commit of the
-process as `{ hash, state }`. Without `summary`, `gtd summary` refuses.
+gtd has no closing-message command. A flow that wants one collects what it needs
+from the step results and landings, then hands it to the last agent turn:
+
+```ts
+export default workflow(async ({ human, scope }) =>
+  scope({}, async ({ agent, run }) => {
+    const idle = await human("idle", "What should change?")
+    const built = await agent("building", "Build it.")
+    const checked = await run("check", "npm test")
+    const spent = [idle, built, checked].reduce(
+      (sum, r) => sum + (r.landing.cost ?? 0),
+      0,
+    )
+    await agent(
+      "closing",
+      `Write the closing message for ${idle.landing.commit}..${built.landing.commit}.
+` +
+        `Changed: ${built.changes.map((c) => c.path).join(", ")}
+` +
+        `Checks exited ${checked.exit}. Tokens spent: ${spent}.`,
+    )
+  }),
+)
+```
 
 Authoring a workflow with a coding agent? `skills/authoring/SKILL.md` is the
 agent-facing guide.
@@ -690,10 +706,10 @@ A workflow declaring one name in both `params` and `env` fails to load. All load
 failures exit **1** and write to **stderr**, never stdout.
 
 gtd requires a repository with **at least one commit** before any state command
-(`land`, `start`, `next`, `abandon`, `restore`, `repin`, `summary`) will run —
-there is no workflow state to derive from an empty history. `gtd lsp`, and
-`gtd check` are unaffected, since none of them needs a process history
-(`gtd lsp` then serves no file).
+(`land`, `start`, `next`, `abandon`, `restore`, `repin`) will run — there is no
+workflow state to derive from an empty history. `gtd lsp`, and `gtd check` are
+unaffected, since none of them needs a process history (`gtd lsp` then serves no
+file).
 
 ## Judge settings
 

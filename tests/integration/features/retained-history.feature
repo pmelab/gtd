@@ -17,7 +17,7 @@ Feature: gtd restore — undo an abandon by hard-resetting to the retained tip
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "develop the note")
         await agent("reviewing", "review it")
       })

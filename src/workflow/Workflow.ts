@@ -1,4 +1,4 @@
-import type { Flow, Summary } from "../flows/index.js"
+import type { Flow } from "../flows/index.js"
 import type { Actor, ContentKind, StateName } from "../wire/index.js"
 
 export type { Actor, ContentKind, StateName }
@@ -25,7 +25,6 @@ export interface StepDef {
   readonly system?: string
   readonly skills?: readonly string[]
   readonly judge?: string
-  readonly judgeFile?: string
   readonly requireProgress?: boolean
   readonly answerGate?: boolean
   readonly requireRevert?: boolean
@@ -40,13 +39,11 @@ export interface StepDef {
 }
 
 /**
- * The loaded workflow module: its default export is the flow, and `summary`
- * is the optional named export the engine reads. Every other
+ * The loaded workflow module: its default export is the flow. Every other
  * export is the module's own business — helpers other workflows import.
  */
 export interface WorkflowDefinition {
   readonly flow: Flow
-  readonly summary?: Summary | undefined
   /** The flow's first step on an ordinary start — where a finished episode waits. */
   readonly initial: StateName
 }

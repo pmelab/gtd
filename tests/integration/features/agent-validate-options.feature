@@ -6,7 +6,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", {
           validate: async ({ changes }) => {
             await run("lint", "echo lint-report > .lint-report")
@@ -46,7 +46,7 @@ Feature: agent() validate — steps in the validator, options and misuse
       import { restart } from "@pmelab/gtd/flows"
 
       export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", {
           validate: async ({ changes }) =>
             changes.get("src/a.ts")?.after?.includes("ok") ? [] : ["needs ok", "really"],
@@ -83,7 +83,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", {
           validate: async ({ changes }) => {
             await run("fmt", "fmt src")
@@ -138,7 +138,7 @@ Feature: agent() validate — steps in the validator, options and misuse
       import { restart } from "@pmelab/gtd/flows"
 
       export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", <options>)
         await human("done", "finished")
       })
@@ -163,7 +163,7 @@ Feature: agent() validate — steps in the validator, options and misuse
       import { restart } from "@pmelab/gtd/flows"
 
       export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", {
           validate: async () => {
             await <call>

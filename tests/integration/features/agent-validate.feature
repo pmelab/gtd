@@ -11,7 +11,7 @@ Feature: agent() validate — a validator's errors retry the turn
         changes.get("src/a.ts")?.after?.includes("ok") ? undefined : "src/a.ts must contain ok"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", { validate: errorsOf })
         await human("done", "finished")
       })

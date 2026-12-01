@@ -228,8 +228,6 @@ export const judgeDiffShape = async (
       ),
       strayContent: strayContent(strayChanges),
     },
-    message:
-      "Judging the diff shape: answer it with `gtd judge answer`, or land with a clean tree (which takes refactor-first).",
     label: "Judging the diff shape",
   } as const
   const judgment = await judge(given ?? deriveName("judgeDiffShape", judgeDiffShape), spec)
@@ -274,6 +272,5 @@ export const seamGate = async (
   const shape = typeof first === "string" ? second! : first
   if (shape.choice !== "refactor-first") return
   const name = typeof first === "string" ? first : deriveName("seamGate", seamGate)
-  const gate = { message: seamReport(shape), approve: true }
-  await human(name, gate)
+  await human(name, seamReport(shape), { approve: true })
 }

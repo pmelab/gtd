@@ -13,7 +13,7 @@ export type ContentKind = "script" | "prompt" | "message" | "commit"
 /** What a pin or unpin beat does to the pin; a driver may do it its own way instead of running the script. */
 export type PinMark = "add" | "remove"
 
-/** One model's summed token cost — the shape `gtd summary`'s template iterates as `it.processCostByModel`, and `gtd next --json`'s `costByModel` entries. */
+/** One model's summed token cost — the shape of `gtd next --json`'s `costByModel` entries. */
 export interface ModelCost {
   readonly model: string
   readonly cost: number
@@ -44,7 +44,6 @@ export interface RenderedDemandSource {
   readonly memory?: string
   readonly file?: string
   readonly judge?: string
-  readonly judgeFile?: string
   readonly pin?: PinMark
   /** A wait step's accepted kinds and timeout. */
   readonly signal?: SignalWait

@@ -13,7 +13,7 @@ Feature: a process runs on gtd/<branch> and keeps its history ref
       import { workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async function work({ human, scope }) { return scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       }) })
 

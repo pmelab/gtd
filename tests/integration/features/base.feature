@@ -4,7 +4,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
   the `base` the resting step names, or the process's diff base when it
   names none. It exists so an external
   tool (a diff, a PR tool, another agent) can be pointed at the range under
-  review; gtd never reads the result back. Shaped exactly like `summary`:
+  review; gtd never reads the result back. Shaped like `next`:
   one `Rest` resolved, nothing written. It refuses (exit 1) when no process
   is underway — the only case where the hash would name a range that
   corresponds to no review.
@@ -17,20 +17,18 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       import { changes, head, refuse, start } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         let base = start()
         for (;;) {
           await agent("building", "build it", { base })
-          await human("awaiting-review", {
+          await human("awaiting-review", "leave FEEDBACK.md for changes, or touch SIGNOFF.md to sign off", {
             label: "Awaiting your review",
-            message: "leave FEEDBACK.md for changes, or touch SIGNOFF.md to sign off",
             base,
           })
           base = head()
-          await human("deciding", {
+          await human("deciding", "sign off (clean tree) or send back for changes", {
             base,
             acceptClean: true,
-            message: "sign off (clean tree) or send back for changes",
           })
           if (changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) continue
           if (changes().length === 0) return
@@ -142,7 +140,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """
@@ -159,14 +157,14 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       import { changes, workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
       })
 
       export const review = workflow(async function review({ human, run, scope }) {
         const base = (await run("merge-base", "git merge-base HEAD main")).output.trim()
         const files = changes({ since: base }).map((c) => c.path)
         await scope({}, ({ agent }) => agent("reviewing", `review ${files.join(" and ")} into REVIEW.md`, { base }))
-        await human("await-review", { message: "read REVIEW.md", base })
+        await human("await-review", "read REVIEW.md", { base })
       })
       """
     And I mark the current commit as "boundary"
@@ -214,7 +212,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """
@@ -238,7 +236,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """

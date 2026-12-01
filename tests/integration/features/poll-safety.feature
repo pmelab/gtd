@@ -22,9 +22,9 @@ Feature: Reads are safe to poll — a settled rest answers identically and mutat
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "develop the note")
-        await human("waiting", { message: "answer the open question" })
+        await human("waiting", "answer the open question")
       })
 
       export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -59,9 +59,9 @@ Feature: Reads are safe to poll — a settled rest answers identically and mutat
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "develop the note")
-        await human("waiting", { message: "answer the open question" })
+        await human("waiting", "answer the open question")
       })
 
       export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -105,9 +105,9 @@ Feature: Reads are safe to poll — a settled rest answers identically and mutat
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "develop the note")
-        await human("waiting", { message: "answer the open question" })
+        await human("waiting", "answer the open question")
       })
 
       export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {

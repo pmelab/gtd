@@ -18,7 +18,7 @@ Feature: gtd bundle — the pin of the current workflow
       import { message } from "./lib/message.js"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message })
+        await human("idle", message)
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
       })
       """
