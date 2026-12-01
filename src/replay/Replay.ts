@@ -12,7 +12,6 @@ import {
   type RunResult,
   type Landing,
 } from "../flows/internal.js"
-import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
 import { flowWidgets } from "./FlowWidgets.js"
 import { globMatches, PIN_PATH, runLogPath, RUN_LOG_PREFIX, SIGNAL_PATH } from "../wire/index.js"
@@ -302,19 +301,11 @@ export const setAsideBy = (
  * Pure over its input: the same episode always yields the same outcome, and
  * the only reads are through `TreeView`s.
  */
-const STEERING_OPTIONS = ["file", "label", "base", "noHooks"]
+const STEERING_OPTIONS = ["file", "schema", "label", "noHooks"]
 // The option keys each step accepts. A gtd.config.ts is evaluated without a
 // type check, so a misspelt key would otherwise be silently ignored.
 const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
-  agent: new Set([
-    ...STEERING_OPTIONS,
-    "model",
-    "system",
-    "skills",
-    "validate",
-    "correction",
-    "widgets",
-  ]),
+  agent: new Set([...STEERING_OPTIONS, "model", "system", "skills", "validate", "correction"]),
   human: new Set([...STEERING_OPTIONS, "validate"]),
   run: new Set(["label", "base", "noHooks"]),
   commit: new Set(["label", "base"]),
@@ -343,37 +334,6 @@ const unknownOptions = (step: ReachedStep): string | undefined => {
   if (unknown.length === 0) return undefined
   return `gtd: step "${step.name}": unknown key(s) ${unknown.join(", ")} in ${step.kind}() options`
 }
-
-const WIDGET_KINDS = new Set([
-  "review-checklist",
-  "single-select",
-  "multi-select",
-  "boolean",
-  "static",
-])
-
-const isWidgetList = (value: unknown): boolean =>
-  Array.isArray(value) && value.every((kind) => WIDGET_KINDS.has(kind as string))
-
-const widgetShapeFault = (widgets: unknown): string | undefined =>
-  widgets !== undefined && !isWidgetList(widgets)
-    ? `widgets must list widget kinds (${[...WIDGET_KINDS].join(", ")}) in agent() options`
-    : undefined
-
-// `widgets` narrows what a steering file may hold; with no file it means nothing.
-const widgetOptionsFault = (step: ReachedStep): string | undefined => {
-  if (step.request.kind !== "agent") return undefined
-  const { widgets, file } = step.request.options
-  if (widgets === undefined) return undefined
-  const fault =
-    file === undefined ? "widgets requires file in agent() options" : widgetShapeFault(widgets)
-  return fault === undefined ? undefined : `gtd: step "${step.name}": ${fault}`
-}
-
-const coverageFault = (step: ReachedStep): string | undefined =>
-  step.request.kind === "agent" && "coverage" in step.request.options
-    ? `gtd: step "${step.name}": the coverage option is gone from agent() options — add reviewCoverage(file, base) from @pmelab/gtd/workflow-kit to validate instead`
-    : undefined
 
 // The pin and the run logs are the engine's, not the process's: flow code never
 // sees them, so a pin commit is an empty diff replay can step over.
@@ -603,7 +563,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         step,
       )
     }
-    const error = coverageFault(step) ?? unknownOptions(step) ?? widgetOptionsFault(step)
+    const error = unknownOptions(step)
     return error === undefined ? undefined : { kind: "failed", message: error }
   }
 
@@ -800,12 +760,9 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     glob: (pattern) => position.tree.paths().filter((path) => globMatches(path, pattern)),
     changes: changesIn,
     matches: globMatches,
-    sections,
-    sectionBodies,
     widgets: flowWidgets,
     lineRanges: changedRanges,
-    steeringFindings: (file, options) =>
-      steeringStepFindings(file, position.tree.read(file), options),
+    steeringFindings: (file) => steeringStepFindings(file, position.tree.read(file)),
     vars: input.vars,
     start: () => input.start,
     // At the rest, trailing attempts sit above the last step commit: the head a

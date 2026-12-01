@@ -1033,15 +1033,18 @@ describe("runCommand — refuses in a repository with no commits", () => {
 describe("gtd base — prints the review anchor hash", () => {
   // Each round's review window starts at the commit that entered `deciding`;
   // FEEDBACK.md sends the process round again, a clean accept finishes it.
-  const BASE_WORKFLOW = `import { changes, head, start } from "@pmelab/gtd/flows"
+  const BASE_WORKFLOW = `import { changes, head, many, reviewChecklist, section, start, steeringFile } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", "hi")
   let base = start()
   for (;;) {
-    await agent("working", "go", { base })
+    await agent("working", "go")
     base = head()
-    await human("deciding", "decide", { base })
+    const file = steeringFile(".gtd/REVIEW.md", {
+      sections: [section("Review", many(reviewChecklist({ since: base })))],
+    })
+    await human("deciding", "decide", { file })
     if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) return
   }
 })
@@ -1088,19 +1091,21 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
     expect(stdout).toBe(`${decidingHash}\n`)
   })
 
-  it("on a second, incremental round prints the previous round's boundary, not the process start", async () => {
-    const repo = await atDeciding()
-    const firstDecidingHash = repo.commitHistory().at(-1)!.hash
-    await landTurn(repo, { "FEEDBACK.md": "please change this\n" })
+  it("at a step with no review schema prints the process start", async () => {
+    const repo = seed(BASE_WORKFLOW)
+    const startHash = repo.commitHistory().at(-1)!.hash
+    await landTurn(repo, { "NOTE.md": "a note\n" })
+    await landTurn(repo, { "WORK.md": "done\n" })
+    await landTurn(repo, { "FEEDBACK.md": "please change this\n", ".gtd/REVIEW.md": "## Review\n" })
 
     const { exitCode, stdout } = await run(repo, "base")
     expect(exitCode).toBe(0)
-    expect(stdout).toBe(`${firstDecidingHash}\n`)
+    expect(stdout).toBe(`${startHash}\n`)
   })
 
   it("refuses once the process has closed and HEAD rests at the initial step again", async () => {
     const repo = await atDeciding()
-    await landTurn(repo)
+    await landTurn(repo, { ".gtd/REVIEW.md": "## Review\n" })
     expect(repo.lastCommitSubject("gtd/main")).toBe("gtd(check): gtd:unpin → idle")
 
     const { exitCode, stdout, stderr } = await run(repo, "base")
@@ -1469,5 +1474,64 @@ describe("runCommand — the repository-root guard's messages", () => {
     expect(message).toBe(
       "gtd: run gtd from the repository root — cd /repo (the current directory is /repo/my sub)",
     )
+  })
+})
+
+describe("steering schema", () => {
+  const PLAN = `import { many, section, singleSelect, steeringFile } from "@pmelab/gtd/flows"
+
+const plan = steeringFile(".gtd/PLAN.md", {
+  sections: [section("Plan"), section("Questions", many(singleSelect()))],
+})
+
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+  await human("idle", "hi")
+  await agent("planning", "write the plan", { file: plan })
+  await human("reviewing", "review the plan", { file: plan })
+})
+`
+  const GOOD = "## Plan\n\nDo it.\n\n## Questions\n\n### 🔘 Which?\n\n- [ ] A\n- [ ] B\n"
+  const next = async (repo: InMemRepo): Promise<Record<string, unknown>> =>
+    JSON.parse((await run(repo, "next", "--json")).stdout) as Record<string, unknown>
+
+  it("tells the agent the structure its file must have", async () => {
+    const repo = seed(PLAN)
+    await landTurn(repo, { "NOTE.md": "a note\n" })
+    const content = (await next(repo)).content as string
+    expect(content).toContain(".gtd/PLAN.md must have exactly these sections")
+    expect(content).toContain("- ## Questions\n  - any number of 🔘 single select")
+  })
+
+  it("sends an agent turn with an edited heading back to retry", async () => {
+    const repo = seed(PLAN)
+    await landTurn(repo, { "NOTE.md": "a note\n" })
+    await landTurn(repo, {
+      ".gtd/PLAN.md": GOOD.replace("## Plan", "## The plan"),
+    })
+    const after = await next(repo)
+    expect(after.state).toBe("planning")
+    expect(after.content).toContain('missing section "Plan"')
+  })
+
+  it("shows a person the parts a gate file lacks", async () => {
+    const repo = seed(PLAN)
+    await landTurn(repo, { "NOTE.md": "a note\n" })
+    await landTurn(repo, { ".gtd/PLAN.md": GOOD })
+    expect((await next(repo)).state).toBe("reviewing")
+    repo.writeFile(".gtd/PLAN.md", GOOD.replace("## Plan", "## The plan"))
+    const content = (await next(repo)).content as string
+    expect(content).toContain("Missing in .gtd/PLAN.md:")
+    expect(content).toContain('- missing section "Plan"')
+  })
+
+  it("sends a human edit that breaks the schema back to the gate", async () => {
+    const repo = seed(PLAN)
+    await landTurn(repo, { "NOTE.md": "a note\n" })
+    await landTurn(repo, { ".gtd/PLAN.md": GOOD })
+    repo.writeFile(".gtd/PLAN.md", GOOD.replace("## Questions", "## Queries"))
+    await landAndApply(repo)
+    const after = await next(repo)
+    expect(after.state).toBe("reviewing")
+    expect(after.content).toContain('missing section "Questions"')
   })
 })

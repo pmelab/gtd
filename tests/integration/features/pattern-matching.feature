@@ -4,8 +4,7 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
   A flow branches on what a landing changed with `changes()` — each path's
   status and its content before and after — optionally filtered by a glob
   (`*` stays within one path segment, `**` crosses them). Branches are plain code, so
-  the first one that matches in code order wins; a landing no branch
-  explains is refused with `refuse(message)`. A clean landing completes a
+  the first one that matches in code order wins. A clean landing completes a
   human gate only when it declares `acceptClean` — otherwise it is a silent
   no-op. Each scenario declares a minimal `gtd.config.ts` isolating one
   concern so the helper under test is the only thing that could make it pass

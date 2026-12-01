@@ -74,9 +74,8 @@ workflow that fails to load breaks every gtd command in the repository.
   exported `checkScript`, `revertScript`, `restoreScript`, `removeScript`,
   `moveScript` and `quote` do that for the common cases. **A run's outcome is
   what it leaves in the tree** — read it back with `changes()` and `read()`.
-- `judge` takes
-  `{ questions, evidence, message?, label?, file?, mode?, base? }`. Questions
-  are
+- `judge` takes `{ questions, evidence, message?, label?, file?, mode? }`.
+  Questions are
   `{ id, primitive: "noul" | "yesno" | "choice" | "score", instructions, criteria }`
   (`yesno` is `noul`); `evidence` is an object of strings, the
   `judgeBudgetBytes` var split evenly across its keys. It resolves to `answers`
@@ -89,8 +88,9 @@ workflow that fails to load breaks every gtd command in the repository.
   dirty tree at a human step), `message`, `script`, `prompt`, `stalled`. Every
   step you add must fit one of them; there is no sixth.
 
-Options (all optional): `label`, `file` (a `.gtd/` path), `mode` (needs `file`;
-`qa`, `review`, `findings`, or a `config.modes` name), `message` (human/judge),
+Options (all optional): `label`, `file` (a `.gtd/` path or a
+`steeringFile(path, { sections })` schema), `mode` (needs `file`; `qa`,
+`review`, `findings`, or a `config.modes` name), `message` (human/judge),
 `model`, `system` (agent), `validate` (agent, human), `base` (the commit the
 step reviews since — what `gtd base` prints). The types reject the combinations
 replay refuses.
@@ -99,12 +99,13 @@ Helpers — pure reads of the commit replay stands on (the tree the last step
 left, never the live working tree): `read(path)`, `glob(pattern)`,
 `changes(glob?)` (what the last step changed: `{ path, status, before, after }`
 per path, `status` one of `"added"`/`"modified"`/`"deleted"`, plus `paths` and
-`get(path)`), `sections(text)` (`## ` headings), `openQuestions(text)` (a `qa`
-document's unanswered questions), `params` (parameters, pinned at process start
-— safe to branch on), `paramsOf(params)` types them by the declared names —
-`head()` (the commit the flow stands on) and `start()` (the process's diff
-base). State a flow needs across steps — a counter, the previous report, a
-review round's base — lives in local variables; replay rebuilds them.
+`get(path)`), `read(schema)` (a steering file as a typed document),
+`openQuestions(text)` (a `qa` document's unanswered questions), `params`
+(parameters, pinned at process start — safe to branch on), `paramsOf(params)`
+types them by the declared names — `head()` (the commit the flow stands on) and
+`start()` (the process's diff base). State a flow needs across steps — a
+counter, the previous report, a review round's base — lives in local variables;
+replay rebuilds them.
 
 Composition: `scope(name, fn)` prefixes step names (`build.fix`) and sets their
 **memory scope** (one `scope()` call = one agent conversation); `fn` receives
@@ -119,11 +120,11 @@ To reject a turn, give the step a `validate` that returns errors.
 `revertErrors(edited, base)` among its ready-made validators, and
 `check(name, command, report)` runs a command as a `run` step.
 `@pmelab/gtd/workflow-kit` adds larger building blocks (`healthy`, `qualityLap`,
-`review`, `reviewPointers`, `reviewCoverage`, …; see its reference,
-`docs/workflow-kit.md`). A review step passes them to `validate:`; core only
-checks the 🔍 format, and `changedRanges(changes)` gives the changed line
-ranges. `sections`, `threads` and `openQuestions` throw outside a replay;
-`@pmelab/gtd/steering` exports pure copies under the same names.
+`review`, …; see its reference, `docs/workflow-kit.md`). A review step passes
+them to `validate:`; core only checks the 🔍 format, and
+`changedRanges(changes)` gives the changed line ranges. `sections`, `threads`
+and `openQuestions` throw outside a replay; `@pmelab/gtd/steering` exports pure
+copies under the same names.
 
 ## Names, commits and history
 

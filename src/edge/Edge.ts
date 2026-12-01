@@ -43,12 +43,14 @@ import {
   LEGACY_PIN_STATES,
   type PinChange,
   PIN_STATES,
+  flowWidgets,
   type ReachedStep,
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
+import { describeSchema, schemaFindings } from "../flows/internal.js"
 import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
 import {
   judgeJson,
@@ -750,7 +752,7 @@ const DEFAULT_JUDGE_MESSAGE =
 const optional = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
   (value === undefined ? {} : { [key]: value }) as { [P in K]?: V }
 
-type StepCommon = Pick<StepDef, "actor" | "label" | "file" | "noHooks">
+type StepCommon = Pick<StepDef, "actor" | "label" | "file" | "schema" | "noHooks">
 
 const commonOf = (step: ReachedStep): StepCommon => {
   const options = step.request.options
@@ -758,6 +760,7 @@ const commonOf = (step: ReachedStep): StepCommon => {
     actor: step.actor,
     ...optional("label", options.label),
     ...optional("file", options.file),
+    ...optional("schema", "schema" in options ? options.schema : undefined),
     ...optional("noHooks", options.noHooks),
   }
 }
@@ -1280,9 +1283,13 @@ export const startRefusal = (
     return { refusal: `workflow "${resolved.name}" cannot start — ${why}` }
   })
 
-/** The review window's diff base at the rest. */
-export const reviewBaseFor = (rest: Rest): string =>
-  rest.step.request.options.base ?? rest.run.diffBase
+/** The resting step's review `since`, else the process's start. */
+export const reviewBaseFor = (rest: Rest): string => {
+  const options = rest.step.request.options
+  const schema = "schema" in options ? options.schema : undefined
+  const since = schema?.sections.flatMap((s) => s.parts).find((p) => p.since !== undefined)?.since
+  return since ?? rest.run.diffBase
+}
 
 // ── Rendering ───────────────────────────────────────────────────────────────
 
@@ -1321,7 +1328,11 @@ const steeringPrompt = (rest: Rest): { readonly content: string; readonly origin
       : { content: def.content, original: def.original }
   if (def.kind !== "prompt" || !isWidgetStep(def)) return plain
   const lead = inert(
-    [steeringPreamble(def.file), personEdit(rest, def.file)]
+    [
+      steeringPreamble(def.file),
+      def.schema === undefined ? undefined : describeSchema(def.schema),
+      personEdit(rest, def.file),
+    ]
       .filter((part) => part !== undefined)
       .join("\n\n"),
   )
@@ -1336,8 +1347,19 @@ const unknownEnvRef = (rest: Rest) =>
     (name) => !Object.hasOwn(rest.envDefaults, name),
   )
 
+/** What a human gate on a schema file still lacks, appended to the gate's message. */
+const missingParts = (rest: Rest, content: string): string => {
+  const def = rest.stepDef
+  if (rest.actor !== "human" || def.schema === undefined || def.file === undefined) return content
+  const text = rest.setup.repoFiles.readSync(def.file)
+  const findings = schemaFindings(def.schema, text === undefined ? [] : flowWidgets(text))
+  if (findings.length === 0) return content
+  return `${content}\n\nMissing in ${def.file}:\n${findings.map((f) => `- ${f}`).join("\n")}`
+}
+
 export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> => {
-  const prompt = steeringPrompt(rest)
+  const steering = steeringPrompt(rest)
+  const prompt = { ...steering, content: missingParts(rest, steering.content) }
   const unknown = unknownEnvRef(rest)
   if (unknown !== undefined) {
     return Effect.fail(

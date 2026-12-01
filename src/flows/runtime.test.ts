@@ -90,7 +90,9 @@ describe("agent()", () => {
     void (() => agent("a", "p", { system: "s" }))
     // @ts-expect-error a conversation's identity is the scope's
     void (() => agent("a", "p", { skills: ["x"] }))
-    expectTypeOf(agent).toBeCallableWith("a", "p", { validate: async () => undefined })
+    expectTypeOf(agent).toBeCallableWith("a", "p", {
+      validate: async () => undefined,
+    })
   })
 
   it("refuses a model at runtime too", async () => {
@@ -138,12 +140,11 @@ describe("judge()", () => {
     criteria: "yes or no",
   } as const
 
-  it("hands a yesno question on as noul, and passes base through", async () => {
+  it("hands a yesno question on as noul", async () => {
     const requests = recording({ answers: {}, truncated: [] })
     await judge("judging", {
       questions: [{ ...question, primitive: "yesno" }],
       evidence: { a: "b" },
-      base: "abc",
       label: "Judging",
     })
     expect(requests).toEqual([
@@ -152,7 +153,7 @@ describe("judge()", () => {
         name: "judging",
         questions: [{ ...question, primitive: "noul" }],
         evidence: { a: "b" },
-        options: { base: "abc", label: "Judging" },
+        options: { label: "Judging" },
       },
     ])
   })
@@ -250,7 +251,6 @@ describe("step options", () => {
     expectTypeOf<{ file: ".gtd/A.md" }>().toMatchTypeOf<RunOptions>()
     expectTypeOf<{
       file: ".gtd/A.md"
-      widgets: ["boolean"]
     }>().toMatchTypeOf<AgentOptions>()
     // @ts-expect-error -- acceptClean and approve are gone
     expectTypeOf<{ approve: true }>().toMatchTypeOf<HumanOptions>()

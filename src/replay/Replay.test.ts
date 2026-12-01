@@ -797,12 +797,9 @@ describe("human() options", () => {
   })
 
   it.each([
-    [{ widgets: ["boolean"] }, "widgets requires file in agent() options"],
-    [{ file: ".gtd/A.md", widgets: ["select"] }, "widgets must list widget kinds"],
-    [
-      { file: ".gtd/A.md", coverage: true },
-      "add reviewCoverage(file, base) from @pmelab/gtd/workflow-kit",
-    ],
+    [{ file: ".gtd/A.md", widgets: ["boolean"] }, "unknown key(s) widgets"],
+    [{ file: ".gtd/A.md", coverage: true }, "unknown key(s) coverage"],
+    [{ base: "abc" }, "unknown key(s) base"],
   ])("refuses agent options %j", async (options, message) => {
     const flow = ({ scope }: RootSteps) =>
       scope({}, ({ agent }) => agent("gate", "p", options as never))
@@ -1034,7 +1031,12 @@ describe("replay: a step's landing", () => {
       })
     await replayOf(flow, h)
     return seen.turns as {
-      landing: { commit: string; author: string; cost?: number; seconds?: number }
+      landing: {
+        commit: string
+        author: string
+        cost?: number
+        seconds?: number
+      }
     }[]
   }
   const trailed = (from: string, to: string, extra: string[]) =>
@@ -1048,7 +1050,12 @@ describe("replay: a step's landing", () => {
       )
       .raw(trailed("gate", "check", []), { a: "2" })
     const [work, gate] = await sums(h)
-    expect(work!.landing).toEqual({ commit: hashOf(1), author: "agent", cost: 2, seconds: 12 })
+    expect(work!.landing).toEqual({
+      commit: hashOf(1),
+      author: "agent",
+      cost: 2,
+      seconds: 12,
+    })
     expect(gate!.landing).toEqual({ commit: hashOf(2), author: "human" })
     const total = [work, gate].reduce((sum, t) => sum + (t!.landing.cost ?? 0), 0)
     expect(total).toBe(2)
@@ -1064,7 +1071,9 @@ describe("replay: a step's landing", () => {
 
   it("adds the turn's changes to an agent result", async () => {
     const h = new History().raw(trailed("work", "gate", []), { "f.txt": "x" })
-    const [work] = (await sums(h)) as unknown as { changes: { paths: string[] } }[]
+    const [work] = (await sums(h)) as unknown as {
+      changes: { paths: string[] }
+    }[]
     expect(work!.changes.paths).toContain("f.txt")
   })
 })

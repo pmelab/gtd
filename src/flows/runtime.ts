@@ -4,19 +4,25 @@
 // a user's `gtd.config.ts` brings along and the copy bundled into the
 // gtd binary drive the same replay.
 
+import {
+  documentOf,
+  isSchema,
+  schemaFindings,
+  type Schema,
+  type SteeringDocument,
+} from "./schema.js"
+
 interface SteeringCommon {
   /** Display name for drivers and viewers. */
   readonly label?: string | undefined
-  /** The commit this step reviews changes since — what `gtd base` prints while it rests here. */
-  readonly base?: string | undefined
   /** Land this step with no git hooks: its commit runs with `--no-verify`. */
   readonly noHooks?: boolean | undefined
 }
 
 /** A step's steering file, read as widgets. */
 type SteeringFile = {
-  /** The steering file — a repository path under `.gtd/`. */
-  readonly file?: string | undefined
+  /** The steering file: a `steeringFile(path, …)` schema gtd validates every turn against, or a repository path under `.gtd/`. */
+  readonly file?: Schema | string | undefined
 }
 
 /** A steering-file declaration shared by the steps that rest on one. */
@@ -51,8 +57,6 @@ export type ValidateResult = string | readonly string[] | Stop | undefined
 type Validate = (turn: ValidateTurn) => Promise<ValidateResult>
 
 interface AgentCommon {
-  /** With `file`: the widget kinds the steering file may hold. Static content is always allowed. */
-  readonly widgets?: readonly WidgetKind[] | undefined
   readonly validate?: Validate | undefined
   /** The retry's `content`, instead of the default lead-in plus the errors. */
   readonly correction?: ((errors: readonly string[]) => string) | undefined
@@ -198,7 +202,23 @@ export interface ScopeOptions {
 }
 
 /** What the engine hands an agent step: its own options plus its scope's conversation identity. */
-export type AgentRequestOptions = AgentOptions & Pick<ScopeOptions, "model" | "system" | "skills">
+export type AgentRequestOptions = Resolved<AgentOptions> &
+  Pick<ScopeOptions, "model" | "system" | "skills">
+
+/** A step's options as the engine receives them: `file` is the path, the schema (if any) beside it. */
+type Resolved<O> = O extends unknown
+  ? Omit<O, "file"> & {
+      readonly file?: string | undefined
+      readonly schema?: Schema | undefined
+    }
+  : never
+
+const resolved = <O extends { readonly file?: Schema | string | undefined }>(
+  options: O,
+): Resolved<O> =>
+  (isSchema(options.file)
+    ? { ...options, file: options.file.steeringFile, schema: options.file }
+    : options) as unknown as Resolved<O>
 
 export type StepRequest =
   | {
@@ -213,7 +233,7 @@ export type StepRequest =
       readonly kind: "human"
       readonly name: string
       readonly message?: string
-      readonly options: HumanOptions
+      readonly options: Resolved<HumanOptions>
     }
   | {
       readonly kind: "run"
@@ -250,8 +270,6 @@ export interface FlowContext {
   /** The changes from `since` (default: the last step's start) to `to` (default: the tree replay stands on), content read on demand. Throws when a hash names no commit on the branch. */
   readonly changes: (range: { readonly since?: string; readonly to?: string }) => readonly Change[]
   readonly matches: (path: string, pattern: string) => boolean
-  readonly sections: (text: string) => readonly string[]
-  readonly sectionBodies: (text: string) => readonly Section[]
   readonly widgets: (text: string) => readonly Widget[]
   /** Absent on an engine older than `changedRanges`. */
   readonly lineRanges?: (
@@ -259,7 +277,7 @@ export interface FlowContext {
     after: string,
   ) => readonly { readonly start: number; readonly end: number }[]
   /** Everything a steering step's turn must still fix in `file`, as `file:line: message` lines. */
-  readonly steeringFindings: (file: string, options: SteeringCheck) => readonly string[]
+  readonly steeringFindings: (file: string) => readonly string[]
   readonly vars: Readonly<Record<string, string>>
   readonly head: () => string
   readonly start: () => string
@@ -394,36 +412,68 @@ const errorList = (result: ValidateResult): readonly string[] =>
         ? result.stop
         : result
 
+/** The schema's findings for the file as it stands, with the review ranges checked against `since`. */
+const schemaErrors = (
+  schema: Schema | undefined,
+  options: { readonly ranges: boolean } = { ranges: true },
+): readonly string[] => {
+  if (schema === undefined) return []
+  const text = ctx().read(schema.steeringFile)
+  if (text === undefined) return []
+  const ranges = options.ranges
+    ? (since: string) => changedRanges(ctx().changes({ since }))
+    : undefined
+  return schemaFindings(schema, ctx().widgets(text), ranges).map(
+    (finding) => `${schema.steeringFile}: ${finding}`,
+  )
+}
+
+/** Puts `errors` in front of the workflow's own verdict; `stop` stays a stop. */
+const withErrors = async (
+  validate: Validate | undefined,
+  given: ValidateTurn,
+  errors: readonly string[],
+): Promise<ValidateResult> => {
+  const turn: ValidateTurn = {
+    attempt: given.attempt,
+    get changes() {
+      return given.changes
+    },
+    steering: errors,
+  }
+  const verdict = validate === undefined ? undefined : await validate(turn)
+  if (isStop(verdict)) return verdict
+  return [...errors, ...errorList(verdict)]
+}
+
 /**
  * A steering step's own validator, in front of the workflow's: the file must
- * exist and hold valid widgets, and the turn may change nothing else.
+ * exist and hold valid widgets that fit its schema, and the turn may change
+ * nothing else.
  */
-const withSteeringCheck = (options: AgentOptions): AgentOptions["validate"] => {
-  const { file, validate } = options
+const withSteeringCheck = (options: Resolved<AgentOptions>): Resolved<AgentOptions>["validate"] => {
+  const { file, validate, schema } = options
   if (file === undefined) return validate
   return async (given) => {
     const others = given.changes.paths.filter((path) => path !== file)
     const errors = [
-      ...ctx().steeringFindings(file, {
-        widgets: options.widgets,
-      }),
+      ...ctx().steeringFindings(file),
+      ...schemaErrors(schema),
       ...(others.length === 0
         ? []
         : [
             `this step writes only ${file}; undo your changes to ${others.join(", ")} — say what should change in ${file} instead`,
           ]),
     ]
-    const turn: ValidateTurn = {
-      attempt: given.attempt,
-      get changes() {
-        return given.changes
-      },
-      steering: errors,
-    }
-    const verdict = validate === undefined ? undefined : await validate(turn)
-    if (isStop(verdict)) return verdict
-    return [...errors, ...errorList(verdict)]
+    return withErrors(validate, given, errors)
   }
+}
+
+/** A person's turn on a schema file: the schema's findings retry at the gate. */
+const withSchemaCheck = (options: Resolved<HumanOptions>): Resolved<HumanOptions>["validate"] => {
+  const { validate, schema } = options
+  if (schema === undefined) return validate
+  return async (given) => withErrors(validate, given, schemaErrors(schema, { ranges: false }))
 }
 
 const refuseScopeOptions = (name: string, options: object): void => {
@@ -484,7 +534,9 @@ export const agent: Agent = async (
   second?: string | AgentOptions,
   third: AgentOptions = {},
 ): Promise<TurnResult> => {
-  const { name, prompt, options } = agentArgs(first, second, third)
+  const args = agentArgs(first, second, third)
+  const { name, prompt } = args
+  const options = resolved(args.options)
   noValidatorStep("agent", name)
   refuseScopeOptions(name, options)
   const context = ctx()
@@ -579,21 +631,27 @@ export const human: Human = async (
   noValidatorStep("human", name)
   const context = ctx()
   const message = typeof messageOrOptions === "string" ? messageOrOptions : undefined
-  const resolved = (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {}
-  const { validate } = resolved
+  const given = (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {}
+  const opts = resolved(given)
+  const validate = withSchemaCheck(opts)
   const base = typeof validate === "function" ? context.head() : ""
   const result = turnOf(
     await context.step({
       kind: "human",
       name,
       ...(message === undefined ? {} : { message }),
-      options: resolved,
+      options: opts,
     }),
   )
   if (typeof validate !== "function") return result
   return settle(name, validate, base, result, async (errors) =>
     turnOf(
-      await context.step({ kind: "human", name, message: errors.join("\n"), options: resolved }),
+      await context.step({
+        kind: "human",
+        name,
+        message: errors.join("\n"),
+        options: opts,
+      }),
     ),
   )
 }
@@ -766,7 +824,14 @@ export const rootSteps: RootSteps = (({ agent: _agent, ...root }) => root)(steps
 
 // ── Reads of the commit replay stands on ────────────────────────────────────
 
-export const read = (path: string): string | undefined => ctx().read(path)
+export function read(schema: Schema): SteeringDocument | undefined
+export function read(path: string): string | undefined
+/** A file's text, or a schema's file as a typed document; `undefined` when it does not exist. */
+export function read(target: string | Schema): string | SteeringDocument | undefined {
+  if (!isSchema(target)) return ctx().read(target)
+  const text = ctx().read(target.steeringFile)
+  return text === undefined ? undefined : documentOf(target, ctx().widgets(text))
+}
 
 /** Every path in the tree matching `pattern` (`*` stays within a segment, `**` crosses them). */
 export const glob = (pattern: string): readonly string[] => ctx().glob(pattern)
@@ -867,20 +932,6 @@ export const paramsOf = <D extends Readonly<Record<string, string>>>(
   _declared: D,
 ): Settings<keyof D & string> => params as Settings<keyof D & string>
 
-// ── Text utilities ──────────────────────────────────────────────────────────
-
-/** The top-level `## ` heading texts of markdown `text`. */
-export const sections = (text: string): readonly string[] => ctx().sections(text)
-
-export interface Section {
-  readonly title: string
-  /** The section's own markdown, its heading line included. */
-  readonly body: string
-}
-
-/** The top-level `## ` sections of markdown `text`, each with its own markdown. */
-export const sectionBodies = (text: string): readonly Section[] => ctx().sectionBodies(text)
-
 export type WidgetKind =
   | "review-checklist"
   | "single-select"
@@ -938,24 +989,6 @@ export type Widget =
       readonly hunks: readonly WidgetHunk[]
     })
   | (WidgetBase & { readonly kind: "static"; readonly markdown: string })
-
-export interface SteeringCheck {
-  readonly widgets?: readonly WidgetKind[] | undefined
-}
-
-/** The widgets of steering file `file` in file order; none when it does not exist. */
-export const widgets = (file: string): readonly Widget[] => {
-  const text = ctx().read(file)
-  return text === undefined ? [] : ctx().widgets(text)
-}
-
-/** The widgets a person still has to answer: a single select, a review checklist with an unticked hunk. */
-export const unanswered = (list: readonly Widget[]): readonly Widget[] =>
-  list.filter((w) => !w.answered)
-
-/** The labels of every annotation marker in the widgets. */
-export const annotations = (list: readonly Widget[]): readonly string[] =>
-  list.flatMap((w) => w.annotations)
 
 // ── The workflow ────────────────────────────────────────────────────────────
 

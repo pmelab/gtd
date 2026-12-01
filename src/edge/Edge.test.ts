@@ -627,16 +627,18 @@ export default async ({ scope }) => scope({}, async ({ agent }) => {
 })
 
 describe("reviewBaseFor", () => {
-  const LOOP = `import { head, read, workflow } from "@pmelab/gtd/flows"
+  const LOOP = `import { head, many, read, reviewChecklist, section, steeringFile, workflow } from "@pmelab/gtd/flows"
 
 const defaults = { base: "" }
 
 export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   while (read("DONE") === undefined) {
-    const base = head()
-    await human("checkpoint", { base })
-    await agent("building", "build-prompt", { base })
+    const file = steeringFile(".gtd/REVIEW.md", {
+      sections: [section("Review", many(reviewChecklist({ since: head() })))],
+    })
+    await human("checkpoint", { file })
+    await agent("building", "build-prompt")
   }
 }), { params: defaults })
 
@@ -648,19 +650,20 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     expect(reviewBaseFor(rest)).toBe(rest.run.diffBase)
   })
 
-  it("is the base the resting step names", async () => {
+  it("is the review since the resting step names", async () => {
     const repo = repoWith(LOOP)
     const first = await land(repo, { "a.txt": "a\n" })
     expect(repo.lastCommitSubject()).toBe("gtd(check): gtd:pin → checkpoint")
     expect(reviewBaseFor(await provide(currentRest, repo))).toBe(first)
-    await land(repo, { "b.txt": "b\n" })
-    expect(reviewBaseFor(await provide(currentRest, repo))).toBe(first)
+    const building = await land(repo, { "b.txt": "b\n", ".gtd/REVIEW.md": "## Review\n" })
+    expect(building).toBeDefined()
+    const atBuilding = await provide(currentRest, repo)
+    expect(atBuilding.state).toBe("building")
+    expect(reviewBaseFor(atBuilding)).toBe(atBuilding.run.diffBase)
     const second = await land(repo, { "c.txt": "c\n" })
     const atCheckpoint = await provide(currentRest, repo)
     expect(atCheckpoint.state).toBe("checkpoint")
     expect(reviewBaseFor(atCheckpoint)).toBe(second)
-    await land(repo, { "d.txt": "d\n" })
-    expect(reviewBaseFor(await provide(currentRest, repo))).toBe(second)
   })
 })
 
@@ -945,8 +948,12 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
 
   it("rest carries the declared defaults only: a host value never reaches it", async () => {
     const repo = seeded()
-    expect((await provide(currentRest, repo)).envDefaults).toEqual({ testCommand: "npm test" })
-    const rest = await provide(currentRest, repo, { GTD_TESTCOMMAND: "echo env" })
+    expect((await provide(currentRest, repo)).envDefaults).toEqual({
+      testCommand: "npm test",
+    })
+    const rest = await provide(currentRest, repo, {
+      GTD_TESTCOMMAND: "echo env",
+    })
     expect(rest.envDefaults).toEqual({ testCommand: "npm test" })
     expect(rest.vars).toEqual({ floor: "0.7" })
   })

@@ -1,16 +1,5 @@
 import type { SteeringFinding } from "./SteeringFormat.js"
-import {
-  isCustomAnswered,
-  WIDGET_EMOJI,
-  type Widget,
-  type WidgetDocument,
-  type WidgetKind,
-} from "./Widgets.js"
-
-export interface AgentRuleOptions {
-  /** The widget kinds the step allows; static content is always allowed. */
-  readonly allow?: readonly WidgetKind[] | undefined
-}
+import { isCustomAnswered, type Widget, type WidgetDocument } from "./Widgets.js"
 
 /** Whether the human annotated the file; an annotation lifts every answer rule. */
 export const isAnnotated = (doc: WidgetDocument): boolean =>
@@ -63,29 +52,9 @@ const annotationFindings = (doc: WidgetDocument): SteeringFinding[] => {
   ]
 }
 
-const allowFindings = (doc: WidgetDocument, allow: readonly WidgetKind[]): SteeringFinding[] => {
-  const allowed = allow.filter((k) => k !== "static").join(", ") || "static content only"
-  return doc.widgets.flatMap((widget) =>
-    widget.kind === "static" || allow.includes(widget.kind)
-      ? []
-      : [
-          {
-            line: widget.line,
-            message: `"${widget.title}": this step does not take a ${WIDGET_EMOJI[widget.kind]} ${widget.kind} widget; use ${allowed}`,
-          },
-        ],
-  )
-}
-
 /** What a steering step's turn must fix before the file reaches the human. Structural findings come from `parseWidgets`. */
-export const agentFindings = (
-  doc: WidgetDocument,
-  options: AgentRuleOptions = {},
-): readonly SteeringFinding[] =>
-  [
-    ...annotationFindings(doc),
-    ...(options.allow === undefined ? [] : allowFindings(doc, options.allow)),
-  ].sort(
+export const agentFindings = (doc: WidgetDocument): readonly SteeringFinding[] =>
+  annotationFindings(doc).sort(
     (a: SteeringFinding, b: SteeringFinding) =>
       (a.line ?? Number.MAX_SAFE_INTEGER) - (b.line ?? Number.MAX_SAFE_INTEGER),
   )

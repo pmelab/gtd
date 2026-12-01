@@ -550,7 +550,7 @@ With no <name>, list every workflow it can start. An unknown <name>, the wrong n
     arity: "none",
     group: "Inspect",
     summary: "Print the commit a review diff starts from",
-    details: `Print the commit a review diff should start from, bare: the process's diff base before the first review round, the latest round's boundary after it. Writes nothing; refuses when no process is underway.`,
+    details: `Print the commit a review diff should start from, bare: the \`since\` of the resting step's review checklist, else the process's diff base. Writes nothing; refuses when no process is underway.`,
   },
   {
     token: "strays",

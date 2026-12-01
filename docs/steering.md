@@ -75,12 +75,8 @@ An agent step with a `file` is a steering step. gtd checks its turn itself:
 
 - the file exists, and every widget in it is well formed;
 - no annotation is left in it;
-- with the step's `widgets` option, it holds only those widget kinds.
-
-Whether a hunk pointer lies in a change, or every changed range is listed, is
-the workflow's rule: add `reviewPointers(file, base)` or
-`reviewCoverage(file, base)` from `@pmelab/gtd/workflow-kit` to `validate:`. The
-`coverage` option is gone; a workflow that passes it is refused.
+- with a [steering schema](#steering-schema), the file has its sections and
+  widgets.
 
 A turn that fails any of these goes back to the agent in the same session with
 each problem as `file:line: message`. gtd opens the step's prompt with these
@@ -93,3 +89,40 @@ gtd writes every steering file it lands in one canonical form: paragraphs
 refilled to 80 columns, a task item's continuation lines under its text,
 headings, links, hunk pointers, code and tables left as written.
 `gtd check --write <file>` does the same by hand.
+
+## Steering schema
+
+A step's `file` may be a schema instead of a path. gtd checks every agent turn
+and every human edit against it, tells the agent the structure in its prompt,
+lists the missing parts on the gate page, and `read(schema)` returns the file as
+a typed document. The file format does not change.
+
+```ts
+import {
+  many,
+  reviewChecklist,
+  section,
+  singleSelect,
+  steeringFile,
+} from "@pmelab/gtd/flows"
+
+const plan = steeringFile(".gtd/PLAN.md", {
+  sections: [section("Plan"), section("Questions", many(singleSelect()))],
+})
+const review = (since: string) =>
+  steeringFile(".gtd/REVIEW.md", {
+    sections: [
+      section("Review", many(reviewChecklist({ since, coverage: true }))),
+    ],
+  })
+```
+
+- `section(heading, ...parts)` is matched by its heading text, at any level. A
+  heading the person or agent edited is a missing section.
+- A part is one widget (`singleSelect()`, `multiSelect()`, `bool()`,
+  `reviewChecklist({ since, coverage })`) or `many(part)`, any number in a row.
+  Static content is allowed anywhere.
+- `reviewChecklist` checks every pointer against the change since `since`; with
+  `coverage: true` every changed range must be listed too. `pointers: false`
+  skips the pointer check, for a `since` outside the run.
+- `gtd base` prints the resting step's review `since`, else the process's start.

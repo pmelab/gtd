@@ -10,9 +10,13 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
+      import { many, section, singleSelect, steeringFile } from "@pmelab/gtd/flows"
+
+      const plan = steeringFile(".gtd/PLAN.md", { sections: [section("Plan", many(singleSelect()))] })
+
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
-        await agent("plan", "write the plan", { file: ".gtd/PLAN.md", widgets: ["single-select"] })
+        await agent("plan", "write the plan", { file: plan })
         await human("answer", "answer the plan", { file: ".gtd/PLAN.md" })
         await human("done", "finished")
       })
@@ -55,7 +59,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     And stdout contains ".gtd/PLAN.md:3: "
     And stdout contains "a 🔘 widget needs its checkbox list before the next heading"
 
-  Scenario: a widget kind the step does not allow goes back to the agent
+  Scenario: a widget the schema does not allow goes back to the agent
     Given a file ".gtd/PLAN.md" with:
       """
       # Plan
@@ -67,7 +71,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     When I run gtd land
     Then it succeeds
     When I run gtd next with "--json"
-    Then stdout contains "this step does not take a ❔ boolean widget; use single-select"
+    Then stdout contains "is a boolean the schema does not allow here"
 
   Scenario: an annotation left in the file goes back to the agent
     Given a file ".gtd/PLAN.md" with:
