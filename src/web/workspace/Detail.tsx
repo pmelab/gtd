@@ -15,7 +15,7 @@ import { Retrospective } from "./Retrospective.js"
 import { PressButton, Refused, Waiting } from "./Press.js"
 import { ServiceChips } from "./ServiceChips.js"
 import { StatusBadge } from "./Status.js"
-import { RemoveButton } from "./WorktreeChanges.js"
+import { RemoveButton, RestartButton } from "./WorktreeChanges.js"
 import { reasonText, worktreeTitle, type Entry } from "./view.js"
 
 type Tab = "gate" | "actions" | "retrospective"
@@ -210,6 +210,7 @@ export const Detail = ({
             </p>
           )}
           <ActionPicker project={project.id} worktree={worktree} />
+          <RestartButton project={project.id} worktree={worktree} onRestarted={onClose} />
           <RemoveButton project={project.id} worktree={worktree} onRemoved={onClose} />
         </TabsContent>
         <TabsContent value="retrospective" className="flex max-w-3xl min-w-0 flex-col gap-4">

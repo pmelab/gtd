@@ -8,6 +8,7 @@ const free: RemovalFacts = {
   paneBusy: false,
   starting: false,
   errorNote: false,
+  errored: false,
 }
 
 describe("protections", () => {

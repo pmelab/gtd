@@ -6,7 +6,11 @@ import { bench } from "./workspace.steps.js"
 
 const results = new WeakMap<GtdWorld, unknown>()
 
-const split = (ref: string): [string, string] => ref.split("/") as [string, string]
+// `<project>/<branch>`; a branch may hold a "/".
+const split = (ref: string): [string, string] => {
+  const slash = ref.indexOf("/")
+  return [ref.slice(0, slash), ref.slice(slash + 1)]
+}
 
 Given("{string} is merged into main", (world: GtdWorld, ref: string) => {
   bench(world).worktrees.merge(...split(ref))
@@ -77,3 +81,17 @@ Then(
 Then("gtd made no adapter calls", (world: GtdWorld) => {
   assert.deepStrictEqual(bench(world).calls, [])
 })
+
+Given("{string} holds the claim {string}", (world: GtdWorld, ref: string, claim: string) => {
+  bench(world).worktrees.holdClaim(...split(ref), claim)
+})
+
+const restart = async (world: GtdWorld, ref: string, confirmed: boolean) => {
+  const b = bench(world)
+  const input = { project: split(ref)[0], worktree: await b.pathOf(ref), confirmed }
+  results.set(world, await b.call("restartWorktree", input, "mutation"))
+}
+
+When("I restart {string}", (world: GtdWorld, ref: string) => restart(world, ref, false))
+
+When("I restart {string} and confirm", (world: GtdWorld, ref: string) => restart(world, ref, true))
