@@ -193,7 +193,8 @@ const livePorts = (
 
   return {
     gtd: engine,
-    sh: (script, log) => runScript(request.cwd, request.env, script, log),
+    env: request.env,
+    sh: (script, log, env) => runScript(request.cwd, { ...request.env, ...env }, script, log),
     head: async () =>
       spawnSync("git", ["rev-parse", "HEAD"], { cwd: request.cwd, encoding: "utf8" }).stdout.trim(),
     read: (file) => {

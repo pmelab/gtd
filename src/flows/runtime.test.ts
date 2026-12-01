@@ -2,8 +2,6 @@ import { afterEach, describe, expect, expectTypeOf, it } from "vitest"
 import {
   FLOWS_PROTOCOL,
   FlowsProtocolError,
-  envSettings,
-  envSettingsOf,
   changedRanges,
   head,
   human,
@@ -181,20 +179,16 @@ describe("judge()", () => {
 })
 
 describe("settings", () => {
-  it("read the replay's process and environment settings", () => {
+  it("read the replay's process settings", () => {
     recording()
     expect(params.greeting).toBe("hi")
-    expect(envSettings.testCommand).toBe("npm test")
   })
 
   it("paramsOf() types the declared names, reading the same settings", () => {
     const defaults = { greeting: "hello" }
-    const envDefaults = { testCommand: "npm test" }
     const typed = paramsOf(defaults)
-    const typedEnv = envSettingsOf(envDefaults)
     recording()
     expect(typed.greeting).toBe("hi")
-    expect(typedEnv.testCommand).toBe("npm test")
     expectTypeOf(typed.greeting).toEqualTypeOf<string>()
     expectTypeOf(typed).toEqualTypeOf<Settings<"greeting">>()
     // @ts-expect-error -- not a declared name
@@ -228,8 +222,8 @@ describe("workflow()", () => {
       params: { a: "1" },
       summary: () => "s",
     })
-    const mine = workflow(library, { envDefaults: { b: "2" } })
-    expect(markedOptions(mine)).toEqual({ envDefaults: { b: "2" } })
+    const mine = workflow(library, { env: { b: "2" } })
+    expect(markedOptions(mine)).toEqual({ env: { b: "2" } })
     expect(markedOptions(library)).toEqual({
       params: { a: "1" },
       summary: expect.any(Function),
@@ -239,7 +233,7 @@ describe("workflow()", () => {
   it("takes a factory build's options, its flow aside", () => {
     expectTypeOf(workflow).toBeCallableWith(async () => {}, {
       params: { a: "1" },
-      envDefaults: { b: "2" },
+      env: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
       base: () => undefined,
       summary: () => "s",

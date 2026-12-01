@@ -12,8 +12,6 @@ export type {
 export {
   changes,
   changedRanges,
-  envSettings,
-  envSettingsOf,
   FLOWS_PROTOCOL,
   FlowsProtocolError,
   glob,

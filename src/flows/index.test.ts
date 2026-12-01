@@ -16,8 +16,6 @@ describe("@pmelab/gtd/flows", () => {
         "checkScript",
         "defineConfig",
         "displayPath",
-        "envSettings",
-        "envSettingsOf",
         "glob",
         "head",
         "judgeDiffShape",

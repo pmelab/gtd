@@ -252,7 +252,6 @@ export interface FlowContext {
   /** Everything a steering step's turn must still fix in `file`, as `file:line: message` lines. */
   readonly steeringFindings: (file: string, options: SteeringCheck) => readonly string[]
   readonly vars: Readonly<Record<string, string>>
-  readonly env: Readonly<Record<string, string>>
   readonly head: () => string
   readonly start: () => string
 }
@@ -695,13 +694,6 @@ const settingsProxy = (
 export const params: Settings = settingsProxy(() => ctx().vars)
 
 /**
- * The environment settings: resolved live on every invocation. Flow code must
- * read them only where they cannot change the next step (step options, script
- * bodies) — replay cannot enforce this.
- */
-export const envSettings: Settings = settingsProxy(() => ctx().env)
-
-/**
  * `params`, typed by the names `declared` holds — pass the workflow's
  * `params`. Every declared name resolves to a string, so none reads as
  * possibly `undefined`, and a misspelled one is a type error.
@@ -709,11 +701,6 @@ export const envSettings: Settings = settingsProxy(() => ctx().env)
 export const paramsOf = <D extends Readonly<Record<string, string>>>(
   _declared: D,
 ): Settings<keyof D & string> => params as Settings<keyof D & string>
-
-/** `envSettings`, typed by the names `declared` holds — pass the workflow's `envDefaults`. */
-export const envSettingsOf = <D extends Readonly<Record<string, string>>>(
-  _declared: D,
-): Settings<keyof D & string> => envSettings as Settings<keyof D & string>
 
 // ── Text utilities ──────────────────────────────────────────────────────────
 
@@ -821,8 +808,8 @@ export interface WorkflowOptions {
   readonly required?: readonly string[] | undefined
   /** Per-parameter check at `gtd start`: the allowed values, or `"number"`. */
   readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
-  /** Environment settings this workflow declares. */
-  readonly envDefaults?: Readonly<Record<string, string>> | undefined
+  /** Environment variables this workflow names, with defaults: scripts read `GTD_<NAME>`, prompts say `{{env.<name>}}`. */
+  readonly env?: Readonly<Record<string, string>> | undefined
   /** This workflow's diff base. */
   readonly base?: WorkflowBase | undefined
   /** `gtd summary`'s prompt for this workflow. */
@@ -867,7 +854,6 @@ export interface SummaryContext {
   /** Seconds recorded by `gtd land --duration` on every other turn. */
   readonly processPromptSeconds: number
   readonly vars: Readonly<Record<string, string>>
-  readonly env: Readonly<Record<string, string>>
 }
 
 /** `gtd summary`'s prompt — a workflow's optional `summary` option. */

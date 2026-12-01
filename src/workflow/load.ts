@@ -92,7 +92,7 @@ export const refuseLegacyRc: Effect.Effect<void, GtdError, Host | ConfigDiscover
           ...found.map((file) => `  - ${file}: no longer read — delete it`),
           "  gtd 23 removed the .gtdrc files; move each key they set:",
           "    vars    → an option of `workflow(flow, { params })`",
-          "    env     → an option of `workflow(flow, { envDefaults })`",
+          "    env     → an option of `workflow(flow, { env })`",
           "    judge   → ~/.config/gtd/judge.json, or GTD_JUDGE_PROVIDER / GTD_JUDGE_MODEL",
           "    ui → the `config` export of gtd.config.ts (`defineConfig`)",
           "    $schema → nothing; drop it",
@@ -181,7 +181,7 @@ export const load: Effect.Effect<
     vars: { ...entry.params },
     required: entry.required,
     checks: entry.checks,
-    env: { ...entry.envDefaults },
+    env: { ...entry.env },
   })
   const defaultWorkflow = resolve(loaded.default.name, loaded.default)
   return {
@@ -234,7 +234,7 @@ interface Settings {
   readonly params: Readonly<Record<string, string>>
   readonly required: readonly string[]
   readonly checks: Readonly<Record<string, "number" | readonly string[]>>
-  readonly envDefaults: Readonly<Record<string, string>>
+  readonly env: Readonly<Record<string, string>>
 }
 
 interface LoadedFile {
@@ -387,6 +387,8 @@ const RETIRED_EXPORTS: ReadonlySet<string> = new Set([
 /** Names that are never a workflow. */
 const RESERVED_EXPORTS: ReadonlySet<string> = new Set(["default", "config", ...RETIRED_EXPORTS])
 
+const RENAMED_OPTION: Readonly<Record<string, string>> = { defaults: "params", envDefaults: "env" }
+
 const retiredExports = (exports: Record<string, unknown>, origin: string): Diagnostic[] =>
   Object.keys(exports)
     .filter((name) => RETIRED_EXPORTS.has(name))
@@ -402,18 +404,18 @@ const retiredExports = (exports: Record<string, unknown>, origin: string): Diagn
             ? `the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --param <name>=<value>\``
             : name === "skills" || name === "access"
               ? `the "${name}" export was removed — see docs/adr/0025-gtd-enforces-no-access-control.md`
-              : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name === "defaults" ? "params" : name} })\``,
+              : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${RENAMED_OPTION[name] ?? name} })\``,
     }))
 
 /** The rules every declared setting meets. */
 const checkSettings = (
   params: Readonly<Record<string, unknown>>,
-  envDefaults: Readonly<Record<string, unknown>>,
-  declares: (kind: "params" | "envDefaults") => string,
+  env: Readonly<Record<string, unknown>>,
+  declares: (kind: "params" | "env") => string,
 ): void => {
   for (const [kind, record] of [
     ["params", params],
-    ["envDefaults", envDefaults],
+    ["env", env],
   ] as const) {
     for (const [name, setting] of Object.entries(record)) {
       if (!isSettingName(name)) {
@@ -426,10 +428,10 @@ const checkSettings = (
       }
     }
   }
-  const both = Object.keys(params).filter((name) => Object.hasOwn(envDefaults, name))
+  const both = Object.keys(params).filter((name) => Object.hasOwn(env, name))
   if (both.length > 0) {
     throw new Error(
-      `${both.map((name) => `"${name}"`).join(", ")} declared in both "params" and "envDefaults" — a setting is a process setting or an environment setting, not both`,
+      `${both.map((name) => `"${name}"`).join(", ")} declared in both "params" and "env" — a setting is a process setting or an environment setting, not both`,
     )
   }
 }
@@ -808,7 +810,7 @@ const BUILD_KEYS: ReadonlySet<string> = new Set([
   "params",
   "required",
   "checks",
-  "envDefaults",
+  "env",
   "base",
   "summary",
 ])
@@ -833,8 +835,8 @@ const checkedBuild = (
   }
   if (typeof build.flow !== "function") throw new Error(`${what("flow")} is not a function`)
   const params = stringRecord(build.params, what("params"))
-  const envDefaults = stringRecord(build.envDefaults, what("envDefaults"))
-  checkSettings(params, envDefaults, (kind) => `workflow "${name}" declares ${kind}`)
+  const env = stringRecord(build.env, what("env"))
+  checkSettings(params, env, (kind) => `workflow "${name}" declares ${kind}`)
   const required = build.required ?? []
   const checks = build.checks ?? {}
   for (const declared of [...required, ...Object.keys(checks)]) {
@@ -848,7 +850,7 @@ const checkedBuild = (
     params,
     required,
     checks,
-    envDefaults,
+    env,
     summary: optionalFunction<flows.Summary>(build.summary, what("summary")),
     base: optionalFunction<flows.WorkflowBase>(build.base, what("base")),
   }
@@ -918,7 +920,6 @@ const settingReads = (kind: string, watch: ReturnType<typeof watchedEmptySetting
 const replayToFirstStep = (
   loaded: NonNullable<Loaded["default"]>,
   vars: Readonly<Record<string, string>>,
-  env: Readonly<Record<string, string>>,
   tree: TreeView,
 ): Effect.Effect<string, GtdError> =>
   Effect.flatMap(
@@ -927,7 +928,6 @@ const replayToFirstStep = (
         flow: loaded.flow,
         episode: { base: { hash: "", tree }, commits: [] },
         vars,
-        env,
         start: "",
         budgetBytes: Number.MAX_SAFE_INTEGER,
       }),
@@ -957,11 +957,8 @@ const firstStep = (
   Effect.gen(function* () {
     const empty = watchedEmptyTree()
     const vars = watchedEmptySettings()
-    const env = watchedEmptySettings()
-    const outcome = yield* Effect.result(
-      replayToFirstStep(loaded, vars.settings, env.settings, empty.tree),
-    )
-    const reads = [...settingReads("process", vars), ...settingReads("environment", env)]
+    const outcome = yield* Effect.result(replayToFirstStep(loaded, vars.settings, empty.tree))
+    const reads = settingReads("process", vars)
     if (reads.length > 0) {
       return yield* Effect.fail(
         new GtdError(
@@ -972,7 +969,7 @@ const firstStep = (
     if (outcome._tag === "Failure") return yield* Effect.fail(outcome.failure)
     const name = outcome.success
     if (!empty.read()) return name
-    const atHead = yield* replayToFirstStep(loaded, vars.settings, env.settings, head)
+    const atHead = yield* replayToFirstStep(loaded, vars.settings, head)
     if (atHead === name) return name
     return yield* Effect.fail(
       new GtdError(

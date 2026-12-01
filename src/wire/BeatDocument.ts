@@ -81,6 +81,8 @@ export interface BeatDocument {
   /** On a wait step only: the signal kinds it accepts and its timeout. */
   readonly signal: SignalWait | undefined
   readonly approvals: readonly ApprovalEntry[]
+  /** The workflow's environment variables with their config defaults; omitted when it declares none. */
+  readonly env: Readonly<Record<string, string>> | undefined
 }
 
 /**
@@ -119,6 +121,7 @@ export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument =
     judgeFile: status.judgeFile,
     signal: status.signal,
     approvals: status.approvals,
+    env: status.env,
   }
 }
 

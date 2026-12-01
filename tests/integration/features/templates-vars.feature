@@ -3,10 +3,8 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
 
   Pins the merged `vars` map: a workflow's own `defaults` option, overridden by
   a `GTD_<NAME>` environment variable — later wins, as of the process's start
-  (it is pinned then). The `env` map layers the same way from `envDefaults`,
-  but is read live on every call. Flow
-  code reads the results through `vars` and `env`, for prompt text and for a
-  step's `model` alike.
+  (it is pinned then). Environment variables are references: flow code names them as
+  `{{env.<name>}}` and never reads a value, so `gtd next` prints the placeholder.
 
   Scenario: a workflow-declared "vars:" value renders into a prompt through `vars`
     Given a test project
@@ -150,18 +148,18 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     When I run gtd next
     Then it fails
 
-  Scenario: "env" layers envDefaults, then "GTD_<NAME>", live on every call
+  Scenario: "env" is a reference: no default and no "GTD_<NAME>" shows in what gtd next prints
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { envSettings, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      const envDefaults = { runner: "alice" }
+      const env = { runner: "alice" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
-        await agent("working", `Runner: ${envSettings.runner}`)
-      }), { envDefaults })
+        await agent("working", `Runner: {{env.runner}}`)
+      }), { env })
       """
     And a file "NOTE.md" with:
       """
@@ -171,23 +169,23 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     And I run the pin beat
     When I run gtd next
     Then it succeeds
-    And stdout contains "Runner: alice"
+    And stdout contains "Runner: {{env.runner}}"
     Given a file "gtd.config.ts" with:
       """
-      import { envSettings, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      const envDefaults = { runner: "bob" }
+      const env = { runner: "bob" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
-        await agent("working", `Runner: ${envSettings.runner}`)
-      }), { envDefaults })
+        await agent("working", `Runner: {{env.runner}}`)
+      }), { env })
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "Runner: bob"
+    And stdout contains "Runner: {{env.runner}}"
     Given an environment variable "GTD_RUNNER" set to "carol"
     When I run gtd next
     Then it succeeds
-    And stdout contains "Runner: carol"
-    And stdout does not contain "bob"
+    And stdout contains "Runner: {{env.runner}}"
+    And stdout does not contain "carol"

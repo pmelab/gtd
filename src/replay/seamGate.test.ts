@@ -18,7 +18,6 @@ const restOf = async (result: DiffShapeResult) => {
     flow,
     episode: { base: { hash: "0".repeat(40), tree: treeFromRecord({}) }, commits: [] },
     vars: {},
-    env: {},
     start: "0".repeat(40),
     budgetBytes: 1024,
   })

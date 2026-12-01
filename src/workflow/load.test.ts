@@ -65,10 +65,10 @@ let projectDir: string
 const BASE_CONFIG = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { qualityReviews: "" }
-const envDefaults = { testCommand: "npm test" }
+const env = { testCommand: "npm test" }
 export default workflow(async ({ human }) => {
   await human("idle", { message: "hi" })
-}, { params: defaults, envDefaults })
+}, { params: defaults, env })
 
 `
 
@@ -105,7 +105,7 @@ const withConfig = (config: string) =>
   )
 
 describe("ConfigService", () => {
-  it("a config runs its default workflow, its envDefaults as environment settings", async () => {
+  it("a config runs its default workflow, its env as environment variables", async () => {
     const cfg = await getConfig()
 
     expect(cfg.workflow.initial).toBe("idle")
@@ -213,13 +213,13 @@ describe("ConfigService", () => {
     await expect(run(refuseLegacyRc)).rejects.toThrow(/no longer read/)
   })
 
-  it("a workflow declaring a name in both defaults and envDefaults fails to load", async () => {
+  it("a workflow declaring a name in both defaults and env fails to load", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ params: { x: "1" }, envDefaults: { x: "2" } }`),
+      optionedWorkflow("first", `{ params: { x: "1" }, env: { x: "2" } }`),
     )
 
-    await expect(getConfig()).rejects.toThrow(`"x" declared in both "params" and "envDefaults"`)
+    await expect(getConfig()).rejects.toThrow(`"x" declared in both "params" and "env"`)
   })
 
   it("defineConfig throws on a removed key, failing the load at gtd.config.ts", async () => {
@@ -302,7 +302,7 @@ describe("ConfigService", () => {
       )
 
       await expect(getConfig()).rejects.toThrow(
-        `gtd.config.ts: ${name}: the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name === "defaults" ? "params" : name} })\``,
+        `gtd.config.ts: ${name}: the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name === "defaults" ? "params" : name === "envDefaults" ? "env" : name} })\``,
       )
     },
   )
@@ -427,7 +427,7 @@ describe("ConfigService", () => {
 
   const firstStepWorkflow = (body: string) =>
     [
-      `import { params as vars, envSettings as env } from "@pmelab/gtd/flows"`,
+      `import { params as vars } from "@pmelab/gtd/flows"`,
       `export default async ({ human }) => {`,
       `  ${body}`,
       `}`,
@@ -440,7 +440,6 @@ describe("ConfigService", () => {
       `await human(vars.route === "x" ? "a" : "b")`,
       'reads the process setting "route"',
     ],
-    ["an env read", `await human(env.checker ?? "b")`, 'reads the environment setting "checker"'],
     [
       "several reads, sorted",
       `await human(("z" in vars) || vars.b ? "a" : "b")`,
@@ -450,11 +449,6 @@ describe("ConfigService", () => {
       "an enumeration",
       `await human(Object.keys(vars).length > 0 ? "a" : "b")`,
       "reads every process setting",
-    ],
-    [
-      "an env enumeration",
-      `await human(Object.keys(env).length > 0 ? "a" : "b")`,
-      "reads every environment setting",
     ],
     [
       "a read only in the message",
@@ -471,19 +465,19 @@ describe("ConfigService", () => {
   it("refuses a workflow default whose name is not a valid setting name", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ params: { "a=b": "1" }, envDefaults: { "c d": "1" } }`),
+      optionedWorkflow("first", `{ params: { "a=b": "1" }, env: { "c d": "1" } }`),
     )
     await expect(getConfig()).rejects.toThrow(
       'workflow "default" declares params "a=b", not a valid setting name — a setting name is a letter or "_", then letters, digits or "_"',
     )
   })
 
-  it("refuses an envDefaults name that is not a valid setting name", async () => {
+  it("refuses an env name that is not a valid setting name", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ envDefaults: { "c d": "1" } }`),
+      optionedWorkflow("first", `{ env: { "c d": "1" } }`),
     )
-    await expect(getConfig()).rejects.toThrow('workflow "default" declares envDefaults "c d"')
+    await expect(getConfig()).rejects.toThrow('workflow "default" declares env "c d"')
   })
 
   it("refuses a flow whose first step depends on the repository's files", async () => {
