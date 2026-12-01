@@ -24,8 +24,6 @@ export {
   hardResetTo,
   discardPending,
   updateRef,
-  keepTurn,
-  carryPass,
   deleteRef,
   switchBranchTo,
   switchBack,

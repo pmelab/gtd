@@ -3,7 +3,6 @@
 // written by gtd) is skipped, not fatal — a corrupt line must never make every
 // command unusable.
 
-import type { Mark } from "../flows/index.js"
 import type { PinMark } from "../wire/index.js"
 import { HISTORY_FORMAT } from "./Format.js"
 
@@ -102,8 +101,6 @@ export interface CommitMessage {
   /** Written only on a process's opening commit. */
   readonly workflow: string | undefined
   readonly judge: readonly JudgeVerdict[]
-  /** `Gtd-Mark`, in order; a malformed or control-character line is skipped. */
-  readonly marks: readonly Mark[]
   readonly vars: Readonly<Record<string, string>>
   readonly reviewBase: string | undefined
   readonly cost: readonly CostEntry[]
@@ -114,8 +111,6 @@ export interface CommitMessage {
   /** Written only on a process's finishing landing. */
   readonly branch: string | undefined
   readonly version: string | undefined
-  /** The off-branch tip a keep step set aside; a non-hash value is skipped. */
-  readonly kept: string | undefined
   /** `Gtd-Approved`; a malformed or control-character value is skipped. */
   readonly approved: Approval | undefined
   /** `Gtd-Pin`: a commit that adds or removes the pin — never a turn. */
@@ -172,7 +167,6 @@ export const isRecordableApproval = (approval: Approval): boolean => {
   const back = decodeApproval(encodeApproval(approval))
   return back !== undefined && encodeApproval(back) === encodeApproval(approval)
 }
-const MARK_RE = /^([a-z][a-z0-9-]*)=(.+)$/
 const FORMAT_RE = /^[1-9][0-9]*$/
 const HASH_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
@@ -182,7 +176,6 @@ interface Trailers {
   reviewBase: string | undefined
   branch: string | undefined
   version: string | undefined
-  kept: string | undefined
   approved: Approval | undefined
   pin: PinChange | undefined
   anchor: string | undefined
@@ -190,7 +183,6 @@ interface Trailers {
   tip: string | undefined
   exit: number | undefined
   readonly judge: JudgeVerdict[]
-  readonly marks: Mark[]
   readonly vars: Record<string, string>
   readonly cost: CostEntry[]
   duration: number | undefined
@@ -208,11 +200,6 @@ const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) =
     const parsed = parseJson(value)
     if (isVerdict(parsed)) into.judge.push(parsed)
   },
-  "Gtd-Mark": (value, into) => {
-    const kv = MARK_RE.exec(value)
-    if (kv !== null && !CONTROL_CHARACTER.test(value))
-      into.marks.push({ name: kv[1]!, value: kv[2]! })
-  },
   "Gtd-Var": (value, into) => {
     const kv = VAR_RE.exec(value)
     if (kv !== null) into.vars[kv[1]!] = kv[2]!
@@ -227,9 +214,6 @@ const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) =
     // Untrusted (fetched history): control bytes would reach the terminal; a rejected value reads as unknown.
     // eslint-disable-next-line no-control-regex
     if (value !== "" && !/[\u0000-\u001f\u007f-\u009f]/.test(value)) into.version ??= value
-  },
-  "Gtd-Kept": (value, into) => {
-    if (HASH_RE.test(value)) into.kept ??= value
   },
   "Gtd-Approved": (value, into) => {
     into.approved ??= decodeApproval(value)
@@ -270,7 +254,6 @@ export const parseCommitMessage = (message: string): CommitMessage => {
     reviewBase: undefined,
     branch: undefined,
     version: undefined,
-    kept: undefined,
     approved: undefined,
     pin: undefined,
     anchor: undefined,
@@ -278,7 +261,6 @@ export const parseCommitMessage = (message: string): CommitMessage => {
     tip: undefined,
     exit: undefined,
     judge: [],
-    marks: [],
     vars: {},
     cost: [],
     duration: undefined,
@@ -303,9 +285,7 @@ export interface CommitSpec {
   readonly cost?: { readonly cost: number; readonly model?: string }
   readonly duration?: number
   readonly judge?: readonly JudgeVerdict[]
-  /** Written after `Gtd-Judge`, before `Gtd-Approved`. */
-  readonly marks?: readonly Mark[]
-  /** Written after `Gtd-Mark`, before `Gtd-Branch`. */
+  /** Written after `Gtd-Judge`, before `Gtd-Branch`. */
   readonly approved?: Approval
   readonly pin?: PinChange
   readonly anchor?: string
@@ -332,7 +312,6 @@ export const formatCommitMessage = (spec: CommitSpec): string => {
     ...trailer("Cost", costValue(spec.cost)),
     ...trailer("Duration", spec.duration?.toString()),
     ...(spec.judge ?? []).map((verdict) => `Gtd-Judge: ${JSON.stringify(verdict)}`),
-    ...(spec.marks ?? []).map((m) => `Gtd-Mark: ${m.name}=${m.value}`),
     ...trailer("Approved", spec.approved && encodeApproval(spec.approved)),
     ...trailer("Pin", spec.pin),
     ...trailer("Anchor", spec.anchor),

@@ -47,11 +47,21 @@ export const configProblems = (value: unknown): readonly ConfigProblem[] => {
     ...(value.historyRemote === undefined ||
     (typeof value.historyRemote === "string" && value.historyRemote.trim() !== "")
       ? []
-      : [{ path: ["historyRemote"], message: "must be a non-empty remote name" }]),
+      : [
+          {
+            path: ["historyRemote"],
+            message: "must be a non-empty remote name",
+          },
+        ]),
     ...(value.agent === undefined ||
     (isRecord(value.agent) && typeof value.agent.run === "function")
       ? []
-      : [{ path: ["agent"], message: "must be an agent adapter: an object with a run() method" }]),
+      : [
+          {
+            path: ["agent"],
+            message: "must be an agent adapter: an object with a run() method",
+          },
+        ]),
   ]
 }
 

@@ -43,7 +43,7 @@ describe("Gtd-Approved and the history format", () => {
 })
 
 describe("Gtd-Pin", () => {
-  it("round-trips add and remove, after Gtd-Mark and before Gtd-Branch", () => {
+  it("round-trips add and remove, after Gtd-Judge and before Gtd-Branch", () => {
     const message = formatCommitMessage({
       actor: "check",
       from: "gtd:unpin",

@@ -108,29 +108,6 @@ Given("the working tree is committed as {string}", (world: GtdWorld, message: st
   }
 })
 
-// A kept tip lives off the branch under refs/gtd/kept/<entry>/<step>/<hash>;
-// the last commit's Gtd-Kept names the pass, and marking it names it for the
-// plain commit-comparing steps below.
-const lastMessage = (world: GtdWorld): string =>
-  world.tier === "inmem"
-    ? (world.repo!.lastCommitMessage() ?? "")
-    : git(world, "log", "-1", "--format=%B")
-
-const assertKeptRef = (world: GtdWorld, ref: string, tip: string, name: string): void => {
-  if (world.tier !== "inmem") return void git(world, "branch", name, ref)
-  assert.strictEqual(world.repo!.resolveRef(ref), tip, `Expected ${ref} to exist`)
-  world.repo!.updateRef(name, tip)
-}
-
-Given(
-  "I mark the kept ref of {string} for step {string} as {string}",
-  (world: GtdWorld, entry: string, step: string, name: string) => {
-    const tip = /Gtd-Kept: ([0-9a-f]+)/.exec(lastMessage(world))?.[1]
-    assert.ok(tip, "Expected the last commit to carry Gtd-Kept")
-    assertKeptRef(world, `refs/gtd/kept/${hashOf(world, entry)}/${step}/${tip}`, tip, name)
-  },
-)
-
 const fileAt = (world: GtdWorld, name: string, path: string): string | undefined => {
   if (world.tier === "inmem") return world.repo!.fileAtRef(name, path) ?? undefined
   try {

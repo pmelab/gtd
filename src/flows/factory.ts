@@ -35,7 +35,9 @@ export interface ConfiguredWorkflow {
 
 export type WorkflowFactory<Options> = ({} extends Options
   ? (options?: Options) => ConfiguredWorkflow
-  : (options: Options) => ConfiguredWorkflow) & { readonly [FACTORY]: FactoryInternals }
+  : (options: Options) => ConfiguredWorkflow) & {
+  readonly [FACTORY]: FactoryInternals
+}
 
 /**
  * Define a workflow configured by options. `schema` is any Standard Schema
@@ -74,7 +76,11 @@ const internalsOf = (
   value: unknown,
 ): (FactoryInternals & { readonly options?: unknown }) | undefined =>
   (typeof value === "function" || (typeof value === "object" && value !== null)) && FACTORY in value
-    ? (value as { readonly [FACTORY]: FactoryInternals & { readonly options?: unknown } })[FACTORY]
+    ? (
+        value as {
+          readonly [FACTORY]: FactoryInternals & { readonly options?: unknown }
+        }
+      )[FACTORY]
     : undefined
 
 export const isFactoryWorkflow = (value: unknown): boolean => internalsOf(value) !== undefined
@@ -112,7 +118,12 @@ export const configure = (
       ok: false,
       issues:
         result.issues.length === 0
-          ? [{ path: [], message: "the options schema rejected them without saying why" }]
+          ? [
+              {
+                path: [],
+                message: "the options schema rejected them without saying why",
+              },
+            ]
           : result.issues.map((issue) => ({
               path: (issue.path ?? []).map(segment),
               message: issue.message,

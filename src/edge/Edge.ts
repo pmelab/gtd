@@ -47,7 +47,7 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import type { Mark, SummaryContext } from "../flows/index.js"
+import type { SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import { noteOutcome, pinScript, recordExitScript, unpinScript } from "../emit/index.js"
@@ -64,7 +64,7 @@ import {
 } from "../wire/index.js"
 
 import { GTD_VERSION } from "../install/index.js"
-import { keptRef, processHistoryRef, shippedRef } from "../platform/index.js"
+import { processHistoryRef, shippedRef } from "../platform/index.js"
 import { GTD_BRANCH_PREFIX, startBranchFor, userBranchOf } from "../step/index.js"
 import { type Landing, type RepoSnapshot } from "../step/index.js"
 
@@ -185,8 +185,6 @@ export interface ProcessRun {
   readonly judgeVerdicts: readonly JudgeVerdictEntry[]
   /** Whether a pin commit has landed in this process. */
   readonly pinCommitted: boolean
-  /** Every process commit's `Gtd-Mark`s, oldest first. */
-  readonly marks: readonly Mark[]
   /** Oldest first. */
   readonly approvals: readonly ApprovalEntry[]
   /** The process settings recorded in the process's first commit (empty for a process started before pinning existed). */
@@ -289,7 +287,7 @@ const approvalEntryOf = (
         },
       ]
 
-// What an anchor set aside answers no step: it records no mark, approval or
+// What an anchor set aside answers no step: it records no approval or
 // verdict. An anchor naming no commit is replay's to refuse.
 const setAsideIn = (history: History, location: EpisodeLocation): ReadonlySet<string> => {
   const anchored = setAsideBy(
@@ -332,7 +330,6 @@ const buildRun = (
     ),
     judgeVerdicts: answering.flatMap((m) => m.judge),
     pinCommitted: allParsed.some((m) => m.pin === "add"),
-    marks: answering.flatMap((m) => m.marks),
     approvals: answeringCommits.flatMap((c, i) => approvalEntryOf(c.hash, answering[i]!)),
     pinnedVars: { ...first?.vars },
     headTurn: headTurnOf(head),
@@ -805,7 +802,6 @@ const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => 
   ...optional("model", request.options.model),
   ...optional("system", request.options.system),
   ...optional("allowEmpty", request.options.allowEmpty),
-  ...optional("keep", request.options.keep),
   ...optional("original", request.original),
 })
 
@@ -1029,16 +1025,12 @@ const setupFor = (
     const git = yield* GitService
     const episode: EpisodeCommit[] = []
     for (const c of run.episode.commits) {
-      const tip = parseCommitMessage(c.message).kept
-      // A plain `rev-parse --verify` of a missing 40-hex object succeeds; `^{commit}` does not.
-      const exists = tip !== undefined && Option.isSome(yield* git.readRefOption(`${tip}^{commit}`))
       const merged = yield* git.readRefOption(`${c.hash}^2`)
       episode.push({
         hash: c.hash,
         message: c.message,
         ...(Option.isSome(merged) ? { mergeParent: merged.value } : {}),
         tree: commitTree(repoFiles, c.hash),
-        ...(exists ? { kept: { hash: tip, tree: commitTree(repoFiles, tip) } } : {}),
       })
     }
     let pendingMemo: ReadonlyMap<string, string | undefined> | undefined
@@ -1385,7 +1377,7 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
  */
 export const stalledAt = (rest: Rest): boolean =>
   rest.shipBlocked !== undefined ||
-  ((rest.changes.length === 0 || carriedOnly(rest) !== undefined) &&
+  (rest.changes.length === 0 &&
     rest.stepDef.kind === "prompt" &&
     rest.stepDef.allowEmpty !== true &&
     rest.run.headTurn?.state === rest.state &&
@@ -1429,35 +1421,14 @@ const approvalRefusal = (rest: Rest, approver: Option.Option<AuthorIdent>): Land
   return undefined
 }
 
-/**
- * The carried tip of a keep step whose tree still equals the carried pass: the
- * turn added nothing, so it is as empty as one on a clean tree.
- */
-const carriedOnly = (rest: Rest): string | undefined => {
-  const request = rest.step.request
-  const carry =
-    request.kind === "agent" && request.options.keep === true ? request.options.carry : undefined
-  if (carry === undefined || carry.hash === "" || carry.changes.length === 0) return undefined
-  if (rest.changes.length !== carry.changes.length) return undefined
-  const files = rest.setup.repoFiles
-  const same = carry.changes.every(
-    (c) =>
-      rest.changes.some((p) => p.path === c.path) &&
-      files.readSync(c.path) === files.readCommittedSync(c.path, carry.hash),
-  )
-  return same ? carry.hash : undefined
-}
-
 /** The landing a clean tree decides before any replay, if it decides one. */
 const cleanLanding = (rest: Rest): Landing | undefined => {
-  const discard = carriedOnly(rest)
-  if (rest.changes.length > 0 && discard === undefined) return undefined
+  if (rest.changes.length > 0) return undefined
   const def = rest.stepDef
   if (def.kind === "prompt" && def.allowEmpty !== true) {
     return {
       kind: "attempt",
       subject: formatSubject(rest.actor, rest.state),
-      ...(discard === undefined ? {} : { discard }),
     }
   }
   if (rest.actor === "human" && def.acceptClean !== true) return { kind: "noop", settled: false }
@@ -1571,12 +1542,6 @@ const closingTrailers = (branch: Option.Option<string>) => ({
 const isSettledNoop = (rest: Rest, to: StateName): boolean =>
   rest.changes.length === 0 && rest.stepDef.kind === "script" && to === rest.state
 
-// A clean tree has nothing to set aside (an allowEmpty keep step lands as an ordinary empty commit).
-const keptTurn = (rest: Rest) =>
-  rest.stepDef.keep === true && rest.changes.length > 0
-    ? { keepTurn: keptRef(rest.run.startHash, rest.state) }
-    : {}
-
 const approvedTrailer = (rest: Rest, approver: Option.Option<AuthorIdent>) =>
   Option.isSome(approver) ? { approved: { step: rest.step.id, ...approver.value } } : {}
 
@@ -1585,8 +1550,6 @@ const landingTo = (
   to: StateName,
   branch: Option.Option<string>,
   approver: Option.Option<AuthorIdent>,
-  marks: readonly Mark[],
-  carry?: string,
 ): Landing => {
   if (isSettledNoop(rest, to)) return { kind: "noop", settled: true }
   // The landing that leaves the flow's first step starts the process: it
@@ -1607,14 +1570,11 @@ const landingTo = (
       from: rest.state,
       to: landsAt,
       step: rest.step.id,
-      ...(marks.length > 0 && { marks }),
       ...approvedTrailer(rest, approver),
       ...startTrailers(rest, starts),
       ...(finishes ? closingTrailers(branch) : {}),
     },
     ...(finishes ? { keepHistory: processHistoryRef(rest.run.startHash) } : {}),
-    ...keptTurn(rest),
-    ...(carry === undefined ? {} : { carryPass: carry }),
   }
 }
 
@@ -1676,9 +1636,6 @@ const pinRefusal = (pin: PinChange): Landing => ({
 
 const startTrailers = (rest: Rest, starts: boolean) => (starts ? { vars: rest.vars } : {})
 
-const outcomeMarks = (outcome: ReplayOutcome): readonly Mark[] =>
-  outcome.kind === "rest" || outcome.kind === "ended" ? outcome.marks : []
-
 /**
  * What landing the pending turn at `rest` does — a pure decision from a
  * replay with the working tree as the pending turn. The target step is
@@ -1718,17 +1675,7 @@ const decideLanding = (
     )
     const to = yield* landingTarget(outcome, rest)
     if (typeof to !== "string") return to
-    const next = outcome.kind === "rest" ? outcome.rest.request : undefined
-    const carry =
-      next?.kind === "agent" && next.options.keep === true ? next.options.carry?.hash : undefined
-    // The carried tip is this very landing's kept pass: it has no commit to carry yet.
-    if (carry === "" && outcome.kind === "rest") {
-      return {
-        kind: "refusal",
-        message: `gtd land: ${outcome.rest.name} carries the kept pass of ${rest.step.name}, which this landing sets aside — a carry needs an earlier landing; run \`gtd abandon\` or change the workflow`,
-      }
-    }
-    return landingTo(rest, to, branch, approver, outcomeMarks(outcome), carry)
+    return landingTo(rest, to, branch, approver)
   })
 
 /** The user's branch: `<b>` for a process on `gtd/<b>` while `<b>` still exists; any other branch as is. */
@@ -2040,7 +1987,6 @@ const summaryInput = (
     processCostByModel: byModel,
     processCheckSeconds: secondsOf(run, (actor) => actor === "check"),
     processPromptSeconds: secondsOf(run, (actor) => actor !== "check"),
-    marks: run.marks,
     ...settings,
   }
 }
