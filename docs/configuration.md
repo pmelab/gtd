@@ -151,7 +151,6 @@ one.
 | `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim. Always lands; resolves to `{ exit, output, landing }`: the exit status and the stdout and stderr merged in order, without colour codes. A non-zero exit does not stop the flow. |
 | `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                                                                                                                            |
 | `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                                                                                                                              |
-| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                                                                                                                                    |
 
 ### Step results and landings
 
@@ -316,12 +315,6 @@ while (true) {
       file: ".gtd/FEEDBACK.md",
     }),
   )
-  if (
-    changes({ paths: ".gtd/FEEDBACK.md" }).get(".gtd/FEEDBACK.md")?.status ===
-    "deleted"
-  )
-    continue
-  refuse("fix: delete .gtd/FEEDBACK.md once it is addressed")
 }
 ```
 
@@ -340,9 +333,6 @@ while (true) {
   them, so a conversation cannot change them mid-way. The environment provides
   the skills a scope names; gtd limits neither what a turn reads nor what it
   writes (see [ADR 0025](./adr/0025-gtd-enforces-no-access-control.md)).
-- `refuse(message)` — refuse the pending landing: nothing lands, `gtd land`
-  exits 1 with `message`, and the process stays where it rests. Call it right
-  after a step whose turn left something the flow does not accept.
 
 Plain TypeScript functions that await steps compose like any other code — this
 is how a larger workflow is written.
@@ -369,21 +359,16 @@ is how a larger workflow is written.
   path holding `*` covers nothing else. Resolves
   `{ choice, strays, unreadable, judgment }`; see [Judges](#judges)
 
-The `require*` checks refuse a turn from flow code, called right after the step
-whose turn they check:
+Two validator helpers go to `agent(…, { validate })`, so a failing check retries
+the turn with a correction. Each returns `undefined` when the turn is valid, or
+an error addressed to the agent:
 
-- `requireProgress(file)` — refuses a turn that deleted `file` without changing
-  any code, unless the deleted content starts with `NOTHING ACTIONABLE`
-- `requireRevert(edited, base)` — refuses a turn that left any of the `edited`
-  changes differing from their content before them
-
-Each of `requireProgress` and `requireRevert` has a validator form to pass to
-`agent(…, { validate })`, so a failing check retries the turn with a correction
-instead of refusing the landing. Each returns `undefined` when the turn is
-valid, or an error addressed to the agent:
-
-- `progressErrors(file, changes)` — judges `turn.changes`
-- `revertErrors(edited, base)` — reads the tree, not the turn's changes
+- `progressErrors(file, changes)` — a turn that deleted `file` without changing
+  any code, unless the deleted content starts with `NOTHING ACTIONABLE`; judges
+  `turn.changes`
+- `revertErrors(edited, base)` — a turn that left any of the `edited` changes
+  differing from their content before them; reads the tree, not the turn's
+  changes
 
 ```ts
 await agent("fix", prompt, {
@@ -450,11 +435,11 @@ the same rest, which is why flow code has to be pure (below).
 A `gtd start` episode begins with an opening commit whose `Gtd-Workflow:`
 trailer names the workflow it replays. A default episode, started from `idle`,
 has no opening commit and no `Gtd-Workflow:` trailer — its first commit is the
-first step's own. An episode ends when its flow returns or calls `restart()`.
-The next episode starts over at the `default` workflow's first step — `idle` in
-the [Shape](#shape) example. Because entering that step is what marks an episode
-finished, **no started workflow may land on a step of that name** — gtd refuses
-the landing. Opening there is fine.
+first step's own. An episode ends when its flow returns. The next episode starts
+over at the `default` workflow's first step — `idle` in the [Shape](#shape)
+example. Because entering that step is what marks an episode finished, **no
+started workflow may land on a step of that name** — gtd refuses the landing.
+Opening there is fine.
 
 A process opened by the removed `gtd --entry` (an opening commit with no
 `Gtd-Workflow:` trailer) is refused by every command but `gtd abandon`.
@@ -562,8 +547,6 @@ exempt — it may do anything. Everything else follows
 - **Unique names**: one step name per call site; call a shared helper from two
   places inside two different `scope()`s. Two call sites sharing a name read as
   the same step to replay.
-- **No try/catch around a step**: `restart()` and a refused step travel as
-  exceptions, and a catch would swallow them.
 - **Known options only**: a step option gtd does not accept — a typo, or the
   retired `memory` — fails the replay naming the step and the key, since
   `gtd.config.ts` is evaluated without a type check.

@@ -655,7 +655,7 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     const first = await land(repo, { "a.txt": "a\n" })
     expect(repo.lastCommitSubject()).toBe("gtd(check): gtd:pin → checkpoint")
     expect(reviewBaseFor(await provide(currentRest, repo))).toBe(first)
-    const building = await land(repo, { "b.txt": "b\n" })
+    const building = await land(repo, { "b.txt": "b\n", ".gtd/REVIEW.md": "## Review\n" })
     expect(building).toBeDefined()
     const atBuilding = await provide(currentRest, repo)
     expect(atBuilding.state).toBe("building")
@@ -1201,22 +1201,6 @@ describe("finishing landings keep history", () => {
     expect(landing.spec.branch).toBe("main")
   })
 
-  it("restart() is a finish too", async () => {
-    const repo = repoWith(`import { restart } from "@pmelab/gtd/flows"
-
-export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle")
-  await agent("building", "build-prompt")
-  await restart()
-})
-`)
-    const building = await land(repo, { "a.txt": "a\n" })
-    await toUnpin(repo, { "b.txt": "b\n" })
-    const landing = await landingOf(repo)
-    expect(landing.to).toBe("idle")
-    expect(landing.keepHistory).toBe(processHistoryRef(building))
-  })
-
   it("starting landings and mid-process landings carry no keepHistory and no new trailers", async () => {
     const repo = repoWith(LINEAR)
     repo.writeFile("a.txt", "a\n")
@@ -1335,20 +1319,6 @@ describe("historyTrail", () => {
       actor: "check",
     })
     expect(trail.steps[0]).toMatchObject({ actor: "human", to: "building" })
-  })
-
-  it("a restart() ends the trail as restart", async () => {
-    const repo = repoWith(`import { restart } from "@pmelab/gtd/flows"
-
-export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle")
-  await agent("building", "build-prompt")
-  await restart()
-})
-`)
-    await land(repo, { "a.txt": "a\n" })
-    const tip = await land(repo, { "b.txt": "b\n" })
-    expect((await provide(historyTrail(tip), repo)).ended).toBe("restart")
   })
 
   it("carries each judge verdict on the commit that recorded it", async () => {

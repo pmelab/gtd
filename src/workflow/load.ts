@@ -918,7 +918,7 @@ const replayToFirstStep = (
     (outcome) => {
       if (outcome.kind === "rest") return Effect.succeed(outcome.rest.name)
       const problem =
-        outcome.kind === "failed" || outcome.kind === "refused"
+        outcome.kind === "failed"
           ? outcome.message.replace(/^gtd: /, "")
           : "the default entry must begin at a step — that step is where a finished process waits"
       return Effect.fail(new GtdError(`gtd: config:\n  - ${loaded.file.origin}: ${problem}`))

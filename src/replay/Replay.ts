@@ -99,7 +99,7 @@ export interface ReachedStep {
   readonly name: string
   readonly kind: StepKind
   readonly actor: Actor
-  readonly request: Exclude<StepRequest, { kind: "restart" }>
+  readonly request: StepRequest
   /** Everything before the name's last `.` — `""` at the root. */
   readonly memoryScope: string
   /** The commit replay stood on when it reached this step. */
@@ -123,7 +123,7 @@ export type ReplayOutcome =
     }
   | {
       readonly kind: "ended"
-      readonly via: "return" | "restart"
+      readonly via: "return"
       readonly trace: readonly ReachedStep[]
       readonly landed: ReachedStep | undefined
     }
@@ -135,7 +135,6 @@ export type ReplayOutcome =
       /** The step replay reached there; `undefined` when the flow ended instead. */
       readonly reached: string | undefined
     }
-  | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "failed"; readonly message: string }
 
 const memoryScopeOf = (name: string): string => {
@@ -503,9 +502,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
 
   const judgeCuts = new WeakMap<object, readonly string[]>()
 
-  const resolve = (
-    request: Exclude<StepRequest, { kind: "restart" }>,
-  ): Exclude<StepRequest, { kind: "restart" }> => {
+  const resolve = (request: StepRequest): StepRequest => {
     if (request.kind === "agent") {
       const persona: {
         model?: string
@@ -528,7 +525,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     return request
   }
 
-  const reach = (request: Exclude<StepRequest, { kind: "restart" }>): ReachedStep => {
+  const reach = (request: StepRequest): ReachedStep => {
     const name = scoped(request.name)
     const occurrence = (occurrences.get(name) ?? 0) + 1
     occurrences.set(name, occurrence)
@@ -669,7 +666,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     return landPending(step, input.pending)
   }
 
-  const bodyFault = (request: Exclude<StepRequest, { kind: "restart" | "agent" }>) => {
+  const bodyFault = (request: Exclude<StepRequest, { kind: "agent" }>) => {
     if (
       request.kind === "commit" &&
       (typeof request.message !== "string" || request.message.trim() === "")
@@ -698,7 +695,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   }
 
   // gtd.config.ts is loaded without a type check.
-  const requestFault = (request: Exclude<StepRequest, { kind: "restart" }>): string | undefined => {
+  const requestFault = (request: StepRequest): string | undefined => {
     if (scoped(request.name).startsWith(ENGINE_PREFIX)) {
       return `gtd: step "${scoped(request.name)}": the "${ENGINE_PREFIX}" prefix is reserved for gtd's own beats — rename the step`
     }
@@ -716,7 +713,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       (received.kind as string) === "ship"
         ? ({ ...received, kind: "commit" } as StepRequest)
         : received
-    if (request.kind === "restart") return finish(endOfFlow("restart"))
     if (typeof request.name !== "string" || request.name === "") {
       return finish({
         kind: "failed",
@@ -730,7 +726,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     return blocker === undefined ? answer(step) : finish(blocker)
   }
 
-  const endOfFlow = (via: "return" | "restart"): ReplayOutcome => {
+  const endOfFlow = (): ReplayOutcome => {
     skipPins()
     if (anchorPending && cursor === commits.length) {
       return diverged(
@@ -743,7 +739,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
           `gtd: the flow ended, but commit ${short(commits[cursor]!.hash)} continues the episode`,
           undefined,
         )
-      : { kind: "ended", via, trace, landed }
+      : { kind: "ended", via: "return", trace, landed }
   }
 
   const treeOfHash = (hash: string, what: string): TreeView => {
@@ -769,11 +765,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
 
   const context: FlowContext = {
     step: handleStep,
-    refuse: (message) => {
-      outcome ??= { kind: "refused", message }
-      signal?.()
-      throw new Stop()
-    },
     pushScope: (scope) => {
       scopes.push(scope)
       scopeCallIds.push(scopeCallCount++)
@@ -814,7 +805,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
             message: "gtd: the flow returned without reaching any step",
           }
         }
-        outcome ??= endOfFlow("return")
+        outcome ??= endOfFlow()
       },
       (error: unknown) => {
         if (error instanceof Stop) return

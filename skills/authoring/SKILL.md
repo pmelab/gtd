@@ -64,13 +64,12 @@ workflow that fails to load breaks every gtd command in the repository.
 
 ## The step API
 
-| Call                           | Actor   | Rest content | Resolves to                            |
-| ------------------------------ | ------- | ------------ | -------------------------------------- |
-| `agent(name, prompt, opts?)`   | `agent` | `prompt`     | `void`, once an agent turn landed      |
-| `human(name, message?, opts?)` | `human` | `message`    | `void`, once a person landed           |
-| `run(name, body, opts?)`       | `check` | `script`     | `void`, once the run's tree landed     |
-| `judge(name, spec)`            | `judge` | `message`    | `{ answers, truncated }`               |
-| `restart()`                    | —       | —            | never: ends the episode from any depth |
+| Call                           | Actor   | Rest content | Resolves to                        |
+| ------------------------------ | ------- | ------------ | ---------------------------------- |
+| `agent(name, prompt, opts?)`   | `agent` | `prompt`     | `void`, once an agent turn landed  |
+| `human(name, message?, opts?)` | `human` | `message`    | `void`, once a person landed       |
+| `run(name, body, opts?)`       | `check` | `script`     | `void`, once the run's tree landed |
+| `judge(name, spec)`            | `judge` | `message`    | `{ answers, truncated }`           |
 
 - `run` body: a POSIX `sh` string the driver runs verbatim. Decide in flow code,
   then render the script from those values — `check(name, command, …)` and the
@@ -119,10 +118,10 @@ system prompt and skills; `agent()` takes none of them. Put the scope outside a
 loop to keep one conversation across iterations. Reusable code takes the steps
 as an argument, typed `Steps`. gtd limits neither a turn's skills nor its reads
 and writes: the environment provides skills, and a validator checks `changes()`.
-`refuse(message)` refuses the pending landing — call it right after the step
-whose turn you reject. `@pmelab/gtd/flows` exports `requireProgress(file)`,
-`requireAnswers(file)` and `requireRevert(edited, base)` among its ready-made
-guards, and `check(name, command, report)` runs a command as a `run` step.
+To reject a turn, give the step a `validate` that returns errors.
+`@pmelab/gtd/flows` exports `progressErrors(file, changes)` and
+`revertErrors(edited, base)` among its ready-made validators, and
+`check(name, command, report)` runs a command as a `run` step.
 `@pmelab/gtd/workflow-kit` adds larger building blocks (`healthy`, `qualityLap`,
 `review`, …; see its reference, `docs/workflow-kit.md`). A review step passes
 them to `validate:`; core only checks the 🔍 format, and
@@ -135,9 +134,9 @@ copies under the same names.
 - The step name is the `<to>` in `gtd(<actor>): <from> → <to>`, and every
   landing carries `Gtd-Step: <name>#<n>`. It is also the memory scope key (up to
   the last dot). Rename a step and every process resting on it diverges.
-- An episode ends when the flow returns or calls `restart()`; the next starts at
-  the flow's first step on an ordinary start — that step is where a finished
-  process waits (typically a `human("idle", …)` step).
+- An episode ends when the flow returns; the next starts at the flow's first
+  step on an ordinary start — that step is where a finished process waits
+  (typically a `human("idle", …)` step).
 - `gtd start <name>` starts a process on the exported workflow `<name>` (an
   unknown name is a usage error; positional args are refused); bare `gtd start`
   lists them. A workflow that needs a parameter declares it in `params` and
@@ -158,8 +157,8 @@ copies under the same names.
   `acceptClean: true`, which makes "change nothing" mean "accept as-is".
 - **Run landed a clean tree** → the step completes; if replay comes straight
   back to the same step, the landing is **settled** (the driver stops).
-- **Nothing the flow branches on explains the turn** → call `refuse(message)`:
-  nothing lands, `gtd land` exits 1.
+- **Nothing the flow branches on explains the turn** → give the step a
+  `validate` that returns an error: the step retries.
 
 Branch on what the step left, not on who acted:
 
@@ -200,7 +199,6 @@ when replay runs, as an error or, for nondeterminism, as a divergence later.
   you forget to await — turn on a `no-floating-promises` lint rule.
 - One call site per step name — wrap a reused helper in two different
   `scope()`s.
-- No `try`/`catch` around a step: `restart()` and refusals travel as exceptions.
 - Only the options a step accepts; an unknown key fails naming the step.
 - The default export is a flow that reaches a step on an ordinary start — the
   same step whatever the repository's files hold; every `mode` must exist.

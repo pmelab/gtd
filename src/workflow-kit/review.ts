@@ -1,4 +1,4 @@
-import { changes, head, read, refuse, type Change, type Schema } from "../flows/index.js"
+import { changes, head, read, type Change, type Schema } from "../flows/index.js"
 
 /** How a review round ended. `feedback`: the person annotated the review; `edited` are the code paths they changed at the gate. */
 export type ReviewOutcome =
@@ -12,7 +12,7 @@ export type ReviewOutcome =
       readonly edited: readonly Change[]
     }
 
-/** Everything a review round runs or says, passed in: its file, steps and refusal. */
+/** Everything a review round runs or says, passed in: its file and steps. */
 export interface ReviewPolicy {
   /** The review steering file: 🔍 widgets the reviewer writes, which the person ticks or annotates. */
   readonly file: Schema
@@ -26,8 +26,6 @@ export interface ReviewPolicy {
   readonly keepGreen: () => Promise<void>
   /** Remove `file` at the end of a round at commit `round`. */
   readonly close: (round: string) => Promise<void>
-  /** The refusal when the person deleted `file` at the gate. */
-  readonly deleted: string
 }
 
 type Round = {
@@ -40,11 +38,9 @@ const reviewRound = async (base: string, p: ReviewPolicy): Promise<Round> => {
   await p.reviewing(base)
   const reviewed = head()
   await p.awaitReview(base)
-  const document = read(p.file)
-  if (document === undefined) return refuse(p.deleted)
   return {
     reviewed,
-    annotated: document.annotated,
+    annotated: read(p.file)?.annotated ?? false,
     edited: changes({ since: reviewed }).filter((c) => p.isCode(c.path)),
   }
 }

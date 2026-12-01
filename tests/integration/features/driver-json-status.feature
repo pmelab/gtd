@@ -105,15 +105,13 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "go")
         for (;;) {
           await agent("working", "...")
           if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) break
-          if (!changes({ paths: ".gtd/FEEDBACK.md" }).some((c) => c.status === "modified"))
-            refuse("working must add DONE.md or edit .gtd/FEEDBACK.md")
           await agent("fixing", "...")
         }
         await human("done", "done")
@@ -149,12 +147,11 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "go")
         await agent("working", "...")
-        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", "done")
       })
       """
@@ -174,36 +171,6 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     When I run gtd next with "--json"
     Then it succeeds
     And stdout matches "\"next\":[{][^}]*\"target\":\"done\"[}]"
-
-  Scenario: gtd next --json reports no match in "next" when the flow would refuse the pending change — plain gtd next shows no preview either at a prompt rest
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { changes, refuse } from "@pmelab/gtd/flows"
-
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "go")
-        await agent("working", "...")
-        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
-        await human("done", "done")
-      })
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    And gtd lands "gtd(human): idle → working"
-    And I run the pin beat
-    And a file "scratch.txt" with:
-      """
-      not matched by any pattern
-      """
-    When I run gtd next
-    Then it succeeds
-    And stdout does not contain "Next:"
-    When I run gtd next with "--json"
-    Then it succeeds
-    And stdout contains "\"next\":null"
 
   Scenario: gtd next --json carries the enclosing scope's model hint — plain gtd next never shows it at a prompt rest (header dropped)
     Given a test project
@@ -413,12 +380,11 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "go")
         await agent("working", "...")
-        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", "done")
       })
       """

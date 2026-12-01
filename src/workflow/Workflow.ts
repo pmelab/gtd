@@ -27,9 +27,7 @@ export interface StepDef {
   readonly system?: string
   readonly skills?: readonly string[]
   readonly judge?: string
-  readonly requireProgress?: boolean
   readonly answerGate?: boolean
-  readonly requireRevert?: boolean
   /** The landing commit runs with no git hooks. */
   readonly noHooks?: boolean
   /** A validator retry: the step's original prompt, `content` being the correction. */

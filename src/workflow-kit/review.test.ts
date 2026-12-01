@@ -14,9 +14,6 @@ vi.mock("../flows/index.js", () => ({
     const text = state.files[schema.steeringFile]
     return text === undefined ? undefined : { annotated: state.annotated }
   },
-  refuse: (m: string) => {
-    throw new Error(m)
-  },
 }))
 
 import { review, reviewToHandOff, type HandOffPolicy } from "./review.js"
@@ -38,7 +35,6 @@ const setup = () => {
     keepGreen: async () => void calls.push("green"),
     close: async (round) => void calls.push(`close:${round}`),
     handOff: async (reviewed) => void calls.push(`handOff:${reviewed}`),
-    deleted: "keep r.md",
   }
   return { p, calls }
 }
@@ -78,15 +74,6 @@ describe("review", () => {
       edited: [{ path: "src/a.ts", status: "modified" }],
     })
     expect(calls).toEqual(["reviewing:b", "await"])
-  })
-
-  it("refuses a gate that deleted the review", async () => {
-    const { p } = setup()
-    const deleting = {
-      ...p,
-      awaitReview: async () => void delete state.files["r.md"],
-    }
-    await expect(review("b", deleting)).rejects.toThrow("keep r.md")
   })
 })
 

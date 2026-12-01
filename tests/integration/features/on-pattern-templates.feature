@@ -7,38 +7,6 @@ Feature: flow branches read their paths from "vars"
   instead of desyncing the flow. The workflow's own `defaults` supply the
   default the override replaces.
 
-  Scenario: authoring at the OLD literal path no longer matches once the var is repointed
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { changes, refuse, params, workflow } from "@pmelab/gtd/flows"
-
-      const defaults = { outFile: "OUT.md" }
-
-      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "start")
-        await agent("working", "do the work")
-        if (!changes({ paths: params.outFile ?? "" }).some((c) => c.status === "added")) {
-          refuse(`gtd land: no declared pattern matches — declared patterns: A ${params.outFile}`)
-        }
-        await human("captured", "done")
-      }), { params: defaults })
-      """
-    And an environment variable "GTD_OUTFILE" set to "RENAMED.md"
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    And gtd lands "gtd(human): idle → working"
-    And I run the pin beat
-    And a file "OUT.md" with:
-      """
-      written at the stale default path
-      """
-    When I run gtd land
-    Then it fails
-    And stderr contains "RENAMED.md"
-
   Scenario: a "GTD_" override reroutes a templated "on" pattern the same way
     Given a test project
     And a gtd config file at "gtd.config.ts" with:

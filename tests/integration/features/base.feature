@@ -34,7 +34,6 @@ Feature: gtd base — prints the review anchor hash, writing nothing
           })
           if (changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) continue
           if (changes().length === 0) return
-          refuse("deciding: add FEEDBACK.md or land a clean tree")
         }
       })
       """
@@ -57,6 +56,14 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       """
       export const a = 1
       """
+    And a file ".gtd/REVIEW.md" with:
+      """
+      ## Review
+
+      ## 🔍 Chunk
+
+      - [ ] ./src/a.ts#1
+      """
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(agent): building → awaiting-review"
@@ -73,6 +80,14 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     Given a file "SIGNOFF.md" with:
       """
       looks good
+      """
+    And a file ".gtd/REVIEW.md" with:
+      """
+      ## Review
+
+      ## 🔍 Chunk
+
+      - [x] ./src/a.ts#1
       """
     When I run gtd land
     Then it succeeds
@@ -199,6 +214,8 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       """
     Given a file "REVIEW.md" with:
       """
+      ## Review
+
       ## Review
 
       ## 🔍 Chunk

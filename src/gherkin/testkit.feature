@@ -7,7 +7,7 @@ Feature: testkit drives any workflow against the real engine
   Background:
     Given a gtd config with:
       """
-      import { read, refuse, workflow } from "@pmelab/gtd/flows"
+      import { read, workflow } from "@pmelab/gtd/flows"
 
       export const tiny = workflow(async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
         await agent("plan", "Write PLAN.md.")
@@ -19,10 +19,6 @@ Feature: testkit drives any workflow against the real engine
         })
         await human(answers.ready?.answer === "yes" ? "ship" : "rework")
       }))
-
-      export const picky = workflow(async () => {
-        refuse("gtd: picky refuses every start")
-      })
 
       export default tiny
       """
@@ -173,9 +169,6 @@ Feature: testkit drives any workflow against the real engine
       """
     When the process is driven
     Then the process rests at "rework"
-
-  Scenario: a start the workflow refuses is reported with its message
-    Then starting workflow "picky" with "--param mode=bad" is refused with "picky refuses every start"
 
   # Fails if run: proves the `workflows` project honours @skip.
   @skip

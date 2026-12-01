@@ -1,7 +1,7 @@
 import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
 import fc from "fast-check"
-import { FLOWS_PROTOCOL, changes, head, read, refuse, restart, type Flow } from "../flows/index.js"
+import { FLOWS_PROTOCOL, changes, head, read, type Flow } from "../flows/index.js"
 import type { Episode, ReplayOutcome } from "./Replay.js"
 import {
   formatCommitMessage,
@@ -572,7 +572,7 @@ describe("replay", () => {
     expect(outcome.kind === "rest" && outcome.rest.scopeCalls).toEqual([{ prefix: "", call: 0 }])
   })
 
-  it("ends the episode on return and on restart", async () => {
+  it("ends the episode on return", async () => {
     const returning = async ({ human }: RootSteps) => {
       await human("only")
     }
@@ -581,35 +581,67 @@ describe("replay", () => {
       kind: "ended",
       via: "return",
     })
-
-    const restarting = async ({ human }: RootSteps) => {
-      await human("first")
-      await restart()
-      await human("never")
-    }
-    const r = new History().land("human", "first", 1, "first")
-    expect(await replayOf(restarting, r)).toMatchObject({
-      kind: "ended",
-      via: "restart",
-    })
   })
 
-  it("reports refuse() as a refusal and a throw as a failure", async () => {
-    const refusing = async ({ human }: RootSteps) => {
-      await human("gate")
-      if (read("bad") !== undefined) refuse("no bad files")
-      await human("next")
-    }
-    const outcome = await replayOf(refusing, new History(), {
-      pending: { bad: "x" },
-    })
-    expect(outcome).toEqual({ kind: "refused", message: "no bad files" })
-
+  it("reports a throw as a failure", async () => {
     const throwing = async () => {
       throw new Error("boom")
     }
     expect(await replayOf(throwing, new History())).toMatchObject({
       kind: "failed",
+    })
+  })
+
+  describe("a flow that catches around a step", () => {
+    const restsAt = (name: string) => ({ kind: "rest", rest: { name } })
+
+    it("still rests at the step, whatever runs after the catch", async () => {
+      const wf = async ({ human }: RootSteps) => {
+        try {
+          await human("gate")
+        } catch {
+          // swallowed
+        }
+        await human("after")
+      }
+      expect(await replayOf(wf, new History())).toMatchObject(restsAt("gate"))
+    })
+
+    it("still rests at the step when the flow returns after the catch", async () => {
+      const wf = async ({ human }: RootSteps) => {
+        try {
+          await human("gate")
+        } catch {
+          return
+        }
+      }
+      expect(await replayOf(wf, new History())).toMatchObject(restsAt("gate"))
+    })
+
+    it("still rests at the step when the catch awaits a non-step, then another step", async () => {
+      const wf = async ({ human }: RootSteps) => {
+        try {
+          await human("gate")
+        } catch {
+          await Promise.resolve()
+          await human("after")
+        }
+      }
+      expect(await replayOf(wf, new History())).toMatchObject(restsAt("gate"))
+    })
+
+    it("keeps an engine stop caught at a later step", async () => {
+      const wf = async ({ human }: RootSteps) => {
+        await human("first")
+        try {
+          await human("second")
+        } catch {
+          // swallowed
+        }
+        await human("third")
+      }
+      const h = new History().land("human", "first", 1, "second")
+      expect(await replayOf(wf, h)).toMatchObject(restsAt("second"))
     })
   })
 
