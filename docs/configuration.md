@@ -95,8 +95,6 @@ loads — an unknown key fails the load:
   the check a value must pass: the allowed values, or `"number"`
 - `env` — the workflow's [environment variables](#settings), with defaults
 - `summary` — the prompt `gtd summary` prints (see [Summary](#summary))
-- `base` — the diff base of a process `gtd start` starts (see
-  [Workflows](#workflows))
 
 A plain default export takes none of them: wrap it in `workflow(flow, options)`
 to give it any. Earlier versions read these as file-level exports
@@ -109,8 +107,7 @@ gtd: config:
 ```
 
 `@pmelab/gtd/flows` types the options: `WorkflowOptions` as a whole, and
-`Steering`, `SkillsExport`, `AccessExport`, `Summary` and `WorkflowBase` one by
-one.
+`Steering`, `SkillsExport`, `AccessExport` and `Summary` one by one.
 
 gtd resolves every `@pmelab/gtd/*` subpath but the testkit's (see
 [Entrypoints](https://github.com/pmelab/gtd/blob/main/README.md#entrypoints)),
@@ -171,14 +168,14 @@ The step name is the `<to>` in the commit subject the landing writes,
 `Gtd-Step: <name>#<n>` trailer (`<n>` counts how often that name was reached in
 the episode). Other trailers a landing may carry: `Gtd-Judge:` (one per answered
 judge question), `Gtd-Param:` (a process setting), `Gtd-Cost:` (a
-`gtd land --cost`), `Gtd-Review-Base:` (a workflow's fixed diff base),
-`Gtd-Branch:` (the user's branch `<b>`, never `gtd/<b>`; a `gtd/<timestamp>`
-branch from `/gtd throw` as is) and `Gtd-Version:` (both only on the landing
-that finishes a process), `Gtd-Approved:` (only on the landing that completes an
-`approve` gate: one JSON object with the `step`, the git `user.name` and
-`user.email`), `Gtd-Exit:` (only on a `run` or `commit` step's landing: the exit
-code of the step's body; absent on older commits). Every commit gtd writes also
-carries `Gtd-Format:` (see [History format](#history-format)).
+`gtd land --cost`), `Gtd-Branch:` (the user's branch `<b>`, never `gtd/<b>`; a
+`gtd/<timestamp>` branch from `/gtd throw` as is) and `Gtd-Version:` (both only
+on the landing that finishes a process), `Gtd-Approved:` (only on the landing
+that completes an `approve` gate: one JSON object with the `step`, the git
+`user.name` and `user.email`), `Gtd-Exit:` (only on a `run` or `commit` step's
+landing: the exit code of the step's body; absent on older commits). Every
+commit gtd writes also carries `Gtd-Format:` (see
+[History format](#history-format)).
 
 A step name starting with `gtd:` is reserved for gtd's own beats, such as
 `gtd:pin` and `gtd:unpin` (see pin and unpin beats); replay fails the process
@@ -263,9 +260,11 @@ landed step left — never the live working tree:
 - `changes({ since?, to?, paths? })` also reads any other range. `since`
   defaults to the commit the last landed step started from, and accepts a hash
   this run read from `head()` or `start()`, or any ancestor of the episode base,
-  such as a merge-base before the episode. `to` defaults to the current commit
-  and must be on the branch. `paths` is one glob or a list. A hash that names no
-  commit on the branch fails the step
+  such as a merge-base before the episode: compute it in a run step with
+  `const base = (await run("base", "git merge-base HEAD main")).output.trim()`,
+  then `changes({ since: base })`. `to` defaults to the current commit and must
+  be on the branch. `paths` is one glob or a list. A hash that names no commit
+  on the branch fails the step
 - `changedRanges(changes)` — the post-image line ranges those changes touch, as
   `{ path, start, end }` (1-based, inclusive). A pure deletion gives the line it
   left behind; a deleted path gives none. `@pmelab/gtd/workflow-kit`'s review
@@ -394,21 +393,17 @@ working tree, leaving out each `exclude` path (literal, no globs) and everything
 under it; one that no longer applies changes nothing and writes `failure` and
 git's error to `report`, as `revertScript` does.
 
-A blank `base` result means the repository's default branch. Any base is pinned
-as its merge-base with `HEAD`, not as the named tip. It is refused when the
-commitish does not resolve, shares no common ancestor with `HEAD`, or its
-merge-base is `HEAD` itself (nothing to review). `--param <name>=<value>` is
-repeatable; the name must already be declared by the workflow's `params` —
-`--param` pins parameters only, and naming an environment setting is a usage
-error (exit 2). Every parameter is recorded as a `Gtd-Param:` trailer on the
-process's first commit and stays in force for the whole process (see
-[Settings](#settings)).
+`--param <name>=<value>` is repeatable; the name must already be declared by the
+workflow's `params` — `--param` pins parameters only, and naming an environment
+setting is a usage error (exit 2). Every parameter is recorded as a `Gtd-Param:`
+trailer on the process's first commit and stays in force for the whole process
+(see [Settings](#settings)).
 
 ### Starting by name
 
 `gtd start <name> --param <key>=<value>` starts the workflow exported as
 `<name>` with the setting pinned, so a person (or a driver) types
-`gtd start review --param reviewBase=main`. Positional args after the name are a
+`gtd start review --param ticket=ABC-1`. Positional args after the name are a
 usage error (exit 2) that points at `--param`. Bare `gtd start` lists the
 workflows; `gtd start --json` prints them as data for a driver to offer.
 
@@ -476,7 +471,7 @@ repin can anchor again, on top of the first.
 Flow code never reads a commit an anchor set aside as a step's: its judge
 verdicts and approvals are gone, `changes({ since })` on its hash fails, and
 `changes()` counts the whole set-aside range as part of the anchored commit's
-step. The review base, recorded on the process's first commit, stays.
+step.
 
 A workflow whose first step reads a parameter (enumerating them included) fails
 to load: that step is where a finished process waits. A setting name must match

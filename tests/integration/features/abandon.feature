@@ -19,19 +19,16 @@ Feature: gtd abandon — end the process underway without completing it
       """
       import { workflow } from "@pmelab/gtd/flows"
 
-      const defaults = { reviewBase: "" }
-      const base = (workflow, vars) => (workflow === "review" ? vars.reviewBase : undefined)
-
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         await human("checking", { message: "check it" })
-      }), { params: defaults, base })
+      }))
 
       export const review = workflow(async function review({ human, scope }) { return scope({}, async ({ agent }) => {
         await agent("reviewing", "review the branch into .gtd/REVIEW.md")
         await human("await-review", { message: "read .gtd/REVIEW.md" })
-      }) }, { params: defaults, base })
+      }) })
       """
   Scenario: abandons a process mid-flight — HEAD back at the process boundary, the work kept as pending changes
     Given a file "NOTE.md" with:
@@ -84,7 +81,7 @@ Feature: gtd abandon — end the process underway without completing it
       """
       export const add = (a: number, b: number) => a + b
       """
-    When I run gtd with args "start review --param reviewBase=base"
+    When I run gtd with args "start review"
     Then it succeeds
     And the last commit subject is "gtd(human): reviewing"
     And I run the pin beat

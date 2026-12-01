@@ -131,22 +131,17 @@ const commit = (repo: InMemRepo, spec: CommitSpec, files: Files = {}): string =>
 const LINEAR = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { base: "", reviewer: "nobody" }
-const base = (workflow, vars) => (workflow === "review" ? (vars.base ?? "") : undefined)
 
 export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   await agent("building", "build-prompt")
   await agent("checking", "check-prompt")
-}), { params: defaults, base })
+}), { params: defaults })
 
 export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
   await agent("tidying", "tidy-prompt", { allowEmpty: true })
-}), { params: defaults, base })
-
-export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
-  await agent("fixing", "fix-prompt")
-}), { params: defaults, base })
+}), { params: defaults })
 
 `
 
@@ -382,37 +377,6 @@ export const again = workflow(async ({ human, scope }) => scope({}, async ({ age
       { id: "q1", answer: true, p: 0.97 },
       { id: "q2", answer: 3, p: 0.8 },
     ])
-  })
-
-  it("the opening commit's Gtd-Review-Base overrides diffBase, leaving startParentHash alone", async () => {
-    const repo = repoWith(LINEAR)
-    const base = headOf(repo)
-    repo.writeFile("later.txt", "later\n")
-    repo.seedCommit("feat: later")
-    const before = headOf(repo)
-    await enter(repo, "review", `base=${base}`)
-    const run = await provide(currentRun, repo)
-    expect(run.startParentHash).toBe(before)
-    expect(run.diffBase).toBe(base)
-  })
-
-  it("a Gtd-Review-Base on a later process commit is never consulted", async () => {
-    const repo = repoWith(LINEAR)
-    const boundary = headOf(repo)
-    await land(repo, { "a.txt": "a\n" })
-    commit(
-      repo,
-      {
-        actor: "agent",
-        from: "building",
-        to: "checking",
-        step: { name: "building", occurrence: 1 },
-        reviewBase: "not-the-real-base",
-      },
-      { "b.txt": "b\n" },
-    )
-    const run = await provide(currentRun, repo)
-    expect(run.diffBase).toBe(boundary)
   })
 
   it("reads pinnedVars off a manual entry's opening commit", async () => {
@@ -843,7 +807,6 @@ describe("reviewBaseFor", () => {
   const LOOP = `import { head, read, workflow } from "@pmelab/gtd/flows"
 
 const defaults = { base: "" }
-const base = (workflow, vars) => (workflow === "review" ? (vars.base ?? "") : undefined)
 
 export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
@@ -852,11 +815,7 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     await human("checkpoint", { base })
     await agent("building", "build-prompt", { base })
   }
-}), { params: defaults, base })
-
-export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
-  await agent("fixing", "fix-prompt")
-}), { params: defaults, base })
+}), { params: defaults })
 
 `
 
@@ -879,15 +838,6 @@ export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) 
     expect(reviewBaseFor(atCheckpoint)).toBe(second)
     await land(repo, { "d.txt": "d\n" })
     expect(reviewBaseFor(await provide(currentRest, repo))).toBe(second)
-  })
-
-  it("falls back to an entry's Gtd-Review-Base at a step that names no base", async () => {
-    const repo = repoWith(LOOP)
-    const base = headOf(repo)
-    repo.writeFile("later.txt", "later\n")
-    repo.seedCommit("feat: later")
-    await enter(repo, "review", `base=${base}`)
-    expect(reviewBaseFor(await provide(currentRest, repo))).toBe(base)
   })
 })
 

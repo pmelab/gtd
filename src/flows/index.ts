@@ -62,7 +62,6 @@ export {
   type WidgetCustomAnswer,
   type WidgetHunk,
   type WidgetKind,
-  type WorkflowBase,
   type WorkflowOptions,
 } from "./runtime.js"
 export {

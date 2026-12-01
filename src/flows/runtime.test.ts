@@ -235,7 +235,6 @@ describe("workflow()", () => {
       params: { a: "1" },
       env: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
-      base: () => undefined,
       summary: () => "s",
     })
     // @ts-expect-error -- the flow is the first argument

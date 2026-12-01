@@ -44,13 +44,13 @@ Feature: Refusals — no-match steps commit nothing
 
   Scenario: a duplicate "--param" name is a usage error, not last-wins
     Given a test project
-    When I run gtd with args "start review --param reviewBase=a --param reviewBase=b"
+    When I run gtd with args "start review --param ticket=a --param ticket=b"
     Then the exit code is 2
     And stderr contains "specified more than once"
 
   Scenario: "--param" outside "gtd start" is a usage error
     Given a test project
-    When I run gtd with args "--param reviewBase=a"
+    When I run gtd with args "--param ticket=a"
     Then the exit code is 2
     And stderr contains "--param is only valid for `gtd start <name>`"
 

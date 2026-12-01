@@ -671,7 +671,7 @@ export const changedRanges = (changes: readonly Change[]): readonly ChangedRange
 /** The commit the process stands on at this point of the flow. */
 export const head = (): string => ctx().head()
 
-/** The process's diff base: the commit before it began, or the base `gtd start` fixed. */
+/** The process's diff base: the commit before it began. */
 export const start = (): string => ctx().start()
 
 const settingsProxy = (
@@ -810,8 +810,6 @@ export interface WorkflowOptions {
   readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
   /** Environment variables this workflow names, with defaults: scripts read `GTD_<NAME>`, prompts say `{{env.<name>}}`. */
   readonly env?: Readonly<Record<string, string>> | undefined
-  /** This workflow's diff base. */
-  readonly base?: WorkflowBase | undefined
   /** `gtd summary`'s prompt for this workflow. */
   readonly summary?: Summary | undefined
 }
@@ -858,13 +856,3 @@ export interface SummaryContext {
 
 /** `gtd summary`'s prompt — a workflow's optional `summary` option. */
 export type Summary = (context: SummaryContext) => string
-
-/**
- * A workflow's optional `base` option: the commitish that fixes the diff base
- * of a process `gtd start <workflow>` starts, or `undefined` for none. Runs
- * when the process is started, with the parameters `--param` sets.
- */
-export type WorkflowBase = (
-  workflow: string,
-  vars: Readonly<Record<string, string>>,
-) => string | undefined
