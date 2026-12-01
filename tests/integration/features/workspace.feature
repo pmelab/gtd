@@ -109,7 +109,6 @@ Feature: gtd workspace lists every worktree with its worktree status
       """
       gtd.workspace.ts: workspace.projects.portal.nmae: is not a known key
       """
-
   @inmem
   Scenario: a config that fails to evaluate stops gtd workspace at startup
     Given a workspace file "gtd.workspace.ts" with:
@@ -123,7 +122,6 @@ Feature: gtd workspace lists every worktree with its worktree status
       """
       workspace.pollEvery: must be a duration like "30s", "5m" or "1h"
       """
-
   @inmem
   Scenario: --config names a gtd.workspace.ts elsewhere
     Given a workspace file "config/main.workspace.ts" with:
@@ -135,7 +133,6 @@ Feature: gtd workspace lists every worktree with its worktree status
       """
       workspace.driver: was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts
       """
-
   @inmem
   Scenario: without a gtd.workspace.ts there is no workspace to run
     When I start gtd workspace
@@ -143,7 +140,6 @@ Feature: gtd workspace lists every worktree with its worktree status
       """
       no gtd.workspace.ts in
       """
-
   @inmem
   Scenario: a second supervisor for the same workspace exits 1 and names the first
     Given a workspace file "gtd.workspace.ts" with:

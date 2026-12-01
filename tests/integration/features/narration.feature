@@ -10,12 +10,10 @@ Feature: The stderr narration channel, and the -v/-V swap
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTES.md to start a process" })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd next
     Then it succeeds
@@ -26,12 +24,10 @@ Feature: The stderr narration channel, and the -v/-V swap
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTES.md to start a process" })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "next --verbose"
     Then it succeeds
@@ -42,12 +38,10 @@ Feature: The stderr narration channel, and the -v/-V swap
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTES.md to start a process" })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "next -v"
     Then it succeeds
@@ -76,12 +70,10 @@ Feature: The stderr narration channel, and the -v/-V swap
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTES.md to start a process" })
         await agent("working", "go")
-      }
+      })
       """
     And a file "NOTES.md" with:
       """

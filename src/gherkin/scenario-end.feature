@@ -4,14 +4,14 @@ Feature: a scenario's scripted steps must be reached by its end, not by every dr
   Background:
     Given a gtd config with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export const shipping = workflow(async () => {
+      export const shipping = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await agent("plan", "Write PLAN.md.")
         await human("sign-off")
         await agent("ship", "Ship it.")
         await human("done")
-      })
+      }))
 
       export default shipping
       """
@@ -19,7 +19,6 @@ Feature: a scenario's scripted steps must be reached by its end, not by every dr
       """
       shipped
       """
-
   Scenario: an actor the Background scripts, reached only by the second drive, passes
     Given step "plan" writes "PLAN.md" with:
       """

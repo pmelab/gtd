@@ -61,6 +61,7 @@ export interface BeatDocument {
   readonly session: DemandSession | undefined
   readonly model: string | undefined
   readonly system: string | undefined
+  readonly skills: readonly string[] | undefined
   /** A validator retry with `session.resume`: the original prompt plus the correction, for a driver that starts a new session. `null` otherwise. */
   readonly fresh: string | null
   /** On a pin or unpin beat only: what its script does to `.gtd/process.gtdpin`. */
@@ -103,6 +104,7 @@ export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument =
     session,
     model: status.model,
     system: status.system,
+    skills: status.skills,
     fresh,
     pin,
     log: status.log,

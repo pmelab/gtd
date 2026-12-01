@@ -118,9 +118,7 @@ Feature: Command surface — bare gtd, unknown subcommands, --help, --version
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
       }
       """

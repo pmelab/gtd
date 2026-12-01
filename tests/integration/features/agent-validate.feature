@@ -5,16 +5,16 @@ Feature: agent() validate — a validator's errors retry the turn
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human, judge } from "@pmelab/gtd/flows"
+      import { check } from "@pmelab/gtd/flows"
 
       const errorsOf = async ({ changes }) =>
         changes.get("src/a.ts")?.after?.includes("ok") ? undefined : "src/a.ts must contain ok"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", { validate: errorsOf })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

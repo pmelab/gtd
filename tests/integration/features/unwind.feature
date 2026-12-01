@@ -16,14 +16,14 @@ Feature: revert scripts undo a commit in the working tree, never the index
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, head, human, revertScript, run } from "@pmelab/gtd/flows"
+      import { head, revertScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/TODO.md to start" })
         const commit = head()
         await run("unwind", revertScript(commit, ".gtd/FEEDBACK.md", `could not unwind ${commit}`))
         await agent("build", "build it")
-      }
+      })
       """
     And a file ".gtd/TODO.md" with:
       """
@@ -45,14 +45,14 @@ Feature: revert scripts undo a commit in the working tree, never the index
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, head, human, revertScript, run } from "@pmelab/gtd/flows"
+      import { head, revertScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/TODO.md to start" })
         const commit = head()
         await run("unwind", revertScript(commit, ".gtd/FEEDBACK.md", `could not unwind ${commit}`))
         await agent("build", "build it")
-      }
+      })
       """
     And a file ".gtd/TODO.md" with:
       """
@@ -81,9 +81,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, head, human, requireRevert, restoreScript, run } from "@pmelab/gtd/flows"
+      import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("build", "build it")
         await human("review", { message: "edit code to give feedback" })
@@ -99,7 +99,7 @@ Feature: revert scripts undo a commit in the working tree, never the index
         )
         requireRevert(edited, base)
         await agent("triage", "plan it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -144,9 +144,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, head, human, requireRevert, restoreScript, run } from "@pmelab/gtd/flows"
+      import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("build", "build it")
         await human("review", { message: "edit code to give feedback" })
@@ -162,7 +162,7 @@ Feature: revert scripts undo a commit in the working tree, never the index
         )
         requireRevert(edited, base)
         await agent("triage", "plan it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -196,9 +196,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, head, human, requireRevert, restoreScript, run } from "@pmelab/gtd/flows"
+      import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("build", "build it")
         await human("review", { message: "edit code to give feedback" })
@@ -214,7 +214,7 @@ Feature: revert scripts undo a commit in the working tree, never the index
         )
         requireRevert(edited, base)
         await agent("triage", "plan it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -255,9 +255,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, head, human, requireRevert, restoreScript, run } from "@pmelab/gtd/flows"
+      import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("build", "build it")
         await human("review", { message: "edit code to give feedback" })
@@ -273,7 +273,7 @@ Feature: revert scripts undo a commit in the working tree, never the index
         )
         requireRevert(edited, base)
         await agent("triage", "plan it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

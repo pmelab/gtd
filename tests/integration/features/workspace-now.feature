@@ -16,7 +16,6 @@ Feature: gtd workspace now shows the Now view in the terminal
       """
       { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
       """
-
   Scenario: the view lists the gates that need you and jumps to the pane of one
     And a driver that an earlier supervisor started runs in "portal/plan"
     When I start gtd workspace

@@ -7,12 +7,10 @@ Feature: a run step's output keeps stdout and stderr in order
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run, scope }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         const result = await run("shipping", "echo out1; echo err1 >&2; echo out2; exit 2")
-        await agent("after", `[${result.output}]`)
+        await scope({}, ({ agent }) => agent("after", `[${result.output}]`))
       }
       """
     And the working tree is committed as "chore: gtd config"

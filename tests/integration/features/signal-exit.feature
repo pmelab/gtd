@@ -18,12 +18,12 @@ Feature: A signal death reports the promised exit status and leaves nothing half
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, read } from "@pmelab/gtd/flows"
+      import { read } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
-      }
+      })
       """
     And a file ".gtd/NEXT.md" with:
       """
@@ -42,12 +42,12 @@ Feature: A signal death reports the promised exit status and leaves nothing half
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, read } from "@pmelab/gtd/flows"
+      import { read } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
-      }
+      })
       """
     And a file ".gtd/NEXT.md" with:
       """
@@ -66,12 +66,12 @@ Feature: A signal death reports the promised exit status and leaves nothing half
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, read } from "@pmelab/gtd/flows"
+      import { read } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
-      }
+      })
       """
     And a file ".gtd/NEXT.md" with:
       """

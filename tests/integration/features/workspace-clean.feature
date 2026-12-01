@@ -254,7 +254,6 @@ Feature: auto-clean removes integrated worktrees
     And the Projects view marks the main checkout of "portal" stale with:
       """
       """
-
   Scenario: a cleaned worktree is a cleaned change for the reactions
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -275,7 +274,6 @@ Feature: auto-clean removes integrated worktrees
       """
       reaction cleaned: portal/login: idle -> cleaned
       """
-
   Scenario: a reload that sets clean starts the passes
     Given a workspace file "gtd.workspace.ts" with:
       """

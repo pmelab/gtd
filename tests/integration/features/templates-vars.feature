@@ -10,14 +10,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewer: "alice" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", `Assigned reviewer: ${params.reviewer}`)
-      }, { params: defaults })
+      }), { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -33,14 +33,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewer: "alice" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", `Assigned reviewer: ${params.reviewer}`)
-      }, { params: defaults })
+      }), { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -58,12 +58,12 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, params } from "@pmelab/gtd/flows"
+      import { params } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", `Brand new: ${params.brandNew}`)
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -80,15 +80,15 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { testCommand: "npm test" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("building", "build")
         await run("checking", `${params.testCommand} > .gtd/.check-output 2>&1`)
-      }, { params: defaults })
+      }), { params: defaults })
       """
     And an environment variable "GTD_TESTCOMMAND" set to "echo overridden"
     And a file "NOTE.md" with:
@@ -111,14 +111,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewModel: "opus" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await scope({ model: params.reviewModel }, () => agent("working", "do the work"))
-      }, { params: defaults })
+      }), { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -138,11 +138,11 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, params } from "@pmelab/gtd/flows"
+      import { params } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ scope }) => {
         const nope = params.nope as unknown as { deeper: string }
-        await agent("working", "do the work", { model: nope.deeper })
+        await scope({ model: nope.deeper }, ({ agent }) => agent("working", "do the work"))
       }
       """
     When I run gtd next
@@ -152,14 +152,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const env = { runner: "alice" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", `Runner: {{env.runner}}`)
-      }, { env })
+      }), { env })
       """
     And a file "NOTE.md" with:
       """
@@ -172,14 +172,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     And stdout contains "Runner: {{env.runner}}"
     Given a file "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const env = { runner: "bob" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", `Runner: {{env.runner}}`)
-      }, { env })
+      }), { env })
       """
     When I run gtd next
     Then it succeeds

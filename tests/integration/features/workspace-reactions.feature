@@ -54,7 +54,6 @@ Feature: gtd workspace runs reactions on worktree status changes
       reaction anyChange: build: working -> error
       reaction driverErrors: portal/build: working -> error at <HEAD of portal/build>
       """
-
   Scenario: each change is delivered once, also across a restart
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -82,7 +81,6 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       reaction needs: plan needs you; at startup: false
       """
-
   Scenario: a change that happened while the supervisor was down is delivered at startup
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -105,7 +103,6 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       reaction needs: plan needs you; at startup: true
       """
-
   Scenario: without a state store, startup is a silent baseline
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -128,7 +125,6 @@ Feature: gtd workspace runs reactions on worktree status changes
     Then the reactions logged:
       """
       """
-
   Scenario: a reloaded gtd.workspace.ts runs its own reactions
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -153,7 +149,6 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       reaction second: plan
       """
-
   Scenario: a reaction that throws is reported, and the other reactions still run
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -197,7 +192,6 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       reaction broken failed: triage service is down
       """
-
   Scenario: a reaction's failure stays on the dashboard until the reaction runs through
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -292,7 +286,6 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       reaction approve: proceed: {"ok":false,"message":"HEAD moved since the page loaded; reload and look again"}
       """
-
   Scenario: a reaction runs a command, an action and a notification in the worktree
     Given a workspace file "gtd.workspace.ts" with:
       """

@@ -11,29 +11,26 @@ Feature: "--param" persistence across a whole process, pinned against the enviro
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { greeting: "hi" }
 
-      const announce = () => agent("announcing", `Greeting: ${params.greeting}`)
+      const announce = ({ agent }) => agent("announcing", `Greeting: ${params.greeting}`)
 
-      const work = async () => {
+      const work = ({ scope }) => scope({}, async ({ agent }) => {
         await agent("working", "do the work")
-        await announce()
-      }
+        await announce({ agent })
+      })
 
-      export default workflow(async () => {
-        await human("idle", { message: "start" })
-        await work()
+      export default workflow(async (steps) => {
+        await steps.human("idle", { message: "start" })
+        await work(steps)
       }, { params: defaults })
 
       export const working = workflow(work, { params: defaults })
 
-      export const announcing = workflow(async () => {
-        await announce()
-      }, { params: defaults })
+      export const announcing = workflow(({ scope }) => scope({}, announce), { params: defaults })
       """
-
   Scenario: a "--param" value supplied at start stays visible in a later turn's rendered prompt
     When I run gtd with args "start working --param greeting=hello"
     Then it succeeds

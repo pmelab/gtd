@@ -12,12 +12,12 @@ Feature: process settings are pinned at process start, environment settings are 
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const env = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
@@ -25,13 +25,12 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, env })
+      }), { params: defaults, env })
       """
     And a file "NOTE.md" with:
       """
       a note
       """
-
   Scenario: the landing that starts an ordinary process carries every process setting as a Gtd-Var trailer
     When I run gtd land
     Then it succeeds
@@ -44,12 +43,12 @@ Feature: process settings are pinned at process start, environment settings are 
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "slow" }
       const env = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
@@ -57,7 +56,7 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, env })
+      }), { params: defaults, env })
       """
     And a file "work.txt" with:
       """
@@ -101,12 +100,12 @@ Feature: process settings are pinned at process start, environment settings are 
     And stdout contains "check with {{env.checker}}"
     Given a file "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const env = { checker: "just check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
@@ -114,7 +113,7 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, env })
+      }), { params: defaults, env })
       """
     When I run gtd next
     Then it succeeds
@@ -138,12 +137,12 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a multi-line process setting refuses the first landing, naming the setting
     Given a file "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast\nslow" }
       const env = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
@@ -151,7 +150,7 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, env })
+      }), { params: defaults, env })
       """
     When I run gtd land
     Then it fails
@@ -160,11 +159,11 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a first step that branches on a process setting fails to load, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human(params.route === "fast" ? "fast-idle" : "slow-idle")
       }, { params: defaults })
       """
@@ -176,11 +175,11 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a prompt naming an undeclared environment variable is refused, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const env = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle", { message: "check with {{env.nope}}" })
       }, { env })
       """
@@ -191,11 +190,11 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a workflow defaults key outside the setting-name rule is refused
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const defaults = { "a=b": "1" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle")
       }, { params: defaults })
       """

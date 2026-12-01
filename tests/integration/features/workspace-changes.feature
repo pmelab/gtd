@@ -24,7 +24,6 @@ Feature: gtd workspace keeps worktree statuses current
       """
       { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
       """
-
   Scenario: commits in quick succession recheck the project once, after a short wait
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:

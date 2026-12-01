@@ -55,7 +55,6 @@ Feature: gtd workspace reloads gtd.workspace.ts
       """
       gtd.workspace.ts not reloaded: half-written
       """
-
   Scenario: a reload schedules the feeds it now exports
     Given a workspace file "gtd.workspace.ts" with:
       """

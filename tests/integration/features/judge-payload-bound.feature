@@ -16,11 +16,11 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge, read, workflow } from "@pmelab/gtd/flows"
+      import { read, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { judgeBudgetBytes: "500" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, judge }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { doc: read("BIG.md") ?? "" },
@@ -43,11 +43,11 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge, read, workflow } from "@pmelab/gtd/flows"
+      import { read, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { judgeBudgetBytes: "500" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, judge }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { doc: read("SMALL.md") ?? "" },
@@ -75,11 +75,11 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge, read, workflow } from "@pmelab/gtd/flows"
+      import { read, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { judgeBudgetBytes: "500" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, judge }) => {
         const { truncated } = await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { big: read("BIG.md") ?? "", small: read("SMALL.md") ?? "" },

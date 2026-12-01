@@ -1,5 +1,7 @@
 export {
   replay,
+  innermostCallOf,
+  scopeCallOf,
   scopeRunStart,
   setAsideBy,
   type EpisodeCommit,

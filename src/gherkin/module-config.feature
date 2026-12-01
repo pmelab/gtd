@@ -22,4 +22,3 @@ Feature: a scenario runs a workflow module from disk
       gtd(agent): plan → sign-off
       gtd(check): gtd:pin → sign-off
       """
-

@@ -53,7 +53,7 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
       """
     And a file "gtd.config.ts" with:
       """
-      import { agent, human, run, scope, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const defaults = {
         judgeBudgetBytes: "32768",
@@ -62,18 +62,18 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         reviewNoteActionable: "0.7",
       }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, run, scope }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
       }, { params: defaults })
 
-      export const review = workflow(async () => {
+      export const review = workflow(async ({ run, scope }) => scope({}, async ({ agent }) => {
         await scope("review-gate", () => run("check", "true"))
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "Review it."))),
         )
-      }, { params: defaults })
+      }), { params: defaults })
       """
     And I run the pin beat
     When I run gtd next
@@ -110,7 +110,7 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
       """
     And a file "gtd.config.ts" with:
       """
-      import { agent, human, run, scope, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const defaults = {
         judgeBudgetBytes: "32768",
@@ -119,18 +119,18 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         reviewNoteActionable: "0.7",
       }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, run, scope }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
       }, { params: defaults })
 
-      export const review = workflow(async () => {
+      export const review = workflow(async ({ run, scope }) => scope({}, async ({ agent }) => {
         await scope("review-gate", () => run("check", "true"))
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "Review it."))),
         )
-      }, { params: defaults })
+      }), { params: defaults })
       """
     And I run the pin beat
     When I run gtd next

@@ -9,6 +9,8 @@ import {
   markedOptions,
   judge,
   protocolMismatch,
+  rootSteps,
+  agent,
   params,
   paramsOf,
   workflow,
@@ -78,6 +80,28 @@ const recording = (reply?: unknown) => {
   } as unknown as FlowContext)
   return requests
 }
+
+describe("agent()", () => {
+  it("takes no model, system prompt or skills — they belong to the scope", () => {
+    // @ts-expect-error a conversation's identity is the scope's
+    void (() => agent("a", "p", { model: "m" }))
+    // @ts-expect-error a conversation's identity is the scope's
+    void (() => agent("a", "p", { system: "s" }))
+    // @ts-expect-error a conversation's identity is the scope's
+    void (() => agent("a", "p", { skills: ["x"] }))
+    expectTypeOf(agent).toBeCallableWith("a", "p", { allowEmpty: true })
+  })
+
+  it("refuses a model at runtime too", async () => {
+    installContext({ head: () => "h" } as unknown as FlowContext)
+    await expect(agent("a", "p", { model: "m" } as AgentOptions)).rejects.toThrow(/scope\(\{ model/)
+  })
+
+  it("is reachable only through a scope", () => {
+    expect("agent" in rootSteps).toBe(false)
+    expectTypeOf(rootSteps.scope).toBeCallableWith("c", async (steps) => steps.agent("a", "p"))
+  })
+})
 
 describe("human()", () => {
   it("takes its message positionally, the rest as options", async () => {
@@ -187,17 +211,23 @@ describe("workflow()", () => {
     expect(marked.name).toBe("feature")
     expect(markedOptions(flow)).toBeUndefined()
     expect(markedOptions(marked)).toEqual({ params: { a: "1" } })
-    await marked()
+    await marked(rootSteps)
     expect(ran).toBe(1)
     expect(markedOptions(workflow(async () => {}))).toEqual({})
     expect(markedOptions({})).toBeUndefined()
   })
 
   it("re-wraps a marked flow with the options it is given, the old ones not inherited", () => {
-    const library = workflow(async () => {}, { params: { a: "1" }, summary: () => "s" })
+    const library = workflow(async () => {}, {
+      params: { a: "1" },
+      summary: () => "s",
+    })
     const mine = workflow(library, { env: { b: "2" } })
     expect(markedOptions(mine)).toEqual({ env: { b: "2" } })
-    expect(markedOptions(library)).toEqual({ params: { a: "1" }, summary: expect.any(Function) })
+    expect(markedOptions(library)).toEqual({
+      params: { a: "1" },
+      summary: expect.any(Function),
+    })
   })
 
   it("takes a factory build's options, its flow aside", () => {

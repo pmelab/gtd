@@ -7,12 +7,11 @@ import { historyEntries, resolveHistoryRef, type HistoryEntry } from "./History.
 // A process runs on `gtd/<b>`; the recorded branch is the user's `<b>`.
 const USER_BRANCH = "main"
 
-const CONFIG = `import { agent, human } from "@pmelab/gtd/flows"
-
-export default async () => {
+const CONFIG = `
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("building", "build-prompt")
-}
+})
 `
 
 /** Lands `files` as one turn, taking a pin beat before it and an unpin beat after it as a driver does. */

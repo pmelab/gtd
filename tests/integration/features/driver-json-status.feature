@@ -23,9 +23,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("checking", "echo hi")
       }
@@ -47,12 +45,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -71,12 +67,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -91,9 +85,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("checking", "echo hi")
       }
@@ -113,9 +105,9 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         for (;;) {
           await agent("working", "...")
@@ -125,7 +117,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
           await agent("fixing", "...")
         }
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -157,14 +149,14 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "...")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -187,14 +179,14 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "...")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -217,12 +209,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await scope({ model: "smart" }, () => agent("working", "do the work described in NOTE.md"))
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -242,12 +232,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -267,14 +255,12 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await scope({ system: "You are a careful senior engineer." }, () =>
           agent("working", "do the work described in NOTE.md"),
         )
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -297,12 +283,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -322,14 +306,12 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await scope({ system: "You are a careful senior engineer." }, () =>
           agent("working", "do the work described in NOTE.md"),
         )
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -345,12 +327,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -370,12 +350,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     When I run gtd next
     Then it succeeds
@@ -389,12 +367,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md", { label: "Doing the work" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -414,12 +390,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -439,14 +413,14 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "...")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -472,12 +446,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md", { file: ".gtd/PLAN.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -497,12 +469,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -521,12 +491,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/TODO.md to start a process", file: ".gtd/TODO.md" })
         await agent("working", "do the work described in .gtd/TODO.md")
-      }
+      })
       """
     When I run gtd next with "--json"
     Then it succeeds
@@ -537,7 +505,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       const routes = `Decide what to do next.
 
@@ -546,14 +514,14 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       - Change any source file to leave feedback and start another round.
       `
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         for (;;) {
           await human("gate", { message: routes, acceptClean: true })
           if (changes().length === 0) break
           await agent("revise", "revise")
         }
         await human("accept", { message: "accept" })
-      }
+      })
       """
     When I run gtd next
     Then it succeeds
@@ -568,12 +536,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     When I run gtd next with "--json"
     Then it succeeds
@@ -583,12 +549,10 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-      }
+      })
       """
     And an environment variable "GTD_LOOP_LOG" set to "/tmp/run.log"
     When I run gtd next with "--json"
@@ -599,9 +563,9 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, run } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         do {
           await run("checking", "echo hi")
@@ -623,13 +587,13 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -645,9 +609,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("checking", "echo hi")
       }

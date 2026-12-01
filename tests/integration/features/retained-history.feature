@@ -16,15 +16,12 @@ Feature: gtd restore — undo an abandon by hard-resetting to the retained tip
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "develop the note")
         await agent("reviewing", "review it")
-      }
+      })
       """
-
   Scenario: refuses when there is no retained history to restore
     When I run gtd with args "restore"
     Then it fails

@@ -72,11 +72,9 @@ Feature: CLI help and messages — point at the fix, not just the failure
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("working", "Do the work.")
-      }
+      })
       """
     And the working tree is committed
     When I run gtd next
@@ -92,9 +90,7 @@ Feature: CLI help and messages — point at the fix, not just the failure
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """

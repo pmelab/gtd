@@ -9,14 +9,12 @@ Feature: signals — a wait step rests until news arrives, then the process cont
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, wait } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope, wait }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         const signal = await wait("pr", { kinds: ["review", "merged"] })
         if (signal.kind === "review") await agent("fixing", "address the review")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

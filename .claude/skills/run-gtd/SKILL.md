@@ -54,11 +54,11 @@ putting `bin/` first is required, not a convenience.
 repo="$(mktemp -d)" && cd "$repo"
 git init -q -b main
 cat > gtd.config.ts <<'EOF'
-import { agent, human, read, scope } from "@pmelab/gtd/flows"
+import { read } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => {
   await human("idle", { message: "write .gtd/TODO.md to start", file: ".gtd/TODO.md" })
-  await scope("design", async () => {
+  await scope("design", async ({ agent, scope }) => {
     for (;;) {
       await agent("triage", "Write .gtd/REQUIREMENTS.md.", { file: ".gtd/REQUIREMENTS.md" })
       if (!(read(".gtd/REQUIREMENTS.md") ?? "").includes("- [ ]")) break
@@ -190,11 +190,11 @@ trap 'rm -rf "$repo"' EXIT
 cd "$repo"
 git init -q -b main
 cat >gtd.config.ts <<'EOF'
-import { agent, human, read, scope } from "@pmelab/gtd/flows"
+import { read } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => {
   await human("idle", { message: "write .gtd/TODO.md to start", file: ".gtd/TODO.md" })
-  await scope("design", async () => {
+  await scope("design", async ({ agent, scope }) => {
     for (;;) {
       await agent("triage", "Write .gtd/REQUIREMENTS.md.", { file: ".gtd/REQUIREMENTS.md" })
       if (!(read(".gtd/REQUIREMENTS.md") ?? "").includes("- [ ]")) break

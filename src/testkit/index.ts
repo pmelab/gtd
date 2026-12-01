@@ -34,4 +34,4 @@ export type { CapturedCliResult } from "../twins/index.js"
 export type { TestkitWorld } from "../gherkin/index.js"
 // The flow-context harness: render a prompt or stub a step synchronously,
 // against a replay context the test installs instead of the engine.
-export { installContext, type FlowContext, type StepRequest } from "../flows/internal.js"
+export { installContext, rootSteps, type FlowContext, type StepRequest } from "../flows/internal.js"

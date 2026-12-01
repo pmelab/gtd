@@ -16,7 +16,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse, workflow } from "@pmelab/gtd/flows"
+      import { changes, refuse, workflow } from "@pmelab/gtd/flows"
 
       const summary = (it) =>
         [
@@ -27,7 +27,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
           `Range: ${it.processBase}..${it.processTip}`,
         ].join("\n")
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         await human("gate", { message: "confirm before finishing" })
@@ -35,7 +35,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
         if (!changes({ paths: "DONE.md" }).some((c) => c.status !== "deleted")) {
           refuse("finishing must write DONE.md")
         }
-      }, { summary })
+      }), { summary })
       """
     And a file "NOTE.md" with:
       """
@@ -92,14 +92,14 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const summary = (it) => `Closing message for ${it.entryCommit}..${it.processTip}.`
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }, { summary })
+      }), { summary })
       """
     And a file "NOTE.md" with:
       """
@@ -131,14 +131,14 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const summary = (it) => `Closing message for ${it.entryCommit}.`
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }, { summary })
+      }), { summary })
       """
     When I run gtd with args "summary"
     Then it fails
@@ -150,12 +150,10 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

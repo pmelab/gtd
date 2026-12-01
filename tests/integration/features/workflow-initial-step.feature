@@ -14,12 +14,10 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write a change to start a process" })
         await agent("working", "develop the change")
-      }
+      })
       """
     When I run gtd next
     Then it succeeds
@@ -29,12 +27,10 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write a change to start a process" })
         await agent("working", "develop the change")
-      }
+      })
       """
     And a commit "gtd: build" that adds "NOTE.md" with:
       """
@@ -48,12 +44,10 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("frobnicate", { message: "write NOTE.md to start" })
         await agent("planning", "plan it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -63,12 +57,10 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     # The workflow renames the step out from under the in-flight process.
     And "gtd.config.ts" is modified to:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("planning", "plan it")
-      }
+      })
       """
     When I run gtd next
     Then it fails
@@ -79,12 +71,10 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write a change to start a process" })
         await agent("working", "develop the change")
-      }
+      })
       """
     And a commit "gtd(nobody): working" that adds "NOTE.md" with:
       """

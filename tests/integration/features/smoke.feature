@@ -15,9 +15,9 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human, judge, read, removeScript, run } from "@pmelab/gtd/flows"
+      import { check, read, removeScript } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "No active gtd process." })
         await check("checking", "true", ".gtd/FEEDBACK.md")
         await agent("designing", "Write .gtd/REQUIREMENTS.md.")
@@ -38,7 +38,7 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
         })
         const drop = answers.shape?.answer === "land" ? ".gtd/REQUIREMENTS.md" : "src/feature.ts"
         await run("applying", removeScript([drop]))
-      }
+      })
       """
     And a file "src/feature.ts" with:
       """
@@ -85,12 +85,10 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "No active gtd process." })
         await agent("working", "do it")
-      }
+      })
       """
     When I run gtd next with "--json"
     Then it succeeds
@@ -103,12 +101,10 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "develop the note, then sign off")
-      }
+      })
       """
     And I record the commit count
     And a file "NOTE.md" with:

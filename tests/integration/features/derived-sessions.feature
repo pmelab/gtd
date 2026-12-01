@@ -13,14 +13,14 @@ Feature: Derived sessions — session.id is UUIDv5(memory key), never stored
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse, run, scope } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         for (;;) {
           await agent("working", "do the work")
           if (changes({ paths: "CHECKFILE.md" }).some((c) => c.status !== "deleted")) {
-            await scope("checking", async () => {
+            await scope("checking", async ({ agent }) => {
               await run("verify", "echo verify")
               await agent("ask", "confirm before returning")
             })
@@ -28,9 +28,8 @@ Feature: Derived sessions — session.id is UUIDv5(memory key), never stored
             refuse("working: modify NOTE.md or write CHECKFILE.md")
           }
         }
-      }
+      })
       """
-
   Scenario: the same scope-run derives the same id across laps; resume flips false → true once a turn commit lands
     Given a file "NOTE.md" with:
       """

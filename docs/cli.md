@@ -160,6 +160,12 @@ repository path of the file the judgment is about, for a driver or dashboard to
 open for a person. It is absent at a judge rest that declares none and at every
 other rest. `--json=judgeFile` prints it, or nothing.
 
+### `gtd next`'s `skills`
+
+At an agent rest inside a `scope({ skills })`, `--json` carries `skills`: the
+skill names, as an array of strings, the driver makes available to that turn. It
+is absent at every other rest.
+
 ### Error envelope
 
 **stdout is either the complete artifact or byte-empty — never a partial write

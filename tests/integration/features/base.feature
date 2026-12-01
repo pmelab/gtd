@@ -14,9 +14,9 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, head, human, refuse, start } from "@pmelab/gtd/flows"
+      import { changes, head, refuse, start } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         let base = start()
         for (;;) {
@@ -36,7 +36,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
           if (changes().length === 0) return
           refuse("deciding: add FEEDBACK.md or land a clean tree")
         }
-      }
+      })
       """
     And I mark the current commit as "boundary"
     And a file "NOTE.md" with:
@@ -141,12 +141,10 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
     When I run gtd with args "base"
     Then it fails
@@ -158,16 +156,16 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, run, workflow } from "@pmelab/gtd/flows"
+      import { changes, workflow } from "@pmelab/gtd/flows"
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
       })
 
-      export const review = workflow(async function review() {
+      export const review = workflow(async function review({ human, run, scope }) {
         const base = (await run("merge-base", "git merge-base HEAD main")).output.trim()
         const files = changes({ since: base }).map((c) => c.path)
-        await agent("reviewing", `review ${files.join(" and ")} into REVIEW.md`, { base })
+        await scope({}, ({ agent }) => agent("reviewing", `review ${files.join(" and ")} into REVIEW.md`, { base }))
         await human("await-review", { message: "read REVIEW.md", base })
       })
       """
@@ -199,7 +197,6 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       src/calc.ts
       src/other.ts
       """
-
     Given a file "REVIEW.md" with:
       """
       - [ ] ./src/calc.ts#1
@@ -216,12 +213,10 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -242,12 +237,10 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

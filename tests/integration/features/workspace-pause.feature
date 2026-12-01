@@ -60,7 +60,6 @@ Feature: pause and resume dispatch
       """
       []
       """
-
   Scenario: a workspace pause holds every item until resume
     When I start gtd workspace
     And I run "gtd workspace pause" in the workspace
@@ -272,7 +271,6 @@ Feature: pause and resume dispatch
       """
       gtd workspace resume: no feed board in portal
       """
-
   Scenario: pause and resume exit 1 when no supervisor runs
     When I run "gtd workspace pause" in the workspace
     Then the command exits 1, printing:
@@ -284,7 +282,6 @@ Feature: pause and resume dispatch
       """
       gtd workspace resume: supervisor not running for
       """
-
   Scenario: a pause of a feed that left the config can still be resumed
     When I start gtd workspace
     And I run "gtd workspace pause api board" in the workspace
@@ -317,7 +314,6 @@ Feature: pause and resume dispatch
       """
       [{},{"project":"api","feed":"board"},{"project":"portal"}]
       """
-
   Scenario: paused prints nothing when nothing is paused
     When I start gtd workspace
     And I run "gtd workspace paused" in the workspace
@@ -330,7 +326,6 @@ Feature: pause and resume dispatch
       """
       []
       """
-
   Scenario: paused shows a pause stored before a restart
     When I start gtd workspace
     And I run "gtd workspace pause api" in the workspace
@@ -341,7 +336,6 @@ Feature: pause and resume dispatch
       """
       api
       """
-
   Scenario: paused exits 1 when no supervisor runs and 2 for an argument
     When I run "gtd workspace paused" in the workspace
     Then the command exits 1, printing:

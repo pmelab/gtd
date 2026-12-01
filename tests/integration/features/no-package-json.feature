@@ -7,13 +7,12 @@ Feature: a repository without a package.json runs its workflows
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-      import { CUSTOM_ANSWER_EMOJI } from "@pmelab/gtd/steering"
+            import { CUSTOM_ANSWER_EMOJI } from "@pmelab/gtd/steering"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: `write NOTE.md to start a process (${CUSTOM_ANSWER_EMOJI})` })
         await agent("working", "develop the note, then sign off")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -54,10 +53,9 @@ Feature: a repository without a package.json runs its workflows
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-      import { CUSTOM_ANSWER_EMOJI } from "@pmelab/gtd/steering"
+            import { CUSTOM_ANSWER_EMOJI } from "@pmelab/gtd/steering"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: `nothing to do (${CUSTOM_ANSWER_EMOJI})` })
       }
       """

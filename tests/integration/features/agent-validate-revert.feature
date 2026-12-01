@@ -5,15 +5,15 @@ Feature: validator form revertErrors
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, revertErrors } from "@pmelab/gtd/flows"
+      import { revertErrors } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("work", "undo the edit", {
           validate: async () => [revertErrors([{ path: "src/x.ts", status: "modified", before: "export const x = 1\n" }], "abc1234")].filter((e) => e !== undefined),
         })
         await human("done", "finished")
-      }
+      })
       """
     And a file "src/x.ts" with:
       """

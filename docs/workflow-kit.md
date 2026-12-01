@@ -7,7 +7,9 @@ another workflow's choices. Each one awaits steps, so call it from flow code
 like any step (see [Configuration](./configuration.md#steps)).
 
 The examples below import every name they use from `@pmelab/gtd/flows` and
-`@pmelab/gtd/workflow-kit`; the imports are left out.
+`@pmelab/gtd/workflow-kit`, and take the step functions (`agent`, `human`,
+`run`, …) from the flow's arguments; the imports and the destructuring are left
+out. `gate` takes the `scope` step as its first argument.
 
 ## Health
 
@@ -76,13 +78,14 @@ const green = await untilSettled(
 )
 ```
 
-### `gate(name, passes, blocked)`
+### `gate(steps, name, passes, blocked)`
 
 Holds the process in scope `name` until `passes()` resolves `true`, resting at
 `blocked()` between tries.
 
 ```ts
 await gate(
+  steps,
   "deps",
   async () => read("package-lock.json") !== undefined,
   () =>

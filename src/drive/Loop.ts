@@ -77,6 +77,7 @@ interface Beat {
   readonly env?: Readonly<Record<string, string>>
   readonly model?: string
   readonly system?: string
+  readonly skills?: readonly string[]
   readonly fresh: string | null
   readonly session?: { readonly id: string; readonly resume: boolean }
   readonly signal?: unknown
