@@ -7,7 +7,6 @@ describe("@pmelab/gtd/flows", () => {
       [
         "FLOWS_PROTOCOL",
         "FlowsProtocolError",
-        "accessFor",
         "annotations",
         "agent",
         "answered",
@@ -53,7 +52,6 @@ describe("@pmelab/gtd/flows", () => {
         "settingsOf",
         "ship",
         "showScript",
-        "skillsFor",
         "start",
         "unanswered",
         "wait",

@@ -10,7 +10,7 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
       const envDefaults = { greeting: "hi" }
 
       export const tested = workflow(async () => {
-        await scope({ name: "build", skills: ["tdd", "review"] }, async () => {
+        await scope({ name: "build", model: "smart" }, async () => {
           await agent("plan", "Plan.", { model: "smart" })
         })
         const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
@@ -27,7 +27,6 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
     Then the process rests at "build.plan"
     And the resting step's model is "smart"
     And the resting step's idle is "false"
-    And the resting step's skills includes "review"
     And the resting step's content includes "Plan"
 
   Scenario: a quoted argument keeps its spaces

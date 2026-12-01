@@ -1,36 +1,33 @@
 @inmem
-Feature: a workflow factory's build carries skills, access and summary
+Feature: a workflow factory's build carries a summary
 
-  A factory's build may return `skills`, `access` and `summary`
+  A factory's build may return `summary`
   beside its flow, so `export default feature()` is a whole config. They are
   checked when the config loads, like every other build key.
 
   Background:
     Given a test project
 
-  Scenario: build-carried skills and access ride on the wire
+  Scenario Outline: a build-carried <option> option is refused at load
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, defineWorkflow, scope } from "@pmelab/gtd/flows"
+      import { defineWorkflow, human } from "@pmelab/gtd/flows"
 
       const any = { "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) } }
 
-      const feature = defineWorkflow(any, () => ({
-        flow: async () => {
-          await scope("work", () => agent("doing", "do the work", { allowEmpty: true }))
-        },
-        skills: { work: ["from-build"] },
-        access: { work: { write: ["out/**"] } },
-      }))
-
-      export default feature()
+      export default defineWorkflow(any, () => ({
+        flow: async () => { await human("idle") },
+        <option>: {},
+      }))()
       """
-    When I run gtd next with "--json=skills"
-    Then it succeeds
-    And stdout contains "\"from-build\""
-    When I run gtd next with "--json=access.write"
-    Then it succeeds
-    And stdout contains "out/**"
+    When I run gtd next
+    Then it fails
+    And stderr contains "unknown option(s) \"<option>\""
+
+    Examples:
+      | option |
+      | skills |
+      | access |
 
   Scenario: a build-carried summary is what gtd summary prints
     Given a gtd config file at "gtd.config.ts" with:
@@ -69,23 +66,3 @@ Feature: a workflow factory's build carries skills, access and summary
     When I run gtd with args "summary"
     Then it succeeds
     And stdout contains "Built summary for"
-
-  Scenario: a build-carried access record is checked when the config loads
-    Given a gtd config file at "gtd.config.ts" with:
-      """
-      import { defineWorkflow, human } from "@pmelab/gtd/flows"
-
-      const any = { "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) } }
-
-      const feature = defineWorkflow(any, () => ({
-        flow: async () => {
-          await human("idle")
-        },
-        access: { work: { write: "out/**" } },
-      }))
-
-      export default feature()
-      """
-    When I run gtd next
-    Then it fails
-    And stderr contains "workflow \"default\"'s \"access\": scope \"work\": access.write must be an array of glob strings"

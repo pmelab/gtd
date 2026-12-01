@@ -1,6 +1,6 @@
 # gtd enforces no access control
 
-Status: accepted, not yet implemented.
+Status: accepted.
 
 gtd no longer limits what a turn may read or write: the `access` option, the
 repository's per-scope access overrides and the engine refusal for writes

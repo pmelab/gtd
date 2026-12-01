@@ -1,5 +1,5 @@
-import type { WorkflowBase, Flow, ScopeAccess, Summary } from "../flows/index.js"
-import type { Actor, ContentKind, StateName, StepAccess } from "../wire/index.js"
+import type { WorkflowBase, Flow, Summary } from "../flows/index.js"
+import type { Actor, ContentKind, StateName } from "../wire/index.js"
 
 export type { Actor, ContentKind, StateName }
 
@@ -39,8 +39,6 @@ export interface StepDef {
   readonly approve?: boolean
   /** A wait step: the signal kinds it accepts and its timeout. */
   readonly signal?: { readonly kinds: readonly string[]; readonly timeout?: string }
-  readonly skills?: readonly string[]
-  readonly access?: StepAccess
 }
 
 /**
@@ -52,18 +50,6 @@ export interface WorkflowDefinition {
   readonly flow: Flow
   readonly summary?: Summary | undefined
   readonly base?: WorkflowBase | undefined
-  /** Bundled skill lists keyed by scope full name, given the process's resolved vars — the fallback beneath `configuredSkills` and a `scope()` option. */
-  readonly skills: (
-    vars: Readonly<Record<string, string>>,
-  ) => Readonly<Record<string, readonly string[]>>
-  /** `config.skills` entries by scope full name; they outrank a `scope()` option, which outranks `skills`. Their keys are checked against `skills` once the process's settings are known. */
-  readonly configuredSkills: Readonly<Record<string, readonly string[]>>
-  /** Bundled access keyed by scope full name, given the process's resolved vars — the fallback beneath `configuredAccess` and a `scope()` option. */
-  readonly access: (vars: Readonly<Record<string, string>>) => Readonly<Record<string, ScopeAccess>>
-  /** `config.access` entries by scope full name; they outrank a `scope()` option, which outranks `access`. */
-  readonly configuredAccess: Readonly<Record<string, ScopeAccess>>
-  /** The file the `skills`, `access` and `config` exports came from, for error reports. */
-  readonly skillsOrigin: string
   /** The flow's first step on an ordinary start — where a finished episode waits. */
   readonly initial: StateName
 }

@@ -172,30 +172,6 @@ describe("beatDocument / renderBeatJson", () => {
     }
   })
 
-  it("emits skills as an array of trimmed names at kind prompt", () => {
-    const withSkills = rendered({ skills: ["code-review", "testing"] })
-    const line = renderJsonLine({ rendered: withSkills, kind: "prompt" })
-    const parsed = JSON.parse(line) as Record<string, unknown>
-    expect(parsed.skills).toEqual(["code-review", "testing"])
-  })
-
-  it("omits skills at capture, message, script and stalled — even when the source rest carries them, the leak this design prevents", () => {
-    const withSkills = rendered({ skills: ["code-review", "testing"] })
-    for (const kind of BEAT_KINDS.filter((k) => k !== "prompt")) {
-      const line = renderJsonLine({ rendered: withSkills, kind })
-      const parsed = JSON.parse(line) as Record<string, unknown>
-      expect("skills" in parsed).toBe(false)
-    }
-  })
-
-  it("omits skills entirely (never []) when the list is empty or absent, at kind prompt", () => {
-    const empty = renderJsonLine({ rendered: rendered({ skills: [] }), kind: "prompt" })
-    expect("skills" in (JSON.parse(empty) as Record<string, unknown>)).toBe(false)
-
-    const absent = renderJsonLine({ rendered: rendered(), kind: "prompt" })
-    expect("skills" in (JSON.parse(absent) as Record<string, unknown>)).toBe(false)
-  })
-
   it("omits system when its rendered value is the empty string, unlike model which carries an empty string through", () => {
     const line = renderJsonLine({ rendered: rendered({ model: "", system: "" }), kind: "prompt" })
     const parsed = JSON.parse(line) as Record<string, unknown>
@@ -217,8 +193,6 @@ describe("beatDocument / renderBeatJson", () => {
       "cost",
       "costByModel",
       "judge",
-      "skills",
-      "access",
     ]) {
       expect(key in parsed).toBe(false)
     }
@@ -232,7 +206,6 @@ describe("beatDocument / renderBeatJson", () => {
       file: "TODO.md",
       label: "Fixing",
       judge: '{"state":"build.fixing","questions":[]}',
-      skills: ["code-review"],
     })
     const line = renderJsonLine({
       rendered: r,
@@ -269,8 +242,6 @@ describe("beatDocument / renderBeatJson", () => {
       "cost",
       "costByModel",
       "judge",
-      "skills",
-      "access",
       "approvals",
     ])
   })
@@ -292,29 +263,6 @@ describe("beatDocument / renderBeatJson", () => {
       unknown
     >
     expect(parsed.approvals).toEqual(approvals)
-  })
-
-  it("emits access at kind prompt, null per side when unrestricted", () => {
-    const bare = JSON.parse(renderJsonLine({ kind: "prompt" })) as Record<string, unknown>
-    expect(bare.access).toEqual({ read: null, write: null })
-    const restricted = JSON.parse(
-      renderJsonLine({
-        rendered: rendered({ access: { read: null, write: [".gtd/REVIEW.md"] } }),
-        kind: "prompt",
-      }),
-    ) as Record<string, unknown>
-    expect(restricted.access).toEqual({ read: null, write: [".gtd/REVIEW.md"] })
-  })
-
-  it("omits access at every kind but prompt, even when the rest carries it", () => {
-    const withAccess = rendered({ access: { read: ["a"], write: ["b"] } })
-    for (const kind of BEAT_KINDS.filter((k) => k !== "prompt")) {
-      const parsed = JSON.parse(renderJsonLine({ rendered: withAccess, kind })) as Record<
-        string,
-        unknown
-      >
-      expect("access" in parsed).toBe(false)
-    }
   })
 
   it("ends with a trailing newline", () => {

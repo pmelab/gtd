@@ -3,16 +3,9 @@ import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { Cause, Effect, Exit, Layer, type Path } from "effect"
+import { Effect, Exit, Layer, type Path } from "effect"
 import { Narrator, GitService, Host, RepoFiles, NodeServices } from "../platform/index.js"
-import {
-  ConfigDiscovery,
-  ConfigService,
-  load,
-  refuseLegacyRc,
-  resolveScopeSkills,
-  resolveVars,
-} from "./index.js"
+import { ConfigDiscovery, ConfigService, load, refuseLegacyRc } from "./index.js"
 
 // Every real port `ConfigService.Live` needs, scoped to `dir` — `home` is a
 // fresh directory above the project, so the walk stops there as it would in a
@@ -64,16 +57,6 @@ const getConfig = (dir?: string, env: Env = {}) =>
     env,
   )
 
-// Config load no longer judges `skills:` keys; the resolver does, given vars.
-const loadAndResolve = (dir: string = projectDir, vars: Env = {}) =>
-  Effect.gen(function* () {
-    const c = yield* (yield* ConfigService).load
-    return yield* resolveScopeSkills(c.workflow, {
-      ...resolveVars(c.defaultWorkflow.vars, {}, {}),
-      ...vars,
-    })
-  }).pipe(Effect.provide(layer(dir)))
-
 let homeDir: string
 let projectDir: string
 
@@ -83,22 +66,9 @@ const BASE_CONFIG = `import { human, workflow } from "@pmelab/gtd/flows"
 
 const defaults = { qualityReviews: "" }
 const envDefaults = { testCommand: "npm test" }
-const skills = (vars) => ({
-  build: [],
-  "build.fix.quality": [],
-  "build.review": [],
-  ...Object.fromEntries(
-    (vars.qualityReviews ?? "")
-      .split(",")
-      .map((lens) => lens.trim())
-      .filter((lens) => lens !== "")
-      .map((lens) => [\`build.quality.\${lens}\`, []]),
-  ),
-})
-
 export default workflow(async () => {
   await human("idle", { message: "hi" })
-}, { defaults, envDefaults, skills })
+}, { defaults, envDefaults })
 
 `
 
@@ -339,11 +309,13 @@ describe("ConfigService", () => {
   })
 
   it("rejects an unknown key in a plain `config` object too", async () => {
-    withConfig(`{ vars: { greeting: "hi" }, skills: 1 }`)
+    withConfig(`{ vars: { greeting: "hi" }, skills: {} }`)
 
     const error = await getConfig().catch((e: Error) => e.message)
 
-    expect(error).toContain("gtd.config.ts: config.skills: must be an object of skill-name arrays")
+    expect(error).toContain(
+      "gtd.config.ts: config.skills: was removed: skills belong to the environment, not to gtd",
+    )
     expect(error).toContain("gtd.config.ts: config.vars: is not a known key")
   })
 
@@ -384,7 +356,7 @@ describe("ConfigService", () => {
     expect(cfg.workflowNames).toEqual([])
   })
 
-  it.each(["defaults", "envDefaults", "skills", "access", "summary", "base"])(
+  it.each(["defaults", "envDefaults", "summary", "base"])(
     "refuses a file-level %s export, naming its replacement",
     async (name) => {
       writeFileSync(
@@ -397,6 +369,17 @@ describe("ConfigService", () => {
       )
     },
   )
+
+  it.each(["skills", "access"])("refuses a file-level %s export as removed", async (name) => {
+    writeFileSync(
+      join(projectDir, "gtd.config.ts"),
+      `${minimalWorkflow("first")}export const ${name} = {}\n`,
+    )
+
+    await expect(getConfig()).rejects.toThrow(
+      `gtd.config.ts: ${name}: the "${name}" export was removed — see docs/adr/0025-gtd-enforces-no-access-control.md`,
+    )
+  })
 
   it("refuses a file-level doors export, naming `gtd start --var`", async () => {
     writeFileSync(
@@ -647,69 +630,6 @@ describe("ConfigService", () => {
     await expect(getConfig()).rejects.toThrow(/the flow returned without reaching any step/)
   })
 
-  it("rejects a `config.skills` key that only matches an inherited object property, like `toString`", async () => {
-    withConfig(`{ skills: { toString: ["x"] } }`)
-
-    const exit = await Effect.runPromiseExit(loadAndResolve())
-
-    expect(Exit.isFailure(exit)).toBe(true)
-    if (Exit.isFailure(exit)) {
-      expect(String(exit.cause)).toContain('"skills.toString" is not a scope that runs a turn')
-    }
-  })
-
-  describe("`config.skills` keys are scope names", () => {
-    const loadError = async (config: string): Promise<string> => {
-      withConfig(config)
-      const exit = await Effect.runPromiseExit(loadAndResolve())
-      expect(Exit.isFailure(exit)).toBe(true)
-      return Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : ""
-    }
-    const keyed = (key: string): string => `{ skills: { "${key}": ["x"] } }`
-
-    it("names the key and lists every known scope", async () => {
-      const message = await loadError(keyed("nope"))
-      expect(message).toContain('"skills.nope" is not a scope that runs a turn — known scopes: ')
-      expect(message).toContain("known scopes: build, build.fix.quality,")
-    })
-
-    it("gives a group key the same plain error", async () => {
-      expect(await loadError(keyed("build.fix"))).toContain("known scopes: ")
-    })
-
-    it("accepts a scope key and keeps it in configuredSkills", async () => {
-      withConfig(keyed("build.review"))
-      expect((await getConfig()).workflow.configuredSkills).toEqual({ "build.review": ["x"] })
-    })
-
-    it("validates a lens key only while the lens is in qualityReviews", async () => {
-      withConfig(keyed("build.quality.my-lens"))
-      expect((await getConfig()).workflow.configuredSkills).toEqual({
-        "build.quality.my-lens": ["x"],
-      })
-      const withLens = await Effect.runPromise(
-        loadAndResolve(projectDir, { qualityReviews: "my-lens" }),
-      )
-      expect(Object.keys(withLens)).toContain("build.quality.my-lens")
-      expect(await loadError(keyed("build.quality.my-lens"))).toContain(
-        '"skills.build.quality.my-lens" is not a scope that runs a turn',
-      )
-    })
-
-    it("loads a skills option given as a record or as a function of the vars", async () => {
-      writeFileSync(
-        join(projectDir, "gtd.config.ts"),
-        optionedWorkflow("first", `{ skills: { a: ["x"] } }`),
-      )
-      expect(Object.keys((await getConfig()).workflow.skills({}))).toEqual(["a"])
-      writeFileSync(
-        join(projectDir, "gtd.config.ts"),
-        optionedWorkflow("first", `{ skills: (vars) => ({ [vars.k ?? "none"]: ["x"] }) }`),
-      )
-      expect(Object.keys((await getConfig()).workflow.skills({ k: "b" }))).toEqual(["b"])
-    })
-  })
-
   it("loading config never writes a file (ConfigService.Live is read-only)", async () => {
     writeFileSync(join(projectDir, "gtd.config.ts"), minimalWorkflow("x"))
 
@@ -879,66 +799,17 @@ describe("ConfigService — what a factory's build carries", () => {
       ].join("\n"),
     )
 
-  it("skills, access and summary reach the workflow", async () => {
-    factoryConfig(
-      [
-        `  skills: (vars) => ({ work: [vars.lens ?? "none"] }),`,
-        `  access: { work: { write: ["out/**"] } },`,
-        `  summary: () => "built",`,
-      ].join("\n"),
-    )
-    const { workflow } = await getConfig()
-    expect(workflow.skills({ lens: "x" })).toEqual({ work: ["x"] })
-    expect(workflow.access({})).toEqual({ work: { write: ["out/**"] } })
-    expect(workflow.summary?.({} as never)).toBe("built")
-  })
-
-  it("checks them as it checks workflow()'s options", async () => {
-    factoryConfig(`  skills: { work: "one" },`)
-    await expect(getConfig()).rejects.toThrow(
-      `workflow "default"'s "skills" is not a record of skill-name arrays`,
-    )
+  it("summary reaches the workflow and is checked", async () => {
+    factoryConfig(`  summary: () => "built",`)
+    expect((await getConfig()).workflow.summary?.({} as never)).toBe("built")
     factoryConfig(`  summary: "text",`)
     await expect(getConfig()).rejects.toThrow(`workflow "default"'s "summary" is not a function`)
-    factoryConfig(`  access: { work: { read: "src/**" } },`)
+  })
+
+  it.each(["skills", "access"])("refuses the removed %s option", async (option) => {
+    factoryConfig(`  ${option}: {},`)
     await expect(getConfig()).rejects.toThrow(
-      `workflow "default"'s "access": scope "work": access.read must be an array of glob strings`,
+      `workflow "default" has unknown option(s) "${option}"`,
     )
-  })
-})
-
-describe("ConfigService — workflow()'s access option", () => {
-  const withAccess = (access: string): void =>
-    writeFileSync(
-      join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ access: ${access} }`),
-    )
-
-  it("accepts a record of { read?, write? } glob arrays, and a function", async () => {
-    withAccess(`{ a: { read: ["x/**"], write: [] }, b: {}, c: { read: undefined } }`)
-    expect((await getConfig()).workflow.access({})).toEqual({
-      a: { read: ["x/**"], write: [] },
-      b: {},
-      c: { read: undefined },
-    })
-    withAccess(`(vars) => ({ [vars.k ?? "none"]: { write: "unchecked until resolved" } })`)
-    expect(Object.keys((await getConfig()).workflow.access({ k: "b" }))).toEqual(["b"])
-  })
-
-  it.each([
-    [
-      `{ a: { wirte: [] } }`,
-      `workflow "default"'s "access": scope "a": unknown access key "wirte"`,
-    ],
-    [
-      `{ a: { read: [1] } }`,
-      `workflow "default"'s "access": scope "a": access.read must be an array`,
-    ],
-    [`{ a: ["x/**"] }`, `workflow "default"'s "access": scope "a": access must be an object`],
-    [`["x/**"]`, `workflow "default"'s "access" is not a record of scope access`],
-    [`"x/**"`, `workflow "default"'s "access" is not a record of scope access`],
-  ])("refuses %s at load", async (access, message) => {
-    withAccess(access)
-    await expect(getConfig()).rejects.toThrow(message)
   })
 })

@@ -104,14 +104,13 @@ gtd.
   every workflow factory (or call of one) is a workflow, the `default` export is
   the ordinary start, `config` is the repository config, and the options
   `workflow()` and a factory build take (`defaults`, `envDefaults`, `base`,
-  `skills`, `access`, `summary`) keep their meaning. See
-  [Shape](docs/configuration.md#shape).
+  `summary`) keep their meaning. See [Shape](docs/configuration.md#shape).
 - **The steering file format** — the widget syntax, the rules gtd checks a
   steering file against and its canonical form. See
   [Steering files](docs/steering.md).
-- **The `config` export** — the keys `defineConfig` accepts (`skills`, `access`,
-  `historyRemote`, `agent`) and their values, and the agent adapter interface
-  with the bundled `claude()`. See
+- **The `config` export** — the keys `defineConfig` accepts (`historyRemote`,
+  `agent`) and their values, and the agent adapter interface with the bundled
+  `claude()`. See
   [The `config` export](docs/configuration.md#the-config-export).
 - **Settings** — the `GTD_*` variables gtd itself reads (not `GTD_FLAG_*`, nor a
   `GTD_<NAME>` override of a workflow's setting), how a `flag_<name>` setting a

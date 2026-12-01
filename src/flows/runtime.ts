@@ -193,30 +193,8 @@ export interface Changes extends ReadonlyArray<Change> {
   readonly get: (path: string) => Change | undefined
 }
 
-/** Glob arrays in the `glob()`/`changes()` dialect. A missing side is unrestricted, `[]` allows nothing; `write` grants no read. */
-export interface ScopeAccess {
-  readonly read?: readonly string[] | undefined
-  readonly write?: readonly string[] | undefined
-}
-
-/** A workflow's `access` option: scope full name -> access, or a function of the process settings returning that. */
-export type AccessExport =
-  | Readonly<Record<string, ScopeAccess>>
-  | ((vars: Settings) => Readonly<Record<string, ScopeAccess>>)
-
-/** A workflow's `skills` option: scope full name -> skill names, or a function of the process settings returning that. */
-export type SkillsExport =
-  | Readonly<Record<string, readonly string[]>>
-  | ((vars: Settings) => Readonly<Record<string, readonly string[]>>)
-
 /** Settings as flow code reads them; `K` narrows to the names a workflow declares. */
 export type Settings<K extends string = string> = Readonly<Record<K, string>>
-
-/** A resolved access: `null` is an unrestricted side. */
-export interface AccessDef {
-  readonly read: readonly string[] | null
-  readonly write: readonly string[] | null
-}
 
 export interface ScopeOptions {
   /** Prefixes every step name inside, and so names their memory scope. */
@@ -225,10 +203,6 @@ export interface ScopeOptions {
   readonly model?: string | undefined
   /** The system prompt every agent step inside runs with, unless it sets its own. */
   readonly system?: string | undefined
-  /** The skill names every agent step inside declares — `gtd next --json`'s `skills`. A nested scope inherits it unless it sets its own. */
-  readonly skills?: readonly string[] | undefined
-  /** The file access every agent step inside runs with — `gtd next --json`'s `access`. A nested scope inherits it; its own replaces it wholesale. */
-  readonly access?: ScopeAccess | undefined
 }
 
 export type StepRequest =
@@ -240,14 +214,22 @@ export type StepRequest =
       /** On a validator retry: the step's original prompt (`prompt` is then the correction). */
       readonly original?: string
     }
-  | { readonly kind: "human"; readonly name: string; readonly options: HumanOptions }
+  | {
+      readonly kind: "human"
+      readonly name: string
+      readonly options: HumanOptions
+    }
   | {
       readonly kind: "run"
       readonly name: string
       readonly body: string
       readonly options: RunOptions
     }
-  | { readonly kind: "wait"; readonly name: string; readonly options: WaitOptions }
+  | {
+      readonly kind: "wait"
+      readonly name: string
+      readonly options: WaitOptions
+    }
   | {
       readonly kind: "commit"
       readonly name: string
@@ -294,10 +276,6 @@ export interface FlowContext {
   readonly env: Readonly<Record<string, string>>
   readonly head: () => string
   readonly start: () => string
-  /** The skill list the memory scope `localName` lands in resolves to — the same resolver as the wire's `skills`. */
-  readonly skillsFor: (localName: string) => readonly string[]
-  /** The folded access the memory scope `localName` lands in resolves to; `file` is the step's own steering file. */
-  readonly accessFor: (localName: string, file?: string) => AccessDef
   /** Absent on an engine older than `kept`. */
   readonly kept?: (
     name: string,
@@ -459,7 +437,10 @@ export const agent = async (
   while (errors.length > 0) {
     if (retries >= cap) {
       if (exhausted !== undefined) await exhausted(errors)
-      else await human(`${name}.invalid`, errors.join("\n"), { acceptClean: true })
+      else
+        await human(`${name}.invalid`, errors.join("\n"), {
+          acceptClean: true,
+        })
       retries = 0
     } else {
       retries++
@@ -467,7 +448,13 @@ export const agent = async (
         correction !== undefined
           ? correction(errors)
           : `The result did not pass validation. Fix these errors:\n\n${errors.join("\n")}\n`
-      await context.step({ kind: "agent", name, prompt: text, options, original: prompt })
+      await context.step({
+        kind: "agent",
+        name,
+        prompt: text,
+        options,
+        original: prompt,
+      })
     }
     errors = await validateNow()
   }
@@ -566,6 +553,12 @@ export const refuse = (message: string): never => ctx().refuse(message)
 
 // ── Composition ─────────────────────────────────────────────────────────────
 
+const SCOPE_KEYS = ["name", "model", "system"]
+const REMOVED_SCOPE_KEYS: Readonly<Record<string, string>> = {
+  access: "gtd enforces no access control; see docs/adr/0025-gtd-enforces-no-access-control.md",
+  skills: "skills belong to the environment, not to gtd",
+}
+
 /**
  * Run `fn` inside a scope: `scope("build", fn)` prefixes every step name with
  * `build.` (also their memory scope); an object may add the model and system
@@ -573,6 +566,16 @@ export const refuse = (message: string): never => ctx().refuse(message)
  */
 export const scope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T>): Promise<T> => {
   const context = ctx()
+  if (typeof scope !== "string") {
+    for (const key of Object.keys(scope)) {
+      if (SCOPE_KEYS.includes(key)) continue
+      throw new Error(
+        key === "access" || key === "skills"
+          ? `gtd: scope(): \`${key}\` was removed — ${REMOVED_SCOPE_KEYS[key]}`
+          : `gtd: scope(): \`${key}\` is not a known option — scope() takes name, model and system`,
+      )
+    }
+  }
   context.pushScope(typeof scope === "string" ? { name: scope } : scope)
   try {
     return await fn()
@@ -642,7 +645,10 @@ export const changedRanges = (changes: readonly Change[]): readonly ChangedRange
   return changes
     .filter((c) => c.after !== undefined)
     .flatMap((c) =>
-      lineRanges(c.before ?? "", c.after ?? "").map((range) => ({ path: c.path, ...range })),
+      lineRanges(c.before ?? "", c.after ?? "").map((range) => ({
+        path: c.path,
+        ...range,
+      })),
     )
 }
 
@@ -672,13 +678,6 @@ export const head = (): string => ctx().head()
 
 /** The process's diff base: the commit before it began, or the base `gtd start` fixed. */
 export const start = (): string => ctx().start()
-
-/** The skill list `localName` (scoped from here, same as `agent()`) resolves to — for a prompt preamble. */
-export const skillsFor = (localName: string): readonly string[] => ctx().skillsFor(localName)
-
-/** The folded access `localName` (scoped from here, same as `agent()`) resolves to — for a prompt preamble. */
-export const accessFor = (localName: string, file?: string): AccessDef =>
-  ctx().accessFor(localName, file)
 
 const settingsProxy = (
   read: () => Readonly<Record<string, string>>,
@@ -786,7 +785,10 @@ export type Widget =
       readonly label: string
       readonly checked: boolean
     })
-  | (InputWidgetBase & { readonly kind: "review-checklist"; readonly hunks: readonly WidgetHunk[] })
+  | (InputWidgetBase & {
+      readonly kind: "review-checklist"
+      readonly hunks: readonly WidgetHunk[]
+    })
   | (WidgetBase & { readonly kind: "static"; readonly markdown: string })
 
 export interface SteeringCheck {
@@ -843,9 +845,15 @@ export interface SummaryContext {
   readonly entryCommit: string
   readonly processBase: string
   readonly processTip: string
-  readonly humanCommits: readonly { readonly hash: string; readonly state: string }[]
+  readonly humanCommits: readonly {
+    readonly hash: string
+    readonly state: string
+  }[]
   readonly processCost: number
-  readonly processCostByModel: readonly { readonly model: string; readonly cost: number }[]
+  readonly processCostByModel: readonly {
+    readonly model: string
+    readonly cost: number
+  }[]
   /** Seconds recorded by `gtd land --duration` on check turns. */
   readonly processCheckSeconds: number
   /** Seconds recorded by `gtd land --duration` on every other turn. */

@@ -19,17 +19,6 @@ export interface ModelCost {
   readonly cost: number
 }
 
-/**
- * The subset of `Edge.ts`'s `RenderedRest` the beat builders below read,
- * expressed structurally so this module never imports `RenderedRest` itself
- * — that import (even type-only) would be a Sheriff edge back to root.
- * `RenderedRest` satisfies this shape today and must keep doing so.
- */
-export interface StepAccess {
-  readonly read: readonly string[] | null
-  readonly write: readonly string[] | null
-}
-
 /** One approval commit of the process: `step` is the formatted `<name>#<n>`, `commit` the approving commit's hash. */
 export interface ApprovalEntry {
   readonly step: string
@@ -55,8 +44,6 @@ export interface RenderedDemandSource {
   readonly file?: string
   readonly judge?: string
   readonly judgeFile?: string
-  readonly skills?: readonly string[]
-  readonly access?: StepAccess
   readonly pin?: PinMark
   /** A wait step's accepted kinds and timeout. */
   readonly signal?: SignalWait

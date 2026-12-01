@@ -6,7 +6,7 @@
  * when a field is removed or renamed — never for an added one — and never tied
  * to the package version, since a driver can be installed apart from gtd.
  */
-export const WIRE_SCHEMA = 3
+export const WIRE_SCHEMA = 4
 
 /** The bucket a cost with no `--model` tag is grouped under, kept distinct so a mixed history still totals correctly. */
 export const UNATTRIBUTED_MODEL = "unspecified"
@@ -16,10 +16,6 @@ export const renderFormat = (fmt: string, ...args: readonly string[]): string =>
   let i = 0
   return fmt.replace(/%s/g, () => args[i++] ?? "")
 }
-
-/** The first line of the landing refusal for a turn that wrote outside its `write` access — a stable marker drivers and tests grep for. */
-export const ACCESS_REFUSAL =
-  "gtd land: this turn wrote outside its write access — revert these paths, then run `gtd land` again:"
 
 /** Where a process keeps its pin: the engine and workflow it runs on, as `gtd bundle` prints them. */
 export const PIN_PATH = ".gtd/process.gtdpin"

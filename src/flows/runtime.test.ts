@@ -237,8 +237,6 @@ describe("workflow()", () => {
       defaults: { a: "1" },
       envDefaults: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
-      skills: { build: ["x"] },
-      access: () => ({ build: { write: [] } }),
       base: () => undefined,
       summary: () => "s",
     })

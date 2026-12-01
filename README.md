@@ -50,12 +50,6 @@ for its syntax and
 [Testing a workflow](https://github.com/pmelab/gtd/blob/main/docs/testing.md)
 for how to test it.
 
-A workflow's scopes may also declare which files their agent turns may read and
-write; `gtd land` refuses a turn that wrote outside its scope, and `gtd drive`
-passes the read side to its agent adapter. `read` is not a security boundary
-unless your agent adapter enforces it at the OS level. See
-[Configuration](https://github.com/pmelab/gtd/blob/main/docs/configuration.md#file-access).
-
 > **A repository's `gtd.config.ts` is code, and gtd runs it.** A custom workflow
 > is a TypeScript module, and every gtd command that looks at workflow state —
 > `gtd next`, `gtd lsp` and `gtd start` included, not just `gtd land` —
@@ -311,8 +305,8 @@ and remember gtd evaluates that file on every command. A shared workflow package
 bundling its own `@pmelab/gtd` is checked against the running gtd and refused,
 naming which side to upgrade, on a flows protocol mismatch.
 
-Everything else a repository configures — per-scope skills and file access —
-goes in the same file's `config` export, built with `defineConfig` from
+Everything else a repository configures — the agent adapter and the history
+remote — goes in the same file's `config` export, built with `defineConfig` from
 `@pmelab/gtd/flows`, which rejects an unknown key. `gtd.config.ts` is the only
 repository config: gtd 23 removed the `.gtdrc` files, and a leftover one — in
 the repository, above it, or in your home directory — fails every command until

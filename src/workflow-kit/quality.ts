@@ -25,13 +25,6 @@ export const lensEntriesOf = (value: string): readonly string[] =>
 export const lensesOf = (value: string): readonly string[] =>
   lensEntriesOf(value).map((entry) => lensOf(entry).lens)
 
-/** One `<scope>.<lens>` entry per lens — the per-lens part of a skills or access export. */
-export const lensScopes = <T>(
-  scope: string,
-  lenses: readonly string[],
-  entry: (lens: string) => T,
-): Record<string, T> => Object.fromEntries(lenses.map((lens) => [`${scope}.${lens}`, entry(lens)]))
-
 /** One `review` turn per lens, each appending its findings to `findings`; resolves `"findings"` when that file has any. */
 export const qualityLap = async (
   lenses: readonly string[],

@@ -1,14 +1,6 @@
 import type { BeatKind, Demand, DemandSession } from "./Demand.js"
 import type { BeatStatus, NextMatch, StatusChange } from "./BeatStatus.js"
-import type {
-  Actor,
-  ApprovalEntry,
-  SignalWait,
-  ModelCost,
-  PinMark,
-  StateName,
-  StepAccess,
-} from "./types.js"
+import type { Actor, ApprovalEntry, SignalWait, ModelCost, PinMark, StateName } from "./types.js"
 import { WIRE_SCHEMA } from "./constants.js"
 
 /** `gtd next --json`'s `next` key — `null` when landing would commit nothing. */
@@ -22,8 +14,8 @@ const assertNeverDemand = (demand: never): never => {
 
 /**
  * The ONE exhaustive switch translating a `Demand` into its wire
- * `session`/`skills`/`access` set — only the `prompt` variant carries
- * any of them, and every other member is listed explicitly (not a
+ * `session` set — only the `prompt` variant carries
+ * it, and every other member is listed explicitly (not a
  * `default:` fallthrough) so adding a sixth `BeatKind` without adding its
  * case here fails `tsc` at the `assertNeverDemand` call, not silently
  * falling through to "no session."
@@ -33,15 +25,11 @@ const dispatchFieldsOf = (
 ): {
   readonly session: DemandSession | undefined
   readonly fresh: string | null
-  readonly skills: readonly string[] | undefined
-  readonly access: StepAccess | undefined
   readonly pin: PinMark | undefined
 } => {
   const none = {
     session: undefined,
     fresh: null,
-    skills: undefined,
-    access: undefined,
     pin: undefined,
   }
   switch (demand.kind) {
@@ -50,8 +38,6 @@ const dispatchFieldsOf = (
         ...none,
         session: demand.session,
         fresh: demand.fresh,
-        skills: demand.skills,
-        access: demand.access,
       }
     case "script":
       return { ...none, pin: demand.pin }
@@ -93,8 +79,6 @@ export interface BeatDocument {
   readonly judgeFile: string | undefined
   /** On a wait step only: the signal kinds it accepts and its timeout. */
   readonly signal: SignalWait | undefined
-  readonly skills: readonly string[] | undefined
-  readonly access: StepAccess | undefined
   readonly approvals: readonly ApprovalEntry[]
 }
 
@@ -105,7 +89,7 @@ export interface BeatDocument {
  * (`cost <= 0`).
  */
 export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument => {
-  const { session, fresh, skills, access, pin } = dispatchFieldsOf(demand)
+  const { session, fresh, pin } = dispatchFieldsOf(demand)
   const hasCost = status.cost > 0
   return {
     schema: WIRE_SCHEMA,
@@ -132,8 +116,6 @@ export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument =
     judge: status.judge,
     judgeFile: status.judgeFile,
     signal: status.signal,
-    skills,
-    access,
     approvals: status.approvals,
   }
 }
