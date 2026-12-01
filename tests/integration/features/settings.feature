@@ -36,8 +36,8 @@ Feature: process settings are pinned at process start, environment settings are 
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(human): idle → working"
-    And the last commit body contains "Gtd-Var: route=fast"
-    And the last commit body does not contain "Gtd-Var: checker"
+    And the last commit body contains "Gtd-Param: route=fast"
+    And the last commit body does not contain "Gtd-Param: checker"
 
   Scenario: a process setting edited in gtd.config.ts mid-process does not re-route the process
     Given gtd lands "gtd(human): idle → working"
@@ -86,7 +86,7 @@ Feature: process settings are pinned at process start, environment settings are 
     Given an environment variable "GTD_ROUTE" set to "slow"
     When I run gtd land
     Then it succeeds
-    And the last commit body contains "Gtd-Var: route=slow"
+    And the last commit body contains "Gtd-Param: route=slow"
 
   Scenario: an environment setting edited in gtd.config.ts mid-process shows on the next step
     Given gtd lands "gtd(human): idle → working"

@@ -50,7 +50,7 @@ import {
 import type { SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
-import { noteOutcome, pinScript, recordExitScript, unpinScript } from "../emit/index.js"
+import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
 import {
   judgeJson,
   runLogPath,
@@ -74,7 +74,14 @@ export { UNATTRIBUTED_MODEL }
 // first commit.
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-const ACTORS: ReadonlySet<string> = new Set(["agent", "human", "check", "judge", "signal"])
+const ACTORS: ReadonlySet<string> = new Set([
+  "agent",
+  "human",
+  "check",
+  "commit",
+  "judge",
+  "signal",
+])
 
 type History = ReadonlyArray<{
   readonly hash: string
@@ -811,12 +818,10 @@ const scriptDef = (common: StepCommon, request: RequestOf<"run">, step: ReachedS
   content: recordExitScript(request.body, runLogPath(step.id)),
 })
 
-const SHIP_CONTENT = noteOutcome("gtd: landing this step ships the process onto your branch")
-
-const shipDef = (common: StepCommon): StepDef => ({
+const shipDef = (common: StepCommon, request: RequestOf<"commit">): StepDef => ({
   ...common,
-  kind: "script",
-  content: SHIP_CONTENT,
+  kind: "commit",
+  content: request.message,
 })
 
 const judgeDef = (common: StepCommon, request: RequestOf<"judge">, step: ReachedStep): StepDef => {
@@ -865,7 +870,7 @@ const stepDefOf = (step: ReachedStep): StepDef => {
     case "run":
       return scriptDef(common, request, step)
     case "commit":
-      return shipDef(common)
+      return shipDef(common, request)
     case "judge":
       return judgeDef(common, request, step)
     case "human":

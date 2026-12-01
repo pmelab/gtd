@@ -18,11 +18,11 @@ describe("the history format", () => {
   it("names the first foreign commit, the found and readable formats, and what to do", () => {
     const fault = formatFault([
       { hash: "a".repeat(40), format: 1 },
-      { hash: "b".repeat(40), format: 7 },
-      { hash: "c".repeat(40), format: 8 },
+      { hash: "b".repeat(40), format: 8 },
+      { hash: "c".repeat(40), format: 9 },
     ])
     expect(fault).toBe(
-      "gtd: commit bbbbbbb is written in history format 7, but this gtd reads formats 1 to 6 — run a gtd release that reads format 7 to continue this process",
+      "gtd: commit bbbbbbb is written in history format 8, but this gtd reads formats 1 to 7 — run a gtd release that reads format 8 to continue this process",
     )
   })
 })
@@ -37,8 +37,8 @@ describe("Gtd-Approved and the history format", () => {
     expect(message).toContain(
       'Gtd-Approved: {"step":"seam#1","name":"Test","email":"test@test.com"}',
     )
-    expect(message).toContain("Gtd-Format: 6")
-    expect(parseCommitMessage(message).format).toBe(6)
+    expect(message).toContain("Gtd-Format: 7")
+    expect(parseCommitMessage(message).format).toBe(7)
   })
 })
 
@@ -52,7 +52,7 @@ describe("Gtd-Pin", () => {
       branch: "main",
     })
     expect(message).toBe(
-      "gtd(check): gtd:unpin → idle\n\nGtd-Pin: remove\nGtd-Branch: main\nGtd-Format: 6",
+      "gtd(check): gtd:unpin → idle\n\nGtd-Pin: remove\nGtd-Branch: main\nGtd-Format: 7",
     )
     expect(parseCommitMessage(message).pin).toBe("remove")
     expect(parseCommitMessage("gtd(check): gtd:pin → a\n\nGtd-Pin: add").pin).toBe("add")
@@ -74,7 +74,7 @@ describe("Gtd-Anchor", () => {
       anchor,
     })
     expect(message).toBe(
-      `gtd(check): gtd:pin → b\n\nGtd-Pin: add\nGtd-Anchor: ${anchor}\nGtd-Format: 6`,
+      `gtd(check): gtd:pin → b\n\nGtd-Pin: add\nGtd-Anchor: ${anchor}\nGtd-Format: 7`,
     )
     expect(parseCommitMessage(message).anchor).toBe(anchor)
     expect(

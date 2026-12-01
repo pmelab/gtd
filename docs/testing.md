@@ -175,6 +175,8 @@ const rest = await repo.drive({
 - **A step without an actor.** `rest.state` is its name, `rest.actor` who acts
   there. A judge step without an actor rests too, as a `message` beat; a check
   step without one fails a strict drive.
+- **A commit step.** Never a rest: the drive lands it, as `gtd drive` does, and
+  reads the next beat.
 - **A stall.** An agent actor that changes nothing lands one empty attempt, and
   the drive returns a beat whose `kind` is `stalled` — unless the step sets
   `allowEmpty`.

@@ -27,4 +27,4 @@ Feature: GTD_FLAG_* variables belong to feature flags, not to settings
     Given an environment variable "GTD_FLAG_BETA" set to "on"
     When I run gtd land
     Then it succeeds
-    And the last commit body contains "Gtd-Var: flag_beta=off"
+    And the last commit body contains "Gtd-Param: flag_beta=off"

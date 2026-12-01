@@ -43,6 +43,7 @@ const dispatchFieldsOf = (
       return { ...none, pin: demand.pin }
     case "capture":
     case "message":
+    case "commit":
     case "stalled":
       return none
     default:
