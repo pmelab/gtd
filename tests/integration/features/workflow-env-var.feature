@@ -33,4 +33,4 @@ Feature: "--param" pins parameters only
   Scenario: "--param" naming a process setting is pinned
     When I run gtd with args "start working --param route=slow"
     Then it succeeds
-    And the last commit body contains "Gtd-Var: route=slow"
+    And the last commit body contains "Gtd-Param: route=slow"

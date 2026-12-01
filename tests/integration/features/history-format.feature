@@ -3,7 +3,7 @@ Feature: History format — replay reads only the history formats it knows
 
   Every commit gtd writes carries a `Gtd-Format: <n>` trailer naming the
   history format it was written in. A commit without one predates the trailer
-  and is format 1. This gtd writes format 4 and still reads formats 1 to 3, so a
+  and is format 1. This gtd writes format 7 and still reads formats 1 to 6, so a
   process an older gtd started goes on — its next beat is the pin. Format 4
   names the pin beats `gtd:pin` and `gtd:unpin`; formats 2 and 3 named them
   `pin` and `unpin`, and a pinned process an older gtd wrote still closes. A history
@@ -28,7 +28,7 @@ Feature: History format — replay reads only the history formats it knows
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(human): idle → building"
-    And the last commit body contains "Gtd-Format: 6"
+    And the last commit body contains "Gtd-Format: 7"
 
   Scenario: a history written before the trailer existed replays as format 1
     Given a file "NOTE.md" with:
@@ -66,7 +66,7 @@ Feature: History format — replay reads only the history formats it knows
     And stdout contains "\"pin\":\"add\""
     When I run the pin beat
     Then the last commit subject is "gtd(check): gtd:pin → building"
-    And the last commit body contains "Gtd-Format: 6"
+    And the last commit body contains "Gtd-Format: 7"
     When I run gtd next
     Then it succeeds
     And stdout contains "build it"
@@ -126,9 +126,9 @@ Feature: History format — replay reads only the history formats it knows
       gtd(agent): elsewhere → review
 
       Gtd-Step: elsewhere#1
-      Gtd-Format: 7
+      Gtd-Format: 8
       """
     When I run gtd next
     Then the exit code is 1
-    And stderr contains "is written in history format 7, but this gtd reads formats 1 to 6"
+    And stderr contains "is written in history format 8, but this gtd reads formats 1 to 7"
     And stderr does not contain "the workflow changed under this process"

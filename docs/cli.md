@@ -317,8 +317,9 @@ changes, where landing them would go), then the step's content. At a prompt the
 header goes to stderr, so stdout is exactly the agent's input.
 
 --json prints one JSON document for a driver: its kind (capture, message,
-script, prompt or stalled) says what to do, its content what to run or show.
---json=<path> prints one field of it; an unknown path is a usage error (exit 2).
+script, prompt, commit or stalled) says what to do, its content what to run or
+show. --json=<path> prints one field of it; an unknown path is a usage error
+(exit 2).
 
 Options:
   --json[=<path>]     Print the JSON document, or with --json=<path> one field

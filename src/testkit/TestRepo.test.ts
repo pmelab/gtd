@@ -65,6 +65,18 @@ describe("testRepo", () => {
     expect(repo.read(".gtd/process.gtdpin")).toBeDefined()
   })
 
+  it("lands a commit step and drives on past it", async () => {
+    const ship = async ({ human, commit, scope }: RootSteps): Promise<void> => {
+      await scope({}, ({ agent }: Steps) => agent("build", "Build it."))
+      await commit("shipping", "feat: ship it")
+      await human("shipped")
+    }
+    const repo = testRepo({ workflow: { default: ship } })
+    repo.write("IDEA.md", "x\n")
+    const rest = await repo.drive({ build: (_, r) => r.write("out.txt", "built\n") })
+    expect(rest.state).toBe("shipped")
+  })
+
   it("runs a workflow given as gtd.config.ts source", async () => {
     const repo = testRepo({
       workflow: [

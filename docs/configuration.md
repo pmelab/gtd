@@ -170,7 +170,7 @@ The step name is the `<to>` in the commit subject the landing writes,
 `gtd(<actor>): <from> → <to>`, and every step landing carries a
 `Gtd-Step: <name>#<n>` trailer (`<n>` counts how often that name was reached in
 the episode). Other trailers a landing may carry: `Gtd-Judge:` (one per answered
-judge question), `Gtd-Var:` (a process setting), `Gtd-Cost:` (a
+judge question), `Gtd-Param:` (a process setting), `Gtd-Cost:` (a
 `gtd land --cost`), `Gtd-Review-Base:` (a workflow's fixed diff base),
 `Gtd-Branch:` (the user's branch `<b>`, never `gtd/<b>`; a `gtd/<timestamp>`
 branch from `/gtd throw` as is) and `Gtd-Version:` (both only on the landing
@@ -400,7 +400,7 @@ commitish does not resolve, shares no common ancestor with `HEAD`, or its
 merge-base is `HEAD` itself (nothing to review). `--param <name>=<value>` is
 repeatable; the name must already be declared by the workflow's `params` —
 `--param` pins parameters only, and naming an environment setting is a usage
-error (exit 2). Every parameter is recorded as a `Gtd-Var:` trailer on the
+error (exit 2). Every parameter is recorded as a `Gtd-Param:` trailer on the
 process's first commit and stays in force for the whole process (see
 [Settings](#settings)).
 
@@ -727,13 +727,13 @@ step — where a finished process waits — may not read a parameter at all (any
 `params` access, enumeration included); such a workflow fails the load, naming
 the parameter.
 
-**A process setting's value is committed to Git history in its `Gtd-Var:`
-trailer and stays there. A secret belongs in an environment variable (`env`, or
-`GTD_<NAME>` for its name), which is never recorded.** A `GTD_<NAME>` export of
-a process setting is recorded too.
+**A process setting's value is committed to Git history in its `Gtd-Param:`
+trailer and stays there. A secret belongs in an environment setting
+(`envDefaults`, or `GTD_<NAME>` for an environment setting's name), which is
+never recorded.** A `GTD_<NAME>` export of a process setting is recorded too.
 
 **Process settings** are resolved once, at process start, from three layers,
-**later wins**, and recorded as sorted `Gtd-Var:` trailers on the process's
+**later wins**, and recorded as sorted `Gtd-Param:` trailers on the process's
 first commit:
 
 1. **The workflow's `params`** — per repository, in `gtd.config.ts`. A

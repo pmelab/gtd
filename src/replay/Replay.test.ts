@@ -666,7 +666,7 @@ describe("replay: a commit step's value", () => {
     step: { name: "shipping", occurrence: 1 },
   })
 
-  it("is the second parent in format 6", async () => {
+  it("is the second parent in format 7", async () => {
     const seen: { value?: string | undefined } = {}
     await replayOf(shipFlow(seen), landing(ship6, SHIP))
     expect(seen.value).toBe(SHIP)
@@ -680,7 +680,7 @@ describe("replay: a commit step's value", () => {
 
   it("is the Gtd-Shipped trailer in format 5", async () => {
     const seen: { value?: string | undefined } = {}
-    const old = ship6.replace("Gtd-Format: 6", `Gtd-Format: 5\nGtd-Shipped: ${SHIP}`)
+    const old = ship6.replace("Gtd-Format: 7", `Gtd-Format: 5\nGtd-Shipped: ${SHIP}`)
     await replayOf(shipFlow(seen), landing(old, hashOf(98)))
     expect(seen.value).toBe(SHIP)
   })
