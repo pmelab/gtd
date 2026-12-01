@@ -17,32 +17,27 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it with the bug")
         await agent("checking", "check it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
       Build a thing.
       """
-
   @inmem
   Scenario: a workflow fixed mid-process takes over after a repin
     When I run gtd land
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it, fixed")
         await agent("checking", "check it")
-      }
+      })
       """
     And I run gtd with args "repin"
     Then it succeeds
@@ -116,13 +111,11 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     Then the last commit subject is "gtd(agent): building → checking"
     When a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("constructing", "build it differently")
         await agent("checking", "check it")
-      }
+      })
       """
     And I run gtd with args "--live next"
     Then the exit code is 1
@@ -148,16 +141,16 @@ Feature: gtd repin — switch a running process to the live engine and workflow
   Scenario: a commit recording another step — a renamed first step is redone from the opening
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
       }
 
-      export const fix = workflow(async () => {
+      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("triage", "triage it")
         await agent("patch", "patch it")
-      })
+      }))
       """
     And the working tree is committed
     When I run gtd with args "start fix"
@@ -170,16 +163,16 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     Then the last commit subject is "gtd(agent): triage → patch"
     When a file "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
       }
 
-      export const fix = workflow(async () => {
+      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("assess", "assess it")
         await agent("patch", "patch it")
-      })
+      }))
       """
     And I run gtd with args "repin"
     Then it succeeds
@@ -192,14 +185,12 @@ Feature: gtd repin — switch a running process to the live engine and workflow
   Scenario: a missing approval — the gate that now approves is asked again
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         await human("gate", { message: "look at it" })
         await agent("checking", "check it")
-      }
+      })
       """
     When I run gtd land
     And I run the pin beat
@@ -216,14 +207,12 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     Then the last commit subject is "gtd(human): gate → checking"
     When a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         await human("gate", { message: "look at it", approve: true })
         await agent("checking", "check it")
-      }
+      })
       """
     And I run gtd with args "repin"
     Then it succeeds
@@ -245,9 +234,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And I run gtd land
     And a file "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
       }
       """
@@ -268,13 +255,11 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("constructing", "build it differently")
         await agent("checking", "check it")
-      }
+      })
       """
     And I run gtd with args "repin"
     And a file "src/a.ts" with:
@@ -285,13 +270,11 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     Then the last commit subject is "gtd(agent): constructing → checking"
     When a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("constructing", "build it differently")
         await agent("verifying", "verify it")
-      }
+      })
       """
     And I run gtd with args "repin"
     Then it succeeds
@@ -312,12 +295,10 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("waiting", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
     And I run gtd with args "repin"
     Then the exit code is 1
@@ -329,12 +310,10 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     When I run gtd land
     And a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("constructing", "build it differently")
-      }
+      })
       """
     And I run gtd with args "repin"
     Then the exit code is 1
@@ -348,13 +327,11 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it, fixed")
         await agent("checking", "check it")
-      }
+      })
       """
     And I run gtd next
     Then stdout contains "build it with the bug"

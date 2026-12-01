@@ -1,19 +1,21 @@
+import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
-import { agent, human, wait, type Signal } from "../flows/index.js"
+import { type Signal } from "../flows/index.js"
 import { testRepo } from "./index.js"
 
 const seen: Signal[] = []
 
-const reviewed = async (): Promise<void> => {
-  await agent("build", "Build it.")
-  const signal = await wait("pr", {
-    kinds: ["review", "merged"],
-    timeout: "2d",
+const reviewed = async ({ human, scope, wait }: RootSteps): Promise<void> =>
+  scope({}, async ({ agent }: Steps) => {
+    await agent("build", "Build it.")
+    const signal = await wait("pr", {
+      kinds: ["review", "merged"],
+      timeout: "2d",
+    })
+    seen.push(signal)
+    if (signal.kind === "review") await agent("fix", "Address the review.")
+    await human("sign-off")
   })
-  seen.push(signal)
-  if (signal.kind === "review") await agent("fix", "Address the review.")
-  await human("sign-off")
-}
 
 const start = async () => {
   seen.length = 0
@@ -73,12 +75,13 @@ describe("wait steps", () => {
   it("drop a signal whose fingerprint the wait last took", async () => {
     const repo = testRepo({
       workflow: {
-        default: async () => {
-          await agent("build", "Build it.")
-          await wait("pr", { kinds: ["review"] })
-          await wait("pr", { kinds: ["review"] })
-          await human("done")
-        },
+        default: async ({ human, scope, wait }: RootSteps) =>
+          scope({}, async ({ agent }: Steps) => {
+            await agent("build", "Build it.")
+            await wait("pr", { kinds: ["review"] })
+            await wait("pr", { kinds: ["review"] })
+            await human("done")
+          }),
       },
     })
     repo.write("IDEA.md", "x\n")

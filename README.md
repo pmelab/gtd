@@ -121,13 +121,13 @@ workflow — you sketch, an agent builds, you approve, gtd commits:
 
 ```ts
 // gtd.config.ts
-import { agent, human, commit } from "@pmelab/gtd/flows"
-
-export default async () => {
+export default async ({ human, commit, scope }) => {
   await human("idle", "Sketch the change in .gtd/TODO.md.", {
     file: ".gtd/TODO.md",
   })
-  await agent("build", "Build what .gtd/TODO.md asks for.")
+  await scope({ model: "smart" }, ({ agent }) =>
+    agent("build", "Build what .gtd/TODO.md asks for."),
+  )
   await human("approve", "Review the build. Land a clean tree to approve it.", {
     approve: true,
   })

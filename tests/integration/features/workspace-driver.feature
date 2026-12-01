@@ -14,7 +14,6 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
 
       export const workspace = defineWorkspace({})
       """
-
   Scenario: the driver's OSC record makes a worktree working, needing you, or in error
     Given the worktrees adapter reports these worktrees:
       | project | branch |

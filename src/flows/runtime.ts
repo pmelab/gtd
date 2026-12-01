@@ -31,8 +31,6 @@ export interface ValidateTurn {
 export type ValidateResult = string | readonly string[] | undefined
 
 interface AgentCommon {
-  readonly model?: string | undefined
-  readonly system?: string | undefined
   /** With `file`: the widget kinds the steering file may hold. Static content is always allowed. */
   readonly widgets?: readonly WidgetKind[] | undefined
   /** Runs after each landed turn; errors it returns become the correction the next try gets. Only `check`, `run` and `judge` may run inside. */
@@ -177,18 +175,23 @@ export type Settings<K extends string = string> = Readonly<Record<K, string>>
 export interface ScopeOptions {
   /** Prefixes every step name inside, and so names their memory scope. */
   readonly name?: string | undefined
-  /** The model every agent step inside runs with, unless it sets its own. */
+  /** The model every agent step inside runs with. */
   readonly model?: string | undefined
-  /** The system prompt every agent step inside runs with, unless it sets its own. */
+  /** The system prompt every agent step inside runs with. */
   readonly system?: string | undefined
+  /** The skills every agent step inside runs with; the environment provides them. */
+  readonly skills?: readonly string[] | undefined
 }
+
+/** What the engine hands an agent step: its own options plus its scope's conversation identity. */
+export type AgentRequestOptions = AgentOptions & Pick<ScopeOptions, "model" | "system" | "skills">
 
 export type StepRequest =
   | {
       readonly kind: "agent"
       readonly name: string
       readonly prompt: string
-      readonly options: AgentOptions
+      readonly options: AgentRequestOptions
       /** On a validator retry: the step's original prompt (`prompt` is then the correction). */
       readonly original?: string
     }
@@ -366,6 +369,16 @@ const withSteeringCheck = (options: AgentOptions): AgentOptions["validate"] => {
   }
 }
 
+const refuseScopeOptions = (name: string, options: object): void => {
+  for (const key of ["model", "system", "skills"]) {
+    if (key in options) {
+      throw new Error(
+        `gtd: step "${name}": agent() takes no \`${key}\` — set it on the enclosing scope({ ${key} }, ...)`,
+      )
+    }
+  }
+}
+
 /** An agent turn: `prompt` is emitted, the driver lands the diff. */
 export const agent = async (
   name: string,
@@ -373,6 +386,7 @@ export const agent = async (
   options: AgentOptions = {},
 ): Promise<void> => {
   noValidatorStep("agent", name)
+  refuseScopeOptions(name, options)
   const context = ctx()
   const { cap = DEFAULT_CAP, exhausted, correction } = options
   const validate = withSteeringCheck(options)
@@ -398,7 +412,7 @@ export const agent = async (
     }
     validatingBy.set(context, { name, paths: own })
     try {
-      return errorList(await scope(`${name}.validate`, () => validate(turn)))
+      return errorList(await inScope(`${name}.validate`, () => validate(turn)))
     } finally {
       validatingBy.delete(context)
       validated = context.head()
@@ -460,7 +474,7 @@ export const human: Human = (
 }
 
 /** A wait step: the process rests until a signal of one of `options.kinds` arrives, and resolves to it. */
-export const wait = (name: string, options: WaitOptions): Promise<Signal> => {
+const wait = (name: string, options: WaitOptions): Promise<Signal> => {
   noValidatorStep("wait", name)
   return ctx().step({ kind: "wait", name, options }) as Promise<Signal>
 }
@@ -486,7 +500,7 @@ export const run = async (
  * with `message`, and moves that branch there; HEAD stays on `gtd/<b>`.
  * Resolves to the new commit's hash, or `undefined` when nothing was committed.
  */
-export const commit = (
+const commit = (
   name: string,
   message: string,
   options: CommitOptions = {},
@@ -494,12 +508,6 @@ export const commit = (
   noValidatorStep("commit", name)
   return ctx().step({ kind: "commit", name, message, options }) as Promise<string | undefined>
 }
-
-/** @deprecated Renamed `commit`; the alias stays for at least one release. */
-export const ship = commit
-
-/** @deprecated Renamed `CommitOptions`. */
-export type ShipOptions = CommitOptions
 
 /** A judge gate: resolves to what the judge answered, for the flow to decide on. */
 export const judge = <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(
@@ -536,26 +544,17 @@ export const refuse = (message: string): never => ctx().refuse(message)
 
 // ── Composition ─────────────────────────────────────────────────────────────
 
-const SCOPE_KEYS = ["name", "model", "system"]
-const REMOVED_SCOPE_KEYS: Readonly<Record<string, string>> = {
-  access: "gtd enforces no access control; see docs/adr/0025-gtd-enforces-no-access-control.md",
-  skills: "skills belong to the environment, not to gtd",
-}
+const SCOPE_KEYS = ["name", "model", "system", "skills"]
 
-/**
- * Run `fn` inside a scope: `scope("build", fn)` prefixes every step name with
- * `build.` (also their memory scope); an object may add the model and system
- * prompt its agent steps run with.
- */
-export const scope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T>): Promise<T> => {
+const inScope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T>): Promise<T> => {
   const context = ctx()
   if (typeof scope !== "string") {
     for (const key of Object.keys(scope)) {
       if (SCOPE_KEYS.includes(key)) continue
       throw new Error(
-        key === "access" || key === "skills"
-          ? `gtd: scope(): \`${key}\` was removed — ${REMOVED_SCOPE_KEYS[key]}`
-          : `gtd: scope(): \`${key}\` is not a known option — scope() takes name, model and system`,
+        key === "access"
+          ? "gtd: scope(): `access` was removed — gtd enforces no access control; see docs/adr/0025-gtd-enforces-no-access-control.md"
+          : `gtd: scope(): \`${key}\` is not a known option — scope() takes name, model, system and skills`,
       )
     }
   }
@@ -566,6 +565,39 @@ export const scope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T
     context.popScope()
   }
 }
+
+/** The steps of one conversation: reusable flow code takes these as an argument. */
+export interface Steps {
+  readonly agent: (name: string, prompt: string, options?: AgentOptions) => Promise<void>
+  readonly human: Human
+  readonly wait: typeof wait
+  readonly run: typeof run
+  readonly commit: typeof commit
+  readonly judge: typeof judge
+  /**
+   * Run `fn` in a conversation of its own: `scope("build", fn)` prefixes every step name
+   * with `build.` (also their memory scope); an object may add the model, system prompt and
+   * skills its agent steps run with. One call is one conversation — put it outside a loop
+   * to keep a conversation across iterations.
+   */
+  readonly scope: <T>(scope: string | ScopeOptions, fn: (steps: Steps) => Promise<T>) => Promise<T>
+}
+
+/** What a flow receives: the steps of the root conversation, which has no `agent`. */
+export type RootSteps = Omit<Steps, "agent">
+
+const steps: Steps = {
+  agent,
+  human,
+  wait,
+  run,
+  commit,
+  judge,
+  scope: (scope, fn) => inScope(scope, () => fn(steps)),
+}
+
+/** The steps the engine hands a flow. */
+export const rootSteps: RootSteps = (({ agent: _agent, ...root }) => root)(steps)
 
 // ── Reads of the commit replay stands on ────────────────────────────────────
 
@@ -763,7 +795,7 @@ export const annotations = (list: readonly Widget[]): readonly string[] =>
 // ── The workflow ────────────────────────────────────────────────────────────
 
 /** A workflow's one flow. */
-export type Flow = () => Promise<void>
+export type Flow = (steps: RootSteps) => Promise<void>
 
 // Registered, like the replay context: any copy of this file marks for the engine's.
 const MARKED = Symbol.for("@pmelab/gtd/workflow")
@@ -792,7 +824,7 @@ export interface WorkflowOptions {
  * are the whole set — the wrapped flow's own are not inherited.
  */
 export const workflow = (flow: Flow, options: WorkflowOptions = {}): Flow => {
-  const marked: Flow = () => flow()
+  const marked: Flow = (steps) => flow(steps)
   Object.defineProperty(marked, "name", { value: flow.name })
   Object.defineProperty(marked, MARKED, { value: { ...options } })
   return marked

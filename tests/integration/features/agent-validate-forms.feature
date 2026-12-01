@@ -5,16 +5,16 @@ Feature: validator forms of the turn checks
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, progressErrors } from "@pmelab/gtd/flows"
+      import { progressErrors } from "@pmelab/gtd/flows"
       import { assertionErrors } from "@pmelab/gtd/workflow-kit"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "address .gtd/FEEDBACK.md", {
           validate: async ({ changes }) => [progressErrors(".gtd/FEEDBACK.md", changes), assertionErrors(changes)].filter((e) => e !== undefined),
         })
         await human("done", "finished")
-      }
+      })
       """
     And a file ".gtd/FEEDBACK.md" with:
       """

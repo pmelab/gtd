@@ -5,18 +5,18 @@ Feature: "--param" pins parameters only
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const env = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle", { message: "start" })
       }, { params: defaults, env })
 
-      export const working = workflow(async () => {
+      export const working = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("working", "do the work")
-      }, { params: defaults, env })
+      }), { params: defaults, env })
       """
 
   Scenario: "--param" naming an environment setting is a usage error

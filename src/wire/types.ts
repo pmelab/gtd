@@ -39,6 +39,7 @@ export interface RenderedDemandSource {
   readonly content: string
   readonly model?: string
   readonly system?: string
+  readonly skills?: readonly string[]
   readonly label?: string
   readonly memory?: string
   readonly file?: string

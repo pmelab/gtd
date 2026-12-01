@@ -18,7 +18,6 @@ Feature: the packed package — gtd installed from its own tarball
       """
       chore: install @pmelab/gtd
       """
-
   Scenario: every subpath resolves, with types, from the packed tarball
     Given a file "tsconfig.json" with:
       """
@@ -84,10 +83,9 @@ Feature: the packed package — gtd installed from its own tarball
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-      import { schema } from "./schema"
+            import { schema } from "./schema"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: `wire schema ${await schema()}` })
       }
       """
@@ -98,12 +96,10 @@ Feature: the packed package — gtd installed from its own tarball
   Scenario: the installed gtd refuses a history in an unsupported Gtd-Format
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("review", "review it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

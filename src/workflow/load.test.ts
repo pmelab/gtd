@@ -62,11 +62,11 @@ let projectDir: string
 
 // A config whose default workflow rests at `idle`, declaring a process
 // setting, an environment setting and the scopes its turns run under.
-const BASE_CONFIG = `import { human, workflow } from "@pmelab/gtd/flows"
+const BASE_CONFIG = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { qualityReviews: "" }
 const env = { testCommand: "npm test" }
-export default workflow(async () => {
+export default workflow(async ({ human }) => {
   await human("idle", { message: "hi" })
 }, { params: defaults, env })
 
@@ -85,21 +85,14 @@ afterEach(() => {
 
 // A one-step workflow whose only step is named `first`.
 const minimalWorkflow = (first: string) =>
-  [
-    `import { human } from "@pmelab/gtd/flows"`,
-    ``,
-    `export default async () => {`,
-    `  await human("${first}")`,
-    `}`,
-    ``,
-  ].join("\n")
+  [``, ``, `export default async ({ human }) => {`, `  await human("${first}")`, `}`, ``].join("\n")
 
 // The same one-step workflow, carrying `options` (source text) as its build options.
 const optionedWorkflow = (first: string, options: string) =>
   [
-    `import { human, workflow } from "@pmelab/gtd/flows"`,
+    `import { workflow } from "@pmelab/gtd/flows"`,
     ``,
-    `export default workflow(async () => {`,
+    `export default workflow(async ({ human }) => {`,
     `  await human("${first}")`,
     `}, ${options})`,
     ``,
@@ -368,7 +361,7 @@ describe("ConfigService", () => {
       "dep",
       { type: "module", exports: { import: "./index.js" } },
       "index.js",
-      `import { human } from "@pmelab/gtd/flows"\nexport const file = typeof human\n`,
+      `import { read } from "@pmelab/gtd/flows"\nexport const file = typeof read\n`,
     )
     pkg("ts-dep", { main: "index.ts" }, "index.ts", `export const suffix: string = "ts"\n`)
     pkg("cjs-dep", {}, "index.js", `module.exports = require("node:path").basename(__dirname)\n`)
@@ -434,8 +427,8 @@ describe("ConfigService", () => {
 
   const firstStepWorkflow = (body: string) =>
     [
-      `import { human, params as vars } from "@pmelab/gtd/flows"`,
-      `export default async () => {`,
+      `import { params as vars } from "@pmelab/gtd/flows"`,
+      `export default async ({ human }) => {`,
       `  ${body}`,
       `}`,
       ``,
@@ -495,8 +488,8 @@ describe("ConfigService", () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
-        `import { human, read } from "@pmelab/gtd/flows"`,
-        `export default async () => {`,
+        `import { read } from "@pmelab/gtd/flows"`,
+        `export default async ({ human }) => {`,
         `  await human(read("FIRST.md") ?? "no-file")`,
         `}`,
         ``,
@@ -517,8 +510,8 @@ describe("ConfigService", () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
-        `import { human, read } from "@pmelab/gtd/flows"`,
-        `export default async () => {`,
+        `import { read } from "@pmelab/gtd/flows"`,
+        `export default async ({ human }) => {`,
         `  await human("idle", { message: read("NOTE.md") ?? "" })`,
         `}`,
         ``,
@@ -544,9 +537,9 @@ describe("ConfigService", () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
-        `import { human, workflow } from "@pmelab/gtd/flows"`,
-        `export default async () => { await human("main") }`,
-        `export const hotfix = workflow(async () => { await human("hot") }, { doors: { fix: {} } })`,
+        `import { workflow } from "@pmelab/gtd/flows"`,
+        `export default async ({ human }) => { await human("main") }`,
+        `export const hotfix = workflow(async ({ human }) => { await human("hot") }, { doors: { fix: {} } })`,
         ``,
       ].join("\n"),
     )
@@ -611,8 +604,8 @@ describe("ConfigService — parameter rules", () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
-        `import { human, workflow } from "@pmelab/gtd/flows"`,
-        `export default workflow(async () => { await human("idle") }, ${options})`,
+        `import { workflow } from "@pmelab/gtd/flows"`,
+        `export default workflow(async ({ human }) => { await human("idle") }, ${options})`,
         ``,
       ].join("\n"),
     )

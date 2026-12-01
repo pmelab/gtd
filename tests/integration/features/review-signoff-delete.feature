@@ -8,11 +8,11 @@ Feature: A step that deletes the steering file closes the review
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, removeScript, run } from "@pmelab/gtd/flows"
+      import { removeScript } from "@pmelab/gtd/flows"
 
       const REVIEW = ".gtd/REVIEW.md"
 
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await agent("reviewing", "Write .gtd/REVIEW.md.", { file: REVIEW })
         await human("await-review", {
           message: "Review the change.",
@@ -21,7 +21,7 @@ Feature: A step that deletes the steering file closes the review
         })
         await run("closing", removeScript([REVIEW]), { label: "Closing the review" })
         await human("done", { message: "reviewed" })
-      }
+      })
       """
     And a file ".gtd/REVIEW.md" with:
       """

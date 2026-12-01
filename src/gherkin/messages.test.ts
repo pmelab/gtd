@@ -1,5 +1,6 @@
+import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
-import { agent, human, workflow } from "../flows/index.js"
+import { workflow } from "../flows/index.js"
 import { testRepo } from "../testkit/index.js"
 import {
   assertContains,
@@ -9,10 +10,11 @@ import {
   restDescription,
 } from "./messages.js"
 
-const flow = async (): Promise<void> => {
-  await agent("plan", "Write PLAN.md.\nKeep it short.\n3\n4\n5\n6\n7")
-  await human("sign-off")
-}
+const flow = async ({ human, scope }: RootSteps): Promise<void> =>
+  scope({}, async ({ agent }: Steps) => {
+    await agent("plan", "Write PLAN.md.\nKeep it short.\n3\n4\n5\n6\n7")
+    await human("sign-off")
+  })
 
 const thrown = async (fn: () => unknown): Promise<string> => {
   try {

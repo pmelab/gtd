@@ -13,12 +13,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -33,12 +31,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     When I run gtd land
     Then the exit code is 0
@@ -49,15 +45,15 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added"))
           refuse("gtd land: no declared pattern matches — expected A DONE.md")
         await human("waiting", { message: "confirm before continuing" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -78,9 +74,9 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, run } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, run }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         do {
           await run("checking", "true")
@@ -101,14 +97,14 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         if (!changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           refuse("gtd land: no declared pattern matches — expected A NOTE.md")
         await agent("working", "do it")
-      }
+      })
       """
     And a file "scratch.txt" with:
       """
@@ -132,12 +128,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -159,16 +153,16 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human, workflow } from "@pmelab/gtd/flows"
+      import { check, workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
       }
 
-      export const fix = workflow(async () => {
+      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         if (await check("fix-precheck", "true", ".gtd/FEEDBACK.md")) return
         await agent("fixing", "fix .gtd/FEEDBACK.md")
-      })
+      }))
       """
     When I run gtd with args "start fix"
     Then it succeeds
@@ -192,12 +186,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     And 1001 files "big/f{n}.txt" numbered from 0, each with:
       """
@@ -215,12 +207,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     And 1001 files "big/f{n}.txt" numbered from 0, each with:
       """
@@ -237,12 +227,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -260,12 +248,10 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

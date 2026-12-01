@@ -5,31 +5,31 @@ import { InMemRepo, testLayers } from "../twins/index.js"
 import { ConfigService } from "../workflow/index.js"
 import { GtdUsageError } from "../platform/index.js"
 
-const WORKFLOW = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+const WORKFLOW = `import { workflow } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "hi" })
   await agent("work", "work-prompt")
-}
+})
 
 export const working = workflow(
-  async () => {
+  async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("work", "work-prompt")
-  },
+  }),
   { params: { base: "" } },
 )
 
 export const reviewcheck = workflow(
-  async () => {
+  async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("work", "work-prompt")
-  },
+  }),
   { params: { base: "" }, base: (_workflow, vars) => vars.base ?? "" },
 )
 
 export const gated = workflow(
-  async () => {
+  async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("work", "work-prompt")
-  },
+  }),
   {
     params: { ticket: "", mode: "fast", retries: "1" },
     required: ["ticket"],

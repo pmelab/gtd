@@ -33,6 +33,8 @@ import {
   replay,
   type CommitMessage,
   formatCommitMessage,
+  innermostCallOf,
+  scopeCallOf,
   scopeRunStart,
   setAsideBy,
   diffTrees,
@@ -803,6 +805,7 @@ const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => 
   content: request.prompt,
   ...optional("model", request.options.model),
   ...optional("system", request.options.system),
+  ...optional("skills", request.options.skills),
   ...optional("allowEmpty", request.options.allowEmpty),
   ...optional("original", request.original),
 })
@@ -895,9 +898,17 @@ const memoryOf = (
   // A child scope's turns keep the run unbroken but are their own conversation.
   const resumed = trace
     .slice(Math.max(start, 0), trace.length - 1)
-    .some((s) => s.kind === "agent" && s.memoryScope === rest.memoryScope)
+    .some(
+      (s) =>
+        s.kind === "agent" &&
+        s.memoryScope === rest.memoryScope &&
+        innermostCallOf(s) === innermostCallOf(rest),
+    )
+  // An unnamed child scope is its own conversation under its parent's name.
+  const child = innermostCallOf(rest) !== scopeCallOf(rest, rest.memoryScope)
+  const suffix = child ? `+${innermostCallOf(rest)}` : ""
   return {
-    key: `${rest.memoryScope || ROOT_MEMORY_SCOPE_NAME}#${token.slice(0, 7)}`,
+    key: `${rest.memoryScope || ROOT_MEMORY_SCOPE_NAME}#${token.slice(0, 7)}${suffix}`,
     resumed,
   }
 }
@@ -915,6 +926,7 @@ export interface RestHints {
   readonly judgeFile?: string
   readonly signal?: NonNullable<StepDef["signal"]>
   readonly system?: string
+  readonly skills?: readonly string[]
 }
 
 const hintsOf = (def: StepDef): RestHints => ({
@@ -925,6 +937,7 @@ const hintsOf = (def: StepDef): RestHints => ({
   ...optional("judgeFile", def.judgeFile),
   ...optional("signal", def.signal),
   ...optional("system", def.system),
+  ...optional("skills", def.skills),
 })
 
 const normalizeStatus = (raw: string): ChangeStatus => (raw === "A" ? "A" : raw === "D" ? "D" : "M")

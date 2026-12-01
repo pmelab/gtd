@@ -5,9 +5,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", {
           validate: async ({ changes }) => {
@@ -16,7 +14,7 @@ Feature: agent() validate — steps in the validator, options and misuse
           },
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -45,9 +43,9 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
+      import { restart } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", {
           cap: 1,
@@ -57,7 +55,7 @@ Feature: agent() validate — steps in the validator, options and misuse
           exhausted: async (errors) => human("custom", "stuck on " + errors.length + " errors"),
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -95,9 +93,9 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
+      import { restart } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", {
           cap: 1,
@@ -105,7 +103,7 @@ Feature: agent() validate — steps in the validator, options and misuse
             changes.get("src/a.ts")?.after?.includes("ok") ? undefined : "needs ok",
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -137,9 +135,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", {
           validate: async ({ changes }) => {
@@ -150,7 +146,7 @@ Feature: agent() validate — steps in the validator, options and misuse
           },
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -192,13 +188,13 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
+      import { restart } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", <options>)
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -218,9 +214,9 @@ Feature: agent() validate — steps in the validator, options and misuse
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, restart, commit } from "@pmelab/gtd/flows"
+      import { restart } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("work", "write src/a.ts", {
           validate: async () => {
@@ -229,7 +225,7 @@ Feature: agent() validate — steps in the validator, options and misuse
           },
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

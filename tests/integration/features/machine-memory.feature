@@ -13,11 +13,11 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, scope } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
-        await scope("design", async () => {
+        await scope("design", async ({ agent }) => {
           for (;;) {
             await agent("triage", "plan", { file: ".gtd/REQUIREMENTS.md" })
             await scope("gate", () =>
@@ -27,7 +27,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
           }
         })
         await agent("build", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -64,15 +64,15 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human, scope } from "@pmelab/gtd/flows"
+      import { check } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
-        await scope("build", async () => {
+        await scope("build", async ({ agent }) => {
           let reds = 0
           for (;;) {
             await agent("fix", "fix it")
-            const green = await scope("health", async () => {
+            const green = await scope("health", async ({ agent }) => {
               if (await check("check", "npm test", ".gtd/FEEDBACK.md")) return true
               if (++reds < 2) return false
               reds = 0
@@ -84,7 +84,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
           }
         })
         await agent("done", "finish")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -121,15 +121,15 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human, scope } from "@pmelab/gtd/flows"
+      import { check } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
-        await scope("build", async () => {
+        await scope("build", async ({ agent }) => {
           let reds = 0
           for (;;) {
             await agent("fix", "fix it")
-            const green = await scope("health", async () => {
+            const green = await scope("health", async ({ agent }) => {
               if (await check("check", "npm test", ".gtd/FEEDBACK.md")) return true
               if (++reds < 2) return false
               reds = 0
@@ -141,7 +141,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
           }
         })
         await agent("done", "finish")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -214,15 +214,13 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
-        await scope("implement", async () => {
+        await scope("implement", async ({ agent }) => {
           await agent("building", "build it")
           await scope("fix", () => scope("suite", () => agent("fixing", "fix it")))
         })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -248,25 +246,25 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human, scope } from "@pmelab/gtd/flows"
+      import { check } from "@pmelab/gtd/flows"
 
-      const healthy = () =>
-        scope("health", async () => {
+      const healthy = ({ scope }) =>
+        scope("health", async ({ agent }) => {
           while (!(await check("check", "npm test", ".gtd/FEEDBACK.md")))
             await agent("fixing", "fix it")
         })
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
-        await scope("build", async () => {
-          await agent("work", "build it")
-          await healthy()
+        await scope("build", async (steps) => {
+          await steps.agent("work", "build it")
+          await healthy(steps)
         })
-        await scope("implement", async () => {
-          await agent("work", "build it")
-          await healthy()
+        await scope("implement", async (steps) => {
+          await steps.agent("work", "build it")
+          await healthy(steps)
         })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -319,22 +317,20 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         for (let round = 1; round <= 2; round++) {
           await scope("design", () => agent("triage", "plan"))
-          await scope("build", async () => {
+          await scope("build", async ({ agent }) => {
             await agent("work", "build it")
-            await scope("review", async () => {
+            await scope("review", async ({ agent }) => {
               await human("await-review", { message: "review it" })
               await agent("collecting", "collect the feedback")
             })
           })
         }
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -397,9 +393,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await scope("design", () => agent("triage", "plan"))
         await scope("seam", () => agent("naive", "try it"))
@@ -407,7 +401,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "review it"))),
         )
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -452,32 +446,22 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     And the json field "memory" differs from the one recorded as "the implement builder's turn"
     And stdout matches "\"memory\":\"build\.quality\.correctness#[0-9a-f]{7}\""
 
-  Scenario: two agent steps in one memory scope with different models refuse to land — a conversation has one model
+  Scenario: a model on an agent step is refused — the scope owns the conversation's model
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
         await human("idle", { message: "start" })
-        await agent("draft", "draft it", { model: "smart" })
-        await agent("refine", "refine it", { model: "fast" })
-      }
+        await agent("draft", "draft it", { model: "fast" })
+      })
       """
     And a file "NOTE.md" with:
       """
       a note
       """
-    And gtd lands "gtd(human): idle → draft"
-    And I run the pin beat
-    And a file "DRAFT.md" with:
-      """
-      a draft
-      """
     When I run gtd land
     Then it fails
-    And stderr contains "runs with a different model or system prompt than"
-    And stderr contains "a conversation has one identity"
+    And stderr contains "agent() takes no `model`"
 
   Scenario: a step-level "memory:" option is rejected at load time — the scope is computed, so there is no authored label to honour or ignore
     # An unknown step option is never silently ignored: it would read as if
@@ -485,11 +469,9 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("working", "go", { memory: "plan" })
-      }
+      })
       """
     When I run gtd next
     Then it fails

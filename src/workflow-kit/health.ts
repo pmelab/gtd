@@ -1,4 +1,4 @@
-import { read, scope } from "../flows/index.js"
+import { read, type Steps } from "../flows/index.js"
 
 /** How many escalation rounds a run of red checks has spent — reset once the suite goes green. */
 export interface EscalationCount {
@@ -120,6 +120,7 @@ export const healthy = async (fix: () => Promise<void>, health: Health): Promise
 
 /** Hold the process in scope `name` until `passes` resolves `true`, resting at `blocked` between tries. */
 export const gate = (
+  { scope }: Pick<Steps, "scope">,
   name: string,
   passes: () => Promise<boolean>,
   blocked: () => Promise<void>,

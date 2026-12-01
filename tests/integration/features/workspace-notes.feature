@@ -77,7 +77,6 @@ Feature: Notes on worktrees
       """
       deploy failed
       """
-
   Scenario: with no supervisor running, the note waits in the spool
     When I run "gtd workspace note portal.wt/login 'merged into main'" in the workspace
     And I run "gtd workspace note portal 'deploy failed' --error" in the workspace
@@ -120,14 +119,12 @@ Feature: Notes on worktrees
       """
       gtd workspace note: no worktree at
       """
-
   Scenario Outline: note takes a message, or --clear alone
     When I run "gtd workspace note portal.wt/login <args>" in the workspace
     Then the command exits 2, printing:
       """
       <message>
       """
-
     Examples:
       | args            | message                                                    |
       | --error         | gtd workspace note: missing message argument               |

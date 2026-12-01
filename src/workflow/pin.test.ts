@@ -52,10 +52,9 @@ describe("EngineCore.layer", () => {
   })
 })
 
-const CONFIG = `import { human } from "@pmelab/gtd/flows"
-import { message } from "./lib/message.js"
+const CONFIG = `import { message } from "./lib/message.js"
 
-export default async () => {
+export default async ({ human }) => {
   await human("idle", { message })
 }
 `

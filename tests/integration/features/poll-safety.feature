@@ -19,23 +19,22 @@ Feature: Reads are safe to poll — a settled rest answers identically and mutat
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "develop the note", { model: "smart" })
+        await agent("working", "develop the note")
         await human("waiting", { message: "answer the open question" })
-      }
-
-      export const fix = workflow(async () => {
-        await agent("fixing", "Fix it.")
       })
+
+      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
+        await agent("fixing", "Fix it.")
+      }))
       """
     And a file "NOTE.md" with:
       """
       a sketch
       """
-
     And gtd lands "gtd(human): idle → working"
 
     And I run the pin beat
@@ -57,23 +56,22 @@ Feature: Reads are safe to poll — a settled rest answers identically and mutat
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "develop the note", { model: "smart" })
+        await agent("working", "develop the note")
         await human("waiting", { message: "answer the open question" })
-      }
-
-      export const fix = workflow(async () => {
-        await agent("fixing", "Fix it.")
       })
+
+      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
+        await agent("fixing", "Fix it.")
+      }))
       """
     And a file "NOTE.md" with:
       """
       a sketch
       """
-
     And gtd lands "gtd(human): idle → working"
 
     And I run the pin beat
@@ -104,17 +102,17 @@ Feature: Reads are safe to poll — a settled rest answers identically and mutat
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        await agent("working", "develop the note", { model: "smart" })
+        await agent("working", "develop the note")
         await human("waiting", { message: "answer the open question" })
-      }
-
-      export const fix = workflow(async () => {
-        await agent("fixing", "Fix it.")
       })
+
+      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
+        await agent("fixing", "Fix it.")
+      }))
       """
     And the git index has settled
     And I snapshot the repository

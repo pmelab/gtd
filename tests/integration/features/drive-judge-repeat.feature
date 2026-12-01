@@ -7,9 +7,9 @@ Feature: gtd drive asks the judge each time a process reaches a judge state
   Scenario: the same judge is asked again after a human handoff
     Given a drive project with the workflow:
       """
-      import { human, judge, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, judge }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         for (;;) {
           const { answers } = await judge("check", {

@@ -37,12 +37,10 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -71,12 +69,10 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -102,12 +98,10 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -129,16 +123,16 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { planFile: "PLAN.md" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "develop the plan", { file: `.gtd/${params.planFile}` })
-      }, { params: defaults })
+      }), { params: defaults })
 
-      export const reviewCheck = workflow(async () => {
+      export const reviewCheck = workflow(async ({ human }) => {
         await human("review-check", { file: `.gtd/${params.planFile}`, message: "reviewing" })
       }, { params: defaults })
       """
@@ -156,12 +150,10 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("reviewing", "review it", { file: ".gtd/REVIEW.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -199,12 +191,10 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -240,12 +230,10 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

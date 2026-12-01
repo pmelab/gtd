@@ -1,15 +1,16 @@
+import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
 import type { TestContext } from "vitest"
 import { applyHooks, type InfoConstructor } from "quickpickle"
-import { agent, human } from "../flows/index.js"
 import { TestkitWorld } from "./index.js"
 
-const flow = async (): Promise<void> => {
-  await agent("plan", "Write PLAN.md.")
-  await human("sign-off")
-  await agent("ship", "Ship it.")
-  await human("done")
-}
+const flow = async ({ human, scope }: RootSteps): Promise<void> =>
+  scope({}, async ({ agent }: Steps) => {
+    await agent("plan", "Write PLAN.md.")
+    await human("sign-off")
+    await agent("ship", "Ship it.")
+    await human("done")
+  })
 
 type Common = TestkitWorld["common"]
 

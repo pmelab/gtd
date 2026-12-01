@@ -12,16 +12,14 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope } from "@pmelab/gtd/flows"
+      const leaf = ({ scope }) => scope("inner", ({ agent }) => agent("work", "do the work"))
 
-      const leaf = () => scope("inner", () => agent("work", "do the work"))
-
-      const mid = async () => {
-        await human("gate", { message: "approve?" })
-        await leaf()
+      const mid = async (steps) => {
+        await steps.human("gate", { message: "approve?" })
+        await leaf(steps)
       }
 
-      export default async () => {
+      export default async ({ human, scope }) => {
         await human("idle", { message: "start" })
         await scope("nested", mid)
         await human("done", { message: "done" })
@@ -59,9 +57,9 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, check, human } from "@pmelab/gtd/flows"
+      import { check } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         let fixes = 0
         while (!(await check("check", "npm test", ".gtd/FEEDBACK.md"))) {
@@ -71,7 +69,7 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
           }
           await agent("fix", "fix it")
         }
-      }
+      })
       """
     # Process 1 spends both of its fixes, then goes green and ends at idle.
     And a file "NOTE.md" with:
@@ -124,13 +122,11 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start" })
         await agent("reviewing", "review it", { file: ".gtd/REVIEW.md" })
         await human("await-review", { message: "read the review", file: ".gtd/REVIEW.md" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """

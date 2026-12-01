@@ -10,16 +10,16 @@ Feature: a process runs on gtd/<branch> and keeps its history ref
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default workflow(async function work() {
+      export default workflow(async function work({ human, scope }) { return scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      })
+      }) })
 
-      export const side = workflow(async function side() {
+      export const side = workflow(async function side({ scope }) { return scope({}, async ({ agent }) => {
         await agent("sidework", "do the side work")
-      })
+      }) })
 
       export const config = { historyRemote: "origin" }
       """

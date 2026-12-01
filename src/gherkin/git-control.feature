@@ -9,14 +9,14 @@ Feature: a scenario controls the commands and the history a workflow sees
   Background:
     Given a gtd config with:
       """
-      import { check, human, run, showScript, workflow } from "@pmelab/gtd/flows"
+      import { check, showScript, workflow } from "@pmelab/gtd/flows"
 
-      export const tested = workflow(async () => {
+      export const tested = workflow(async ({ human }) => {
         const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
         await human(green ? "sign-off" : "red")
       })
 
-      export const restored = workflow(async () => {
+      export const restored = workflow(async ({ human, run }) => {
         await run("restore", showScript("origin/main", "a.txt", "a.txt"))
         await human("done")
       })

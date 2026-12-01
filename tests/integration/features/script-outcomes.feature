@@ -16,19 +16,16 @@ Feature: Emitted required/optional scripts print their own outcome lines
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "go")
-      }
+      })
       """
     # The process base the abandon scenario names is this last setup commit.
     And a commit "chore: add README.md" that adds "README.md" with:
       """
       # a project
       """
-
   Scenario: a landed transition's required script prints the transition row
     Given a file "src/a.ts" with:
       """

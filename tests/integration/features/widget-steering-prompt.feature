@@ -10,9 +10,9 @@ Feature: a steering step's prompt — gtd's rules and what the person changed
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, annotations, human, widgets } from "@pmelab/gtd/flows"
+      import { annotations, widgets } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         for (;;) {
           await agent("plan", "write the plan", { file: ".gtd/PLAN.md" })
@@ -20,7 +20,7 @@ Feature: a steering step's prompt — gtd's rules and what the person changed
           if (annotations(widgets(".gtd/PLAN.md")).length === 0) break
         }
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

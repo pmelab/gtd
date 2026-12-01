@@ -8,12 +8,12 @@ Feature: run resolves to { exit, output }
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run, scope }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         const result = await run("shipping", "ship-it")
-        await agent("after", `shipping exited ${result.exit}: ${result.output}`)
+        await scope({}, ({ agent }) =>
+          agent("after", `shipping exited ${result.exit}: ${result.output}`),
+        )
       }
       """
     And the working tree is committed as "chore: gtd config"

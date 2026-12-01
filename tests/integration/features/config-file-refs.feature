@@ -12,14 +12,13 @@ Feature: gtd.config.ts reads a sibling prompt file at load time
     And a file "gtd.config.ts" with:
       """
       import { readFileSync } from "node:fs"
-      import { agent, human } from "@pmelab/gtd/flows"
-
+      
       const prompt = readFileSync(new URL("./prompt.md", import.meta.url), "utf8")
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", prompt)
-      }
+      })
       """
     And a file "prompt.md" with:
       """
@@ -43,11 +42,10 @@ Feature: gtd.config.ts reads a sibling prompt file at load time
     And a file "gtd.config.ts" with:
       """
       import { readFileSync } from "node:fs"
-      import { human } from "@pmelab/gtd/flows"
-
+      
       const message = readFileSync(new URL("./missing-message.md", import.meta.url), "utf8")
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message })
       }
       """
