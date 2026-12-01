@@ -53,13 +53,13 @@ Feature: gtd start — start a workflow by name
     Then it succeeds
     And the last commit subject is "gtd(human): patch"
     And the last commit body contains "Gtd-Workflow: hotfix"
-    And the last commit body contains "Gtd-Var: ticket=T-1"
-    And the last commit body contains "Gtd-Var: depth=deep"
+    And the last commit body contains "Gtd-Param: ticket=T-1"
+    And the last commit body contains "Gtd-Param: depth=deep"
 
   Scenario: a workflow with a required setting starts once --param gives it
     When I run gtd with args "start review --param prNumber=123"
     Then it succeeds
-    And the last commit body contains "Gtd-Var: prNumber=123"
+    And the last commit body contains "Gtd-Param: prNumber=123"
 
   Scenario: a workflow with a required parameter stops the start without it, naming --param
     Given I record the commit count
@@ -140,7 +140,7 @@ Feature: gtd start — start a workflow by name
       """
     Then it succeeds
     And the commit count increased by 1
-    And the last commit body contains "Gtd-Var: ticket=T-9"
+    And the last commit body contains "Gtd-Param: ticket=T-9"
 
   Scenario: a config with nothing to start by name says so on stderr
     Given a gtd config file at "gtd.config.ts" with:

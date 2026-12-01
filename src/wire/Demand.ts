@@ -1,7 +1,7 @@
 import type { Actor, ContentKind, PinMark, RenderedDemandSource, StateName } from "./types.js"
 
 /** The whole beat vocabulary a driver acts on — what to DO with a rest, not merely whether dispatching it is safe. */
-export type BeatKind = "capture" | "message" | "script" | "prompt" | "stalled"
+export type BeatKind = "capture" | "message" | "script" | "prompt" | "commit" | "stalled"
 
 /**
  * `BeatKind`'s own member list, as a value — the ONE place the five kinds are
@@ -10,15 +10,14 @@ export type BeatKind = "capture" | "message" | "script" | "prompt" | "stalled"
  * own `as const satisfies readonly BeatKind[]` literal, so the type and the
  * loop can never drift apart.
  */
-export const BEAT_KINDS: readonly BeatKind[] = ["capture", "message", "script", "prompt", "stalled"]
-
-/**
- * A resting content kind: `renderRest` never resolves a `Rest` at a commit
- * state, so `beatKindOf` is never handed `"commit"` — narrowing the
- * parameter here (rather than switching on all four `ContentKind`s) makes
- * that case unwritable instead of merely untested.
- */
-export type RestingContentKind = Exclude<ContentKind, "commit">
+export const BEAT_KINDS: readonly BeatKind[] = [
+  "capture",
+  "message",
+  "script",
+  "prompt",
+  "commit",
+  "stalled",
+]
 
 /**
  * The beat kind for a rest, in precedence order:
@@ -32,7 +31,7 @@ export type RestingContentKind = Exclude<ContentKind, "commit">
  *    on a clean tree).
  */
 export const beatKindOf = (input: {
-  readonly contentKind: RestingContentKind
+  readonly contentKind: ContentKind
   readonly dirty: boolean
   readonly stalled: boolean
 }): BeatKind => {
@@ -76,6 +75,7 @@ export type Demand =
       readonly content: string
       readonly pin?: PinMark
     }
+  | { readonly kind: "commit"; readonly content: string }
   | { readonly kind: "stalled"; readonly content: string }
   | {
       readonly kind: "prompt"

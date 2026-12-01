@@ -79,6 +79,10 @@ When("I run the script beat", async (world: GtdWorld) => {
   await world.runScriptBeat()
 })
 
+When("I run the commit beat", async (world: GtdWorld) => {
+  await world.runCommitBeat()
+})
+
 const fileAt = (world: GtdWorld, ref: string, path: string): string | undefined => {
   if (world.tier === "inmem") return world.repo!.fileAtRef(ref, path) ?? undefined
   try {

@@ -108,7 +108,7 @@ const checkParams = (
 /**
  * `gtd start <name>`: start a brand NEW process on a workflow, writing an
  * opening commit that names the workflow's first step and carries a
- * `Gtd-Workflow:` trailer, every parameter as a `Gtd-Var:` trailer, plus
+ * `Gtd-Workflow:` trailer, every parameter as a `Gtd-Param:` trailer, plus
  * and a `Gtd-Review-Base:` trailer when the workflow fixes the process's diff base.
  * All validation is a REFUSAL, not an Effect failure.
  */

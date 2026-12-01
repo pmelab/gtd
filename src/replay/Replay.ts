@@ -73,18 +73,20 @@ export interface ReplayInput {
 
 export type StepKind = Exclude<StepRequest["kind"], "restart">
 
-type Actor = "agent" | "human" | "check" | "judge" | "signal"
+type Actor = "agent" | "human" | "check" | "commit" | "judge" | "signal"
 
 const actorOfKind = (kind: StepKind): Actor =>
-  kind === "run" || kind === "commit"
+  kind === "run"
     ? "check"
-    : kind === "agent"
-      ? "agent"
-      : kind === "human"
-        ? "human"
-        : kind === "wait"
-          ? "signal"
-          : "judge"
+    : kind === "commit"
+      ? "commit"
+      : kind === "agent"
+        ? "agent"
+        : kind === "human"
+          ? "human"
+          : kind === "wait"
+            ? "signal"
+            : "judge"
 
 /** One step replay reached, completed or not. */
 export interface ReachedStep {

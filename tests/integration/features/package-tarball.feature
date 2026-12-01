@@ -93,7 +93,7 @@ Feature: the packed package — gtd installed from its own tarball
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "wire schema 4"
+    And stdout contains "wire schema 5"
 
   Scenario: the installed gtd refuses a history in an unsupported Gtd-Format
     Given a gtd config file at "gtd.config.ts" with:
@@ -114,8 +114,8 @@ Feature: the packed package — gtd installed from its own tarball
       gtd(agent): elsewhere → review
 
       Gtd-Step: elsewhere#1
-      Gtd-Format: 7
+      Gtd-Format: 8
       """
     When I run gtd next
     Then the exit code is 1
-    And stderr contains "is written in history format 7, but this gtd reads formats 1 to 6"
+    And stderr contains "is written in history format 8, but this gtd reads formats 1 to 7"

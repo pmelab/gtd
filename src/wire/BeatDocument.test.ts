@@ -370,8 +370,15 @@ describe("golden bytes", () => {
  * every member.
  */
 describe("exhaustiveness over Demand/BeatKind", () => {
-  it("BeatKind is exactly the five documented members", () => {
-    expect([...BEAT_KINDS].sort()).toEqual(["capture", "message", "prompt", "script", "stalled"])
+  it("BeatKind is exactly the six documented members", () => {
+    expect([...BEAT_KINDS].sort()).toEqual([
+      "capture",
+      "commit",
+      "message",
+      "prompt",
+      "script",
+      "stalled",
+    ])
   })
 
   it("every kind: produces a document, has a DEMAND_BRIEFING entry, and the plain header is shown iff the briefing doesn't suppress it", () => {

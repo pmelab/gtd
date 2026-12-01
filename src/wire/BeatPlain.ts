@@ -88,6 +88,7 @@ export const DEMAND_BRIEFING: Record<BeatKind, DemandBriefing> = {
   capture: { instructionLine: CAPTURE_INSTRUCTION, suppressHeader: false },
   message: { instructionLine: undefined, suppressHeader: false },
   script: { instructionLine: SCRIPT_INSTRUCTION, suppressHeader: false },
+  commit: { instructionLine: undefined, suppressHeader: false },
   stalled: { instructionLine: undefined, suppressHeader: false },
   prompt: { instructionLine: undefined, suppressHeader: true },
 }

@@ -326,6 +326,18 @@ export class GtdWorld extends QuickPickleWorld {
     await this.runGtd("land")
   }
 
+  /** Takes a commit beat the way a reference driver does: nothing to execute, so it lands at once. */
+  async runCommitBeat(): Promise<void> {
+    await this.invokeGtd("next", "--json")
+    const beat = firstJsonObject(this.lastResult.stdout)
+    if (beat?.["kind"] !== "commit") {
+      throw new Error(
+        `expected a commit beat, got: ${this.lastResult.stdout}${this.lastResult.stderr}`,
+      )
+    }
+    await this.runGtd("land")
+  }
+
   private async invokeGtd(...args: string[]): Promise<void> {
     if (this.tier === "inmem") {
       await this.runGtdInMem(...args)

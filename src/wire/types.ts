@@ -7,8 +7,8 @@ export type Actor = string
 /** Defined by whatever keys `WorkflowDefinition.states` declares — not a closed vocabulary. */
 export type StateName = string
 
-/** The three content kinds a state can carry — exactly one per state. */
-export type ContentKind = "script" | "prompt" | "message"
+/** The content kinds a state can carry — exactly one per state. */
+export type ContentKind = "script" | "prompt" | "message" | "commit"
 
 /** What a pin or unpin beat does to the pin; a driver may do it its own way instead of running the script. */
 export type PinMark = "add" | "remove"

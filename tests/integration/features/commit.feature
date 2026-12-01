@@ -25,6 +25,25 @@ Feature: commit() squashes the process onto the user's branch
     And I mark the current commit as "base"
     And a remote "origin" that accepts pushes
 
+  Scenario: the commit step's beat is a commit beat carrying the message
+    Given a file "NOTE.md" with:
+      """
+      Build a thing.
+      """
+    And gtd lands "gtd(human): idle → building"
+    And I run the pin beat
+    And a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → shipping"
+    When I run gtd next with "--json"
+    Then stdout contains "\"kind\":\"commit\""
+    And stdout contains "\"content\":\"feat: a thing\""
+    And stdout contains "\"actor\":\"commit\""
+    When I run gtd next
+    Then stdout contains "Awaits: commit"
+
   Scenario: landing the commit step squashes the tree, with .gtd/ as <b> has it, onto <b>
     Given a file "NOTE.md" with:
       """
@@ -43,9 +62,9 @@ Feature: commit() squashes the process onto the user's branch
       """
     And gtd lands "gtd(agent): building → shipping"
     And I mark the current commit as "before"
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → shipped"
+    And the last commit subject is "gtd(commit): shipping → shipped"
     And the last commit's first parent is at "before"
     And the last commit's second parent is the tip of "main"
     And the branch "main" tip message does not contain "Gtd-"
@@ -85,7 +104,7 @@ Feature: commit() squashes the process onto the user's branch
       edited by the process
       """
     And gtd lands "gtd(agent): building → shipping"
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
     And the process rests at "shipped"
     And the branch "main" tip's parent is at "tracked"
@@ -110,9 +129,9 @@ Feature: commit() squashes the process onto the user's branch
       Built nothing for the branch.
       """
     And gtd lands "gtd(agent): building → shipping"
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → unshipped"
+    And the last commit subject is "gtd(commit): shipping → unshipped"
     And the last commit has no second parent
     And the process rests at "unshipped"
     And the branch "main" is at "base"
@@ -131,9 +150,9 @@ Feature: commit() squashes the process onto the user's branch
       export const a = 1
       """
     And gtd lands "gtd(agent): building → shipping"
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → unshipped"
+    And the last commit subject is "gtd(commit): shipping → unshipped"
     And the branch "main" is at "base"
 
   Scenario: a change on <b> the ship would revert stalls the step until the tree carries it
@@ -164,9 +183,9 @@ Feature: commit() squashes the process onto the user's branch
       """
       changed on main
       """
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → shipped"
+    And the last commit subject is "gtd(commit): shipping → shipped"
     And the branch "main" tip's parent is at "moved"
     And the branch "main" holds "README.md" with:
       """
@@ -203,9 +222,9 @@ Feature: commit() squashes the process onto the user's branch
       from main
       from the process
       """
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → shipped"
+    And the last commit subject is "gtd(commit): shipping → shipped"
     And the branch "main" holds "README.md" with:
       """
       from main
@@ -225,7 +244,7 @@ Feature: commit() squashes the process onto the user's branch
       export const a = 1
       """
     And gtd lands "gtd(agent): building → shipping"
-    And I run the script beat
+    And I run the commit beat
     And I mark the current commit as "shipped"
     And a file "src/b.ts" with:
       """
@@ -258,7 +277,7 @@ Feature: commit() squashes the process onto the user's branch
       export const a = 1
       """
     And gtd lands "gtd(agent): building → shipping"
-    And I run the script beat
+    And I run the commit beat
     And a file "src/b.ts" with:
       """
       export const b = 2
@@ -286,7 +305,7 @@ Feature: commit() squashes the process onto the user's branch
       export const a = 1
       """
     And gtd lands "gtd(agent): building → shipping"
-    And I run the script beat
+    And I run the commit beat
     And a file "src/b.ts" with:
       """
       export const b = 2
@@ -341,7 +360,7 @@ Feature: commit() squashes the process onto the user's branch
       export const a = 1
       """
     And gtd lands "gtd(agent): building → shipping"
-    And I run the script beat
+    And I run the commit beat
     And I mark the current commit as "tip"
     And I run gtd with args "abandon"
     When I run gtd with args "restore"
@@ -360,7 +379,7 @@ Feature: commit() squashes the process onto the user's branch
       export const a = 1
       """
     And gtd lands "gtd(agent): building → shipping"
-    And I run the script beat
+    And I run the commit beat
     And I run gtd with args "abandon"
     And a file "src/user.ts" with:
       """
@@ -384,12 +403,12 @@ Feature: commit() squashes the process onto the user's branch
       """
     And gtd lands "gtd(agent): building → shipping"
     And a pre-commit hook rejecting every commit with "lint error"
-    When I run the script beat
+    When I run the commit beat
     Then it fails
     Given the pre-commit hook rejection is lifted
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → shipped"
+    And the last commit subject is "gtd(commit): shipping → shipped"
     And the last commit's second parent is the tip of "main"
     And the process rests at "shipped"
 
@@ -406,14 +425,14 @@ Feature: commit() squashes the process onto the user's branch
       """
     And gtd lands "gtd(agent): building → shipping"
     And a pre-commit hook rejecting every commit with "lint error"
-    When I run the script beat
+    When I run the commit beat
     Then it fails
     Given the pre-commit hook rejection is lifted
     And a file "src/a.ts" with:
       """
       export const a = 2
       """
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
     And the branch "main" holds "src/a.ts" with:
       """
@@ -434,9 +453,9 @@ Feature: commit() squashes the process onto the user's branch
     And I run the pin beat
     And the file "run.sh" is executable
     And gtd lands "gtd(agent): building → shipping"
-    When I run the script beat
+    When I run the commit beat
     Then it succeeds
-    And the last commit subject is "gtd(check): shipping → shipped"
+    And the last commit subject is "gtd(commit): shipping → shipped"
     And the last commit's second parent is the tip of "main"
     And the branch "main" holds "run.sh" as executable
 

@@ -3,7 +3,7 @@ Feature: "--param" persistence across a whole process, pinned against the enviro
 
   A `--param <name>=<value>` supplied at `gtd start <name>` is resolved with
   every other process setting (defaults, factory options, `--param`,
-  `GTD_<NAME>`) and recorded as `Gtd-Var: <name>=<value>` trailers on the
+  `GTD_<NAME>`) and recorded as `Gtd-Param: <name>=<value>` trailers on the
   process's FIRST commit. Every later `gtd` call reads those trailers back, so
   a `GTD_<NAME>` exported afterwards does not change the running process.
 
@@ -65,7 +65,7 @@ Feature: "--param" persistence across a whole process, pinned against the enviro
     Given an environment variable "GTD_GREETING" set to "fromenv"
     When I run gtd with args "start announcing --param greeting=hello"
     Then it succeeds
-    And the last commit body contains "Gtd-Var: greeting=fromenv"
+    And the last commit body contains "Gtd-Param: greeting=fromenv"
     And I run the pin beat
     Given an environment variable "GTD_GREETING" set to "later"
     When I run gtd next
