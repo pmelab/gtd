@@ -67,6 +67,8 @@ export interface Worktree {
   readonly foreground?: string | undefined
   /** The branch's description; absent when it has none or the HEAD is detached. */
   readonly description?: string | undefined
+  /** The `<feed>/<key>` of the item this worktree holds; absent when its branch carries no claim. */
+  readonly claim?: string | undefined
 }
 
 /**
@@ -115,6 +117,10 @@ export interface WorktreesAdapter {
    * is no such branch. Without it, Retry reuses no leftover.
    */
   readonly unpushed?: (project: string, branch: string) => Promise<boolean | undefined>
+  /** Writes the claim `<feed>/<key>` on `branch`; it stays with the branch. Without it, gtd writes no claims. */
+  readonly claim?: (project: string, branch: string, claim: string) => Promise<void>
+  /** The claims of the project's worktrees: a branch with a claim and no worktree claims nothing. */
+  readonly claims?: (project: string) => Promise<readonly string[]>
   /**
    * Removes the worktree at `worktree` (its path) and deletes its branch, and
    * returns when the removal is complete. Without `force`, it fails on a

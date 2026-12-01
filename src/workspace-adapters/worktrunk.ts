@@ -101,11 +101,14 @@ interface ListItem {
     readonly main?: boolean
     readonly changes?: Readonly<Record<string, unknown>>
   }
+  readonly vars?: Readonly<Record<string, string>>
   readonly default_branch?: {
     readonly ahead?: number
     readonly integration?: unknown
   }
 }
+
+const CLAIM_VAR = "gtd-item"
 
 const failure = (op: string, message: string, detail?: unknown): AdapterError =>
   new AdapterError({
@@ -215,6 +218,7 @@ const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
         main: item.worktree!.main === true,
         integrated: await integratedOf(item, item.worktree!.path!),
         dirty: dirtyOf(item),
+        ...(item.vars?.[CLAIM_VAR] ? { claim: item.vars[CLAIM_VAR] } : {}),
         ...(shown !== undefined ? { foreground: shown } : {}),
         ...(description !== undefined ? { description } : {}),
       }
@@ -389,6 +393,25 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
       [Symbol.asyncIterator]: () => watchGitDirs(projectsNow()),
     }),
     list: async (id) => worktreesOf(await projectOf(id, "list")),
+    claim: async (id, branch, claim) => {
+      const project = await projectOf(id, "claim")
+      const set = await run("wt", [
+        "-C",
+        project.path,
+        "config",
+        "state",
+        "vars",
+        "set",
+        `${CLAIM_VAR}=${claim}`,
+        `--branch=${branch}`,
+      ])
+      if (set.status !== 0)
+        throw failure("claim", `wt vars set failed for ${branch}`, set.stderr.trim())
+    },
+    claims: async (id) =>
+      (await worktreesOf(await projectOf(id, "claims"))).flatMap((w) =>
+        w.claim === undefined ? [] : [w.claim],
+      ),
     refresh: async (id) => refreshMain((await projectOf(id, "refresh")).path),
     // The person's worktrunk config decides where the worktree goes, and its hooks run.
     create: async (id, branch, base, options) => {
