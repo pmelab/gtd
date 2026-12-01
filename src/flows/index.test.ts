@@ -26,7 +26,6 @@ describe("@pmelab/gtd/flows", () => {
         "human",
         "judge",
         "judgeDiffShape",
-        "mark",
         "moveScript",
         "numeric",
         "progressErrors",

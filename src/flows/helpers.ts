@@ -62,7 +62,13 @@ export const check: Check = async (name, command, report, options = {}) => {
   const { label, sweep, sweepOnGreen, preamble } = options
   await run(
     name,
-    checkScript(command, { report, stamp: head().slice(0, 7), sweep, sweepOnGreen, preamble }),
+    checkScript(command, {
+      report,
+      stamp: head().slice(0, 7),
+      sweep,
+      sweepOnGreen,
+      preamble,
+    }),
     { label },
   )
   return !changes({ paths: report }).some((c) => c.status !== "deleted")
@@ -166,7 +172,12 @@ export const judgeDiffShape = async (
     .filter(isStray)
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     // Read each (possibly lazy) side once, so readable() and strayContent() agree.
-    .map(({ path, status, before, after }) => ({ path, status, before, after }))
+    .map(({ path, status, before, after }) => ({
+      path,
+      status,
+      before,
+      after,
+    }))
   const strays = strayChanges.map((c) => c.path)
   if (strays.length === 0)
     return { choice: "land", strays: [], unreadable: [], judgment: undefined }
@@ -174,7 +185,12 @@ export const judgeDiffShape = async (
   // refactor cannot make it readable, so a caller routes `unreadable` to a human.
   const unreadable = strayChanges.filter((c) => !readable(c)).map((c) => c.path)
   if (unreadable.length > 0) {
-    return { choice: "refactor-first", strays, unreadable, judgment: undefined }
+    return {
+      choice: "refactor-first",
+      strays,
+      unreadable,
+      judgment: undefined,
+    }
   }
 
   const minP =
