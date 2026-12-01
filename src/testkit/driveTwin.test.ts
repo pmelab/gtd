@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { drive, type DriveArgs } from "../drive/index.js"
-import { agent, human, judge, workflow } from "../flows/index.js"
+import { agent, human, judge, run as runStep, workflow } from "../flows/index.js"
 import { testRepo } from "./index.js"
 import { driveTwin, type DriveTwin, type DriveTwinOptions } from "./driveTwin.js"
 
@@ -262,5 +262,68 @@ describe("driveTwin: gtd drive in memory", () => {
     const screen = twin.screen.join("\n")
     expect(screen).toContain("the judge failed")
     expect(screen).toMatch(/status:blocked:ready/)
+  })
+
+  describe("environment variables", () => {
+    const envFlow = async (): Promise<void> => {
+      await human("idle", { message: "write .gtd/NEXT.md to start" })
+      await runStep("probe", "echo $GTD_GREETING")
+      await agent("say", "Say {{env.greeting}}.")
+      await human("done", { message: "done", acceptClean: true })
+    }
+    const withEnv = (host: Record<string, string>) => {
+      const repo = testRepo({
+        workflow: { default: workflow(envFlow, { env: { greeting: "hi" } }) },
+      })
+      const twin = driveTwin(repo, { env: host })
+      repo.write(".gtd/NEXT.md", "go\n")
+      twin.press("q")
+      return { repo, twin }
+    }
+
+    it("exports the default to a run step as GTD_<NAME>, and the live value over it", async () => {
+      for (const [host, value] of [
+        [{}, "hi"],
+        [{ GTD_GREETING: "hello" }, "hello"],
+      ] as const) {
+        const seen: Record<string, string>[] = []
+        const repo = testRepo({
+          workflow: { default: workflow(envFlow, { env: { greeting: "hi" } }) },
+        })
+        const twin = driveTwin(repo, {
+          env: host,
+          scripts: (_script, env) => (seen.push({ ...env }), 0),
+        })
+        repo.write(".gtd/NEXT.md", "go\n")
+        twin.press("q")
+        await run(twin, {})
+        expect(seen[0]).toEqual({ GTD_GREETING: value })
+      }
+    })
+
+    it("shows the adapter the expanded prompt, while gtd next prints the placeholder", async () => {
+      const { repo, twin } = withEnv({ GTD_GREETING: "hello" })
+      let printed = ""
+      twin.agent.enqueue({
+        effect: async () => {
+          printed = (await repo.next()).content
+          repo.write("out.txt", "x\n")
+        },
+      })
+      await run(twin, {})
+      expect(twin.agent.turns[0]?.prompt).toContain("Say hello.")
+      expect(printed).toContain("Say {{env.greeting}}.")
+    })
+
+    it("replays to the same rest on machines whose values differ", async () => {
+      const rests: string[] = []
+      for (const host of [{ GTD_GREETING: "a" }, { GTD_GREETING: "b" }]) {
+        const { repo, twin } = withEnv(host)
+        twin.agent.enqueue({ effect: () => repo.write("out.txt", "x\n") })
+        await run(twin, {})
+        rests.push(`${repo.hashes().length}:${(await repo.next()).content}`)
+      }
+      expect(rests[0]).toBe(rests[1])
+    })
   })
 })

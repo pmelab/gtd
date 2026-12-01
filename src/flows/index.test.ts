@@ -18,8 +18,6 @@ describe("@pmelab/gtd/flows", () => {
         "commit",
         "defineConfig",
         "displayPath",
-        "envSettings",
-        "envSettingsOf",
         "glob",
         "head",
         "human",

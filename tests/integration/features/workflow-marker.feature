@@ -117,6 +117,6 @@ Feature: workflow() makes an exported function a workflow
     Examples:
       | name        | target      | value                                 |
       | defaults    | params      | { ticket: "none" }                    |
-      | envDefaults | envDefaults | { testCommand: "npm test" }           |
+      | envDefaults | env         | { testCommand: "npm test" }           |
       | summary     | summary     | () => "summary"                       |
       | base        | base        | () => undefined                       |

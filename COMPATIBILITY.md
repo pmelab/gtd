@@ -98,8 +98,8 @@ gtd.
 
 - **The `gtd.config.ts` shape** — every export passed through `workflow()` is a
   workflow, the `default` export is the ordinary start, `config` is the
-  repository config, and the options `workflow()` takes (`params`,
-  `envDefaults`, `base`, `summary`) keep their meaning. See
+  repository config, and the options `workflow()` takes (`params`, `env`,
+  `base`, `summary`) keep their meaning. See
   [Shape](docs/configuration.md#shape).
 - **The steering file format** — the widget syntax, the rules gtd checks a
   steering file against and its canonical form. See

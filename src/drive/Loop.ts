@@ -1,4 +1,4 @@
-import { PIN_PATH } from "../wire/index.js"
+import { PIN_PATH, envVariable, expandEnv, resolveEnv } from "../wire/index.js"
 import type { AgentAdapter } from "../flows/index.js"
 
 export type Key = "p" | "e" | "s" | "r" | "q" | "ctrl-c"
@@ -24,7 +24,13 @@ export interface DrivePorts {
   /** One in-process invocation of the engine. */
   readonly gtd: (args: readonly string[], stdin?: string) => Promise<RanGtd>
   /** Runs a script, appending its output to `log`; the exit status. */
-  readonly sh: (script: string, log: string) => Promise<number>
+  readonly sh: (
+    script: string,
+    log: string,
+    env: Readonly<Record<string, string>>,
+  ) => Promise<number>
+  /** The environment gtd runs in: where `GTD_<NAME>` values come from. */
+  readonly env: Readonly<Record<string, string | undefined>>
   readonly head: () => Promise<string>
   readonly read: (path: string) => string | undefined
   readonly agent: AgentAdapter
@@ -68,6 +74,7 @@ interface Beat {
   readonly label?: string
   readonly file?: string
   readonly judge?: string
+  readonly env?: Readonly<Record<string, string>>
   readonly model?: string
   readonly system?: string
   readonly fresh: string | null
@@ -163,7 +170,7 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       started = io.now()
       io.terminal.status("working", doc.label ?? doc.state)
       io.publish("working", head)
-      await io.sh(doc.content, doc.log)
+      await io.sh(doc.content, doc.log, scriptEnv(doc, io))
     } else if (doc.kind === "prompt") {
       started = io.now()
       io.terminal.status("working", doc.label ?? doc.state)
@@ -201,6 +208,14 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
   }
 }
 
+const liveEnv = (doc: Beat, io: DrivePorts): Record<string, string> =>
+  resolveEnv(doc.env ?? {}, io.env)
+
+const scriptEnv = (doc: Beat, io: DrivePorts): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(liveEnv(doc, io)).map(([name, value]) => [envVariable(name), value]),
+  )
+
 const agentTurn = async (
   doc: Beat,
   io: DrivePorts,
@@ -208,7 +223,7 @@ const agentTurn = async (
   | { readonly kind: "interrupted" }
   | { readonly kind: "done"; readonly ok: boolean; readonly cost?: number; readonly model?: string }
 > => {
-  const prompt = (await io.gtd(["next"])).stdout
+  const prompt = expandEnv((await io.gtd(["next"])).stdout, liveEnv(doc, io))
   const controller = new AbortController()
   const unwatch = io.events.watchInterrupt(() => controller.abort())
   try {
