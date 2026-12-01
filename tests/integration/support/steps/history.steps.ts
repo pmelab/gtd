@@ -148,6 +148,13 @@ Then(
   },
 )
 
+Then(
+  "{string} at {string} reads:",
+  (world: GtdWorld, path: string, name: string, content: string) => {
+    assert.strictEqual(fileAt(world, name, path)?.trimEnd(), content.trimEnd())
+  },
+)
+
 Then("{string} is not in the tree of {string}", (world: GtdWorld, path: string, name: string) => {
   assert.strictEqual(fileAt(world, name, path), undefined, `Expected "${name}" to lack "${path}".`)
 })

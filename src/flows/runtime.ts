@@ -101,15 +101,13 @@ export type HumanOptions = HumanCommon &
 /** A step that rests on no steering file. */
 type NoSteeringFile = { readonly file?: undefined }
 
-export type RunOptions = SteeringCommon &
-  NoSteeringFile & {
-    /**
-     * `"rest"`: a non-zero exit is recorded in the tree and the process rests at
-     * the step as `stalled`; any tree change runs the script again, and only a
-     * zero exit advances. Without it a failing body lands and the flow carries on.
-     */
-    readonly onFail?: "rest" | undefined
-  }
+export type RunOptions = SteeringCommon & NoSteeringFile
+
+/** What a run step resolves to: the body's exit status and its stdout and stderr, merged in order, colour codes stripped. */
+export interface RunResult {
+  readonly exit: number
+  readonly output: string
+}
 
 /** News a feed delivered to a process resting at a wait step. */
 export interface Signal {
@@ -495,9 +493,19 @@ export const wait = (name: string, options: WaitOptions): Promise<Signal> => {
 }
 
 /** A check: `body` runs at the edge and its effect on the tree is committed. */
-export const run = async (name: string, body: string, options: RunOptions = {}): Promise<void> => {
-  await ctx().step({ kind: "run", name, body, options })
+export const run = async (
+  name: string,
+  body: string,
+  options: RunOptions = {},
+): Promise<RunResult> => {
+  const result = (await ctx().step({
+    kind: "run",
+    name,
+    body,
+    options,
+  })) as RunResult
   noteValidatorPaths()
+  return result
 }
 
 /**

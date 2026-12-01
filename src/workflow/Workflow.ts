@@ -34,7 +34,6 @@ export interface StepDef {
   readonly keep?: boolean
   /** A validator retry: the step's original prompt, `content` being the correction. */
   readonly original?: string
-  readonly onFail?: "rest"
   readonly acceptClean?: boolean
   readonly approve?: boolean
   /** A wait step: the signal kinds it accepts and its timeout. */

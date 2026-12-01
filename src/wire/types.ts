@@ -47,8 +47,6 @@ export interface RenderedDemandSource {
   readonly pin?: PinMark
   /** A wait step's accepted kinds and timeout. */
   readonly signal?: SignalWait
-  /** The recorded output of a failed `onFail: "rest"` run, shown at the stalled beat. */
-  readonly failure?: string
   /** Why landing a ship step is refused, shown at the stalled beat. */
   readonly blocked?: string
 }

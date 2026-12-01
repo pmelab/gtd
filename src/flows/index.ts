@@ -58,6 +58,7 @@ export {
   type KeptTip,
   type Mark,
   type RunOptions,
+  type RunResult,
   type ScopeOptions,
   type Section,
   type Settings,

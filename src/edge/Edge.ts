@@ -50,19 +50,14 @@ import {
 import type { Mark, SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
-import {
-  failRestScript,
-  noteOutcome,
-  pinScript,
-  recordExitScript,
-  unpinScript,
-} from "../emit/index.js"
+import { noteOutcome, pinScript, recordExitScript, unpinScript } from "../emit/index.js"
 import {
   judgeJson,
+  runLogPath,
+  RUN_LOG_PREFIX,
   parseSignal,
   PIN_PATH,
   SIGNAL_PATH,
-  RUN_FAILED_PATH,
   UNATTRIBUTED_MODEL,
   type ApprovalEntry,
   type ModelCost,
@@ -131,10 +126,20 @@ const locateEpisode = (def: WorkflowDefinition, history: History): EpisodeLocati
       }
     }
     if (boundsEpisode(def, message)) {
-      return { workflow: undefined, legacyOpening: false, baseIndex: i, processStart: i + 1 }
+      return {
+        workflow: undefined,
+        legacyOpening: false,
+        baseIndex: i,
+        processStart: i + 1,
+      }
     }
   }
-  return { workflow: undefined, legacyOpening: false, baseIndex: -1, processStart: 0 }
+  return {
+    workflow: undefined,
+    legacyOpening: false,
+    baseIndex: -1,
+    processStart: 0,
+  }
 }
 
 // ── The current process run ─────────────────────────────────────────────────
@@ -173,7 +178,10 @@ export interface ProcessRun {
   readonly trace: readonly TraceEntry[]
   readonly costEntries: readonly CostEntry[]
   /** Seconds recorded by `Gtd-Duration`, by the actor of the commit that carries it. */
-  readonly durationEntries: readonly { readonly actor: string; readonly seconds: number }[]
+  readonly durationEntries: readonly {
+    readonly actor: string
+    readonly seconds: number
+  }[]
   readonly judgeVerdicts: readonly JudgeVerdictEntry[]
   /** Whether a pin commit has landed in this process. */
   readonly pinCommitted: boolean
@@ -197,7 +205,10 @@ export interface ProcessRun {
   /** The episode's step commits, oldest → newest, and the commit replay starts from. */
   readonly episode: {
     readonly base: string | undefined
-    readonly commits: readonly { readonly hash: string; readonly message: string }[]
+    readonly commits: readonly {
+      readonly hash: string
+      readonly message: string
+    }[]
   }
 }
 
@@ -225,7 +236,11 @@ const traceEntryOf = (
 })
 
 const costEntriesOf = (hash: string, message: ReturnType<typeof parseCommitMessage>): CostEntry[] =>
-  message.cost.map((c) => ({ cost: c.cost, model: c.model ?? UNATTRIBUTED_MODEL, hash }))
+  message.cost.map((c) => ({
+    cost: c.cost,
+    model: c.model ?? UNATTRIBUTED_MODEL,
+    hash,
+  }))
 
 const hashAt = (history: History, index: number): string | undefined => history[index]?.hash
 
@@ -241,7 +256,10 @@ const historyFormatFault = (history: History, location: EpisodeLocation): string
           ? [history[location.baseIndex]!]
           : [],
       )
-      .map((c) => ({ hash: c.hash, format: parseCommitMessage(c.message).format })),
+      .map((c) => ({
+        hash: c.hash,
+        format: parseCommitMessage(c.message).format,
+      })),
   )
 
 /** Fails on a history in a format this gtd does not read, before anything acts on it. */
@@ -617,7 +635,10 @@ const settingsFor = (
   startOverrides: Readonly<Record<string, string>> = {},
   /** The live flags a STARTING process pins; a running one passes `{}` and replays its pins. */
   startFlags: Readonly<Record<string, string>>,
-): { readonly vars: Record<string, string>; readonly env: Record<string, string> } => ({
+): {
+  readonly vars: Record<string, string>
+  readonly env: Record<string, string>
+} => ({
   vars: {
     ...resolveStartVars(workflow.vars, startFlags, startOverrides, hostEnv),
     ...pinnedVars,
@@ -788,14 +809,10 @@ const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => 
   ...optional("original", request.original),
 })
 
-const scriptDef = (common: StepCommon, request: RequestOf<"run">): StepDef => ({
+const scriptDef = (common: StepCommon, request: RequestOf<"run">, step: ReachedStep): StepDef => ({
   ...common,
   kind: "script",
-  content:
-    request.options.onFail === "rest"
-      ? failRestScript(request.body, RUN_FAILED_PATH)
-      : recordExitScript(request.body),
-  ...optional("onFail", request.options.onFail),
+  content: recordExitScript(request.body, runLogPath(step.id)),
 })
 
 const SHIP_CONTENT = noteOutcome("gtd: landing this step ships the process onto your branch")
@@ -850,7 +867,7 @@ const stepDefOf = (step: ReachedStep): StepDef => {
     case "agent":
       return promptDef(common, request)
     case "run":
-      return scriptDef(common, request)
+      return scriptDef(common, request, step)
     case "commit":
       return shipDef(common)
     case "judge":
@@ -883,7 +900,10 @@ const memoryOf = (
   const resumed = trace
     .slice(Math.max(start, 0), trace.length - 1)
     .some((s) => s.kind === "agent" && s.memoryScope === rest.memoryScope)
-  return { key: `${rest.memoryScope || ROOT_MEMORY_SCOPE_NAME}#${token.slice(0, 7)}`, resumed }
+  return {
+    key: `${rest.memoryScope || ROOT_MEMORY_SCOPE_NAME}#${token.slice(0, 7)}`,
+    resumed,
+  }
 }
 
 /**
@@ -942,7 +962,10 @@ interface Rest extends ResolvedRest {
   readonly memoryResumed: boolean
   readonly hints: RestHints
   /** Total recorded cost of the process, and its per-model breakdown. */
-  readonly cost: { readonly total: number; readonly byModel: readonly ModelCost[] }
+  readonly cost: {
+    readonly total: number
+    readonly byModel: readonly ModelCost[]
+  }
   readonly setup: ReplaySetup
   /** At a ship step on a clean tree: why landing it would be refused. */
   readonly shipBlocked?: string
@@ -999,7 +1022,10 @@ const setupFor = (
     const base =
       run.episode.base === undefined
         ? { hash: EMPTY_TREE, tree: treeFromRecord({}) }
-        : { hash: run.episode.base, tree: commitTree(repoFiles, run.episode.base) }
+        : {
+            hash: run.episode.base,
+            tree: commitTree(repoFiles, run.episode.base),
+          }
     const git = yield* GitService
     const episode: EpisodeCommit[] = []
     for (const c of run.episode.commits) {
@@ -1099,10 +1125,12 @@ export const restAt = (
     yield* (yield* Narrator).narrate(`rest resolved: ${state} (awaits ${stepDef.actor})`)
     const changes =
       ref === undefined
-        ? (yield* pendingChanges(git, stepDef.approve === true)).map((e) => ({
-            status: normalizeStatus(e.status),
-            path: e.path,
-          }))
+        ? (yield* pendingChanges(git, stepDef.approve === true))
+            .filter((e) => !e.path.startsWith(RUN_LOG_PREFIX))
+            .map((e) => ({
+              status: normalizeStatus(e.status),
+              path: e.path,
+            }))
         : []
     // Only the current rest notices, so a command must read it once — a
     // second read notices twice. An earlier ref (restore's tip) is not the
@@ -1202,7 +1230,11 @@ const restFacts = (
   run: ProcessRun,
 ) =>
   pin === undefined
-    ? { stepDef: stepDefOf(step), state: step.name, memory: memoryOf(trace, run) }
+    ? {
+        stepDef: stepDefOf(step),
+        state: step.name,
+        memory: memoryOf(trace, run),
+      }
     : {
         stepDef: pinStepDef(pin),
         state: PIN_STATES[pin],
@@ -1271,7 +1303,10 @@ export const startRefusal = (
       replay({
         flow: resolved.def.flow,
         episode: {
-          base: { hash: "", tree: pendingTree(repoFiles, rest.setup.pendingWorktree(), undefined) },
+          base: {
+            hash: "",
+            tree: pendingTree(repoFiles, rest.setup.pendingWorktree(), undefined),
+          },
           commits: [],
         },
         vars,
@@ -1301,7 +1336,6 @@ export interface RenderedRest extends RestHints {
   readonly memoryResumed: boolean
   readonly original?: string
   readonly pin?: PinChange
-  readonly failure?: string
   readonly blocked?: string
 }
 
@@ -1339,9 +1373,6 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
     kind: rest.stepDef.kind,
     ...steeringPrompt(rest),
     ...rest.hints,
-    ...(failedRunStalled(rest)
-      ? { failure: rest.setup.repoFiles.readSync(RUN_FAILED_PATH) ?? "" }
-      : {}),
     ...(rest.shipBlocked !== undefined ? { blocked: rest.shipBlocked } : {}),
     ...(rest.memory !== undefined ? { memory: rest.memory } : {}),
     memoryResumed: rest.memoryResumed,
@@ -1353,7 +1384,6 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
  * attempt at this very agent rest, and another dispatch would repeat it.
  */
 export const stalledAt = (rest: Rest): boolean =>
-  failedRunStalled(rest) ||
   rest.shipBlocked !== undefined ||
   ((rest.changes.length === 0 || carriedOnly(rest) !== undefined) &&
     rest.stepDef.kind === "prompt" &&
@@ -1362,16 +1392,6 @@ export const stalledAt = (rest: Rest): boolean =>
     rest.run.headTurn.actor === rest.actor &&
     !rest.run.headTurn.step &&
     rest.run.headTurn.empty)
-
-/** A `run(…, { onFail: "rest" })` step whose last turn recorded a failure, on a clean tree. */
-const failedRunStalled = (rest: Rest): boolean =>
-  rest.changes.length === 0 &&
-  rest.stepDef.onFail === "rest" &&
-  rest.run.headTurn?.state === rest.state &&
-  !rest.run.headTurn.step &&
-  // Read from the (clean) tree, not the commit's touched paths: a retry that
-  // fails with identical output touches nothing yet must still stall.
-  rest.setup.repoFiles.readSync(RUN_FAILED_PATH) !== undefined
 
 /** No process is underway: the default workflow's first step, first visit — a dirty tree there is a turn not yet landed, not a process. */
 export const noProcessUnderway = (rest: Rest): boolean =>
@@ -1600,7 +1620,10 @@ const landingTo = (
 
 const endingOf = (rest: Rest, to: StateName, underway: boolean) => {
   const ends = underway && to === rest.def.initial
-  return { finishes: ends && !rest.pinned, landsAt: ends && rest.pinned ? PIN_STATES.remove : to }
+  return {
+    finishes: ends && !rest.pinned,
+    landsAt: ends && rest.pinned ? PIN_STATES.remove : to,
+  }
 }
 
 /** A pin or unpin commit carries the pin alone; the unpin commit closes the process. */
@@ -1630,7 +1653,13 @@ const unpinCommit = (
   return {
     kind: "commit",
     to,
-    spec: { actor: rest.actor, from: rest.state, to, pin: "remove", ...closingTrailers(branch) },
+    spec: {
+      actor: rest.actor,
+      from: rest.state,
+      to,
+      pin: "remove",
+      ...closingTrailers(branch),
+    },
     keepHistory: processHistoryRef(rest.run.startHash),
     // A turn already deleted the pin: the closing commit has no path of its own.
     ...(rest.pinned ? { only: PIN_PATH } : {}),
@@ -1680,10 +1709,6 @@ const decideLanding = (
       rest.setup.pendingWorktree(),
       landingRewrite(rest.stepDef),
     )
-    // A recorded failure lands as an attempt: the process stays at the step.
-    if (rest.stepDef.onFail === "rest" && landing.read(RUN_FAILED_PATH) !== undefined) {
-      return { kind: "attempt", subject: formatSubject(rest.actor, rest.state) }
-    }
     const outcome = yield* Effect.promise(() =>
       replayFor(rest.setup, {
         tree: landing,
@@ -1796,7 +1821,10 @@ type ShipDecision =
 /** `tree` with file modes read from `ref` (the working tree when `undefined`), for the ship decision only: reading them costs a git call. */
 const withModes = (repoFiles: RepoFilesOps, tree: TreeView, ref: string | undefined): TreeView => {
   let modes: ReadonlyMap<string, string> | undefined
-  return { ...tree, mode: (path) => (modes ??= repoFiles.modeSync(ref)).get(path) }
+  return {
+    ...tree,
+    mode: (path) => (modes ??= repoFiles.modeSync(ref)).get(path),
+  }
 }
 
 const shippedPaths = (before: TreeView, after: TreeView): readonly string[] => {
@@ -1902,7 +1930,10 @@ const decideShip = (
       }
     }
     return changed.size === 0
-      ? { kind: "skip", note: `gtd: nothing to ship: ${branch} already has this tree` }
+      ? {
+          kind: "skip",
+          note: `gtd: nothing to ship: ${branch} already has this tree`,
+        }
       : target
   })
 
@@ -2201,5 +2232,9 @@ const replayFinishedProcess = (
     const { setup } = yield* setupFor(config, run, repoFiles, host)
     const outcome = yield* Effect.promise(() => replayFor(setup))
     if (outcome.kind !== "ended") return yield* Effect.fail(withWarning(how.notEnded(outcome)))
-    return { outcome, recorded, ...(versionWarning !== undefined ? { versionWarning } : {}) }
+    return {
+      outcome,
+      recorded,
+      ...(versionWarning !== undefined ? { versionWarning } : {}),
+    }
   })

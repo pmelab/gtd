@@ -131,15 +131,15 @@ number as `FLOWS_PROTOCOL`.
 A step is one position a process can rest at. Each step function takes a
 **literal string name** first, and resolves once that step's turn has landed.
 
-| Step                           | Actor    | What the rest asks for                                                                                                                     |
-| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree. |
-| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                |
-| `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                |
-| `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim.                                                                         |
-| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                    |
-| `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                      |
-| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                            |
+| Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                    |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree.                                                                                                |
+| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                                                                                                               |
+| `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                                                                                                               |
+| `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim. Always lands; resolves to `{ exit, output }`: the exit status and the stdout and stderr merged in order, without colour codes. A non-zero exit does not stop the flow. |
+| `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                                                                                                                   |
+| `judge(name, spec)`            | `judge`  | A judgment. A `message` rest carrying typed questions; `gtd judge answer` records the verdict. See [Judges](#judges).                                                                                                                     |
+| `restart()`                    | —        | Ends the episode from any depth (see [Episodes](#episodes-replay-and-divergence)). Never rests.                                                                                                                                           |
 
 ### Waiting for signals
 
@@ -204,7 +204,6 @@ Every step takes an options object; all keys are optional.
 | `correction`  | `agent`              | With `validate`: `(errors) => string`, the retry's `content` instead of the default wording.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `acceptClean` | `human`              | A landing that changes nothing completes the gate — "accept as-is". Without it, a clean landing is a no-op and the gate keeps waiting for an edit.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `approve`     | `human`              | A sign-off gate; implies `acceptClean`. Only a **clean** `gtd land` completes it — any edit is refused, and git must have an author identity. Cannot be combined with `file` (refused when replay reaches the step, so earlier steps may already have landed). That commit carries `Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}`. Git hooks do not run on that commit; `commit.gpgSign` still applies (a failing signer refuses the approval). See [`seamGate`](#judges).                                                                            |
-| `onFail`      | `run`                | `"rest"`: a non-zero exit is recorded in `.gtd/run-failed.txt` and the process rests at the step as `stalled`, showing the failed output. Any tree change runs the script again; only a zero exit advances. Without it a failing body lands and the flow carries on.                                                                                                                                                                                                                                                                                                           |
 | `base`        | all                  | The commit this step reviews changes since — what `gtd base` prints while the process rests here. Without it, the process's `start()`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### Committing
@@ -243,7 +242,7 @@ rewinds only to the last commit, leaving the uncommitted work uncommitted on
 `<b>`.
 
 Nothing else touches a remote: push `<b>` or open a pull request in a `run()`
-step of its own, e.g. `run("push", "git push origin <b>", { onFail: "rest" })`.
+step of its own, e.g. `run("push", "git push origin <b>")`.
 
 ### Kept tips
 
