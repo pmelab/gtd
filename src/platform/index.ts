@@ -33,7 +33,6 @@ export { loopLogPath } from "./WorktreeState.js"
 export {
   HISTORY_REF,
   RESUME_BRANCH_REF,
-  keptRef,
   processHistoryRef,
   PROCESS_HISTORY_PREFIX,
   readRetainedHistory,

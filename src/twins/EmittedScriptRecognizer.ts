@@ -12,8 +12,6 @@ import {
   GIT_LOCK_RETRY,
   discardPending,
   hardResetTo,
-  keepTurn,
-  carryPass,
   mixedResetTo,
   switchBranchTo,
   switchBack,
@@ -35,7 +33,6 @@ import {
   unpinScript,
 } from "../emit/index.js"
 import { serialize } from "../steering/internal.js"
-import { refNameFault } from "../replay/index.js"
 import { PIN_PATH, renderFormat } from "../wire/index.js"
 import { applyFlowScript, rewritten } from "./FlowScripts.js"
 import type { InMemRepo } from "./InMemRepo.js"
@@ -147,24 +144,6 @@ const conditionStatement = (block: string): string => {
   return end === -1 ? block.slice(start) : block.slice(start, end)
 }
 
-/** `keepTurn`: an invalid ref name fails before anything moves, as `git update-ref` does. */
-const recognizeKeepTurn = (repo: InMemRepo, block: string): BlockOutcome | undefined => {
-  const [message, refDir] = extractQuotedTokens(block)
-  const ref = refDir?.slice(0, -1)
-  if (message === undefined || ref === undefined || keepTurn(ref, message) !== block) {
-    return undefined
-  }
-  if (refNameFault(ref) !== undefined) {
-    return {
-      kind: "failed",
-      error: `fatal: invalid ref format: ${ref}`,
-      status: 128,
-    }
-  }
-  const failure = repo.keepTurn(ref, message)
-  return failure === undefined ? { kind: "applied" } : { kind: "failed", error: failure, status: 1 }
-}
-
 const attempt = (apply: () => void): BlockOutcome => {
   try {
     apply()
@@ -193,23 +172,6 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
   // trailer-carrying subject is) and its later lines are part of the same
   // quoted argument.
   const conditionLine = conditionStatement(block)
-
-  const carryHeadCheck = block.startsWith("gtd_carry_index=")
-  if (block.startsWith("if ! git diff --binary ") || carryHeadCheck) {
-    const [, hash] = extractQuotedTokens(block)
-    const check = carryHeadCheck
-      ? "head"
-      : block.includes("git apply --check;")
-        ? "worktree"
-        : undefined
-    if (hash === undefined || carryPass(hash, check) !== block) return undefined
-    const failure = repo.carryKept(hash, check)
-    return failure === undefined
-      ? { kind: "applied" }
-      : { kind: "failed", error: failure, status: 1 }
-  }
-
-  if (block.startsWith("git add -A || exit 1\ngtd_sign_cfg=")) return recognizeKeepTurn(repo, block)
 
   if (block.startsWith("git add -A -- ")) {
     const [path, message] = extractQuotedTokens(block)

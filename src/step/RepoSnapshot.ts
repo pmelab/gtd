@@ -14,8 +14,6 @@ export type Landing =
   | {
       readonly kind: "attempt"
       readonly subject: string
-      /** The carried tip the turn only restored: reset to HEAD, then re-applied after the commit. */
-      readonly discard?: string
     }
   | {
       readonly kind: "commit"
@@ -23,10 +21,6 @@ export type Landing =
       readonly spec: CommitSpec
       /** The full history ref a finishing landing points at its own commit. */
       readonly keepHistory?: string
-      /** The kept ref this landing's turn goes to; the branch gets a marker commit instead. */
-      readonly keepTurn?: string
-      /** A kept tip the next step starts from: its changes go back into the tree after the commit. */
-      readonly carryPass?: string
       /** The `gtd/<b>` branch a starting landing switches to before it commits. */
       readonly startBranch?: string
       /** The user's branch `<b>` a finishing landing switches back to, after its history ref. */
