@@ -59,7 +59,7 @@ gtd.
 ## Follows package SemVer
 
 - **CLI** — every command (`next`, `drive`, `land`, `start`, `abandon`,
-  `restore`, `repin`, `signal`, `check`, `bundle`, `summary`, `base`, `strays`,
+  `restore`, `repin`, `signal`, `check`, `bundle`, `base`, `strays`,
   `history list`, `history show`, `history fetch`, `version`, `help`,
   `workspace`, `workspace proceed`, `workspace retry`, `workspace note`,
   `workspace pause`, `workspace resume`, `workspace paused`, `workspace now`,
@@ -99,8 +99,7 @@ gtd.
 - **The `gtd.config.ts` shape** — every export passed through `workflow()` is a
   workflow, the `default` export is the ordinary start, `config` is the
   repository config, and the options `workflow()` takes (`params`, `env`,
-  `base`, `summary`) keep their meaning. See
-  [Shape](docs/configuration.md#shape).
+  `base`) keep their meaning. See [Shape](docs/configuration.md#shape).
 - **The steering file format** — the widget syntax, the rules gtd checks a
   steering file against and its canonical form. See
   [Steering files](docs/steering.md).

@@ -1,5 +1,6 @@
 import {
   changes,
+  deriveName,
   head,
   human,
   judge,
@@ -39,38 +40,48 @@ export interface CheckOptions {
   readonly preamble?: readonly string[] | undefined
 }
 
-export type Check = (
-  name: string,
-  command: string,
-  /** Where a failing run leaves its output. */
-  report: string,
-  options?: CheckOptions,
-) => Promise<boolean>
+export interface Check {
+  (
+    command: string,
+    /** Where a failing run leaves its output. */
+    report: string,
+    options?: CheckOptions,
+  ): Promise<boolean>
+  (name: string, command: string, report: string, options?: CheckOptions): Promise<boolean>
+}
 
 /**
  * A step that runs `command` through the driver and keeps its outcome in the
  * tree: a failure writes `report`, a pass removes it. Resolves `true` when the
  * command passed.
  */
-export const check: Check = async (name, command, report, options = {}) => {
-  // A config is evaluated without a type check, so the removed form must fail loudly.
+export const check: Check = async (
+  a: string,
+  b: string,
+  c?: string | CheckOptions,
+  d: CheckOptions = {},
+) => {
+  // `check(name, command, report, options?)` is the literal form; without a name the step's is derived.
+  const literal = typeof c === "string"
+  // Derived before any await: the stack still shows the caller.
+  const name = literal ? a : deriveName("check", check)
+  const command = literal ? b : a
+  const report = literal ? c : b
+  const options = literal ? d : (c ?? {})
   if (typeof report !== "string") {
     throw new Error(
-      `gtd: check("${name}"): the report path is the third argument — check(name, command, report, options?)`,
+      `gtd: check(): the report path is the second argument — check(command, report, options?)`,
     )
   }
   const { label, sweep, sweepOnGreen, preamble } = options
-  await run(
-    name,
-    checkScript(command, {
-      report,
-      stamp: head().slice(0, 7),
-      sweep,
-      sweepOnGreen,
-      preamble,
-    }),
-    { label },
-  )
+  const script = checkScript(command, {
+    report,
+    stamp: head().slice(0, 7),
+    sweep,
+    sweepOnGreen,
+    preamble,
+  })
+  await run(literal ? a : name, script, { label })
   return !changes({ paths: report }).some((c) => c.status !== "deleted")
 }
 
@@ -161,9 +172,11 @@ const strayContent = (strays: readonly Change[]): string =>
  * change, or a wrong approach.
  */
 export const judgeDiffShape = async (
-  name: string,
-  options: DiffShapeOptions,
+  first: string | DiffShapeOptions,
+  second?: DiffShapeOptions,
 ): Promise<DiffShapeResult> => {
+  const given = typeof first === "string" ? first : undefined
+  const options = typeof first === "string" ? second! : first
   const { changes: all, allow } = options
   const exempt = options.exempt ?? []
   const isStray = (c: Change): boolean =>
@@ -196,7 +209,7 @@ export const judgeDiffShape = async (
   const minP =
     options.minP ??
     (params.judgeShapeMinP === undefined ? 0.7 : numeric(params.judgeShapeMinP, Infinity))
-  const judgment = await judge(name, {
+  const spec = {
     questions: [
       {
         id: "shape",
@@ -216,7 +229,8 @@ export const judgeDiffShape = async (
       strayContent: strayContent(strayChanges),
     },
     label: "Judging the diff shape",
-  })
+  } as const
+  const judgment = await judge(given ?? deriveName("judgeDiffShape", judgeDiffShape), spec)
   const answer = judgment.answers.shape
   // Cut evidence is "unsure", like every other judge: strays no judge read never land.
   const choice =
@@ -251,7 +265,12 @@ const seamReport = (shape: DiffShapeResult): string => {
  * Rest at an approval gate `name` showing the seam report — only when
  * `shape.choice` is `refactor-first`. `land` and `reject` reach no step.
  */
-export const seamGate = async (name: string, shape: DiffShapeResult): Promise<void> => {
+export const seamGate = async (
+  first: string | DiffShapeResult,
+  second?: DiffShapeResult,
+): Promise<void> => {
+  const shape = typeof first === "string" ? second! : first
   if (shape.choice !== "refactor-first") return
+  const name = typeof first === "string" ? first : deriveName("seamGate", seamGate)
   await human(name, seamReport(shape), { approve: true })
 }

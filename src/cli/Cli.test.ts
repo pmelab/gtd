@@ -124,7 +124,6 @@ describe("parseArgv — scope", () => {
     for (const args of [
       ["lsp", "--json"],
       ["check", "TODO.md", "--json"],
-      ["summary", "--json"],
       ["base", "--json"],
     ]) {
       const plan = parseArgv(["node", "gtd.js", ...args])

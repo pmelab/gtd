@@ -94,7 +94,6 @@ loads — an unknown key fails the load:
 - `required` and `checks` — parameters `gtd start` refuses to leave empty, and
   the check a value must pass: the allowed values, or `"number"`
 - `env` — the workflow's [environment variables](#settings), with defaults
-- `summary` — the prompt `gtd summary` prints (see [Summary](#summary))
 
 A plain default export takes none of them: wrap it in `workflow(flow, options)`
 to give it any. Earlier versions read these as file-level exports
@@ -107,7 +106,7 @@ gtd: config:
 ```
 
 `@pmelab/gtd/flows` types the options: `WorkflowOptions` as a whole, and
-`Steering`, `SkillsExport`, `AccessExport` and `Summary` one by one.
+`Steering`, `SkillsExport` and `AccessExport` one by one.
 
 gtd resolves every `@pmelab/gtd/*` subpath but the testkit's (see
 [Entrypoints](https://github.com/pmelab/gtd/blob/main/README.md#entrypoints)),
@@ -130,13 +129,24 @@ number as `FLOWS_PROTOCOL`.
 ### Steps
 
 A step is one position a process can rest at. Each step function a flow receives
-takes a **literal string name** first, and resolves once that step's turn has
-landed.
+resolves once that step's turn has landed.
+
+Leave the name out and gtd derives it: the name of the function that calls the
+step, the step's kind and the call order — `build.agent`, then `build.agent-2`
+for the second call in the same function and [scope](#composition). The file and
+line never count, so an edit elsewhere keeps every name. Two calls to one
+reusable function from different places differ by scope or call order. Renaming
+the function or reordering its calls is a divergence, healed by `gtd repin`.
+`label` is the display name. A literal name as the first argument —
+`agent(name, prompt, opts?)`, `human(name, …)`, `run(name, body, …)`,
+`commit(name, message, …)`, `judge(name, spec)`, `wait(name, opts)`,
+`check(name, command, report, opts?)` — still works and wins over the derived
+one.
 
 | Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                             |
 | ------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree.                                                                                                         |
-| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` is positional only and is what gtd shows.                                                                                                                                     |
+| `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                                                                                                                        |
 | `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                                                                                                                        |
 | `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim. Always lands; resolves to `{ exit, output, landing }`: the exit status and the stdout and stderr merged in order, without colour codes. A non-zero exit does not stop the flow. |
 | `commit(name, message, opts?)` | `check`  | Squashes the process onto the user's branch when it lands. See [Committing](#committing). `ship` is a deprecated alias.                                                                                                                            |
@@ -515,12 +525,11 @@ on the commit it points at.
 The format changes only when one of those encodings does, independently of gtd's
 own version. A gtd reads its current format and, after a change, at least the
 one before it. A history containing a gtd commit in a format this gtd does not
-read is refused by every command that reads it — `gtd abandon`, `gtd restore`
-and `gtd summary` included — before anything acts on it: exit `1`, naming the
-commit, the format it found and the format it reads, never reported as a
-divergence. Run a gtd release that reads that format to continue the process. A
-commit gtd did not write (its subject does not start with `gtd`) is never read
-for a format.
+read is refused by every command that reads it — `gtd abandon` and `gtd restore`
+included — before anything acts on it: exit `1`, naming the commit, the format
+it found and the format it reads, never reported as a divergence. Run a gtd
+release that reads that format to continue the process. A commit gtd did not
+write (its subject does not start with `gtd`) is never read for a format.
 
 ### Config purity
 
@@ -586,13 +595,32 @@ exempt — it may do anything. Everything else follows
   `{{env.<name>}}` the workflow does not declare is an error when the process
   reaches that step.
 
-### Summary
+### A closing prompt from landings
 
-A workflow's `summary` option sets the prompt `gtd summary` prints: a function
-receiving
-`{ entryCommit, processBase, processTip, humanCommits, processCost, processCostByModel, processCheckSeconds, processPromptSeconds, vars, env }`
-and returning a string. `humanCommits` lists every human-authored commit of the
-process as `{ hash, state }`. Without `summary`, `gtd summary` refuses.
+gtd has no closing-message command. A flow that wants one collects what it needs
+from the step results and landings, then hands it to the last agent turn:
+
+```ts
+export default workflow(async ({ human, scope }) =>
+  scope({}, async ({ agent, run }) => {
+    const idle = await human("idle", "What should change?")
+    const built = await agent("building", "Build it.")
+    const checked = await run("check", "npm test")
+    const spent = [idle, built, checked].reduce(
+      (sum, r) => sum + (r.landing.cost ?? 0),
+      0,
+    )
+    await agent(
+      "closing",
+      `Write the closing message for ${idle.landing.commit}..${built.landing.commit}.
+` +
+        `Changed: ${built.changes.map((c) => c.path).join(", ")}
+` +
+        `Checks exited ${checked.exit}. Tokens spent: ${spent}.`,
+    )
+  }),
+)
+```
 
 Authoring a workflow with a coding agent? `skills/authoring/SKILL.md` is the
 agent-facing guide.
@@ -680,10 +708,10 @@ A workflow declaring one name in both `params` and `env` fails to load. All load
 failures exit **1** and write to **stderr**, never stdout.
 
 gtd requires a repository with **at least one commit** before any state command
-(`land`, `start`, `next`, `abandon`, `restore`, `repin`, `summary`) will run —
-there is no workflow state to derive from an empty history. `gtd lsp`, and
-`gtd check` are unaffected, since none of them needs a process history
-(`gtd lsp` then serves no file).
+(`land`, `start`, `next`, `abandon`, `restore`, `repin`) will run — there is no
+workflow state to derive from an empty history. `gtd lsp`, and `gtd check` are
+unaffected, since none of them needs a process history (`gtd lsp` then serves no
+file).
 
 ## Judge settings
 

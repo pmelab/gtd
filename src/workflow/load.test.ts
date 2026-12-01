@@ -261,11 +261,11 @@ describe("ConfigService", () => {
     expect(cfg.workflow.initial).toBe("custom-idle")
   })
 
-  it("reads `defaults` and `summary` off workflow()'s options and starts a plain function export by name", async () => {
+  it("reads `defaults` off workflow()'s options and starts a plain function export by name", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
-        optionedWorkflow("first", `{ params: { greeting: "hi" }, summary: () => "sum" }`),
+        optionedWorkflow("first", `{ params: { greeting: "hi" } }`),
         `export const plain = async () => {}`,
         ``,
       ].join("\n"),
@@ -275,7 +275,6 @@ describe("ConfigService", () => {
 
     expect(cfg.workflow.initial).toBe("first")
     expect(cfg.defaultWorkflow.vars).toEqual({ greeting: "hi" })
-    expect(typeof cfg.workflow.summary).toBe("function")
     expect(cfg.workflowNames).toEqual(["plain"])
     expect(cfg.workflowNamed("plain")?.name).toBe("plain")
   })
@@ -289,7 +288,7 @@ describe("ConfigService", () => {
     await expect(getConfig()).rejects.toThrow(/"testCommand" export is not a function/)
   })
 
-  it.each(["defaults", "envDefaults", "summary", "base"])(
+  it.each(["defaults", "envDefaults", "base"])(
     "refuses a file-level %s export, naming its replacement",
     async (name) => {
       writeFileSync(
@@ -302,6 +301,17 @@ describe("ConfigService", () => {
       )
     },
   )
+
+  it("refuses a file-level summary export as removed", async () => {
+    writeFileSync(
+      join(projectDir, "gtd.config.ts"),
+      `${minimalWorkflow("first")}export const summary = () => "s"\n`,
+    )
+
+    await expect(getConfig()).rejects.toThrow(
+      `gtd.config.ts: summary: the "summary" export was removed — see docs/configuration.md#a-closing-prompt-from-landings`,
+    )
+  })
 
   it.each(["skills", "access"])("refuses a file-level %s export as removed", async (name) => {
     writeFileSync(
@@ -410,7 +420,7 @@ describe("ConfigService", () => {
 
   it.each([
     [`{ params: { n: 1 } }`, `workflow "default"'s "params" is not a record of strings`],
-    [`{ summary: "text" }`, `workflow "default"'s "summary" is not a function`],
+    [`{ summary: () => "s" }`, `workflow "default" has unknown option(s) "summary"`],
     [`{ base: "main" }`, `workflow "default" has unknown option(s) "base"`],
     [`{ steering: {} }`, `workflow "default" has unknown option(s) "steering"`],
     [`{ doors: [] }`, `workflow "default" passes "doors", which no longer exists`],

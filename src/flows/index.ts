@@ -57,8 +57,6 @@ export {
   type CommitOptions,
   type Signal,
   type SteeringOptions,
-  type Summary,
-  type SummaryContext,
   type SteeringCheck,
   type WaitOptions,
   type Widget,

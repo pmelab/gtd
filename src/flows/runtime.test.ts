@@ -225,13 +225,11 @@ describe("workflow()", () => {
   it("re-wraps a marked flow with the options it is given, the old ones not inherited", () => {
     const library = workflow(async () => {}, {
       params: { a: "1" },
-      summary: () => "s",
     })
     const mine = workflow(library, { env: { b: "2" } })
     expect(markedOptions(mine)).toEqual({ env: { b: "2" } })
     expect(markedOptions(library)).toEqual({
       params: { a: "1" },
-      summary: expect.any(Function),
     })
   })
 
@@ -240,7 +238,6 @@ describe("workflow()", () => {
       params: { a: "1" },
       env: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
-      summary: () => "s",
     })
     // @ts-expect-error -- the flow is the first argument
     void (() => workflow(async () => {}, { flow: async () => {} }))
@@ -259,8 +256,9 @@ describe("step options", () => {
       approve: true
       message: "m"
     }>().toMatchTypeOf<HumanOptions>()
+    type ApproveWithFile = { approve: true; file: ".gtd/A.md" }
     // @ts-expect-error -- approve excludes file
-    expectTypeOf<{ approve: true; file: ".gtd/A.md" }>().toMatchTypeOf<HumanOptions>()
+    expectTypeOf<ApproveWithFile>().toMatchTypeOf<HumanOptions>()
   })
 })
 
@@ -295,5 +293,55 @@ describe("changedRanges", () => {
   it("tells an older engine to be upgraded", () => {
     installContext({} as unknown as FlowContext)
     expect(() => changedRanges([])).toThrow("changedRanges() needs a newer gtd")
+  })
+})
+
+describe("derived step names", () => {
+  const record = (): string[] => {
+    const names: string[] = []
+    installContext({
+      head: () => "h1",
+      changes: () => [],
+      step: async (request: StepRequest) => {
+        if ("name" in request) names.push(request.name)
+      },
+      pushScope: () => undefined,
+      popScope: () => undefined,
+    } as unknown as FlowContext)
+    return names
+  }
+
+  const gate = async (): Promise<void> => {
+    await human({})
+  }
+
+  it("tells two calls of one reusable function apart by call order", async () => {
+    const names = record()
+    await gate()
+    await gate()
+    expect(names).toEqual(["gate:human", "gate:human-2"])
+  })
+
+  it("tells the same function apart by the scope it is called in", async () => {
+    const names = record()
+    await rootSteps.scope("a", async () => gate())
+    await rootSteps.scope("b", async () => gate())
+    expect(names).toEqual(["gate:human", "gate:human"])
+  })
+
+  it("keeps a literal name when one is given", async () => {
+    const names = record()
+    await human("literal", "ok?")
+    await agent("lit", "do it")
+    expect(names).toEqual(["literal", "lit"])
+  })
+
+  it("derives an agent's name from its enclosing function", async () => {
+    const names = record()
+    const build = async (): Promise<void> => {
+      await agent("write it")
+    }
+    await build()
+    expect(names).toEqual(["build:agent"])
   })
 })

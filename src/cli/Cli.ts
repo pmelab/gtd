@@ -545,16 +545,6 @@ With no <name>, list every workflow it can start. An unknown <name>, the wrong n
     details: `Switch the process underway to the live engine and workflow, the way out when the workflow needs a fix mid-process: it runs the pin beat again, writing \`gtd bundle\`'s output to .gtd/process.gtdpin and committing that file alone. Always runs on the gtd on PATH, never on the pin. When the live workflow no longer replays the process, the commit continues from the divergence: a Gtd-Anchor trailer names the last commit it replays, the later commits stay as files only, and the process rests at the step the live workflow reached there. Refuses when no process is underway, when the next beat is a pin or unpin beat already, when an unpinned process diverges, or when the live workflow would continue at the default workflow's first step.`,
   },
   {
-    token: "summary",
-    kind: "summary",
-    arity: "none",
-    group: "Inspect",
-    summary: "Print the prompt for the closing message",
-    details: `Print the prompt for an agent to write the closing message of the process HEAD closes or sits inside (back on a user branch, the one its gtd/ branch closes): its first commit, each commit a person made, the diff range to read, and its cost. Writes nothing — what to do with the answer (a squash message, a PR body) is the driver's call.
-
-Refuses when the workflow declares no summary template, or when the process has no commits.`,
-  },
-  {
     token: "base",
     kind: "base",
     arity: "none",
@@ -1514,15 +1504,6 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         file: restPositionals[0]!,
         ...(bag["--write"] !== undefined ? { write: bag["--write"] } : {}),
       },
-      json,
-      verbose,
-    }
-  }
-
-  if (kind === "summary") {
-    return {
-      kind: "command",
-      command: { kind: "summary" },
       json,
       verbose,
     }
