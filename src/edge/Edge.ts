@@ -727,6 +727,8 @@ const replayFor = (
     readonly tree: TreeView
     readonly verdicts?: readonly JudgeVerdict[]
     readonly shipped?: string
+    readonly cost?: number
+    readonly seconds?: number
   },
 ): Promise<ReplayOutcome> =>
   replay({
@@ -1662,6 +1664,12 @@ const pinRefusal = (pin: PinChange): Landing => ({
 
 const startTrailers = (rest: Rest, starts: boolean) => (starts ? { vars: rest.vars } : {})
 
+/** What `gtd land --cost --duration` records for the turn. */
+export interface TurnMetrics {
+  readonly cost?: number
+  readonly seconds?: number
+}
+
 /**
  * What landing the pending turn at `rest` does — a pure decision from a
  * replay with the working tree as the pending turn. The target step is
@@ -1673,6 +1681,7 @@ const decideLanding = (
   branch: Option.Option<string>,
   approver: Option.Option<AuthorIdent>,
   shipped?: string,
+  turn: TurnMetrics = {},
 ): Effect.Effect<Landing, Error> =>
   // fallow-ignore-next-line complexity
   Effect.gen(function* () {
@@ -1697,6 +1706,8 @@ const decideLanding = (
         tree: landing,
         ...(verdicts !== undefined ? { verdicts } : {}),
         ...(shipped !== undefined ? { shipped } : {}),
+        ...(turn.cost !== undefined ? { cost: turn.cost } : {}),
+        ...(turn.seconds !== undefined ? { seconds: turn.seconds } : {}),
       }),
     )
     const to = yield* landingTarget(outcome, rest)
@@ -1929,6 +1940,7 @@ const shipSnapshot = (
   verdicts: readonly JudgeVerdict[] | undefined,
   branch: Option.Option<string>,
   approver: Option.Option<AuthorIdent>,
+  turn: TurnMetrics,
 ) =>
   Effect.gen(function* () {
     const tree = pendingTree(rest.setup.repoFiles, rest.setup.pendingWorktree(), undefined)
@@ -1941,6 +1953,7 @@ const shipSnapshot = (
       branch,
       approver,
       decision.kind === "recorded" ? decision.hash : shipping ? SHIPPED_STAND_IN : undefined,
+      turn,
     )
     if (decided.kind !== "commit") return snapshotOf(rest, decided)
     if (decision.kind === "recorded") {
@@ -1968,6 +1981,7 @@ const shipSnapshot = (
 export const snapshotFromRest = (
   rest: Rest,
   verdicts?: readonly JudgeVerdict[],
+  turn: TurnMetrics = {},
 ): Effect.Effect<RepoSnapshot, Error, RepoFiles | GitService | RestRequirements> =>
   Effect.gen(function* () {
     const git = yield* GitService
@@ -1975,9 +1989,9 @@ export const snapshotFromRest = (
     const approver = rest.stepDef.approve === true ? yield* git.authorIdent() : Option.none()
     const request = rest.step.request
     if (rest.pin === undefined && request.kind === "commit") {
-      return yield* shipSnapshot(rest, request.message, verdicts, branch, approver)
+      return yield* shipSnapshot(rest, request.message, verdicts, branch, approver, turn)
     }
-    const decided = yield* decideLanding(rest, verdicts, branch, approver)
+    const decided = yield* decideLanding(rest, verdicts, branch, approver, undefined, turn)
     return snapshotOf(rest, yield* withBranchAndPush(decided))
   })
 

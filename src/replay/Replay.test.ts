@@ -612,12 +612,14 @@ describe("replay", () => {
     const wf = async ({ human }: RootSteps) => {
       const holder = globalThis as Record<symbol, { step: (r: unknown) => Promise<unknown> }>
       const context = holder[Symbol.for("@pmelab/gtd/flow-context")]!
-      seen.value = (await context.step({
-        kind: "ship",
-        name: "shipping",
-        message: "feat: a thing",
-        options: { label: "x" },
-      })) as string
+      seen.value = (
+        (await context.step({
+          kind: "ship",
+          name: "shipping",
+          message: "feat: a thing",
+          options: { label: "x" },
+        })) as { shipped: string }
+      ).shipped
       await human("after")
     }
     const message = formatCommitMessage({
@@ -648,7 +650,7 @@ describe("replay: a commit step's value", () => {
   const shipFlow =
     (seen: { value?: string | undefined }) =>
     async ({ commit, human }: RootSteps) => {
-      seen.value = await commit("shipping", "feat: a thing")
+      seen.value = (await commit("shipping", "feat: a thing")).shipped
       await human("after")
     }
   const landing = (message: string, mergeParent?: string) => {
@@ -1031,5 +1033,51 @@ describe("replay: a repin's anchor", () => {
     expect(outcome.kind === "failed" && outcome.message).toContain(
       "which is no commit replay reads",
     )
+  })
+})
+
+describe("replay: a step's landing", () => {
+  const sums = async (h: History) => {
+    const seen: { turns: unknown[] } = { turns: [] }
+    const flow = async ({ human, run, scope }: RootSteps) =>
+      scope({}, async ({ agent }: Steps) => {
+        seen.turns.push(await agent("work", "p"))
+        seen.turns.push(await human("gate"))
+        seen.turns.push(await run("check", "true"))
+      })
+    await replayOf(flow, h)
+    return seen.turns as {
+      landing: { commit: string; author: string; cost?: number; seconds?: number }
+    }[]
+  }
+  const trailed = (from: string, to: string, extra: string[]) =>
+    `${formatCommitMessage({ actor: from === "work" ? "agent" : "human", from, to, step: { name: from, occurrence: 1 } })}\n${extra.join("\n")}`
+
+  it("carries the commit, author, summed cost and seconds, and sums across turns", async () => {
+    const h = new History()
+      .raw(
+        trailed("work", "gate", ["Gtd-Cost: 1.5 opus", "Gtd-Cost: 0.5 haiku", "Gtd-Duration: 12"]),
+        { a: "1" },
+      )
+      .raw(trailed("gate", "check", []), { a: "2" })
+    const [work, gate] = await sums(h)
+    expect(work!.landing).toEqual({ commit: hashOf(1), author: "agent", cost: 2, seconds: 12 })
+    expect(gate!.landing).toEqual({ commit: hashOf(2), author: "human" })
+    const total = [work, gate].reduce((sum, t) => sum + (t!.landing.cost ?? 0), 0)
+    expect(total).toBe(2)
+  })
+
+  it("is the same on every replay", async () => {
+    const h = new History().raw(trailed("work", "gate", ["Gtd-Cost: 1", "Gtd-Duration: 3"]), {
+      a: "1",
+    })
+    const landings = async () => (await sums(h)).map((t) => t.landing)
+    expect(await landings()).toEqual(await landings())
+  })
+
+  it("adds the turn's changes to an agent result", async () => {
+    const h = new History().raw(trailed("work", "gate", []), { "f.txt": "x" })
+    const [work] = (await sums(h)) as unknown as { changes: { paths: string[] } }[]
+    expect(work!.changes.paths).toContain("f.txt")
   })
 })
