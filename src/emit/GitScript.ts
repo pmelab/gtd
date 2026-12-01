@@ -13,11 +13,10 @@ export const pathspec = (paths: ReadonlyArray<string>): string => paths.map(shel
  * error, a commit-msg hook) still fails.
  */
 const commitAllowEmpty = (message: string, only?: string): string =>
-  commitWordAllowEmpty(shellQuote(message), only)
+  commitWordAllowEmpty(shellQuote(message), only === undefined ? "" : ` -- ${shellQuote(only)}`)
 
 /** `commitAllowEmpty` over a message that is already a shell word. */
-const commitWordAllowEmpty = (m: string, only?: string): string => {
-  const paths = only === undefined ? "" : ` -- ${shellQuote(only)}`
+const commitWordAllowEmpty = (m: string, paths = ""): string => {
   return [
     `if ! out=$(git commit --allow-empty -m ${m}${paths} 2>&1); then`,
     `  case "$out" in`,
@@ -48,6 +47,21 @@ export const GIT_LOCK_RETRY = [
 export const CHANGED_SINCE_LAND =
   "gtd: the working tree changed since `gtd land` — revert the edits and run `gtd land` again to approve"
 
+/** Where a run step's log lives in its landing commit. */
+export const RUN_LOG_DIR = ".gtd/run"
+
+// A run step's own landing keeps its log; every landing after it drops it, so no tree after the run's own has one.
+const DROP_RUN_LOGS = `git rm -q -r -f --ignore-unmatch -- ${RUN_LOG_DIR} || exit 1`
+
+/** Sets `$<name>` to the tree of `$gtd_head` without the run logs, built in a scratch index. */
+const treeWithoutRunLogs = (name: string): string[] => [
+  `gtd_scratch=$(git rev-parse --git-path gtd-scratch-index) || exit 1`,
+  `rm -f -- "$gtd_scratch"`,
+  `(GIT_INDEX_FILE="$gtd_scratch"; export GIT_INDEX_FILE; git read-tree "$gtd_head" && git rm -r -q --cached --ignore-unmatch -- ${RUN_LOG_DIR}) || exit 1`,
+  `${name}=$(GIT_INDEX_FILE="$gtd_scratch"; export GIT_INDEX_FILE; git write-tree) || exit 1`,
+  `rm -f -- "$gtd_scratch"`,
+]
+
 /** `git add -A || exit 1` (an `&&` left side would not abort under `set -e`) then `commitAllowEmpty`. */
 export const commitAll = (message: string, exit = false, noHooks = false): string => {
   const commit = (word: string): string =>
@@ -56,7 +70,7 @@ export const commitAll = (message: string, exit = false, noHooks = false): strin
       : commitWordAllowEmpty(word)
   return exit
     ? `git add -A || exit 1\n${exitMessage(message, false)}\n${commit(`"$gtd_message"`)}`
-    : `git add -A || exit 1\n${commit(shellQuote(message))}`
+    : `git add -A || exit 1\n${DROP_RUN_LOGS}\n${commit(shellQuote(message))}`
 }
 
 // A run body leaves its exit status here, inside `.git`, for the landing to
@@ -75,44 +89,31 @@ const exitMessage = (message: string, shipping: boolean): string =>
     `if [ -n "\${gtd_exit:-}" ]; then gtd_message=$(printf '%s\\nGtd-Exit: %s' "$gtd_message" "$gtd_exit"); fi`,
   ].join("\n")
 
-/** A `run()` body that records its exit status, however it ends, for the landing. */
-export const recordExitScript = (body: string): string =>
+/**
+ * A `run()` body that records its exit status, however it ends, for the landing,
+ * and its stdout and stderr, merged in order, in `logPath` for the landing to commit.
+ */
+export const recordExitScript = (body: string, logPath: string): string =>
   [
     EXIT_FILE,
     `rm -f -- "$gtd_exit_file"`,
-    `trap 'printf "%s\\n" "$?" >"$gtd_exit_file"' EXIT`,
+    `gtd_log=$(git rev-parse --show-toplevel)/${shellQuote(logPath)} || exit 1`,
+    `rm -rf -- "$(dirname -- "$gtd_log")"`,
+    `mkdir -p -- "$(dirname -- "$gtd_log")"`,
+    `exec 3>&1 4>&2 >"$gtd_log" 2>&1`,
+    `trap 'gtd_rc=$?; exec >&3 2>&4; cat "$gtd_log"; printf "%s\\n" "$gtd_rc" | tee "$gtd_exit_file" >"$gtd_log.exit"' EXIT`,
     "",
     body,
   ].join("\n")
 
 /** Commits `path` alone, as the worktree has it; every other pending change stays pending. */
 export const commitPath = (path: string, message: string): string =>
-  `git add -A -- ${shellQuote(path)} || exit 1\n${commitAllowEmpty(message, path)}`
-
-/**
- * A `run()` body that records its own failure instead of failing the beat: the
- * status and the last 50 output lines go to `path`, and the script exits zero
- * so the turn lands. The file is COMMITTED (and force-pushed with a history
- * remote), hence the cap.
- */
-export const failRestScript = (body: string, path: string): string => {
-  const p = shellQuote(path)
-  const slash = path.lastIndexOf("/")
-  return [
-    `rm -f -- ${p}`,
-    `gtd_run_status=0`,
-    `gtd_run_out="$( {`,
-    body,
-    `} 2>&1 )" || gtd_run_status=$?`,
-    `printf '%s\\n' "$gtd_run_out"`,
-    `if [ "$gtd_run_status" -ne 0 ]; then`,
-    `  mkdir -p ${shellQuote(path.slice(0, slash))}`,
-    `  printf 'exit %s\\n%s\\n' "$gtd_run_status" "$(printf '%s\\n' "$gtd_run_out" | tail -n 50)" >${p}`,
-    `fi`,
-    EXIT_FILE,
-    `printf '%s\\n' "$gtd_run_status" >"$gtd_exit_file"`,
+  [
+    `git add -A -- ${shellQuote(path)} || exit 1`,
+    DROP_RUN_LOGS,
+    `if git cat-file -e HEAD:${RUN_LOG_DIR} 2>/dev/null; then gtd_logs=${RUN_LOG_DIR}; else gtd_logs=; fi`,
+    commitWordAllowEmpty(shellQuote(message), ` -- ${shellQuote(path)} $gtd_logs`),
   ].join("\n")
-}
 
 /** A pin beat's script. A failed `gtd bundle` leaves no half-written pin behind. */
 export const pinScript = (path: string): string => {
@@ -148,7 +149,9 @@ export const commitClean = (message: string): string =>
     `fi`,
     `gtd_sign_cfg=$(git config --type=bool --default=false commit.gpgSign) || exit 1`,
     `if [ "$gtd_sign_cfg" = true ]; then gtd_sign=-S; else gtd_sign=--no-gpg-sign; fi`,
-    `gtd_tip=$(git commit-tree "$gtd_sign" "$gtd_head^{tree}" -p "$gtd_head" -m ${shellQuote(message)}) || exit 1`,
+    DROP_RUN_LOGS,
+    ...treeWithoutRunLogs("gtd_clean_tree"),
+    `gtd_tip=$(git commit-tree "$gtd_sign" "$gtd_clean_tree" -p "$gtd_head" -m ${shellQuote(message)}) || exit 1`,
     `git update-ref -m ${shellQuote(`commit: ${message}`)} HEAD "$gtd_tip" "$gtd_head" || exit 1`,
   ].join("\n")
 
@@ -221,6 +224,7 @@ export const shipCommit = (
     `gtd_ship_branch=${shellQuote(branch)}`,
     `gtd_ship_message=${shellQuote(shipMessage)}`,
     `git add -A || exit 1`,
+    DROP_RUN_LOGS,
     `gtd_sign_cfg=$(git config --type=bool --default=false commit.gpgSign) || exit 1`,
     `if [ "$gtd_sign_cfg" = true ]; then gtd_sign=-S; else gtd_sign=--no-gpg-sign; fi`,
     `gtd_head=$(git rev-parse --verify HEAD) || exit 1`,

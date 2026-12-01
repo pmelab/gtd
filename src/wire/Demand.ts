@@ -46,24 +46,16 @@ export const beatKindOf = (input: {
  * the ways out. The first line is shaped so a stderr grep for
  * `stalled at "<state>"` stays a stable substring.
  */
-export const stallDiagnosis = (
-  state: StateName,
-  actor: Actor,
-  failure?: string,
-  blocked?: string,
-): string =>
+export const stallDiagnosis = (state: StateName, actor: Actor, blocked?: string): string =>
   blocked !== undefined
     ? `stalled at "${state}": landing this ship step is refused.\n\n${blocked}\n`
-    : failure !== undefined
-      ? `stalled at "${state}": the script exited non-zero and its failure is recorded in the tree. ` +
-        `Change the tree to run the script again; the step advances only on a zero exit.\n\n${failure}`
-      : `stalled at "${state}": the last gtd(${actor}): ${state} turn landed an empty ` +
-        `attempt, the tree is clean, and another dispatch would repeat it.\n\n` +
-        `Two ways out:\n` +
-        `  - sharpen the step's prompt so the turn has something concrete to author\n` +
-        `  - pass allowEmpty: true to the step, so an empty turn completes it and the\n` +
-        `    flow decides what follows — finishing, or an escalation step after N\n` +
-        `    empty turns\n`
+    : `stalled at "${state}": the last gtd(${actor}): ${state} turn landed an empty ` +
+      `attempt, the tree is clean, and another dispatch would repeat it.\n\n` +
+      `Two ways out:\n` +
+      `  - sharpen the step's prompt so the turn has something concrete to author\n` +
+      `  - pass allowEmpty: true to the step, so an empty turn completes it and the\n` +
+      `    flow decides what follows — finishing, or an escalation step after N\n` +
+      `    empty turns\n`
 
 /** One dispatch session — `resume`'s own meaning lives with `src/wire/Sessions.ts`'s `resolveSession`, which produces it. */
 export interface DemandSession {
@@ -79,7 +71,11 @@ export interface DemandSession {
 export type Demand =
   | { readonly kind: "capture"; readonly content: string }
   | { readonly kind: "message"; readonly content: string }
-  | { readonly kind: "script"; readonly content: string; readonly pin?: PinMark }
+  | {
+      readonly kind: "script"
+      readonly content: string
+      readonly pin?: PinMark
+    }
   | { readonly kind: "stalled"; readonly content: string }
   | {
       readonly kind: "prompt"
@@ -96,10 +92,7 @@ export type Demand =
  * any other kind.
  */
 export const demandOf = (input: {
-  readonly rendered: Pick<
-    RenderedDemandSource,
-    "actor" | "content" | "state" | "pin" | "failure" | "blocked"
-  >
+  readonly rendered: Pick<RenderedDemandSource, "actor" | "content" | "state" | "pin" | "blocked">
   readonly kind: BeatKind
   readonly session?: DemandSession
   readonly fresh?: string | null
@@ -107,7 +100,7 @@ export const demandOf = (input: {
   const { rendered, kind, session, fresh = null } = input
   const content =
     kind === "stalled"
-      ? stallDiagnosis(rendered.state, rendered.actor, rendered.failure, rendered.blocked)
+      ? stallDiagnosis(rendered.state, rendered.actor, rendered.blocked)
       : rendered.content
   if (kind === "prompt") return { kind, content, session, fresh }
   if (kind === "script" && rendered.pin !== undefined) return { kind, content, pin: rendered.pin }

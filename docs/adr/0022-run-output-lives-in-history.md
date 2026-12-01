@@ -1,6 +1,6 @@
 # Run output lives in history
 
-Status: accepted, not yet implemented.
+Status: accepted.
 
 A run step resolves to `{ exit, output }`. The output is the step's
 [run log](../../GLOSSARY.md#run-log): stdout and stderr merged in order, UTF-8,

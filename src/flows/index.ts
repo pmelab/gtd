@@ -54,6 +54,7 @@ export {
   type ValidateTurn,
   type Judgment,
   type RunOptions,
+  type RunResult,
   type ScopeOptions,
   type Section,
   type Settings,

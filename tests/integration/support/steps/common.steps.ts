@@ -702,6 +702,10 @@ Then("the commit count increased by {int}", (world: GtdWorld, n: number) => {
   )
 })
 
+Then("the file {string} does not exist", (world: GtdWorld, path: string) => {
+  assert.strictEqual(world.readRepoFile(path), "", `expected ${path} to be absent`)
+})
+
 Then("the file {string} contains {string}", (world: GtdWorld, path: string, text: string) => {
   const content = world.readRepoFile(path)
   assert.ok(
