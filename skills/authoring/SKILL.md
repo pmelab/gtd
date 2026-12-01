@@ -50,9 +50,7 @@ export default workflow(async ({ human, scope }) => {
   await scope({}, ({ agent }) =>
     agent("build", "Implement what TASK.md asks for."),
   )
-  await human("approve", "Review the change, then run `gtd land`.", {
-    acceptClean: true,
-  })
+  await human("approve", "Review the change, then run `gtd land`.")
 })
 ```
 
@@ -93,10 +91,9 @@ workflow that fails to load breaks every gtd command in the repository.
 Options (all optional): `label`, `file` (a `.gtd/` path or a
 `steeringFile(path, { sections })` schema), `mode` (needs `file`; `qa`,
 `review`, `findings`, or a `config.modes` name), `message` (human/judge),
-`model`, `system` (agent), `validate` (agent, human), `acceptClean` (human),
-`approve` (human, not with `file`/`mode`). `gtd base` prints the `since` of the
-resting step's `reviewChecklist`. The types reject the combinations replay
-refuses.
+`model`, `system` (agent), `validate` (agent, human), `base` (the commit the
+step reviews since — what `gtd base` prints). The types reject the combinations
+replay refuses.
 
 Helpers — pure reads of the commit replay stands on (the tree the last step
 left, never the live working tree): `read(path)`, `glob(pattern)`,
@@ -153,8 +150,9 @@ copies under the same names.
 - **Agent turn landed** → the step completes, unless its `validate` returns
   errors: the retry rests at `<step>#2`. `stop(errors)` resolves the step with
   them. For "must change something", write the validator (`changes.length`).
-- **Human landing changed nothing** → a no-op, the gate keeps waiting — unless
-  `acceptClean: true`, which makes "change nothing" mean "accept as-is".
+- **Human landed** → the step completes, changes or not, unless its `validate`
+  returns errors. A sign-off is a validator rejecting `changes.length > 0`; an
+  edit-required gate rejects `changes.length === 0`.
 - **Run landed a clean tree** → the step completes; if replay comes straight
   back to the same step, the landing is **settled** (the driver stops).
 - **Nothing the flow branches on explains the turn** → give the step a
@@ -228,7 +226,6 @@ export default workflow(async ({ human, scope }) => {
     message:
       "`.gtd/PLAN.md` is ready. Edit it to adjust the plan, or change nothing — then run `gtd land` to start building.",
     label: "Approve the plan",
-    acceptClean: true,
   })
   await scope({}, ({ agent }) =>
     agent("build", "Implement .gtd/PLAN.md, then delete it."),
@@ -236,11 +233,10 @@ export default workflow(async ({ human, scope }) => {
 })
 ```
 
-`acceptClean: true` is what makes an untouched landing approve; without it the
-gate would wait for an edit. `approve-plan` sits in the `root` scope and is a
-new, unique name. Verify: `gtd next` loads without errors, and in a scratch
-repository a landing at `plan` now leads to `approve-plan`, and an untouched
-landing there to `build`.
+Any landing at `approve-plan` completes it, an untouched one included.
+`approve-plan` sits in the `root` scope and is a new, unique name. Verify:
+`gtd next` loads without errors, and in a scratch repository a landing at `plan`
+now leads to `approve-plan`, and an untouched landing there to `build`.
 
 ## No migration
 

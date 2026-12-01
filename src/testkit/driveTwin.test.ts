@@ -9,7 +9,7 @@ const gate = async ({ human, scope }: RootSteps): Promise<void> =>
   scope({}, async ({ agent }: Steps) => {
     await human("idle", "write .gtd/NEXT.md to start")
     await agent("build", "Build it.")
-    await human("review", "read the result", { acceptClean: true })
+    await human("review", "read the result")
   })
 
 const setup = (options: DriveTwinOptions = {}) => {
@@ -273,7 +273,7 @@ describe("driveTwin: gtd drive in memory", () => {
       await scope({}, async ({ agent }: Steps) => {
         await agent("say", "Say {{env.greeting}}.")
       })
-      await human("done", "done", { acceptClean: true })
+      await human("done", "done")
     }
     const withEnv = (host: Record<string, string>) => {
       const repo = testRepo({

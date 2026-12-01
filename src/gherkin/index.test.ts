@@ -72,7 +72,8 @@ describe("TestkitWorld's scenario-end check", () => {
   it("excuses the steps a refused drive was handed, not those scripted after it", async () => {
     const scenario = world()
     scenario.act("sign-off", () => undefined)
-    await expect(scenario.drive()).rejects.toThrow("changed nothing")
+    scenario.expectPrompt("sign-off", "Write a poem")
+    await expect(scenario.drive()).rejects.toThrow("was not prompted with")
     await expect(scenario.assertReached()).resolves.toBeUndefined()
     scenario.act("done", (_, repo) => repo.write("DONE.md", "d\n"))
     await expect(scenario.assertReached()).rejects.toThrow('"done" (scenario)')

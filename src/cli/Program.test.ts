@@ -1044,7 +1044,7 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
     const file = steeringFile(".gtd/REVIEW.md", {
       sections: [section("Review", many(reviewChecklist({ since: base })))],
     })
-    await human("deciding", "decide", { file, acceptClean: true })
+    await human("deciding", "decide", { file })
     if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) return
   }
 })

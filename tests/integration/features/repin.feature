@@ -182,48 +182,6 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And "src/a.ts" exists
 
   @inmem
-  Scenario: a missing approval — the gate that now approves is asked again
-    Given a gtd config file at "gtd.config.ts" with:
-      """
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "write NOTE.md to start a process")
-        await agent("building", "build it")
-        await human("gate", "look at it")
-        await agent("checking", "check it")
-      })
-      """
-    When I run gtd land
-    And I run the pin beat
-    And a file "src/a.ts" with:
-      """
-      export const a = 1
-      """
-    And I run gtd land
-    And a file "src/a.ts" with:
-      """
-      export const a = 2
-      """
-    And I run gtd land
-    Then the last commit subject is "gtd(human): gate → checking"
-    When a file "gtd.config.ts" with:
-      """
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "write NOTE.md to start a process")
-        await agent("building", "build it")
-        await human("gate", "look at it", { approve: true })
-        await agent("checking", "check it")
-      })
-      """
-    And I run gtd with args "repin"
-    Then it succeeds
-    And the last commit subject is "gtd(check): gtd:pin → gate"
-    And the process rests at "gate"
-    And the file "src/a.ts" contains "a = 2"
-    When I run gtd next
-    Then it succeeds
-    And stdout contains "look at it"
-
-  @inmem
   Scenario: a flow that now ends earlier — the anchor closes the process
     When I run gtd land
     And I run the pin beat

@@ -85,7 +85,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     When I run gtd next with "--json"
     Then stdout contains "annotation [^1] is still in the file"
 
-  Scenario: a turn that only reflows the steering file changes nothing
+  Scenario: a person's turn that only reflows the steering file lands as a clean turn
     Given a file ".gtd/PLAN.md" with:
       """
       # Plan
@@ -103,7 +103,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
       """
     When I run gtd land
     Then it succeeds
-    And the last commit subject is "gtd(agent): plan → answer"
+    And the last commit subject is "gtd(human): answer → done"
 
   Scenario: a person cannot land with a single select unanswered
     Given a file ".gtd/PLAN.md" with:

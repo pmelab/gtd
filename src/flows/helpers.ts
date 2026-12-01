@@ -244,7 +244,7 @@ const seamReport = (shape: DiffShapeResult): string => {
     "",
     ...strays,
     "",
-    "Landing a clean tree with `gtd land` approves this diff exactly as judged; edits are refused. To stop instead, run `gtd abandon`.",
+    "Landing a clean tree with `gtd land` approves this diff exactly as judged; an edit is sent back. To stop instead, run `gtd abandon`.",
   ].join("\n")
 }
 
@@ -259,5 +259,12 @@ export const seamGate = async (
   const shape = typeof first === "string" ? second! : first
   if (shape.choice !== "refactor-first") return
   const name = typeof first === "string" ? first : deriveName("seamGate", seamGate)
-  await human(name, seamReport(shape), { approve: true })
+  await human(name, seamReport(shape), {
+    validate: ({ changes }) =>
+      Promise.resolve(
+        changes.length > 0
+          ? "This gate signs off the judged diff as it is: revert your edits and land a clean tree."
+          : undefined,
+      ),
+  })
 }

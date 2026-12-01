@@ -77,13 +77,13 @@ Feature: a scenario's scripted steps must be reached by its end, not by every dr
       """
       add two numbers
       """
-    And step "sign-off" changes nothing
+    And step "sign-off" is prompted with "Write a poem"
     And step "done" writes "DONE.md" with:
       """
       done
       """
     When gtd starts workflow "shipping"
-    Then driving the process is refused with 'the actor for human step "sign-off" changed nothing'
+    Then driving the process is refused with 'was not prompted with "Write a poem"'
 
   @fails
   Scenario: an actor scripted after a refused drive, and reached by no later one, fails the scenario
@@ -91,9 +91,9 @@ Feature: a scenario's scripted steps must be reached by its end, not by every dr
       """
       add two numbers
       """
-    And step "sign-off" changes nothing
+    And step "sign-off" is prompted with "Write a poem"
     When gtd starts workflow "shipping"
-    Then driving the process is refused with 'the actor for human step "sign-off" changed nothing'
+    Then driving the process is refused with 'was not prompted with "Write a poem"'
     Given step "done" writes "DONE.md" with:
       """
       done

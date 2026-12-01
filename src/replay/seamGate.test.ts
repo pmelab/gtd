@@ -33,10 +33,13 @@ describe("seamGate", () => {
     })
   }
 
-  it("rests at an approve human step named after the caller on refactor-first", async () => {
+  it("rests at a human step named after the caller on refactor-first", async () => {
     const rest = await restOf(shape("refactor-first", ["a.ts"]))
     expect(rest.name).toBe("seam")
-    expect(rest.request).toMatchObject({ kind: "human", options: { approve: true } })
+    expect(rest.request).toMatchObject({
+      kind: "human",
+      options: { validate: expect.any(Function) },
+    })
   })
 
   it("lists every stray in order, marks only the unreadable, names gtd land and gtd abandon", async () => {

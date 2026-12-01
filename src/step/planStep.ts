@@ -31,10 +31,11 @@ const gitWriteOf = (
   landing: Extract<Landing, { kind: "commit" }>,
   message: string,
   stepDef: RepoSnapshot["stepDef"],
+  clean: boolean,
 ): GitWrite => {
   if (landing.ship !== undefined) return { kind: "ship", message, ...landing.ship }
   if (landing.only !== undefined) return { kind: "commitPath", path: landing.only, message }
-  if (landing.spec.approved !== undefined) return { kind: "commitClean", message }
+  if (landing.spec.approved !== undefined && clean) return { kind: "commitClean", message }
   const noHooks = noHooksOf(stepDef)
   if (landing.spec.actor === "check") return { kind: "commitAll", message, exit: true, ...noHooks }
   return { kind: "commitAll", message, ...noHooks }
@@ -101,7 +102,10 @@ const planCommit = (
     steps: [
       ...writeIf(landing.startBranch, (branch) => ({ kind: "switchBranch", branch })),
       ...formatStep(snapshot),
-      { kind: "gitWrite", write: gitWriteOf(landing, message, snapshot.stepDef) },
+      {
+        kind: "gitWrite",
+        write: gitWriteOf(landing, message, snapshot.stepDef, snapshot.changes.length === 0),
+      },
       ...writeIf(historyRef, (ref) => ({ kind: "updateRef", ref, target: "HEAD" })),
       ...writeIf(landing.leaveBranch, (branch) => ({ kind: "switchTo", branch })),
       outcome,

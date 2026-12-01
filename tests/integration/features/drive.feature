@@ -14,7 +14,7 @@ Feature: gtd drive runs a process in a worktree
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write .gtd/NEXT.md to start")
         await agent("build", "Build it.")
-        await human("review", "read the result", { acceptClean: true })
+        await human("review", "read the result")
       }))
       """
     And the drive file ".gtd/NEXT.md" holds:

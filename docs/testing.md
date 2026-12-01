@@ -140,8 +140,6 @@ A drive is strict: it fails where a mistake would otherwise pass unnoticed:
   own map; a later drive need not revisit a step an earlier one passed;
 - a check step without an actor (unless `checks: "run"`) — a driver never rests
   at one, it runs the check;
-- a human step whose actor changes nothing — the drive would repeat it until
-  `maxBeats`;
 - an actor returning a verdict anywhere but at a judge step.
 
 `repo.drive(actors, { strict: false })` lets each of them pass. Reach for it
@@ -192,9 +190,8 @@ const rest = await repo.drive({
 ### A human step
 
 A human step is scripted like any other: its actor edits the tree, and the edit
-lands as the human's turn. An actor that changes nothing lands nothing, unless
-the step sets `acceptClean`, and fails the drive — a drive with `strict: false`
-stays at the step until it runs out of beats. Leave the step without an actor to
+lands as the human's turn. An actor that changes nothing still lands, completing
+the step unless its `validate` rejects it. Leave the step without an actor to
 have the drive rest there.
 
 ### A judge's verdict
@@ -426,13 +423,12 @@ scenario counts as reaching every Background step, and the check is left out
 when a scenario of the file did not run — filtered out, or skipped. A scenario
 that scripts the step again makes it the scenario's own.
 
-Every other strict check — a check step without an actor, a human step whose
-actor changes nothing, a verdict at a step that is no judge — still fails the
-drive it happens in. `the process is driven leniently` is the `strict: false`
-drive, e.g. to rest at a check step and inspect its script; unlike
-`repo.drive`'s, it still leaves unreached steps to the scenario's end.
-`the process rests at {string}` fails on a stall; assert one with
-`the process stalls at {string}`.
+Every other strict check — a check step without an actor, a verdict at a step
+that is no judge — still fails the drive it happens in.
+`the process is driven leniently` is the `strict: false` drive, e.g. to rest at
+a check step and inspect its script; unlike `repo.drive`'s, it still leaves
+unreached steps to the scenario's end. `the process rests at {string}` fails on
+a stall; assert one with `the process stalls at {string}`.
 
 A failed outcome step ends with where the process rests: its step, kind and the
 first lines of its content, the last commit subjects, and the actors the
