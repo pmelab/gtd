@@ -1,14 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import fc from "fast-check"
 import {
   FLOWS_PROTOCOL,
   agent,
   changes,
-  changesSince,
   head,
   human,
   judge,
-  kept,
   read,
   refuse,
   restart,
@@ -32,7 +30,6 @@ interface Commit {
   readonly hash: string
   readonly message: string
   readonly tree: TreeView
-  readonly kept?: { readonly hash: string; readonly tree: TreeView }
 }
 
 const hashOf = (n: number): string => n.toString(16).padStart(40, "0")
@@ -65,19 +62,12 @@ class History {
     return this
   }
 
-  raw(
-    message: string,
-    edit: Record<string, string | null> = {},
-    keptTip?: { hash: string; files: Record<string, string> },
-  ): this {
+  raw(message: string, edit: Record<string, string | null> = {}): this {
     this.apply(edit)
     this.commits.push({
       hash: hashOf(this.counter++),
       message,
       tree: treeFromRecord({ ...this.files }),
-      ...(keptTip !== undefined
-        ? { kept: { hash: keptTip.hash, tree: treeFromRecord(keptTip.files) } }
-        : {}),
     })
     return this
   }
@@ -102,7 +92,11 @@ class History {
 const replayOf = (
   wf: Flow,
   h: History,
-  extra: { pending?: Record<string, string>; verdicts?: JudgeVerdict[] } = {},
+  extra: {
+    pending?: Record<string, string>
+    verdicts?: JudgeVerdict[]
+    treeAt?: (hash: string) => TreeView | undefined
+  } = {},
 ): Promise<ReplayOutcome> =>
   replay({
     flow: wf,
@@ -111,6 +105,7 @@ const replayOf = (
     env: {},
     start: hashOf(0),
     budgetBytes: 1024,
+    ...(extra.treeAt !== undefined ? { treeAt: extra.treeAt } : {}),
     ...(extra.pending !== undefined
       ? {
           pending: {
@@ -148,7 +143,10 @@ describe("the flows protocol handshake", () => {
     const outcome = await replayOf(async () => {
       throw new Error("boom")
     }, new History())
-    expect(outcome).toEqual({ kind: "failed", message: "gtd: the workflow threw: boom" })
+    expect(outcome).toEqual({
+      kind: "failed",
+      message: "gtd: the workflow threw: boom",
+    })
   })
 
   it("unwraps a mismatch thrown by a second copy of the flows facade", async () => {
@@ -208,9 +206,13 @@ describe("replay", () => {
   })
 
   it("counts loop rounds with an ordinary counter", async () => {
-    const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
+    const h = new History().land("human", "idle", 1, "check", {
+      "TODO.md": "go",
+    })
     for (let round = 1; round <= 2; round++) {
-      h.land("check", "check", round, "fix", { ".gtd/FEEDBACK.md": `red ${round}` })
+      h.land("check", "check", round, "fix", {
+        ".gtd/FEEDBACK.md": `red ${round}`,
+      })
       h.land("agent", "fix", round, "check", { "src/a.ts": `${round}` })
     }
     h.land("check", "check", 3, "stuck", { ".gtd/FEEDBACK.md": "red 3" })
@@ -220,22 +222,30 @@ describe("replay", () => {
   it("is deterministic: the same history always yields the same rest", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(fc.boolean(), { maxLength: 6 }), async (reds) => {
-        const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
+        const h = new History().land("human", "idle", 1, "check", {
+          "TODO.md": "go",
+        })
         let checks = 0
         let fixes = 0
         for (const red of reds) {
           checks++
           if (!red) {
-            h.land("check", "check", checks, "done", { ".gtd/FEEDBACK.md": null })
+            h.land("check", "check", checks, "done", {
+              ".gtd/FEEDBACK.md": null,
+            })
             break
           }
           const to = checks > 2 ? "stuck" : "fix"
-          h.land("check", "check", checks, to, { ".gtd/FEEDBACK.md": `red ${checks}` })
+          h.land("check", "check", checks, to, {
+            ".gtd/FEEDBACK.md": `red ${checks}`,
+          })
           if (to === "stuck") {
             h.land("human", "stuck", checks - 2, "check")
           } else {
             fixes++
-            h.land("agent", "fix", fixes, "check", { "src/a.ts": `${fixes}` })
+            h.land("agent", "fix", fixes, "check", {
+              "src/a.ts": `${fixes}`,
+            })
           }
         }
         const first = await replayOf(fixLoop, h)
@@ -249,7 +259,9 @@ describe("replay", () => {
 
   describe("divergence", () => {
     it("is reported when a commit records a different step than replay reaches", async () => {
-      const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
+      const h = new History().land("human", "idle", 1, "check", {
+        "TODO.md": "go",
+      })
       h.land("check", "fix", 1, "check", { ".gtd/FEEDBACK.md": "red" })
       const outcome = await replayOf(fixLoop, h)
       expect(outcome.kind).toBe("divergence")
@@ -257,14 +269,18 @@ describe("replay", () => {
     })
 
     it("is reported when a step commit carries no Gtd-Step trailer", async () => {
-      const h = new History().raw("gtd(human): idle → check", { "TODO.md": "go" })
+      const h = new History().raw("gtd(human): idle → check", {
+        "TODO.md": "go",
+      })
       const outcome = await replayOf(fixLoop, h)
       expect(outcome.kind).toBe("divergence")
       expect(outcome.kind === "divergence" && outcome.message).toContain("records no step")
     })
 
     it("is reported when the subject names a different next step than replay reaches", async () => {
-      const h = new History().land("human", "idle", 1, "fix", { "TODO.md": "go" })
+      const h = new History().land("human", "idle", 1, "fix", {
+        "TODO.md": "go",
+      })
       const outcome = await replayOf(fixLoop, h)
       expect(outcome.kind).toBe("divergence")
       expect(outcome.kind === "divergence" && outcome.message).toContain('reached "check"')
@@ -288,8 +304,12 @@ describe("replay", () => {
   })
 
   it("lands a pending turn on the resting step and rests at the next one", async () => {
-    const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
-    const outcome = await replayOf(fixLoop, h, { pending: { ".gtd/FEEDBACK.md": "red" } })
+    const h = new History().land("human", "idle", 1, "check", {
+      "TODO.md": "go",
+    })
+    const outcome = await replayOf(fixLoop, h, {
+      pending: { ".gtd/FEEDBACK.md": "red" },
+    })
     expect(outcome.kind === "rest" && outcome.landed?.name).toBe("check")
     expect(restName(outcome)).toBe("fix#1")
   })
@@ -297,11 +317,13 @@ describe("replay", () => {
   it("reads helpers against the replay position, not the working tree", async () => {
     const wf = async () => {
       await human("write")
-      if (changes(".gtd/*.md").some((c) => c.status === "added"))
+      if (changes({ paths: ".gtd/*.md" }).some((c) => c.status === "added"))
         await agent("saw", read(".gtd/NOTE.md") ?? "")
       else await agent("missed", "nothing")
     }
-    const h = new History().land("human", "write", 1, "saw", { ".gtd/NOTE.md": "hello" })
+    const h = new History().land("human", "write", 1, "saw", {
+      ".gtd/NOTE.md": "hello",
+    })
     const outcome = await replayOf(wf, h)
     expect(restName(outcome)).toBe("saw#1")
     expect(
@@ -316,12 +338,21 @@ describe("replay", () => {
     const wf = async () => {
       for (;;) {
         await human("write")
-        seen = changes().map(({ path, status, before, after }) => ({ path, status, before, after }))
+        seen = changes().map(({ path, status, before, after }) => ({
+          path,
+          status,
+          before,
+          after,
+        }))
       }
     }
     const h = new History()
       .land("human", "write", 1, "write", { keep: "old", gone: "bye" })
-      .land("human", "write", 2, "write", { keep: "new", gone: null, fresh: "hi" })
+      .land("human", "write", 2, "write", {
+        keep: "new",
+        gone: null,
+        fresh: "hi",
+      })
     await replayOf(wf, h)
     expect(seen).toEqual([
       { path: "fresh", status: "added", before: undefined, after: "hi" },
@@ -330,13 +361,13 @@ describe("replay", () => {
     ])
   })
 
-  it("changesSince(hash) diffs the tree at hash to the tree replay stands on", async () => {
+  it("changes({ since }) diffs the tree at hash to the tree replay stands on", async () => {
     let seen: unknown
     const wf = async () => {
       const since = hashOf(1)
       for (;;) {
         await human("write")
-        seen = changesSince(since).map(({ path, status }) => ({ path, status }))
+        seen = changes({ since }).map(({ path, status }) => ({ path, status }))
       }
     }
     const h = new History()
@@ -350,14 +381,56 @@ describe("replay", () => {
     ])
   })
 
-  it("changesSince(hash) resolves against the episode base, and is empty over a zero-length range", async () => {
+  it("changes({ since }) reaches a commit before the episode through treeAt, and { to } ends earlier", async () => {
+    let fromOlder: unknown
+    let upTo: unknown
+    let filtered: unknown
+    const older = "f".repeat(40)
+    const wf = async () => {
+      for (;;) {
+        await human("write")
+        fromOlder = changes({ since: older }).paths
+        upTo = changes({ since: hashOf(0), to: hashOf(1) }).paths
+        filtered = changes({ since: hashOf(0), paths: ["a", "nope"] }).paths
+      }
+    }
+    const h = new History()
+      .land("human", "write", 1, "write", { a: "1" })
+      .land("human", "write", 2, "write", { b: "1" })
+    await replayOf(wf, h, {
+      treeAt: (hash) => (hash === older ? treeFromRecord({}) : undefined),
+    })
+    expect(fromOlder).toEqual(["a", "b"])
+    expect(upTo).toEqual(["a", "README.md"])
+    expect(filtered).toEqual(["a"])
+  })
+
+  it("changes({ since, to }) reads a set-aside pass written as a landing and its restore", async () => {
+    let pass: unknown
+    let restore: unknown
+    const wf = async () => {
+      for (;;) {
+        await human("write")
+        pass = changes({ since: hashOf(0), to: hashOf(1) }).paths
+        restore = changes({ since: hashOf(1), to: hashOf(2) }).map((c) => [c.path, c.status])
+      }
+    }
+    const h = new History()
+      .land("human", "write", 1, "write", { a: "1" })
+      .land("human", "write", 2, "write", { a: null })
+    await replayOf(wf, h)
+    expect(pass).toEqual(["a", "README.md"])
+    expect(restore).toEqual([["a", "deleted"]])
+  })
+
+  it("changes({ since }) resolves against the episode base, and is empty over a zero-length range", async () => {
     let seenFromBase: unknown
     let seenFromLast: unknown
     const wf = async () => {
       for (;;) {
         await human("write")
-        seenFromBase = changesSince(hashOf(0)).paths
-        seenFromLast = changesSince(hashOf(2)).paths
+        seenFromBase = changes({ since: hashOf(0) }).paths
+        seenFromLast = changes({ since: hashOf(2) }).paths
       }
     }
     const h = new History()
@@ -375,12 +448,12 @@ describe("replay", () => {
   // state, from another branch, or otherwise fabricated. This case models
   // that: a hash real in one episode, handed to a second, unrelated episode
   // that never held it.
-  it("fails the step when changesSince is given a hash that resolved in an earlier episode but not this one", async () => {
+  it("fails the step when changes({ since }) is given a hash that resolved in an earlier episode but not this one", async () => {
     const hash = hashOf(2)
     const wf = async () => {
       for (;;) {
         await human("write")
-        changesSince(hash)
+        changes({ since: hash })
       }
     }
     // First: prove `hash` really does resolve — a two-commit episode where it
@@ -393,11 +466,14 @@ describe("replay", () => {
 
     // Then: a squash collapses those two commits into one, so the same hash
     // no longer names anything in this episode's commit list.
-    const squashed = new History().land("human", "write", 1, "write", { a: "1", b: "1" })
+    const squashed = new History().land("human", "write", 1, "write", {
+      a: "1",
+      b: "1",
+    })
     const outcome = await replayOf(wf, squashed)
     expect(outcome.kind).toBe("failed")
     expect(outcome.kind === "failed" && outcome.message).toContain(
-      `changesSince(${hash}): ${hash} is not the episode base or one of its commits`,
+      `changes(since: ${hash}): ${hash} is not a commit on this branch`,
     )
     expect(outcome.kind === "failed" && outcome.message).toContain("pass a hash this run read from")
   })
@@ -422,9 +498,17 @@ describe("replay", () => {
   })
 
   it("answers a judge step from its Gtd-Judge trailer", async () => {
-    const question = { id: "verdict", primitive: "choice", instructions: "", criteria: "" } as const
+    const question = {
+      id: "verdict",
+      primitive: "choice",
+      instructions: "",
+      criteria: "",
+    } as const
     const wf = async () => {
-      const { answers } = await judge("same", { questions: [question], evidence: {} })
+      const { answers } = await judge("same", {
+        questions: [question],
+        evidence: {},
+      })
       const verdict = answers.verdict
       if (verdict?.answer === "identical" && verdict.p >= 0.7) await human("escalate")
       else await human("retry")
@@ -471,7 +555,10 @@ describe("replay", () => {
       await human("only")
     }
     const h = new History().land("human", "only", 1, "only")
-    expect(await replayOf(returning, h)).toMatchObject({ kind: "ended", via: "return" })
+    expect(await replayOf(returning, h)).toMatchObject({
+      kind: "ended",
+      via: "return",
+    })
 
     const restarting = async () => {
       await human("first")
@@ -479,7 +566,10 @@ describe("replay", () => {
       await human("never")
     }
     const r = new History().land("human", "first", 1, "first")
-    expect(await replayOf(restarting, r)).toMatchObject({ kind: "ended", via: "restart" })
+    expect(await replayOf(restarting, r)).toMatchObject({
+      kind: "ended",
+      via: "restart",
+    })
   })
 
   it("reports refuse() as a refusal and a throw as a failure", async () => {
@@ -488,13 +578,17 @@ describe("replay", () => {
       if (read("bad") !== undefined) refuse("no bad files")
       await human("next")
     }
-    const outcome = await replayOf(refusing, new History(), { pending: { bad: "x" } })
+    const outcome = await replayOf(refusing, new History(), {
+      pending: { bad: "x" },
+    })
     expect(outcome).toEqual({ kind: "refused", message: "no bad files" })
 
     const throwing = async () => {
       throw new Error("boom")
     }
-    expect(await replayOf(throwing, new History())).toMatchObject({ kind: "failed" })
+    expect(await replayOf(throwing, new History())).toMatchObject({
+      kind: "failed",
+    })
   })
 
   it("fails a run step whose body is not a shell script", async () => {
@@ -591,185 +685,23 @@ describe("replay: a commit step's value", () => {
   })
 })
 
-describe("replay: keep", () => {
-  let seen: { read?: string | undefined; changes?: number }
-  beforeEach(() => {
-    seen = {}
-  })
-  const keepFlow =
-    (name = "naive"): Flow =>
-    async () => {
+describe("replay: an old kept marker", () => {
+  it("answers its step like any landing, ignoring the Gtd-Kept trailer", async () => {
+    const flow: Flow = async () => {
       await human("idle")
-      await agent(name, "p", { keep: true })
-      seen.read = read("naive.txt")
-      seen.changes = changes().length
+      await agent("naive", "p")
       await human("after")
     }
-
-  it("accepts keep as an agent option", async () => {
-    const h = new History().land("human", "idle", 1, "naive", {})
-    const outcome = await replayOf(keepFlow(), h)
-    expect(outcome.kind).toBe("rest")
-    expect(restName(outcome)).toBe("naive#1")
-  })
-
-  it("a pending turn completes the keep step but replay stays on the pre-turn tree", async () => {
-    const h = new History().land("human", "idle", 1, "naive", {})
-    const outcome = await replayOf(keepFlow(), h, { pending: { "naive.txt": "naive\n" } })
-    expect(restName(outcome)).toBe("after#1")
-    expect(outcome.kind === "rest" && outcome.landed?.name).toBe("naive")
-    expect(seen.read).toBeUndefined()
-    expect(seen.changes).toBe(0)
-  })
-
-  it("a marker commit answers its step and the next step is reached", async () => {
-    const marker = formatCommitMessage({
+    const marker = `${formatCommitMessage({
       actor: "agent",
       from: "naive",
       to: "after",
       step: { name: "naive", occurrence: 1 },
-    })
-    const h = new History()
-      .land("human", "idle", 1, "naive", {})
-      .raw(`${marker}\nGtd-Kept: ${hashOf(77)}`)
-    const outcome = await replayOf(keepFlow(), h)
-    expect(restName(outcome)).toBe("after#1")
-    expect(seen.read).toBeUndefined()
-    expect(seen.changes).toBe(0)
-  })
-
-  it("rejects keep together with allowEmpty", async () => {
-    const flow: Flow = async () => {
-      await human("idle")
-      await agent("naive", "p", { keep: true, allowEmpty: true } as never)
-    }
-    const h = new History().land("human", "idle", 1, "naive", {})
+    })}\nGtd-Kept: ${hashOf(77)}`
+    const h = new History().land("human", "idle", 1, "naive", {}).raw(marker)
     const outcome = await replayOf(flow, h)
-    expect(outcome.kind === "failed" && outcome.message).toContain("allowEmpty")
-  })
-
-  it.each(["a b", "a..b", "a~b", "a.lock", "a:b", "a/b"])(
-    "fails naming the step when %j is not a valid ref component",
-    async (name) => {
-      const h = new History().land("human", "idle", 1, name, {})
-      const outcome = await replayOf(keepFlow(name), h)
-      expect(outcome.kind).toBe("failed")
-      expect(outcome.kind === "failed" && outcome.message).toContain(`step "${name}"`)
-    },
-  )
-
-  it("does not check the name of a step that does not keep", async () => {
-    const flow: Flow = async () => {
-      await human("idle")
-      await agent("a b", "p")
-    }
-    const h = new History().land("human", "idle", 1, "a b", {})
-    expect(restName(await replayOf(flow, h))).toBe("a b#1")
-  })
-})
-
-describe("replay: kept()", () => {
-  const markerFor = (name: string, to: string, occurrence = 1, tip = hashOf(77)): string =>
-    `${formatCommitMessage({
-      actor: "agent",
-      from: name,
-      to,
-      step: { name, occurrence },
-    })}\nGtd-Kept: ${tip}`
-
-  type Tip = ReturnType<typeof kept>
-  let seen: { before?: Tip; after?: Tip }
-  beforeEach(() => {
-    seen = {}
-  })
-  const flow =
-    (name = "naive"): Flow =>
-    async () => {
-      await human("idle")
-      seen.before = kept(name)
-      await agent("naive", "p", { keep: true })
-      seen.after = kept(name)
-      await human("after")
-    }
-
-  it("returns the newest consumed marker's hash and its diff against the marker's tree", async () => {
-    const h = new History()
-      .land("human", "idle", 1, "naive", { "base.txt": "b\n" })
-      .raw(
-        markerFor("naive", "after"),
-        {},
-        { hash: hashOf(77), files: { "base.txt": "b\n", "naive.ts": "export const n = 1\n" } },
-      )
-    const outcome = await replayOf(flow(), h)
-    expect(restName(outcome)).toBe("after#1")
-    expect(seen.after?.hash).toBe(hashOf(77))
-    expect(seen.after?.changes.map((c) => [c.path, c.status, c.after])).toEqual([
-      ["naive.ts", "added", "export const n = 1\n"],
-    ])
-  })
-
-  it("the newest of two passes wins", async () => {
-    const h = new History()
-      .land("human", "idle", 1, "naive", {})
-      .raw(markerFor("naive", "naive", 1, hashOf(70)), {}, { hash: hashOf(70), files: { a: "1" } })
-      .raw(markerFor("naive", "after", 2, hashOf(71)), {}, { hash: hashOf(71), files: { a: "2" } })
-    const twice: Flow = async () => {
-      await human("idle")
-      await agent("naive", "p", { keep: true })
-      await agent("naive", "p", { keep: true })
-      seen.after = kept("naive")
-      await human("after")
-    }
-    await replayOf(twice, h)
-    expect(seen.after?.hash).toBe(hashOf(71))
-    expect(seen.after?.changes.get("a")?.after).toBe("2")
-  })
-
-  it("is undefined for a step that never kept", async () => {
-    const h = new History().land("human", "idle", 1, "naive", {}).land("agent", "naive", 1, "after")
-    expect(restName(await replayOf(flow(), h))).toBe("after#1")
-    expect(seen.after).toBeUndefined()
-  })
-
-  it("is undefined when the marker's kept object is gone", async () => {
-    const h = new History().land("human", "idle", 1, "naive", {}).raw(markerFor("naive", "after"))
-    expect(restName(await replayOf(flow(), h))).toBe("after#1")
-    expect(seen.after).toBeUndefined()
-  })
-
-  it("resolves the name through scope() like agent()", async () => {
-    const scoped: Flow = async () => {
-      await human("idle")
-      await scope("build", async () => {
-        await agent("naive", "p", { keep: true })
-        seen.after = kept("naive")
-      })
-      seen.before = kept("naive")
-      await human("after")
-    }
-    const h = new History()
-      .land("human", "idle", 1, "build.naive", {})
-      .raw(markerFor("build.naive", "after"), {}, { hash: hashOf(77), files: { "x.ts": "x" } })
-    await replayOf(scoped, h)
-    expect(seen.after?.hash).toBe(hashOf(77))
-    expect(seen.before).toBeUndefined()
-  })
-
-  it('shows the pending tip with hash "" during the landing decision', async () => {
-    const h = new History().land("human", "idle", 1, "naive", {})
-    const outcome = await replayOf(flow(), h, { pending: { "naive.ts": "n\n" } })
-    expect(restName(outcome)).toBe("after#1")
-    expect(seen.after?.hash).toBe("")
-    expect(seen.after?.changes.map((c) => [c.path, c.status])).toEqual([["naive.ts", "added"]])
-  })
-
-  it("does not show a marker the flow has not consumed yet", async () => {
-    const h = new History()
-      .land("human", "idle", 1, "naive", {})
-      .raw(markerFor("naive", "after"), {}, { hash: hashOf(77), files: { "x.ts": "x" } })
-    await replayOf(flow(), h)
-    expect(seen.before).toBeUndefined()
-    expect(seen.after?.hash).toBe(hashOf(77))
+    expect(outcome.kind).toBe("rest")
+    if (outcome.kind === "rest") expect(outcome.rest.name).toBe("after")
   })
 })
 
@@ -899,7 +831,9 @@ describe("pin commits", () => {
   const pinned = () =>
     new History()
       .land("human", "idle", 1, "build", { "NOTE.md": "n" })
-      .raw("gtd(check): gtd:pin → build\n\nGtd-Pin: add", { [PIN]: "gtdpin 1 gtd 1\n" })
+      .raw("gtd(check): gtd:pin → build\n\nGtd-Pin: add", {
+        [PIN]: "gtdpin 1 gtd 1\n",
+      })
 
   it("are never a turn: the next step answers from the commit after the pin", async () => {
     const flow = async () => {
@@ -912,7 +846,12 @@ describe("pin commits", () => {
   })
 
   it("hide the pin from every tree flow code reads, so a turn's changes leave it out", async () => {
-    let seen: { readonly changed: readonly string[]; readonly pin: string | undefined } | undefined
+    let seen:
+      | {
+          readonly changed: readonly string[]
+          readonly pin: string | undefined
+        }
+      | undefined
     const flow = async () => {
       await human("idle")
       await agent("build", "b")
@@ -949,7 +888,13 @@ describe("pin commits", () => {
 
 describe("replay: a repin's anchor", () => {
   const anchorTo = (to: string, at: number): string =>
-    formatCommitMessage({ actor: "check", from: "gtd:pin", to, pin: "add", anchor: hashOf(at) })
+    formatCommitMessage({
+      actor: "check",
+      from: "gtd:pin",
+      to,
+      pin: "add",
+      anchor: hashOf(at),
+    })
 
   // The old flow went idle → build → old; this one goes idle → build → check.
   const anchoredHistory = (): History =>
@@ -959,9 +904,15 @@ describe("replay: a repin's anchor", () => {
       .raw(anchorTo("build", 1))
 
   it("records where replay diverged and the step it reached there", async () => {
-    const h = new History().land("human", "idle", 1, "fix", { "TODO.md": "go" })
+    const h = new History().land("human", "idle", 1, "fix", {
+      "TODO.md": "go",
+    })
     const outcome = await replayOf(fixLoop, h)
-    expect(outcome).toMatchObject({ kind: "divergence", at: hashOf(1), reached: "check" })
+    expect(outcome).toMatchObject({
+      kind: "divergence",
+      at: hashOf(1),
+      reached: "check",
+    })
   })
 
   it("rests at the anchored step, redone on the anchor's tree", async () => {
@@ -973,15 +924,17 @@ describe("replay: a repin's anchor", () => {
       await agent("check", "p")
     }
     expect(restName(await replayOf(flow, anchoredHistory()))).toBe("build#1")
-    const outcome = await replayOf(flow, anchoredHistory(), { pending: { "c.txt": "c" } })
+    const outcome = await replayOf(flow, anchoredHistory(), {
+      pending: { "c.txt": "c" },
+    })
     expect(restName(outcome)).toBe("check#1")
     expect(afterBuild).toEqual(["c.txt"])
   })
 
-  it("fails changesSince() on a commit it set aside", async () => {
+  it("fails changes({ since }) on a commit it set aside", async () => {
     const flow: Flow = async () => {
       await human("idle")
-      changesSince(hashOf(2))
+      changes({ since: hashOf(2) })
       await agent("build", "p")
     }
     const outcome = await replayOf(flow, anchoredHistory())
@@ -1006,14 +959,20 @@ describe("replay: a repin's anchor", () => {
       await agent("build", `seen: ${read("b.txt") ?? "nothing"}`)
     }
     const outcome = await replayOf(flow, anchoredHistory())
-    expect(outcome.kind === "rest" && outcome.rest.request).toMatchObject({ prompt: "seen: b" })
+    expect(outcome.kind === "rest" && outcome.rest.request).toMatchObject({
+      prompt: "seen: b",
+    })
   })
 
   it("diverges when the flow ends where it names a step", async () => {
     const outcome = await replayOf(async () => {
       await human("idle")
     }, anchoredHistory())
-    expect(outcome).toMatchObject({ kind: "divergence", at: hashOf(3), reached: undefined })
+    expect(outcome).toMatchObject({
+      kind: "divergence",
+      at: hashOf(3),
+      reached: undefined,
+    })
   })
 
   it("closes the process when it names the unpin and the flow ends", async () => {

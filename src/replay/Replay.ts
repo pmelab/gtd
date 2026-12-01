@@ -13,7 +13,6 @@ import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
 import { flowWidgets } from "./FlowWidgets.js"
 import { globMatches, PIN_PATH, RUN_FAILED_PATH, SIGNAL_PATH } from "../wire/index.js"
-import { refNameFault } from "./RefName.js"
 import { diffTrees, isEmptyDiff, withoutPath, type TreeView } from "./Tree.js"
 import {
   formatStepId,
@@ -36,8 +35,6 @@ export interface EpisodeCommit {
   readonly tree: TreeView
   /** The commit's second parent: the ship a format 6 ship landing merges. */
   readonly mergeParent?: string
-  /** Present when the commit carries Gtd-Kept and that object still exists. */
-  readonly kept?: { readonly hash: string; readonly tree: TreeView }
 }
 
 /**
@@ -69,6 +66,8 @@ export interface ReplayInput {
   readonly start: string
   /** `start`'s tree, for a diff base outside the episode (an entered process's review base predates its opening commit). */
   readonly startTree?: TreeView
+  /** The tree of any commit on the branch, for a `changes({ since })` older than the episode; `undefined` when it names none. */
+  readonly treeAt?: (hash: string) => TreeView | undefined
   readonly budgetBytes: number
   readonly pending?: PendingTurn
 }
@@ -103,7 +102,10 @@ export interface ReachedStep {
   /** Whether the judge budget cut this step's evidence. */
   readonly truncated: boolean
   /** The named `scope()` calls enclosing the step, outermost first: each call's prefix and its own id. */
-  readonly scopeCalls: readonly { readonly prefix: string; readonly call: number }[]
+  readonly scopeCalls: readonly {
+    readonly prefix: string
+    readonly call: number
+  }[]
 }
 
 export type ReplayOutcome =
@@ -201,7 +203,10 @@ const answersFrom = (
   for (const question of questions) answers[question.id] = undefined
   for (const verdict of verdicts) {
     if (!(verdict.id in answers)) continue
-    answers[verdict.id] = { answer: normalizeAnswer(verdict.answer), p: verdict.p }
+    answers[verdict.id] = {
+      answer: normalizeAnswer(verdict.answer),
+      p: verdict.p,
+    }
   }
   return answers
 }
@@ -299,8 +304,6 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     "model",
     "system",
     "allowEmpty",
-    "keep",
-    "carry",
     "validate",
     "cap",
     "exhausted",
@@ -327,9 +330,6 @@ const validatorOptionFault = (
     return `${prefix}${notFunction[0]} must be a function in agent() options`
   if (cap !== undefined && !(Number.isInteger(cap) && cap > 0)) {
     return `${prefix}cap must be a positive integer in agent() options`
-  }
-  if (validate !== undefined && options.keep === true) {
-    return `${prefix}validate cannot be combined with keep: true — a kept turn is set aside, so there is no landed result to validate`
   }
   return undefined
 }
@@ -401,7 +401,6 @@ const withoutPin = (input: ReplayInput): ReplayInput => {
       commits: input.episode.commits.map((c) => ({
         ...c,
         tree: hide(c.tree),
-        ...(c.kept !== undefined ? { kept: { ...c.kept, tree: hide(c.kept.tree) } } : {}),
       })),
     },
     ...(input.startTree !== undefined ? { startTree: hide(input.startTree) } : {}),
@@ -468,11 +467,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   const scopeCallIds: number[] = []
   let scopeCallCount = 0
   const trace: ReachedStep[] = []
-  // Newest consumed keep per scoped step name; `before` is the tree the kept turn diverged from.
-  const keptTips = new Map<
-    string,
-    { readonly hash: string; readonly before: TreeView; readonly after: TreeView }
-  >()
   let landed: ReachedStep | undefined
   let outcome: ReplayOutcome | undefined
   let signal: (() => void) | undefined
@@ -660,7 +654,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     advance(commit)
     expectNextOf(commit)
     skipPins()
-    noteKept(step, commit)
     return replyFor(
       step.request,
       commit.parsed.judge,
@@ -674,26 +667,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     if (to !== undefined && !namesUnpin(commit)) expectedNext = { name: to, hash: commit.hash }
   }
 
-  const noteKept = (step: ReachedStep, commit: ParsedCommit): void => {
-    if (commit.parsed.kept === undefined) return
-    if (commit.kept === undefined) keptTips.delete(step.name)
-    else
-      keptTips.set(step.name, {
-        hash: commit.kept.hash,
-        before: commit.tree,
-        after: commit.kept.tree,
-      })
-  }
-
   const landPending = (step: ReachedStep, pending: NonNullable<typeof input.pending>): unknown => {
     pendingUsed = true
     landed = step
-    // A kept turn is set aside: replay stays on the pre-turn tree, as it will once the marker lands.
-    const keeping = step.request.kind === "agent" && step.request.options.keep === true
-    if (keeping) {
-      keptTips.set(step.name, { hash: "", before: position.tree, after: pending.tree })
-    }
-    advance({ hash: "", tree: keeping ? position.tree : pending.tree })
+    advance({ hash: "", tree: pending.tree })
     return replyFor(step.request, pending.verdicts ?? [], pending.shipped)
   }
 
@@ -759,17 +736,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const name = scoped(request.name)
     const optionFault = validatorOptionFault(name, request.options)
     if (optionFault !== undefined) return optionFault
-    if (request.options.keep === true) {
-      // A clean allowEmpty keep would land an ordinary commit with no Gtd-Kept: a silent skip.
-      if ((request.options as { readonly allowEmpty?: unknown }).allowEmpty === true) {
-        return `gtd: step "${name}": keep: true cannot be combined with allowEmpty — a turn that changes nothing has nothing to keep`
-      }
-      // "/" would let one step's ref directory collide with another step's ref (git refuses `a` and `a/b` together).
-      const refFault = name.includes("/") ? 'it contains "/"' : refNameFault(name)
-      if (refFault !== undefined) {
-        return `gtd: step "${name}": keep: true files the turn under a git ref named after the step, but ${refFault}`
-      }
-    }
     return undefined
   }
 
@@ -782,7 +748,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         : received
     if (request.kind === "restart") return finish(endOfFlow("restart"))
     if (typeof request.name !== "string" || request.name === "") {
-      return finish({ kind: "failed", message: "gtd: a step was called without a name" })
+      return finish({
+        kind: "failed",
+        message: "gtd: a step was called without a name",
+      })
     }
     const fault = requestFault(request)
     if (fault !== undefined) return finish({ kind: "failed", message: fault })
@@ -807,20 +776,26 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       : { kind: "ended", via, trace, landed }
   }
 
-  const changesSince = (hash: string): readonly Change[] => {
-    const tree = treeAt(hash)
+  const treeOfHash = (hash: string, what: string): TreeView => {
     if (setAside.has(hash)) {
       throw new Error(
-        `gtd: changesSince(${hash}): a repin set ${short(hash)} aside — pass a hash this run read from head() or start()`,
+        `gtd: changes(${what}: ${hash}): a repin set ${short(hash)} aside — pass a hash this run read from head() or start()`,
       )
     }
+    const tree = treeAt(hash) ?? input.treeAt?.(hash)
     if (tree === undefined) {
       throw new Error(
-        `gtd: changesSince(${hash}): ${hash} is not the episode base or one of its commits — pass a hash this run read from head() or start(), not one captured earlier, read from state, or from another branch`,
+        `gtd: changes(${what}: ${hash}): ${hash} is not a commit on this branch — pass a hash this run read from head() or start(), or an ancestor of the episode base`,
       )
     }
-    return changesBetween(tree, position.tree)
+    return tree
   }
+
+  const changesIn = (range: { readonly since?: string; readonly to?: string }) =>
+    changesBetween(
+      range.since === undefined ? previousPosition.tree : treeOfHash(range.since, "since"),
+      range.to === undefined ? position.tree : treeOfHash(range.to, "to"),
+    )
 
   const context: FlowContext = {
     step: handleStep,
@@ -839,8 +814,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     },
     read: (path) => position.tree.read(path),
     glob: (pattern) => position.tree.paths().filter((path) => globMatches(path, pattern)),
-    changes: () => changesBetween(previousPosition.tree, position.tree),
-    changesSince,
+    changes: changesIn,
     matches: globMatches,
     sections,
     sectionBodies,
@@ -848,12 +822,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     lineRanges: changedRanges,
     steeringFindings: (file, options) =>
       steeringStepFindings(file, position.tree.read(file), options),
-    kept: (name) => {
-      const tip = keptTips.get(scoped(name))
-      return tip === undefined
-        ? undefined
-        : { hash: tip.hash, changes: changesBetween(tip.before, tip.after) }
-    },
     vars: input.vars,
     env: input.env,
     start: () => input.start,
@@ -875,7 +843,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const flowDone = (input.flow as (a: object) => Promise<void>)({}).then(
       () => {
         if (outcome === undefined && trace.length === 0) {
-          outcome = { kind: "failed", message: "gtd: the flow returned without reaching any step" }
+          outcome = {
+            kind: "failed",
+            message: "gtd: the flow returned without reaching any step",
+          }
         }
         outcome ??= endOfFlow("return")
       },

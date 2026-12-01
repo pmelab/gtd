@@ -10,7 +10,6 @@ import {
   installContext,
   markedOptions,
   judge,
-  kept,
   protocolMismatch,
   settings,
   settingsOf,
@@ -68,37 +67,6 @@ describe("the flows protocol handshake", () => {
   })
 })
 
-describe("kept()", () => {
-  const change = { path: "a.ts", status: "added", before: undefined, after: "a" } as const
-  const withKept = (tip: unknown) =>
-    installContext({
-      kept: (name: string) => (name === "naive" ? tip : undefined),
-    } as unknown as FlowContext)
-
-  it("returns undefined as given", () => {
-    withKept(undefined)
-    expect(kept("naive")).toBeUndefined()
-  })
-
-  it("wraps a tip's changes with paths and get", () => {
-    withKept({ hash: "abc", changes: [change] })
-    const tip = kept("naive")
-    expect(tip?.hash).toBe("abc")
-    expect(tip?.changes.paths).toEqual(["a.ts"])
-    expect(tip?.changes.get("a.ts")?.after).toBe("a")
-    expect(tip?.changes.get("b.ts")).toBeUndefined()
-    expect(tip?.changes).toHaveLength(1)
-    expect(kept("other")).toBeUndefined()
-  })
-
-  it("throws the upgrade message on a context without kept", () => {
-    installContext(context)
-    expect(() => kept("naive")).toThrow(
-      "gtd: kept() needs a newer gtd — upgrade the gtd that runs it",
-    )
-  })
-})
-
 /** A context that records every step request and resolves it with `reply`. */
 const recording = (reply?: unknown) => {
   const requests: StepRequest[] = []
@@ -128,14 +96,20 @@ describe("human()", () => {
 
   it("types the positional form without a message option", () => {
     expectTypeOf(human).toBeCallableWith("gate", "Sign off.")
-    expectTypeOf(human).toBeCallableWith("gate", { message: "m" } satisfies HumanOptions)
+    expectTypeOf(human).toBeCallableWith("gate", {
+      message: "m",
+    } satisfies HumanOptions)
     // @ts-expect-error -- the message is positional in this form
     void (() => human("gate", "m", { message: "twice" }))
   })
 })
 
 describe("judge()", () => {
-  const question = { id: "ok", instructions: "Is it?", criteria: "yes or no" } as const
+  const question = {
+    id: "ok",
+    instructions: "Is it?",
+    criteria: "yes or no",
+  } as const
 
   it("hands a yesno question on as noul, and passes base through", async () => {
     const requests = recording({ answers: {}, truncated: [] })
@@ -226,10 +200,16 @@ describe("workflow()", () => {
   })
 
   it("re-wraps a marked flow with the options it is given, the old ones not inherited", () => {
-    const library = workflow(async () => {}, { defaults: { a: "1" }, summary: () => "s" })
+    const library = workflow(async () => {}, {
+      defaults: { a: "1" },
+      summary: () => "s",
+    })
     const mine = workflow(library, { envDefaults: { b: "2" } })
     expect(markedOptions(mine)).toEqual({ envDefaults: { b: "2" } })
-    expect(markedOptions(library)).toEqual({ defaults: { a: "1" }, summary: expect.any(Function) })
+    expect(markedOptions(library)).toEqual({
+      defaults: { a: "1" },
+      summary: expect.any(Function),
+    })
   })
 
   it("takes a factory build's options, its flow aside", () => {
@@ -249,13 +229,16 @@ describe("step options", () => {
   it("reject the combinations replay refuses", () => {
     // @ts-expect-error -- a run step rests on no steering file
     expectTypeOf<{ file: ".gtd/A.md" }>().toMatchTypeOf<RunOptions>()
-    expectTypeOf<{ file: ".gtd/A.md"; widgets: ["boolean"] }>().toMatchTypeOf<AgentOptions>()
-    expectTypeOf<{ approve: true; message: "m" }>().toMatchTypeOf<HumanOptions>()
+    expectTypeOf<{
+      file: ".gtd/A.md"
+      widgets: ["boolean"]
+    }>().toMatchTypeOf<AgentOptions>()
+    expectTypeOf<{
+      approve: true
+      message: "m"
+    }>().toMatchTypeOf<HumanOptions>()
     // @ts-expect-error -- approve excludes file
     expectTypeOf<{ approve: true; file: ".gtd/A.md" }>().toMatchTypeOf<HumanOptions>()
-    expectTypeOf<{ keep: true; allowEmpty: false }>().toMatchTypeOf<AgentOptions>()
-    // @ts-expect-error -- keep excludes allowEmpty
-    expectTypeOf<{ keep: true; allowEmpty: true }>().toMatchTypeOf<AgentOptions>()
   })
 })
 

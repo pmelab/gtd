@@ -11,12 +11,15 @@ description: >-
 # Authoring a gtd workflow
 
 A gtd workflow is **plain async TypeScript**: a `gtd.config.ts` at the
-repository root exports **workflows** — each an async flow wrapped in
-`workflow(flow, options?)` (or a `defineWorkflow` factory), named by its export,
-awaiting **steps** built from `@pmelab/gtd/flows`; the `default` export is the
-ordinary start and may be a plain flow. Any other exported function is a plain
-helper. A workflow's options — `defaults` (process settings), `envDefaults`
-(environment settings), `summary`, `base`, `steering` — go in
+repository root exports **workflows** — each an async flow, named by its export,
+awaiting **steps** built from `@pmelab/gtd/flows`. Every export except `config`
+is a workflow: a plain function, a `workflow(flow, options?)` call (it only
+attaches options) or a `defineWorkflow` factory. The `default` export is the
+ordinary start and is required. An export that is not a function fails the load,
+so never export a helper or a value (`export const testCommand = "npm test"`) —
+a helper function would be listed by `gtd start` as a workflow. Put helpers and
+values in imported modules. A workflow's options — `defaults` (process
+settings), `envDefaults` (environment settings), `summary`, `base` — go in
 `workflow(flow, { … })` or a factory build, never in file-level exports:
 exporting one of those names fails the load. `workflow()` returns a new function
 and leaves `flow` untouched, so an already-wrapped flow (one a library exports)
@@ -90,10 +93,10 @@ workflow that fails to load breaks every gtd command in the repository.
 
 Options (all optional): `label`, `file` (a `.gtd/` path), `mode` (needs `file`;
 `qa`, `review`, `findings`, or a `config.modes` name), `message` (human/judge),
-`model`, `system` (agent), `allowEmpty` (agent), `keep` (agent, not with
-`allowEmpty`), `acceptClean` (human), `approve` (human, not with `file`/`mode`),
-`base` (the commit the step reviews since — what `gtd base` prints). The types
-reject the combinations replay refuses.
+`model`, `system` (agent), `allowEmpty` (agent), `acceptClean` (human),
+`approve` (human, not with `file`/`mode`), `base` (the commit the step reviews
+since — what `gtd base` prints). The types reject the combinations replay
+refuses.
 
 Helpers — pure reads of the commit replay stands on (the tree the last step
 left, never the live working tree): `read(path)`, `glob(pattern)`,

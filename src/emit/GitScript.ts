@@ -171,65 +171,6 @@ export const hardResetTo = (ref: string): string => `git reset --hard ${shellQuo
  */
 export const discardPending = (): string => `git add -A && git reset --hard HEAD`
 
-/**
- * POSIX sh (runs under dash). The marker is a `commit-tree` over HEAD's own
- * tree, so no hook runs on it and its tree is the pre-turn tree by
- * construction; `commit-tree` ignores `commit.gpgSign`, hence the explicit
- * `-S`, read (and failing closed) before any object or ref is written; the
- * index is already staged by then, so an early exit leaves the turn staged.
- * The kept ref is deleted only after `reset -q` succeeds: it is then the
- * turn's only handle.
- * The branch moves before the final hard reset, so if that reset fails the
- * marker has landed and the turn is still in the working tree (kept ref
- * present); every other failure leaves the branch untouched.
- */
-export const keepTurn = (refPrefix: string, message: string): string => {
-  const keptRef = `${shellQuote(`${refPrefix}/`)}"$gtd_kept"`
-  return [
-    `git add -A || exit 1`,
-    `gtd_sign_cfg=$(git config --type=bool --default=false commit.gpgSign) || exit 1`,
-    `if [ "$gtd_sign_cfg" = true ]; then gtd_sign=-S; else gtd_sign=--no-gpg-sign; fi`,
-    `gtd_head=$(git rev-parse --verify HEAD) || exit 1`,
-    `gtd_tree=$(git write-tree) || exit 1`,
-    `gtd_kept=$(git commit-tree "$gtd_tree" -p "$gtd_head" -m ${shellQuote(message)}) || exit 1`,
-    `git update-ref ${keptRef} "$gtd_kept" || exit 1`,
-    `gtd_marker=$(printf '%s\\nGtd-Kept: %s' ${shellQuote(message)} "$gtd_kept")`,
-    `if ! gtd_tip=$(git commit-tree "$gtd_sign" "$gtd_head^{tree}" -p "$gtd_head" -m "$gtd_marker") || ! git update-ref -m ${shellQuote(`commit: ${message}`)} HEAD "$gtd_tip" "$gtd_head"; then`,
-    `  git reset -q && git update-ref -d ${keptRef}`,
-    `  exit 1`,
-    `fi`,
-    `git reset --hard HEAD`,
-  ].join("\n")
-}
-
-const carryFailure = (hash: string): string =>
-  `  printf '%s\\n' ${shellQuote(`gtd: kept pass ${hash} does not apply to the working tree — restore it by hand or steer`)} >&2`
-
-const keptDiff = (hash: string): string =>
-  `git diff --binary ${shellQuote(`${hash}^`)} ${shellQuote(hash)}`
-
-/**
- * Puts a kept tip's changes (against its parent) back into the working tree; names the tip when they do not apply.
- * `check` only tests the apply: against the working tree, or against HEAD through a scratch index.
- */
-export const carryPass = (hash: string, check?: "worktree" | "head"): string =>
-  check === "head"
-    ? [
-        `gtd_carry_index=$(git rev-parse --git-path gtd-carry-index) || exit 1`,
-        `if ! { GIT_INDEX_FILE="$gtd_carry_index" git read-tree HEAD && ${keptDiff(hash)} | GIT_INDEX_FILE="$gtd_carry_index" git apply --cached --check; }; then`,
-        `  rm -f "$gtd_carry_index"`,
-        carryFailure(hash),
-        `  exit 1`,
-        `fi`,
-        `rm -f "$gtd_carry_index"`,
-      ].join("\n")
-    : [
-        `if ! ${keptDiff(hash)} | git apply${check === "worktree" ? " --check" : ""}; then`,
-        carryFailure(hash),
-        `  exit 1`,
-        `fi`,
-      ].join("\n")
-
 /** `git switch -C <branch> [<start>]`: create or reset the branch, carrying pending changes over. */
 export const switchBranchTo = (branch: string, start?: string): string =>
   `git switch -q -C ${shellQuote(branch)}${start === undefined ? "" : ` ${shellQuote(start)}`}`
@@ -358,9 +299,6 @@ const GIT_WRITES: Renderers = {
   commitPath: (w) => commitPath(w.path, w.message),
   commitClean: (w) => commitClean(w.message),
   updateRef: (w) => updateRef(w.ref, w.target),
-  keepTurn: (w) => keepTurn(w.ref, w.message),
-  carryCheck: (w) => carryPass(w.hash, w.against ?? "worktree"),
-  carryPass: (w) => carryPass(w.hash),
   switchBranch: (w) => switchBranchTo(w.branch),
   switchTo: (w) => switchBack(w.branch),
   pushRef: (w) => pushRef(w.remote, w.ref),

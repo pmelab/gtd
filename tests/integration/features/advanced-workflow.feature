@@ -31,8 +31,8 @@ Feature: A picking-arbiter example — a per-task queue loop via a custom workfl
         for (;;) {
           await run("picking", pick)
           // The empty-queue check comes first: a deletion is also a change to NEXT.md.
-          if (changes(".gtd/NEXT.md").some((c) => c.status === "deleted") || changes().length === 0) break
-          if (changes(".gtd/NEXT.md").length === 0) refuse("picking must write .gtd/NEXT.md")
+          if (changes({ paths: ".gtd/NEXT.md" }).some((c) => c.status === "deleted") || changes().length === 0) break
+          if (changes({ paths: ".gtd/NEXT.md" }).length === 0) refuse("picking must write .gtd/NEXT.md")
           await agent("building", "Implement the task named in .gtd/NEXT.md, then delete that task file.")
         }
         await human("done", { message: "tasks complete" })
@@ -108,8 +108,8 @@ Feature: A picking-arbiter example — a per-task queue loop via a custom workfl
         for (;;) {
           await run("picking", pick)
           // The empty-queue check comes first: a deletion is also a change to NEXT.md.
-          if (changes(".gtd/NEXT.md").some((c) => c.status === "deleted") || changes().length === 0) break
-          if (changes(".gtd/NEXT.md").length === 0) refuse("picking must write .gtd/NEXT.md")
+          if (changes({ paths: ".gtd/NEXT.md" }).some((c) => c.status === "deleted") || changes().length === 0) break
+          if (changes({ paths: ".gtd/NEXT.md" }).length === 0) refuse("picking must write .gtd/NEXT.md")
           await agent("building", "Implement the task named in .gtd/NEXT.md, then delete that task file.")
         }
         await human("done", { message: "tasks complete" })

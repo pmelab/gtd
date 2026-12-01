@@ -19,11 +19,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes("NOTE.md").some((c) => c.status === "added"))
+        if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("added", { message: "added" })
-        else if (changes("NOTE.md").some((c) => c.status === "modified"))
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "modified"))
           await human("modified", { message: "modified" })
-        else if (changes("NOTE.md").some((c) => c.status === "deleted"))
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "deleted"))
           await human("deleted", { message: "deleted" })
         else
           refuse(
@@ -47,11 +47,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes("NOTE.md").some((c) => c.status === "added"))
+        if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("added", { message: "added" })
-        else if (changes("NOTE.md").some((c) => c.status === "modified"))
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "modified"))
           await human("modified", { message: "modified" })
-        else if (changes("NOTE.md").some((c) => c.status === "deleted"))
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "deleted"))
           await human("deleted", { message: "deleted" })
         else
           refuse(
@@ -79,11 +79,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes("NOTE.md").some((c) => c.status === "added"))
+        if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("added", { message: "added" })
-        else if (changes("NOTE.md").some((c) => c.status === "modified"))
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "modified"))
           await human("modified", { message: "modified" })
-        else if (changes("NOTE.md").some((c) => c.status === "deleted"))
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "deleted"))
           await human("deleted", { message: "deleted" })
         else
           refuse(
@@ -108,7 +108,7 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes("NOTE.md").length === 0) {
+        if (changes({ paths: "NOTE.md" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * NOTE.md")
         }
         await human("any-change", { message: "matched" })
@@ -130,7 +130,7 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes(".gtd/*").length === 0) {
+        if (changes({ paths: ".gtd/*" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * .gtd/*")
         }
         await human("shallow", { message: "matched" })
@@ -153,7 +153,7 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes(".gtd/**").length === 0) {
+        if (changes({ paths: ".gtd/**" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * .gtd/**")
         }
         await human("deep", { message: "matched" })
@@ -175,8 +175,8 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async () => {
         await human("start", { message: "go" })
-        if (changes("NOTE.md").length > 0) await human("first-match", { message: "matched first" })
-        else if (changes("NOTE.md").some((c) => c.status === "added"))
+        if (changes({ paths: "NOTE.md" }).length > 0) await human("first-match", { message: "matched first" })
+        else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("second-match", { message: "matched second" })
         else refuse("gtd land: no declared pattern matches — declared patterns: * NOTE.md, A NOTE.md")
       }

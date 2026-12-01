@@ -17,7 +17,7 @@ Feature: Retry redirection — a state's entry cap redirects at write time
         let fixes = 0
         for (;;) {
           await run("checking", "npm test")
-          if (!changes("FEEDBACK.md").some((c) => c.status === "added")) break
+          if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) break
           if (fixes >= 1) {
             await human("escalate", { message: "stuck" })
             break
@@ -66,7 +66,7 @@ Feature: Retry redirection — a state's entry cap redirects at write time
         let fixes = 0
         for (;;) {
           await run("checking", "npm test")
-          if (!changes("FEEDBACK.md").some((c) => c.status === "added")) break
+          if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) break
           if (fixes >= 0) {
             await human("escalate", { message: "stuck" })
             break

@@ -22,7 +22,11 @@ describe("check()", () => {
     const requests = recording()
     expect(await check("suite", "npm test", ".gtd/FEEDBACK.md", { label: "Tests" })).toBe(true)
     expect(requests).toHaveLength(1)
-    expect(requests[0]).toMatchObject({ kind: "run", name: "suite", options: { label: "Tests" } })
+    expect(requests[0]).toMatchObject({
+      kind: "run",
+      name: "suite",
+      options: { label: "Tests" },
+    })
   })
 
   it("refuses the removed options form, which an untyped config can still write", async () => {

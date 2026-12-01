@@ -78,7 +78,11 @@ describe("defineWorkflow", () => {
 
   it("treats a schema failing with no issues as a rejection", () => {
     const empty: StandardSchemaV1<object> = {
-      "~standard": { version: 1, vendor: "test", validate: () => ({ issues: [] }) },
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: () => ({ issues: [] }),
+      },
     }
     expect(configure(defineWorkflow(empty, () => ({ flow })))).toMatchObject({
       ok: false,

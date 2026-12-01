@@ -231,6 +231,8 @@ export interface RepoFilesOps {
    * two awaits and cannot wait on IO.
    */
   readonly treeSync: (ref: string) => ReadonlyMap<string, string>
+  /** `treeSync`, but THROWS when `ref` cannot be read instead of folding to an empty tree. */
+  readonly confirmedTreeSync: (ref: string) => ReadonlyMap<string, string>
   /**
    * Every path `git add -A` would commit from the working tree, with the blob
    * id it would get — `undefined` where no id could be worked out, so a
@@ -581,6 +583,7 @@ const makeRepoFilesOps = (
 
   return {
     treeSync,
+    confirmedTreeSync: confirmedTree,
     worktreeSync,
     modeSync,
     episodeTrees,

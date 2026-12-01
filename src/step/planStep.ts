@@ -34,7 +34,6 @@ const gitWriteOf = (
 ): GitWrite => {
   if (landing.ship !== undefined) return { kind: "ship", message, ...landing.ship }
   if (landing.only !== undefined) return { kind: "commitPath", path: landing.only, message }
-  if (landing.keepTurn !== undefined) return { kind: "keepTurn", ref: landing.keepTurn, message }
   if (landing.spec.approved !== undefined) return { kind: "commitClean", message }
   const noHooks = noHooksOf(stepDef)
   if (landing.spec.actor === "check") return { kind: "commitAll", message, exit: true, ...noHooks }
@@ -63,7 +62,6 @@ const planAttempt = (snapshot: RepoSnapshot, landing: Attempt, cost: CostPart): 
     subject: landing.subject,
     steps: [
       ...formatStep(snapshot),
-      ...writeIf(landing.discard, () => ({ kind: "discardPending" })),
       {
         kind: "gitWrite",
         write: {
@@ -73,8 +71,6 @@ const planAttempt = (snapshot: RepoSnapshot, landing: Attempt, cost: CostPart): 
           ...noHooksOf(snapshot.stepDef),
         },
       },
-      // Every retry of a carried step starts on the earlier pass.
-      ...writeIf(landing.discard, (hash) => ({ kind: "carryPass", hash })),
       { kind: "outcome", outcome: { kind: "commit", subject: landing.subject } },
     ],
   }
@@ -105,14 +101,7 @@ const planCommit = (
     steps: [
       ...writeIf(landing.startBranch, (branch) => ({ kind: "switchBranch", branch })),
       ...formatStep(snapshot),
-      // A keep landing resets the tree to HEAD before the carry applies, so the check must test HEAD.
-      ...writeIf(landing.carryPass, (hash) => ({
-        kind: "carryCheck",
-        hash,
-        ...(landing.keepTurn !== undefined ? { against: "head" as const } : {}),
-      })),
       { kind: "gitWrite", write: gitWriteOf(landing, message, snapshot.stepDef) },
-      ...writeIf(landing.carryPass, (hash) => ({ kind: "carryPass", hash })),
       ...writeIf(historyRef, (ref) => ({ kind: "updateRef", ref, target: "HEAD" })),
       ...writeIf(landing.leaveBranch, (branch) => ({ kind: "switchTo", branch })),
       outcome,

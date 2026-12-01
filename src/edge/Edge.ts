@@ -69,7 +69,7 @@ import {
 } from "../wire/index.js"
 
 import { GTD_VERSION } from "../install/index.js"
-import { keptRef, processHistoryRef, shippedRef } from "../platform/index.js"
+import { processHistoryRef, shippedRef } from "../platform/index.js"
 import { GTD_BRANCH_PREFIX, startBranchFor, userBranchOf } from "../step/index.js"
 import { type Landing, type RepoSnapshot } from "../step/index.js"
 
@@ -131,10 +131,20 @@ const locateEpisode = (def: WorkflowDefinition, history: History): EpisodeLocati
       }
     }
     if (boundsEpisode(def, message)) {
-      return { workflow: undefined, legacyOpening: false, baseIndex: i, processStart: i + 1 }
+      return {
+        workflow: undefined,
+        legacyOpening: false,
+        baseIndex: i,
+        processStart: i + 1,
+      }
     }
   }
-  return { workflow: undefined, legacyOpening: false, baseIndex: -1, processStart: 0 }
+  return {
+    workflow: undefined,
+    legacyOpening: false,
+    baseIndex: -1,
+    processStart: 0,
+  }
 }
 
 // ── The current process run ─────────────────────────────────────────────────
@@ -173,7 +183,10 @@ export interface ProcessRun {
   readonly trace: readonly TraceEntry[]
   readonly costEntries: readonly CostEntry[]
   /** Seconds recorded by `Gtd-Duration`, by the actor of the commit that carries it. */
-  readonly durationEntries: readonly { readonly actor: string; readonly seconds: number }[]
+  readonly durationEntries: readonly {
+    readonly actor: string
+    readonly seconds: number
+  }[]
   readonly judgeVerdicts: readonly JudgeVerdictEntry[]
   /** Whether a pin commit has landed in this process. */
   readonly pinCommitted: boolean
@@ -195,7 +208,10 @@ export interface ProcessRun {
   /** The episode's step commits, oldest → newest, and the commit replay starts from. */
   readonly episode: {
     readonly base: string | undefined
-    readonly commits: readonly { readonly hash: string; readonly message: string }[]
+    readonly commits: readonly {
+      readonly hash: string
+      readonly message: string
+    }[]
   }
 }
 
@@ -223,7 +239,11 @@ const traceEntryOf = (
 })
 
 const costEntriesOf = (hash: string, message: ReturnType<typeof parseCommitMessage>): CostEntry[] =>
-  message.cost.map((c) => ({ cost: c.cost, model: c.model ?? UNATTRIBUTED_MODEL, hash }))
+  message.cost.map((c) => ({
+    cost: c.cost,
+    model: c.model ?? UNATTRIBUTED_MODEL,
+    hash,
+  }))
 
 const hashAt = (history: History, index: number): string | undefined => history[index]?.hash
 
@@ -239,7 +259,10 @@ const historyFormatFault = (history: History, location: EpisodeLocation): string
           ? [history[location.baseIndex]!]
           : [],
       )
-      .map((c) => ({ hash: c.hash, format: parseCommitMessage(c.message).format })),
+      .map((c) => ({
+        hash: c.hash,
+        format: parseCommitMessage(c.message).format,
+      })),
   )
 
 /** Fails on a history in a format this gtd does not read, before anything acts on it. */
@@ -614,7 +637,10 @@ const settingsFor = (
   startOverrides: Readonly<Record<string, string>> = {},
   /** The live flags a STARTING process pins; a running one passes `{}` and replays its pins. */
   startFlags: Readonly<Record<string, string>>,
-): { readonly vars: Record<string, string>; readonly env: Record<string, string> } => ({
+): {
+  readonly vars: Record<string, string>
+  readonly env: Record<string, string>
+} => ({
   vars: {
     ...resolveStartVars(workflow.vars, startFlags, startOverrides, hostEnv),
     ...pinnedVars,
@@ -713,6 +739,14 @@ const replayFor = (
       setup.run.diffBase === EMPTY_TREE
         ? treeFromRecord({})
         : commitTree(setup.repoFiles, setup.run.diffBase),
+    treeAt: (hash) => {
+      try {
+        setup.repoFiles.confirmedTreeSync(hash)
+        return commitTree(setup.repoFiles, hash)
+      } catch {
+        return undefined
+      }
+    },
     budgetBytes: setup.budget,
     ...(pending !== undefined ? { pending } : {}),
   })
@@ -773,7 +807,6 @@ const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => 
   ...optional("model", request.options.model),
   ...optional("system", request.options.system),
   ...optional("allowEmpty", request.options.allowEmpty),
-  ...optional("keep", request.options.keep),
   ...optional("original", request.original),
 })
 
@@ -872,7 +905,10 @@ const memoryOf = (
   const resumed = trace
     .slice(Math.max(start, 0), trace.length - 1)
     .some((s) => s.kind === "agent" && s.memoryScope === rest.memoryScope)
-  return { key: `${rest.memoryScope || ROOT_MEMORY_SCOPE_NAME}#${token.slice(0, 7)}`, resumed }
+  return {
+    key: `${rest.memoryScope || ROOT_MEMORY_SCOPE_NAME}#${token.slice(0, 7)}`,
+    resumed,
+  }
 }
 
 /**
@@ -931,7 +967,10 @@ interface Rest extends ResolvedRest {
   readonly memoryResumed: boolean
   readonly hints: RestHints
   /** Total recorded cost of the process, and its per-model breakdown. */
-  readonly cost: { readonly total: number; readonly byModel: readonly ModelCost[] }
+  readonly cost: {
+    readonly total: number
+    readonly byModel: readonly ModelCost[]
+  }
   readonly setup: ReplaySetup
   /** At a ship step on a clean tree: why landing it would be refused. */
   readonly shipBlocked?: string
@@ -988,20 +1027,19 @@ const setupFor = (
     const base =
       run.episode.base === undefined
         ? { hash: EMPTY_TREE, tree: treeFromRecord({}) }
-        : { hash: run.episode.base, tree: commitTree(repoFiles, run.episode.base) }
+        : {
+            hash: run.episode.base,
+            tree: commitTree(repoFiles, run.episode.base),
+          }
     const git = yield* GitService
     const episode: EpisodeCommit[] = []
     for (const c of run.episode.commits) {
-      const tip = parseCommitMessage(c.message).kept
-      // A plain `rev-parse --verify` of a missing 40-hex object succeeds; `^{commit}` does not.
-      const exists = tip !== undefined && Option.isSome(yield* git.readRefOption(`${tip}^{commit}`))
       const merged = yield* git.readRefOption(`${c.hash}^2`)
       episode.push({
         hash: c.hash,
         message: c.message,
         ...(Option.isSome(merged) ? { mergeParent: merged.value } : {}),
         tree: commitTree(repoFiles, c.hash),
-        ...(exists ? { kept: { hash: tip, tree: commitTree(repoFiles, tip) } } : {}),
       })
     }
     let pendingMemo: ReadonlyMap<string, string | undefined> | undefined
@@ -1191,7 +1229,11 @@ const restFacts = (
   run: ProcessRun,
 ) =>
   pin === undefined
-    ? { stepDef: stepDefOf(step), state: step.name, memory: memoryOf(trace, run) }
+    ? {
+        stepDef: stepDefOf(step),
+        state: step.name,
+        memory: memoryOf(trace, run),
+      }
     : {
         stepDef: pinStepDef(pin),
         state: PIN_STATES[pin],
@@ -1260,7 +1302,10 @@ export const startRefusal = (
       replay({
         flow: resolved.def.flow,
         episode: {
-          base: { hash: "", tree: pendingTree(repoFiles, rest.setup.pendingWorktree(), undefined) },
+          base: {
+            hash: "",
+            tree: pendingTree(repoFiles, rest.setup.pendingWorktree(), undefined),
+          },
           commits: [],
         },
         vars,
@@ -1344,7 +1389,7 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
 export const stalledAt = (rest: Rest): boolean =>
   failedRunStalled(rest) ||
   rest.shipBlocked !== undefined ||
-  ((rest.changes.length === 0 || carriedOnly(rest) !== undefined) &&
+  (rest.changes.length === 0 &&
     rest.stepDef.kind === "prompt" &&
     rest.stepDef.allowEmpty !== true &&
     rest.run.headTurn?.state === rest.state &&
@@ -1398,35 +1443,14 @@ const approvalRefusal = (rest: Rest, approver: Option.Option<AuthorIdent>): Land
   return undefined
 }
 
-/**
- * The carried tip of a keep step whose tree still equals the carried pass: the
- * turn added nothing, so it is as empty as one on a clean tree.
- */
-const carriedOnly = (rest: Rest): string | undefined => {
-  const request = rest.step.request
-  const carry =
-    request.kind === "agent" && request.options.keep === true ? request.options.carry : undefined
-  if (carry === undefined || carry.hash === "" || carry.changes.length === 0) return undefined
-  if (rest.changes.length !== carry.changes.length) return undefined
-  const files = rest.setup.repoFiles
-  const same = carry.changes.every(
-    (c) =>
-      rest.changes.some((p) => p.path === c.path) &&
-      files.readSync(c.path) === files.readCommittedSync(c.path, carry.hash),
-  )
-  return same ? carry.hash : undefined
-}
-
 /** The landing a clean tree decides before any replay, if it decides one. */
 const cleanLanding = (rest: Rest): Landing | undefined => {
-  const discard = carriedOnly(rest)
-  if (rest.changes.length > 0 && discard === undefined) return undefined
+  if (rest.changes.length > 0) return undefined
   const def = rest.stepDef
   if (def.kind === "prompt" && def.allowEmpty !== true) {
     return {
       kind: "attempt",
       subject: formatSubject(rest.actor, rest.state),
-      ...(discard === undefined ? {} : { discard }),
     }
   }
   if (rest.actor === "human" && def.acceptClean !== true) return { kind: "noop", settled: false }
@@ -1540,12 +1564,6 @@ const closingTrailers = (branch: Option.Option<string>) => ({
 const isSettledNoop = (rest: Rest, to: StateName): boolean =>
   rest.changes.length === 0 && rest.stepDef.kind === "script" && to === rest.state
 
-// A clean tree has nothing to set aside (an allowEmpty keep step lands as an ordinary empty commit).
-const keptTurn = (rest: Rest) =>
-  rest.stepDef.keep === true && rest.changes.length > 0
-    ? { keepTurn: keptRef(rest.run.startHash, rest.state) }
-    : {}
-
 const approvedTrailer = (rest: Rest, approver: Option.Option<AuthorIdent>) =>
   Option.isSome(approver) ? { approved: { step: rest.step.id, ...approver.value } } : {}
 
@@ -1554,7 +1572,6 @@ const landingTo = (
   to: StateName,
   branch: Option.Option<string>,
   approver: Option.Option<AuthorIdent>,
-  carry?: string,
 ): Landing => {
   if (isSettledNoop(rest, to)) return { kind: "noop", settled: true }
   // The landing that leaves the flow's first step starts the process: it
@@ -1580,14 +1597,15 @@ const landingTo = (
       ...(finishes ? closingTrailers(branch) : {}),
     },
     ...(finishes ? { keepHistory: processHistoryRef(rest.run.startHash) } : {}),
-    ...keptTurn(rest),
-    ...(carry === undefined ? {} : { carryPass: carry }),
   }
 }
 
 const endingOf = (rest: Rest, to: StateName, underway: boolean) => {
   const ends = underway && to === rest.def.initial
-  return { finishes: ends && !rest.pinned, landsAt: ends && rest.pinned ? PIN_STATES.remove : to }
+  return {
+    finishes: ends && !rest.pinned,
+    landsAt: ends && rest.pinned ? PIN_STATES.remove : to,
+  }
 }
 
 /** A pin or unpin commit carries the pin alone; the unpin commit closes the process. */
@@ -1617,7 +1635,13 @@ const unpinCommit = (
   return {
     kind: "commit",
     to,
-    spec: { actor: rest.actor, from: rest.state, to, pin: "remove", ...closingTrailers(branch) },
+    spec: {
+      actor: rest.actor,
+      from: rest.state,
+      to,
+      pin: "remove",
+      ...closingTrailers(branch),
+    },
     keepHistory: processHistoryRef(rest.run.startHash),
     // A turn already deleted the pin: the closing commit has no path of its own.
     ...(rest.pinned ? { only: PIN_PATH } : {}),
@@ -1666,7 +1690,10 @@ const decideLanding = (
     )
     // A recorded failure lands as an attempt: the process stays at the step.
     if (rest.stepDef.onFail === "rest" && landing.read(RUN_FAILED_PATH) !== undefined) {
-      return { kind: "attempt", subject: formatSubject(rest.actor, rest.state) }
+      return {
+        kind: "attempt",
+        subject: formatSubject(rest.actor, rest.state),
+      }
     }
     const outcome = yield* Effect.promise(() =>
       replayFor(rest.setup, {
@@ -1677,17 +1704,7 @@ const decideLanding = (
     )
     const to = yield* landingTarget(outcome, rest)
     if (typeof to !== "string") return to
-    const next = outcome.kind === "rest" ? outcome.rest.request : undefined
-    const carry =
-      next?.kind === "agent" && next.options.keep === true ? next.options.carry?.hash : undefined
-    // The carried tip is this very landing's kept pass: it has no commit to carry yet.
-    if (carry === "" && outcome.kind === "rest") {
-      return {
-        kind: "refusal",
-        message: `gtd land: ${outcome.rest.name} carries the kept pass of ${rest.step.name}, which this landing sets aside — a carry needs an earlier landing; run \`gtd abandon\` or change the workflow`,
-      }
-    }
-    return landingTo(rest, to, branch, approver, carry)
+    return landingTo(rest, to, branch, approver)
   })
 
 /** The user's branch: `<b>` for a process on `gtd/<b>` while `<b>` still exists; any other branch as is. */
@@ -1780,7 +1797,10 @@ type ShipDecision =
 /** `tree` with file modes read from `ref` (the working tree when `undefined`), for the ship decision only: reading them costs a git call. */
 const withModes = (repoFiles: RepoFilesOps, tree: TreeView, ref: string | undefined): TreeView => {
   let modes: ReadonlyMap<string, string> | undefined
-  return { ...tree, mode: (path) => (modes ??= repoFiles.modeSync(ref)).get(path) }
+  return {
+    ...tree,
+    mode: (path) => (modes ??= repoFiles.modeSync(ref)).get(path),
+  }
 }
 
 const shippedPaths = (before: TreeView, after: TreeView): readonly string[] => {
@@ -1886,7 +1906,10 @@ const decideShip = (
       }
     }
     return changed.size === 0
-      ? { kind: "skip", note: `gtd: nothing to ship: ${branch} already has this tree` }
+      ? {
+          kind: "skip",
+          note: `gtd: nothing to ship: ${branch} already has this tree`,
+        }
       : target
   })
 
@@ -2184,5 +2207,9 @@ const replayFinishedProcess = (
     const { setup } = yield* setupFor(config, run, repoFiles, host)
     const outcome = yield* Effect.promise(() => replayFor(setup))
     if (outcome.kind !== "ended") return yield* Effect.fail(withWarning(how.notEnded(outcome)))
-    return { outcome, recorded, ...(versionWarning !== undefined ? { versionWarning } : {}) }
+    return {
+      outcome,
+      recorded,
+      ...(versionWarning !== undefined ? { versionWarning } : {}),
+    }
   })

@@ -146,7 +146,7 @@ Feature: gtd next --json — attempt commits and the derived stall
             "Build the package described below: write src/calc.ts exporting add(a, b).",
             { allowEmpty: true },
           )
-          if (changes("DONE.md").some((c) => c.status === "added")) break
+          if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) break
           fruitless++
           if (fruitless >= 2) {
             await human("escalate", { message: "stuck — the agent made no progress" })
@@ -205,7 +205,7 @@ Feature: gtd next --json — attempt commits and the derived stall
           )
           do {
             await run("checking", "true")
-          } while (!changes("FEEDBACK.md").some((c) => c.status === "added"))
+          } while (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added"))
         }
       }
       """

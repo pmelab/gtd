@@ -47,32 +47,13 @@ interface AgentCommon {
 }
 
 export type AgentOptions = SteeringOptions &
-  AgentCommon &
-  (
-    | {
-        /**
-         * A turn that changes nothing completes the step. Without this an empty turn
-         * is an attempt: recorded, but the process stays at the step (a stall).
-         */
-        readonly allowEmpty?: boolean | undefined
-        readonly keep?: false | undefined
-      }
-    | {
-        /**
-         * Set the turn aside: its tip goes to `refs/gtd/kept/<entry>/<step>/<hash>` and the
-         * branch stays where it was, a marker commit recording that the step ran.
-         * The step's full name must be usable as a git ref component. Excludes `allowEmpty`.
-         */
-        readonly keep: true
-        readonly allowEmpty?: false | undefined
-        /**
-         * Start the turn on top of this kept tip (`kept(name)`): its changes are put back,
-         * uncommitted, before the turn begins, so the new kept pass holds both. A tip that
-         * no longer applies stalls the landing that enters this step, naming its hash.
-         */
-        readonly carry?: KeptTip | undefined
-      }
-  )
+  AgentCommon & {
+    /**
+     * A turn that changes nothing completes the step. Without this an empty turn
+     * is an attempt: recorded, but the process stays at the step (a stall).
+     */
+    readonly allowEmpty?: boolean | undefined
+  }
 
 interface HumanCommon {
   readonly message?: string | undefined
@@ -257,10 +238,8 @@ export interface FlowContext {
   readonly popScope: () => void
   readonly read: (path: string) => string | undefined
   readonly glob: (pattern: string) => readonly string[]
-  /** The last step's changes, content read on demand. */
-  readonly changes: () => readonly Change[]
-  /** Every change from the tree at `hash` to the tree replay stands on. Throws when `hash` resolves to neither. */
-  readonly changesSince: (hash: string) => readonly Change[]
+  /** The changes from `since` (default: the last step's start) to `to` (default: the tree replay stands on), content read on demand. Throws when a hash names no commit on the branch. */
+  readonly changes: (range: { readonly since?: string; readonly to?: string }) => readonly Change[]
   readonly matches: (path: string, pattern: string) => boolean
   readonly sections: (text: string) => readonly string[]
   readonly sectionBodies: (text: string) => readonly Section[]
@@ -276,10 +255,6 @@ export interface FlowContext {
   readonly env: Readonly<Record<string, string>>
   readonly head: () => string
   readonly start: () => string
-  /** Absent on an engine older than `kept`. */
-  readonly kept?: (
-    name: string,
-  ) => { readonly hash: string; readonly changes: readonly Change[] } | undefined
 }
 
 /**
@@ -365,7 +340,7 @@ const noValidatorStep = (kind: string, name: string): void => {
 
 const noteValidatorPaths = (): void => {
   const validating = validatingBy.get(ctx())
-  if (validating !== undefined) for (const c of ctx().changes()) validating.paths.add(c.path)
+  if (validating !== undefined) for (const c of ctx().changes({})) validating.paths.add(c.path)
 }
 
 const errorList = (result: ValidateResult): readonly string[] =>
@@ -377,7 +352,7 @@ const errorList = (result: ValidateResult): readonly string[] =>
  */
 const withSteeringCheck = (options: AgentOptions): AgentOptions["validate"] => {
   const { file, validate } = options
-  if (file === undefined || options.keep === true) return validate
+  if (file === undefined) return validate
   return async (turn) => {
     const others = turn.changes.paths.filter((path) => path !== file)
     const errors = [
@@ -415,11 +390,13 @@ export const agent = async (
   const agentPaths = new Set<string>()
   let validated = base
   const validateNow = async (): Promise<readonly string[]> => {
-    for (const c of context.changesSince(validated)) agentPaths.add(c.path)
+    for (const c of context.changes({ since: validated })) agentPaths.add(c.path)
     const turn: ValidateTurn = {
       get changes() {
         return toChanges(
-          context.changesSince(base).filter((c) => !own.has(c.path) || agentPaths.has(c.path)),
+          context
+            .changes({ since: base })
+            .filter((c) => !own.has(c.path) || agentPaths.has(c.path)),
         )
       },
     }
@@ -602,25 +579,26 @@ const toChanges = (list: readonly Change[]): Changes =>
 /** Whether `path` matches `pattern` in the `glob()`/`changes()` dialect. */
 export const matches = (path: string, pattern: string): boolean => ctx().matches(path, pattern)
 
-/** What the last step changed, optionally only the paths matching a glob. */
-export const changes = (pattern?: string): Changes => {
-  const context = ctx()
-  const all = context.changes()
-  return toChanges(
-    pattern === undefined ? all : all.filter((c) => context.matches(c.path, pattern)),
-  )
+/** What `changes()` reads: from `since` to `to`, only the paths matching `paths`. */
+export interface ChangesOptions {
+  /** Defaults to the commit the last landed step started from; any ancestor of the episode base. */
+  readonly since?: string
+  /** Defaults to the current commit; must be on the branch. */
+  readonly to?: string
+  /** One glob or a list; a path matching any is kept. */
+  readonly paths?: string | readonly string[]
 }
 
-/**
- * Every change from the tree at `hash` to the tree replay stands on — this
- * package's own range, when `hash` is captured at its first step. `hash` must
- * be the episode's base or one of its commits; anything else fails the step.
- */
-export const changesSince = (hash: string, pattern?: string): Changes => {
+/** What changed between `since` and `to` — by default, what the last step changed. */
+export const changes = (options: ChangesOptions = {}): Changes => {
   const context = ctx()
-  const all = context.changesSince(hash)
+  const all = context.changes({
+    ...(options.since !== undefined ? { since: options.since } : {}),
+    ...(options.to !== undefined ? { to: options.to } : {}),
+  })
+  const globs = options.paths === undefined ? undefined : [options.paths].flat()
   return toChanges(
-    pattern === undefined ? all : all.filter((c) => context.matches(c.path, pattern)),
+    globs === undefined ? all : all.filter((c) => globs.some((g) => context.matches(c.path, g))),
   )
 }
 
@@ -650,27 +628,6 @@ export const changedRanges = (changes: readonly Change[]): readonly ChangedRange
         ...range,
       })),
     )
-}
-
-export interface KeptTip {
-  /** The kept commit. `""` while the keeping turn is still pending (a landing decision): never branch on it, the landed replay sees the real hash. */
-  readonly hash: string
-  /** The kept tip against the commit it diverged from. */
-  readonly changes: Changes
-}
-
-/**
- * The latest kept tip of step `name` (scoped from here, same as `agent()`) in
- * this episode, or `undefined` when none.
- */
-export const kept = (name: string): KeptTip | undefined => {
-  const context = ctx()
-  // FLOWS_PROTOCOL stays 1, so an older engine's context simply lacks `kept`.
-  if (typeof context.kept !== "function") {
-    throw new Error("gtd: kept() needs a newer gtd — upgrade the gtd that runs it")
-  }
-  const tip = context.kept(name)
-  return tip === undefined ? undefined : { hash: tip.hash, changes: toChanges(tip.changes) }
 }
 
 /** The commit the process stands on at this point of the flow. */
