@@ -77,7 +77,6 @@ gtd.
   - `@pmelab/gtd/agent`: `claude()` and the agent adapter contract test
   - `@pmelab/gtd/wire`
   - `@pmelab/gtd/steering`
-  - `@pmelab/gtd/workflow-kit`
   - `@pmelab/gtd/testkit`: `testRepo`, `runsItsScript`, `verdict`,
     `whenPrompted`, `inTurn` and `verdictWhen`, with their types, the
     re-exported `BeatDocument` type, the `TestkitWorld` type, and the

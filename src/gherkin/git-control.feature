@@ -9,15 +9,41 @@ Feature: a scenario controls the commands and the history a workflow sees
   Background:
     Given a gtd config with:
       """
-      import { check, showScript, workflow } from "@pmelab/gtd/flows"
+      import { head, read, workflow } from "@pmelab/gtd/flows"
+      const check = async (run, name, command, report = ".gtd/FEEDBACK.md") => {
+        const q = (v) => `'${v}'`
+        const out = q(`${report}.output`)
+        await run(name, [
+          "#!/usr/bin/env sh",
+          "set +e",
+          `mkdir -p "$(dirname ${q(report)})"`,
+          "(",
+          command,
+          `) > ${out} 2>&1`,
+          "code=$?",
+          'if [ "$code" -ne 0 ]; then',
+          `  if [ -s ${out} ]; then`,
+          `    mv ${out} ${q(report)}`,
+          "  else",
+          `    rm -f ${out}`,
+          `    printf 'the test command failed with exit code %s and produced no output.' "$code" > ${q(report)}`,
+          "  fi",
+          `  printf '\\n<!-- gtd check %s -->\\n' ${q(head().slice(0, 7))} >> ${q(report)}`,
+          "else",
+          `  rm -f ${out} ${q(report)}`,
+          "fi",
+          "",
+        ].join("\n"))
+        return read(report) === undefined
+      }
 
-      export const tested = workflow(async ({ human }) => {
-        const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
+      export const tested = workflow(async ({ human, run }) => {
+        const green = await check(run, "test", "npm test")
         await human(green ? "sign-off" : "red")
       })
 
       export const restored = workflow(async ({ human, run }) => {
-        await run("restore", showScript("origin/main", "a.txt", "a.txt"))
+        await run("restore", "#!/usr/bin/env sh\nset -e\ngit show 'origin/main:a.txt' > 'a.txt'\n")
         await human("done")
       })
 

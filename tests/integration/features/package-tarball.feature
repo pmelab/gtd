@@ -39,12 +39,11 @@ Feature: the packed package — gtd installed from its own tarball
       import { FLOWS_PROTOCOL } from "@pmelab/gtd/flows"
       import { WIRE_SCHEMA } from "@pmelab/gtd/wire"
       import { parseWidgets } from "@pmelab/gtd/steering"
-      import { lensesOf } from "@pmelab/gtd/workflow-kit"
-      import { verdict } from "@pmelab/gtd/testkit"
+            import { verdict } from "@pmelab/gtd/testkit"
 
       // @ts-expect-error each export is typed, never `any`
       export const typed: string = WIRE_SCHEMA
-      export const all = [FLOWS_PROTOCOL, parseWidgets, lensesOf, verdict]
+      export const all = [FLOWS_PROTOCOL, parseWidgets, verdict]
       """
     # `./testkit/gherkin` registers steps with the consumer's quickpickle.
     And a file "check.mjs" with:
@@ -69,7 +68,7 @@ Feature: the packed package — gtd installed from its own tarball
       node node_modules/typescript/bin/tsc -p . && node check.mjs && node node_modules/vitest/vitest.mjs run testkit.test.mjs
       """
     Then it succeeds
-    And stdout contains "imported ./flows ./wire ./steering ./agent ./workflow-kit ./testkit"
+    And stdout contains "imported ./flows ./wire ./steering ./agent ./testkit"
     And stdout contains "1 passed"
 
   # gtd imports a shipped subpath once a config requires it: here only as the

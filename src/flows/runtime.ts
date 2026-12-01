@@ -391,7 +391,7 @@ const enclosingFunction = (from: Function): string => {
 }
 
 /** Engine-only. `:` joins function and kind: only `.` separates scopes, so a derived name keeps its scope's conversation. */
-export const deriveName = (kind: string, from: Function): string => {
+const deriveName = (kind: string, from: Function): string => {
   const context = ctx()
   const base = `${enclosingFunction(from)}:${kind}`
   const key = `${(scopeStack.get(context) ?? []).join("/")}\u0000${base}`
@@ -692,13 +692,13 @@ const wait: Wait = (
   return ctx().step({ kind: "wait", name, options }) as Promise<Signal & Landed>
 }
 
-export interface Run {
+interface Run {
   (body: string, options?: RunOptions): Promise<RunResult>
   (name: string, body: string, options?: RunOptions): Promise<RunResult>
 }
 
 /** A check: `body` runs at the edge and its effect on the tree is committed. */
-export const run: Run = async (
+const run: Run = async (
   first: string,
   second?: string | RunOptions,
   third: RunOptions = {},
@@ -863,9 +863,6 @@ const toChanges = (list: readonly Change[]): Changes =>
       get: (path: string) => list.find((c) => c.path === path),
     }),
   )
-
-/** Whether `path` matches `pattern` in the `glob()`/`changes()` dialect. */
-export const matches = (path: string, pattern: string): boolean => ctx().matches(path, pattern)
 
 /** What `changes()` reads: from `since` to `to`, only the paths matching `paths`. */
 export interface ChangesOptions {

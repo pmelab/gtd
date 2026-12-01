@@ -1,4 +1,4 @@
-// The in-memory twin of `sh` for the scripts `src/flows/scripts.ts` builds.
+// The in-memory twin of `sh` for the scripts builds.
 // Each script is recognized by RE-RUNNING its builder on the values pulled
 // out of it and comparing bytes, then applied to the `InMemRepo` the way the
 // real shell would. `FlowScripts.test.ts` runs the same cases through real
@@ -13,7 +13,7 @@ import {
   revertScript,
   showScript,
   writeScript,
-} from "../flows/index.js"
+} from "../flows/internal.js"
 import type { InMemRepo } from "./InMemRepo.js"
 import type { CommandTable, ScriptedCommand } from "./Layers.js"
 
@@ -357,7 +357,7 @@ const recognizeCheck = (
 }
 
 /**
- * Applies a `src/flows/scripts.ts` script to `repo`, or `undefined` when
+ * Applies a script to `repo`, or `undefined` when
  * `script` is none of them. `commands` stands in for the real programs a
  * check runs, keyed by the exact command string.
  */

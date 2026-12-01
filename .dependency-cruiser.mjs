@@ -51,7 +51,6 @@ const compositionRootTests = compositionRoots.map((root) =>
 const units = {
   contracts: "^src/(flows|wire|steering|workspace)/",
   core: "^src/(cli|drive|edge|emit|flags|install|platform|replay|step|workflow)/",
-  kit: "^src/workflow-kit/",
   // The bundled agent adapter, `@pmelab/gtd/agent`: `claude()`, its in-memory twin and the contract test any adapter passes. Node-based, built on the flows contract alone.
   agent: "^src/agent/",
   drivers: "^claude/",
@@ -306,18 +305,10 @@ export default {
     {
       name: "core-imports-only-contracts",
       comment:
-        "Unit map, core imports only contracts: the engine folders import each other and src/flows/, src/wire/, src/steering/ — never the kit, a workflow, a driver, a tool or testkit.",
+        "Unit map, core imports only contracts: the engine folders import each other and src/flows/, src/wire/, src/steering/ — never a workflow, a driver, a tool or testkit.",
       severity: "error",
       from: { path: units.core, pathNot: productionExcluded },
       to: { path: local, pathNot: [units.core, units.contracts] },
-    },
-    {
-      name: "kit-imports-only-flows-and-steering",
-      comment:
-        "Unit map, kit imports only flows and steering: src/workflow-kit/ is policy-free building blocks.",
-      severity: "error",
-      from: { path: units.kit, pathNot: productionExcluded },
-      to: { path: local, pathNot: [units.kit, "^src/(flows|steering)/"] },
     },
     {
       name: "agent-imports-only-flows",
@@ -392,7 +383,7 @@ export default {
     {
       name: "testkit-imports-only-core-and-flows",
       comment:
-        "Unit map, testkit imports only core and flows: src/testkit/ and src/twins/ run any workflow against the real engine — never a workflow, the kit, a driver or a tool. Core's own vocabulary, src/wire/ and src/steering/, comes with it. The testkit builds on the twins and names the gherkin world's type; the twins build on nothing of the testkit's.",
+        "Unit map, testkit imports only core and flows: src/testkit/ and src/twins/ run any workflow against the real engine — never a workflow, a driver or a tool. Core's own vocabulary, src/wire/ and src/steering/, comes with it. The testkit builds on the twins and names the gherkin world's type; the twins build on nothing of the testkit's.",
       severity: "error",
       from: { path: [units.testkit, units.twins] },
       to: {
@@ -446,10 +437,10 @@ export default {
     {
       name: "pure-units-use-no-builtin",
       comment:
-        "Unit map, npm dependencies — a Node builtin is one too: src/flows/ and src/steering/ load standalone, the kit runs where Node's modules may be missing.",
+        "Unit map, npm dependencies — a Node builtin is one too: src/flows/ and src/steering/ load standalone.",
       severity: "error",
       from: {
-        path: ["^src/(flows|steering|workflow-kit|workspace|workspace-testkit)/"],
+        path: ["^src/(flows|steering|workspace|workspace-testkit)/"],
         pathNot: productionExcluded,
       },
       to: { dependencyTypes: ["core"] },

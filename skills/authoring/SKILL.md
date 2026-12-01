@@ -56,9 +56,6 @@ export default workflow(async ({ human, scope }) => {
 })
 ```
 
-Reach for `@pmelab/gtd/workflow-kit`'s building blocks (`gate`, `healthy`,
-`qualityLap`, …) before re-implementing them.
-
 Make one small change, **verify it loads** (see "Verify"), then make the next. A
 workflow that fails to load breaks every gtd command in the repository.
 
@@ -72,10 +69,9 @@ workflow that fails to load breaks every gtd command in the repository.
 | `judge(name, spec)`            | `judge` | `message`    | `{ answers, truncated }`           |
 
 - `run` body: a POSIX `sh` string the driver runs verbatim. Decide in flow code,
-  then render the script from those values — `check(name, command, …)` and the
-  exported `checkScript`, `revertScript`, `restoreScript`, `removeScript`,
-  `moveScript` and `quote` do that for the common cases. **A run's outcome is
-  what it leaves in the tree** — read it back with `changes()` and `read()`.
+  then render the script from those values; gtd ships no script builders. **A
+  run's outcome is what it leaves in the tree** — read it back with `changes()`
+  and `read()`.
 - `judge` takes `{ questions, evidence, message?, label?, file?, mode? }`.
   Questions are
   `{ id, primitive: "noul" | "yesno" | "choice" | "score", instructions, criteria }`
@@ -118,16 +114,10 @@ system prompt and skills; `agent()` takes none of them. Put the scope outside a
 loop to keep one conversation across iterations. Reusable code takes the steps
 as an argument, typed `Steps`. gtd limits neither a turn's skills nor its reads
 and writes: the environment provides skills, and a validator checks `changes()`.
-To reject a turn, give the step a `validate` that returns errors.
-`@pmelab/gtd/flows` exports `progressErrors(file, changes)` and
-`revertErrors(edited, base)` among its ready-made validators, and
-`check(name, command, report)` runs a command as a `run` step.
-`@pmelab/gtd/workflow-kit` adds larger building blocks (`healthy`, `qualityLap`,
-`review`, …; see its reference, `docs/workflow-kit.md`). A review step passes
-them to `validate:`; core only checks the 🔍 format, and
-`changedRanges(changes)` gives the changed line ranges. `sections`, `threads`
-and `openQuestions` throw outside a replay; `@pmelab/gtd/steering` exports pure
-copies under the same names.
+To reject a turn, give the step a `validate` that returns errors. Core only
+checks the 🔍 format, and `changedRanges(changes)` gives the changed line
+ranges. `sections`, `threads` and `openQuestions` throw outside a replay;
+`@pmelab/gtd/steering` exports pure copies under the same names.
 
 ## Names, commits and history
 

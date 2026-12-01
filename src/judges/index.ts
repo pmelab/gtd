@@ -9,4 +9,3 @@ export type { ClaudeOutcome, JudgeIo } from "./providers/io.js"
 export type { RunJudgeInput } from "./run.js"
 // fallow-ignore-next-line unused-type
 export type { Answerer, Question, Verdict } from "./types.js"
-export { toRequest } from "./providers/jev.js"

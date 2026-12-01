@@ -27,16 +27,17 @@ TypeScript as is):
 
 ```ts
 // workflow.ts
-import { check, read, type RootSteps } from "@pmelab/gtd/flows"
+import { read, type RootSteps } from "@pmelab/gtd/flows"
 
 export const calculator = async ({
   human,
+  run,
   scope,
 }: RootSteps): Promise<void> => {
   await scope({}, async ({ agent }) => {
     await agent("plan", "Write PLAN.md.")
     await agent("build", `Build what PLAN.md says:\n${read("PLAN.md") ?? ""}`)
-    const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
+    const green = (await run("test", "npm test")).exit === 0
     if (!green) await agent("repair", "Make the suite pass.")
   })
   await human("sign-off")

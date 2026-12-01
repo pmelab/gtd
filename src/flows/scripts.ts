@@ -3,7 +3,7 @@
 // them writes to git beyond the working tree.
 
 /** POSIX single-quoting: `value` survives the shell as one word, verbatim. */
-export const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`
+const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`
 
 export interface CheckScriptOptions {
   /** Where a failing run's output goes, removed again by a passing one. */

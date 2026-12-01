@@ -12,15 +12,8 @@ import {
   softResetTo,
   updateRef,
 } from "../emit/index.js"
-import {
-  check,
-  moveScript,
-  read,
-  removeScript,
-  showScript,
-  params as vars,
-  workflow,
-} from "../flows/index.js"
+import { read, params as vars, workflow } from "../flows/index.js"
+import { checkScript, moveScript, removeScript, showScript } from "../flows/internal.js"
 import {
   inTurn,
   runsItsScript,
@@ -271,9 +264,14 @@ describe("testRepo", () => {
     })
   })
 
+  const check = async (run: RootSteps["run"], name: string, command: string): Promise<boolean> => {
+    await run(name, checkScript(command, { report: ".gtd/FEEDBACK.md", stamp: "abc1234" }))
+    return read(".gtd/FEEDBACK.md") === undefined
+  }
+
   describe("canned commands", () => {
-    const checked = async ({ human }: RootSteps): Promise<void> => {
-      const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
+    const checked = async ({ human, run }: RootSteps): Promise<void> => {
+      const green = await check(run, "test", "npm test")
       await human(green ? "sign-off" : "red")
     }
 
@@ -463,8 +461,8 @@ describe("testRepo", () => {
     })
 
     it("fails on a check step without an actor, unless checks run themselves", async () => {
-      const checked = async ({ human }: RootSteps): Promise<void> => {
-        const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
+      const checked = async ({ human, run }: RootSteps): Promise<void> => {
+        const green = await check(run, "test", "npm test")
         await human(green ? "sign-off" : "red")
       }
       const strictRepo = testRepo({ workflow: { default: checked } })

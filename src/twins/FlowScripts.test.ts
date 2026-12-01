@@ -8,7 +8,7 @@ import {
   revertScript,
   showScript,
   writeScript,
-} from "../flows/index.js"
+} from "../flows/internal.js"
 import { gitTiers, type GitTier, type ScriptedCommand } from "./index.js"
 
 // Every case runs through real `sh` and through `applyFlowScript`. A check's

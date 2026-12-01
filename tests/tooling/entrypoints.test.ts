@@ -84,10 +84,4 @@ describe("package entrypoints", () => {
       "src/workspace/",
     ])
   })
-
-  // The check above sees across chunks: an entry built on other units shows them.
-  it("the bundled ./workflow-kit entry shows the units it is built on", () => {
-    expect(unitsOf("workflow-kit")).toContain("src/flows/")
-    expect(unitsOf("workflow-kit").length).toBeGreaterThan(1)
-  })
 })
