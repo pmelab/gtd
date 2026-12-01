@@ -10,7 +10,7 @@ Feature: a repository without a package.json runs its workflows
             import { CUSTOM_ANSWER_EMOJI } from "@pmelab/gtd/steering"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: `write NOTE.md to start a process (${CUSTOM_ANSWER_EMOJI})` })
+        await human("idle", `write NOTE.md to start a process (${CUSTOM_ANSWER_EMOJI})`)
         await agent("working", "develop the note, then sign off")
       })
       """
@@ -56,7 +56,7 @@ Feature: a repository without a package.json runs its workflows
             import { CUSTOM_ANSWER_EMOJI } from "@pmelab/gtd/steering"
 
       export default async ({ human }) => {
-        await human("idle", { message: `nothing to do (${CUSTOM_ANSWER_EMOJI})` })
+        await human("idle", `nothing to do (${CUSTOM_ANSWER_EMOJI})`)
       }
       """
     When I run gtd next with "--json"

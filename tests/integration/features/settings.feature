@@ -18,7 +18,7 @@ Feature: process settings are pinned at process start, environment settings are 
       const env = { checker: "make check" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", "do the work")
         if (params.route === "fast") {
           await agent("fast", `fast lane, check with {{env.checker}}`)
@@ -49,7 +49,7 @@ Feature: process settings are pinned at process start, environment settings are 
       const env = { checker: "make check" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", "do the work")
         if (params.route === "fast") {
           await agent("fast", `fast lane, check with {{env.checker}}`)
@@ -106,7 +106,7 @@ Feature: process settings are pinned at process start, environment settings are 
       const env = { checker: "just check" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", "do the work")
         if (params.route === "fast") {
           await agent("fast", `fast lane, check with {{env.checker}}`)
@@ -143,7 +143,7 @@ Feature: process settings are pinned at process start, environment settings are 
       const env = { checker: "make check" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", "do the work")
         if (params.route === "fast") {
           await agent("fast", `fast lane, check with {{env.checker}}`)
@@ -180,7 +180,7 @@ Feature: process settings are pinned at process start, environment settings are 
       const env = { checker: "make check" }
 
       export default workflow(async ({ human }) => {
-        await human("idle", { message: "check with {{env.nope}}" })
+        await human("idle", "check with {{env.nope}}")
       }, { env })
       """
     When I run gtd next

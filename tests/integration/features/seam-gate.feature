@@ -12,7 +12,7 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       import { judgeDiffShape, seamGate } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         const first = await judgeDiffShape("shape", {
           changes: [
             { path: "z/new.ts", status: "added", before: undefined, after: "z" },
@@ -76,7 +76,7 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       import { judgeDiffShape, seamGate } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         const shape = await judgeDiffShape("shape", {
           changes: [{ path: "vendor/big.bin", status: "modified", before: undefined, after: "x" }],
           allow: [],
@@ -211,8 +211,8 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
-        await human("phase#1 review", { message: "sign off", approve: true })
+        await human("idle", "write NOTE.md to start a process")
+        await human("phase#1 review", "sign off", { approve: true })
         await agent("after", "carry on")
       })
       """

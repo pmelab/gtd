@@ -12,7 +12,7 @@ Feature: gtd start — start a workflow by name
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "Build it.")
       })
 
@@ -145,7 +145,7 @@ Feature: gtd start — start a workflow by name
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     When I run gtd with args "start"
@@ -159,7 +159,7 @@ Feature: gtd start — start a workflow by name
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
 
       export const hotfix = workflow(

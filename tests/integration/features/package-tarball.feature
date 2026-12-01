@@ -86,18 +86,18 @@ Feature: the packed package — gtd installed from its own tarball
             import { schema } from "./schema"
 
       export default async ({ human }) => {
-        await human("idle", { message: `wire schema ${await schema()}` })
+        await human("idle", `wire schema ${await schema()}`)
       }
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "wire schema 5"
+    And stdout contains "wire schema 6"
 
   Scenario: the installed gtd refuses a history in an unsupported Gtd-Format
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("review", "review it")
       })
       """

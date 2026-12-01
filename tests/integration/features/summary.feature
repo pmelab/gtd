@@ -28,9 +28,9 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
         ].join("\n")
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
-        await human("gate", { message: "confirm before finishing" })
+        await human("gate", "confirm before finishing")
         await agent("finishing", "write DONE.md")
         if (!changes({ paths: "DONE.md" }).some((c) => c.status !== "deleted")) {
           refuse("finishing must write DONE.md")
@@ -97,7 +97,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
       const summary = (it) => `Closing message for ${it.entryCommit}..${it.processTip}.`
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       }), { summary })
       """
@@ -136,7 +136,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
       const summary = (it) => `Closing message for ${it.entryCommit}.`
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       }), { summary })
       """
@@ -151,7 +151,7 @@ Feature: gtd summary — prints the closing-message prompt, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """

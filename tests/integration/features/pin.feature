@@ -19,7 +19,7 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
 
@@ -122,7 +122,7 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
         await agent("checking", "check it")
       })
@@ -166,7 +166,7 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("pin", "pin it")
         await agent("unpin", "unpin it")
       })

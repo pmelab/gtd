@@ -17,20 +17,18 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       import { changes, head, refuse, start } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         let base = start()
         for (;;) {
           await agent("building", "build it", { base })
-          await human("awaiting-review", {
+          await human("awaiting-review", "leave FEEDBACK.md for changes, or touch SIGNOFF.md to sign off", {
             label: "Awaiting your review",
-            message: "leave FEEDBACK.md for changes, or touch SIGNOFF.md to sign off",
             base,
           })
           base = head()
-          await human("deciding", {
+          await human("deciding", "sign off (clean tree) or send back for changes", {
             base,
             acceptClean: true,
-            message: "sign off (clean tree) or send back for changes",
           })
           if (changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) continue
           if (changes().length === 0) return
@@ -142,7 +140,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """
@@ -162,12 +160,12 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       const base = (workflow, vars) => (workflow === "review" ? vars.reviewBase : undefined)
 
       export default workflow(async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
       }, { params: defaults, base })
 
       export const review = workflow(async function review({ human, scope }) { return scope({}, async ({ agent }) => {
         await agent("reviewing", "review the branch into REVIEW.md")
-        await human("await-review", { message: "read REVIEW.md" })
+        await human("await-review", "read REVIEW.md")
       }) }, { params: defaults, base })
       """
     And I mark the current commit as "boundary"
@@ -209,7 +207,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """
@@ -233,7 +231,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """

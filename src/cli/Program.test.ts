@@ -59,7 +59,7 @@ const seed = (source: string, extra: Record<string, string> = {}): InMemRepo => 
 
 const IDLE_THEN_WORKING = `
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
+  await human("idle", "write NOTE.md to start a process")
   await agent("working", "do the work described in NOTE.md")
 })
 `
@@ -77,7 +77,7 @@ describe("gtd start <name> — a custom workflow's named workflow", () => {
   const WORKFLOW = `import { workflow } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
   await agent("working", "go")
 })
 
@@ -204,12 +204,12 @@ describe("gtd start <name> — a workflow that fixes its diff base", () => {
   const WORKFLOW = `import { workflow } from "@pmelab/gtd/flows"
 
 export default async ({ human }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
 }
 
 export const review = workflow(
   async ({ human }) => {
-    await human("checking", { message: "check" })
+    await human("checking", "check")
   },
   { params: { reviewBase: "" }, base: (_workflow, vars) => vars.reviewBase },
 )
@@ -241,7 +241,7 @@ describe("config loading", () => {
 describe("gtd next --json — label emission", () => {
   const workflowWith = (options: string): string => `
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
+  await human("idle", "write NOTE.md to start a process")
   await agent("working", "do the work described in NOTE.md"${options})
 })
 `
@@ -251,8 +251,8 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   it("gtd next shows the step's declared label as a plain-text Label: line at a non-prompt rest", async () => {
     const repo = seed(`
 export default async ({ human }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
-  await human("reviewing", { label: "planning", message: "check the note" })
+  await human("idle", "write NOTE.md to start a process")
+  await human("reviewing", "check the note", { label: "planning" })
 }
 `)
     await landTurn(repo, { "NOTE.md": "a note\n" })
@@ -315,7 +315,7 @@ describe("gtd next --json — log path emission", () => {
 describe("gtd next --json — memory key emission", () => {
   const CHECKING = `
 export default async ({ human, run }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
+  await human("idle", "write NOTE.md to start a process")
   await run("checking", "echo hi")
 }
 `
@@ -324,7 +324,7 @@ export default async ({ human, run }) => {
   // agent's scope-run is never broken by a new process.
   const PROMPT_THEN_CHECK = `
 export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
+  await human("idle", "write NOTE.md to start a process")
   for (;;) {
     await agent("working", "do the work described in NOTE.md")
     await run("check", "echo hi")
@@ -418,7 +418,7 @@ const work = async ({ run, scope }) => scope({}, async ({ agent }) => {
 })
 
 export default async (steps) => {
-  await steps.human("idle", { message: "write NOTE.md to start a process" })
+  await steps.human("idle", "write NOTE.md to start a process")
   await work(steps)
 }
 
@@ -521,9 +521,9 @@ describe("gtd next --json — capture/message kinds at a human gate", () => {
 describe("gtd next — exit code is uniformly 0 across every rest shape", () => {
   const WORKFLOW = `
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
+  await human("idle", "write NOTE.md to start a process")
   await agent("working", "do the work described in NOTE.md")
-  await human("waiting", { message: "confirm before continuing" })
+  await human("waiting", "confirm before continuing")
 })
 `
 
@@ -721,10 +721,10 @@ describe("gtd next — Next: preview of where landing the pending turn would go"
   const WORKFLOW = `import { changes, refuse } from "@pmelab/gtd/flows"
 
 export default async ({ human }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
-  await human("working", { message: "do the work described in NOTE.md" })
+  await human("idle", "write NOTE.md to start a process")
+  await human("working", "do the work described in NOTE.md")
   if (changes({ paths: "PLAN.md" }).some((c) => c.status === "added")) {
-    await human("accepted", { message: "plan accepted" })
+    await human("accepted", "plan accepted")
   } else if (!changes({ paths: "REVIEW.md" }).some((c) => c.status === "modified")) {
     refuse("expected a new PLAN.md or an edited REVIEW.md")
   }
@@ -784,7 +784,7 @@ describe("gtd land — the settled signal (exit code, script content, and the --
   const SETTLED_WORKFLOW = `import { changes } from "@pmelab/gtd/flows"
 
 export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
   await agent("working", "go")
   do {
     await run("checking", "run-checks")
@@ -795,7 +795,7 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
   // `checking` runs once, so a clean run finishes the flow.
   const REENTRY_WORKFLOW = `
 export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
   await agent("working", "go")
   await run("checking", "run-checks")
 })
@@ -951,10 +951,10 @@ describe("gtd land — exit code does not name the post-land rest's owner", () =
   const WORKFLOW = `import { changes, refuse } from "@pmelab/gtd/flows"
 
 export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "write NOTE.md to start a process" })
+  await human("idle", "write NOTE.md to start a process")
   await agent("working", "do the work described in NOTE.md")
   if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) {
-    await human("waiting", { message: "confirm before continuing" })
+    await human("waiting", "confirm before continuing")
   } else {
     await run("checking", "run-checks")
     refuse("checking accepts no turn")
@@ -1018,9 +1018,9 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
 describe("gtd land — a steering file lands in its canonical form", () => {
   const NOTES_WORKFLOW = `
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
   await agent("drafting", "write the notes", { file: ".gtd/NOTES.md" })
-  await human("done", { message: "read the notes", file: ".gtd/NOTES.md" })
+  await human("done", "read the notes", { file: ".gtd/NOTES.md" })
 })
 `
 
@@ -1142,9 +1142,9 @@ describe("gtd summary", () => {
 
 export default workflow(
   async ({ human, scope }) => scope({}, async ({ agent }) => {
-    await human("idle", { message: "hi" })
+    await human("idle", "hi")
     await agent("working", "go")
-    await human("reviewing", { message: "check it" })
+    await human("reviewing", "check it")
     await agent("polishing", "polish")
   }),
   {
@@ -1214,12 +1214,12 @@ describe("gtd base — prints the review anchor hash", () => {
   const BASE_WORKFLOW = `import { changes, head, start } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
   let base = start()
   for (;;) {
     await agent("working", "go", { base })
     base = head()
-    await human("deciding", { message: "decide", base, acceptClean: true })
+    await human("deciding", "decide", { base, acceptClean: true })
     if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) return
   }
 })
@@ -1457,7 +1457,7 @@ export default workflow(
   const seededRepoWithoutJudge = (): InMemRepo => seed(IDLE_THEN_WORKING)
 
   const seededLandingRepo = (): InMemRepo =>
-    seed(judgeWorkflow('{ note: "idle" }', 'human("landed", { message: "done" })'))
+    seed(judgeWorkflow('{ note: "idle" }', 'human("landed", "done")'))
 
   it("gtd judge prints the judge document verbatim, plus exactly one trailing newline", async () => {
     const repo = seededRepo()
@@ -1586,7 +1586,7 @@ export default workflow(
     seed(
       judgeWorkflow(
         '{ big: read(".gtd/BIG.md") ?? "" }',
-        'human("landed", { message: "done" })',
+        'human("landed", "done")',
         `{ judgeBudgetBytes: "${judgeBudgetBytes}" }`,
       ),
       { ".gtd/BIG.md": bigContent },

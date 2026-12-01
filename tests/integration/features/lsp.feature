@@ -38,7 +38,7 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
       })
       """
@@ -70,7 +70,7 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
       })
       """
@@ -99,7 +99,7 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
       })
       """
@@ -128,12 +128,12 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
       const defaults = { planFile: "PLAN.md" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "develop the plan", { file: `.gtd/${params.planFile}` })
       }), { params: defaults })
 
       export const reviewCheck = workflow(async ({ human }) => {
-        await human("review-check", { file: `.gtd/${params.planFile}`, message: "reviewing" })
+        await human("review-check", "reviewing", { file: `.gtd/${params.planFile}` })
       }, { params: defaults })
       """
     And I run gtd with args "start reviewCheck --param planFile=OTHER.md"
@@ -151,7 +151,7 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("reviewing", "review it", { file: ".gtd/REVIEW.md" })
       })
       """
@@ -192,7 +192,7 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
       })
       """
@@ -231,7 +231,7 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", "develop the plan", { file: ".gtd/PLAN.md" })
       })
       """

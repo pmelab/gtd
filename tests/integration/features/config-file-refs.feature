@@ -16,7 +16,7 @@ Feature: gtd.config.ts reads a sibling prompt file at load time
       const prompt = readFileSync(new URL("./prompt.md", import.meta.url), "utf8")
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("working", prompt)
       })
       """
@@ -46,7 +46,7 @@ Feature: gtd.config.ts reads a sibling prompt file at load time
       const message = readFileSync(new URL("./missing-message.md", import.meta.url), "utf8")
 
       export default async ({ human }) => {
-        await human("idle", { message })
+        await human("idle", message)
       }
       """
     And "gtd.config.ts" is staged

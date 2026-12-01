@@ -66,7 +66,7 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         workflow === "review" ? (vars.reviewBase ?? "") : undefined
 
       export default workflow(async ({ human, run, scope }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
       }, { params: defaults, base })
@@ -126,7 +126,7 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         workflow === "review" ? (vars.reviewBase ?? "") : undefined
 
       export default workflow(async ({ human, run, scope }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
       }, { params: defaults, base })

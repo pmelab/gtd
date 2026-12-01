@@ -823,13 +823,12 @@ const shipDef = (common: StepCommon, request: RequestOf<"commit">): StepDef => (
 })
 
 const judgeDef = (common: StepCommon, request: RequestOf<"judge">, step: ReachedStep): StepDef => {
-  const message = request.options.message ?? DEFAULT_JUDGE_MESSAGE
+  const message = DEFAULT_JUDGE_MESSAGE
   return {
     ...common,
     kind: "message",
     content: step.truncated ? `${message}\n\n${TRUNCATION_NOTICE}` : message,
     ...optional("judge", judgeDocument(step)),
-    ...optional("judgeFile", request.options.judgeFile),
   }
 }
 
@@ -854,7 +853,7 @@ const messageDef = (
 ): StepDef => ({
   ...common,
   kind: "message",
-  content: request.options.message ?? request.options.label ?? step.name,
+  content: request.message ?? request.options.label ?? step.name,
   ...optional("acceptClean", request.options.approve === true || request.options.acceptClean),
   ...optional("approve", request.options.approve),
 })
@@ -923,7 +922,6 @@ export interface RestHints {
   readonly label?: string
   readonly file?: string
   readonly judge?: string
-  readonly judgeFile?: string
   readonly signal?: NonNullable<StepDef["signal"]>
   readonly system?: string
   readonly skills?: readonly string[]
@@ -934,7 +932,6 @@ const hintsOf = (def: StepDef): RestHints => ({
   ...optional("label", def.label),
   ...optional("file", def.file),
   ...optional("judge", def.judge),
-  ...optional("judgeFile", def.judgeFile),
   ...optional("signal", def.signal),
   ...optional("system", def.system),
   ...optional("skills", def.skills),
@@ -2034,6 +2031,8 @@ export interface HistoryStep {
   readonly actor: string
   readonly from: StateName | undefined
   readonly to: StateName
+  /** The label declared on the step this commit completed, when it declares one. */
+  readonly label?: string
   readonly verdicts: readonly JudgeVerdict[]
   readonly approval?: ApprovalEntry
   /** The commit this commit step put on the user's branch; no `subject` when that commit is gone. */
@@ -2115,8 +2114,9 @@ const shippedOf = (
     return Option.isSome(subject) ? { hash: ship, subject: subject.value } : { hash: ship }
   })
 
-const historySteps = (git: GitOperations, run: ProcessRun) =>
+const historySteps = (git: GitOperations, run: ProcessRun, reached: readonly ReachedStep[]) =>
   Effect.gen(function* () {
+    const labels = new Map(reached.map((r) => [r.name, r.request.options.label]))
     const messages = new Map(run.episode.commits.map((c) => [c.hash, c.message]))
     const steps: HistoryStep[] = []
     for (const entry of run.trace) {
@@ -2127,6 +2127,7 @@ const historySteps = (git: GitOperations, run: ProcessRun) =>
         actor: entry.actor,
         from: message.parsed?.from,
         to: entry.state,
+        ...optional("label", labels.get(message.parsed?.from ?? "")),
         verdicts: message.judge,
         ...optional("approval", approvalEntryOf(entry.hash, message)[0]),
         ...optional("committed", yield* shippedOf(git, entry.hash, message)),
@@ -2158,7 +2159,7 @@ export const historyTrail = (tip: string): Effect.Effect<HistoryTrail, Error, Re
     })
     return {
       tip: hash,
-      steps: yield* historySteps(git, run),
+      steps: yield* historySteps(git, run, outcome.trace),
       ended: outcome.via,
       version: { recorded, running: GTD_VERSION },
       ...(versionWarning !== undefined ? { versionWarning } : {}),

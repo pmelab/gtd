@@ -1164,7 +1164,7 @@ export const side = workflow(
 
 const IDLE_CONFIG = `
 export default async ({ human }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
 }
 `
 

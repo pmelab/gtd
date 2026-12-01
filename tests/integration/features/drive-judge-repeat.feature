@@ -10,17 +10,16 @@ Feature: gtd drive asks the judge each time a process reaches a judge state
       import { workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async ({ human, judge }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         for (;;) {
           const { answers } = await judge("check", {
             questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
             evidence: { note: "n" },
-            message: "the judge decides",
           })
           if (answers.ready?.answer === "yes") break
-          await human("handoff", { file: ".gtd/HANDOFF.md", message: "add what is missing" })
+          await human("handoff", "add what is missing", { file: ".gtd/HANDOFF.md" })
         }
-        await human("done", { message: "finished", acceptClean: true })
+        await human("done", "finished", { acceptClean: true })
       })
       """
     And the drive file ".gtd/NEXT.md" holds:

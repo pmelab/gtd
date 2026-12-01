@@ -18,4 +18,5 @@ export {
   snapshotFromRest,
   summaryFor,
   historyTrail,
+  type HistoryStep,
 } from "./Edge.js"

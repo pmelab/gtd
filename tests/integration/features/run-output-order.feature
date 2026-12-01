@@ -8,7 +8,7 @@ Feature: a run step's output keeps stdout and stderr in order
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         const result = await run("shipping", "echo out1; echo err1 >&2; echo out2; exit 2")
         await scope({}, ({ agent }) => agent("after", `[${result.output}]`))
       }

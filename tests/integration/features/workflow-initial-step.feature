@@ -15,7 +15,7 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write a change to start a process" })
+        await human("idle", "write a change to start a process")
         await agent("working", "develop the change")
       })
       """
@@ -28,7 +28,7 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write a change to start a process" })
+        await human("idle", "write a change to start a process")
         await agent("working", "develop the change")
       })
       """
@@ -45,7 +45,7 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("frobnicate", { message: "write NOTE.md to start" })
+        await human("frobnicate", "write NOTE.md to start")
         await agent("planning", "plan it")
       })
       """
@@ -58,7 +58,7 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     And "gtd.config.ts" is modified to:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("planning", "plan it")
       })
       """
@@ -72,7 +72,7 @@ Feature: Initial step — every unrecognized HEAD lands at the initial state
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write a change to start a process" })
+        await human("idle", "write a change to start a process")
         await agent("working", "develop the change")
       })
       """

@@ -12,9 +12,9 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("plan", "write the plan", { file: ".gtd/PLAN.md", widgets: ["single-select"] })
-        await human("answer", { message: "answer the plan", file: ".gtd/PLAN.md" })
+        await human("answer", "answer the plan", { file: ".gtd/PLAN.md" })
         await human("done", "finished")
       })
       """

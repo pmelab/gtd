@@ -13,5 +13,5 @@ Feature: the run-gtd skill's worked example — doc-tested
     And the bash block under "## Worked example" in ".claude/skills/run-gtd/SKILL.md"
     When I run the pasted script
     Then it succeeds
-    And stdout contains "Awaiting your product answers"
+    And stdout contains "design.gate.answer"
     And stdout contains "design.gate.answer → design.triage"

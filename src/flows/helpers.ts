@@ -215,8 +215,6 @@ export const judgeDiffShape = async (
       ),
       strayContent: strayContent(strayChanges),
     },
-    message:
-      "Judging the diff shape: answer it with `gtd judge answer`, or land with a clean tree (which takes refactor-first).",
     label: "Judging the diff shape",
   })
   const answer = judgment.answers.shape
@@ -255,5 +253,5 @@ const seamReport = (shape: DiffShapeResult): string => {
  */
 export const seamGate = async (name: string, shape: DiffShapeResult): Promise<void> => {
   if (shape.choice !== "refactor-first") return
-  await human(name, { message: seamReport(shape), approve: true })
+  await human(name, seamReport(shape), { approve: true })
 }

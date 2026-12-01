@@ -9,7 +9,7 @@ Feature: a run's log leaves the tree at the next landing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await run("shipping", "ship-it")
       }
       """

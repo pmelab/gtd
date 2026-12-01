@@ -24,14 +24,13 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { doc: read("BIG.md") ?? "" },
-          message: "hi",
         })
-        await human("done", { message: "chore: done" })
+        await human("done", "chore: done")
       }, { params: defaults })
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "hi"
+    And stdout contains "A judgment is pending"
     And stdout contains "some evidence above was truncated to fit the judge's payload budget"
 
   @inmem
@@ -51,14 +50,13 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { doc: read("SMALL.md") ?? "" },
-          message: "hi",
         })
-        await human("done", { message: "chore: done" })
+        await human("done", "chore: done")
       }, { params: defaults })
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "hi"
+    And stdout contains "A judgment is pending"
     And stdout does not contain "truncated"
 
   @inmem
@@ -83,10 +81,9 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
         const { truncated } = await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { big: read("BIG.md") ?? "", small: read("SMALL.md") ?? "" },
-          message: "hi",
         })
-        if (truncated.join(",") === "big") await human("big-cut", { message: "only big was cut" })
-        else await human("other", { message: truncated.join(",") })
+        if (truncated.join(",") === "big") await human("big-cut", "only big was cut")
+        else await human("other", truncated.join(","))
       }, { params: defaults })
       """
     When I run gtd land

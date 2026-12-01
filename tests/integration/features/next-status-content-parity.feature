@@ -21,7 +21,7 @@ Feature: gtd next's three encodings (plain, --json, --json=<path>) describe the 
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
         await run("checking", "echo hi")
       })

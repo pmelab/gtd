@@ -16,7 +16,7 @@ Feature: Derived sessions — session.id is UUIDv5(memory key), never stored
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         for (;;) {
           await agent("working", "do the work")
           if (changes({ paths: "CHECKFILE.md" }).some((c) => c.status !== "deleted")) {

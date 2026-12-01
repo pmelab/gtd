@@ -46,7 +46,6 @@ export interface BeatStatus {
   readonly cost: number
   readonly costByModel: readonly ModelCost[]
   readonly judge: string | undefined
-  readonly judgeFile: string | undefined
   readonly signal: SignalWait | undefined
   readonly approvals: readonly ApprovalEntry[]
   /** The workflow's environment variables with their config defaults — names a driver resolves, never host values. */
@@ -92,7 +91,6 @@ export const statusOf = (input: {
     cost,
     costByModel,
     judge: rendered.judge,
-    judgeFile: rendered.judgeFile,
     signal: rendered.signal,
     approvals,
     env: input.env !== undefined && Object.keys(input.env).length > 0 ? input.env : undefined,

@@ -11,7 +11,7 @@ Feature: "--param" pins parameters only
       const env = { checker: "make check" }
 
       export default workflow(async ({ human }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
       }, { params: defaults, env })
 
       export const working = workflow(async ({ scope }) => scope({}, async ({ agent }) => {

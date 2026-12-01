@@ -8,7 +8,7 @@ import { GtdUsageError } from "../platform/index.js"
 const WORKFLOW = `import { workflow } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
   await agent("work", "work-prompt")
 })
 

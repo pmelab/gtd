@@ -24,7 +24,7 @@ const config = (imports: string): string =>
     'import { workflow } from "@pmelab/gtd/flows"',
     imports,
     "export default async ({ human, scope }) => scope({}, async ({ agent }) => {",
-    '  await human("idle", { message: "go" })',
+    '  await human("idle", "go")',
     '  await agent("working", brief)',
     "})",
     "export const named = workflow(async ({ scope }) => scope({}, async ({ agent }) => {",

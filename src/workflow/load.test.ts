@@ -67,7 +67,7 @@ const BASE_CONFIG = `import { workflow } from "@pmelab/gtd/flows"
 const defaults = { qualityReviews: "" }
 const env = { testCommand: "npm test" }
 export default workflow(async ({ human }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
 }, { params: defaults, env })
 
 `
@@ -452,7 +452,7 @@ describe("ConfigService", () => {
     ],
     [
       "a read only in the message",
-      `await human("x", { message: \`m \${vars.route}\` })`,
+      `await human("x", \`m \${vars.route}\`)`,
       'reads the process setting "route"',
     ],
   ])("refuses a first step that depends on a setting: %s", async (_name, body, expected) => {
@@ -512,7 +512,7 @@ describe("ConfigService", () => {
       [
         `import { read } from "@pmelab/gtd/flows"`,
         `export default async ({ human }) => {`,
-        `  await human("idle", { message: read("NOTE.md") ?? "" })`,
+        `  await human("idle", read("NOTE.md") ?? "")`,
         `}`,
         ``,
       ].join("\n"),

@@ -315,10 +315,10 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     "correction",
     "widgets",
   ]),
-  human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve"]),
+  human: new Set([...STEERING_OPTIONS, "acceptClean", "approve"]),
   run: new Set(["label", "base", "noHooks"]),
   commit: new Set(["label", "base"]),
-  judge: new Set(["label", "base", "message", "judgeFile", "noHooks"]),
+  judge: new Set(["label", "base", "noHooks"]),
   wait: new Set(["label", "base", "kinds", "timeout", "noHooks"]),
 }
 

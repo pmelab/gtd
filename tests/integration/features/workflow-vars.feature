@@ -23,7 +23,7 @@ Feature: "--param" persistence across a whole process, pinned against the enviro
       })
 
       export default workflow(async (steps) => {
-        await steps.human("idle", { message: "start" })
+        await steps.human("idle", "start")
         await work(steps)
       }, { params: defaults })
 

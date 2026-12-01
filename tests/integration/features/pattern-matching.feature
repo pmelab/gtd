@@ -18,13 +18,13 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
-          await human("added", { message: "added" })
+          await human("added", "added")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "modified"))
-          await human("modified", { message: "modified" })
+          await human("modified", "modified")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "deleted"))
-          await human("deleted", { message: "deleted" })
+          await human("deleted", "deleted")
         else
           refuse(
             "gtd land: no declared pattern matches — declared patterns: A NOTE.md, M NOTE.md, D NOTE.md",
@@ -46,13 +46,13 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
-          await human("added", { message: "added" })
+          await human("added", "added")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "modified"))
-          await human("modified", { message: "modified" })
+          await human("modified", "modified")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "deleted"))
-          await human("deleted", { message: "deleted" })
+          await human("deleted", "deleted")
         else
           refuse(
             "gtd land: no declared pattern matches — declared patterns: A NOTE.md, M NOTE.md, D NOTE.md",
@@ -78,13 +78,13 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
-          await human("added", { message: "added" })
+          await human("added", "added")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "modified"))
-          await human("modified", { message: "modified" })
+          await human("modified", "modified")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "deleted"))
-          await human("deleted", { message: "deleted" })
+          await human("deleted", "deleted")
         else
           refuse(
             "gtd land: no declared pattern matches — declared patterns: A NOTE.md, M NOTE.md, D NOTE.md",
@@ -107,11 +107,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         if (changes({ paths: "NOTE.md" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * NOTE.md")
         }
-        await human("any-change", { message: "matched" })
+        await human("any-change", "matched")
       }
       """
     And a file "NOTE.md" with:
@@ -129,11 +129,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         if (changes({ paths: ".gtd/*" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * .gtd/*")
         }
-        await human("shallow", { message: "matched" })
+        await human("shallow", "matched")
       }
       """
     And a file ".gtd/sub/DEEP.md" with:
@@ -152,11 +152,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         if (changes({ paths: ".gtd/**" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * .gtd/**")
         }
-        await human("deep", { message: "matched" })
+        await human("deep", "matched")
       }
       """
     And a file ".gtd/sub/DEEP.md" with:
@@ -174,10 +174,10 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes, refuse } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
-        if (changes({ paths: "NOTE.md" }).length > 0) await human("first-match", { message: "matched first" })
+        await human("start", "go")
+        if (changes({ paths: "NOTE.md" }).length > 0) await human("first-match", "matched first")
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
-          await human("second-match", { message: "matched second" })
+          await human("second-match", "matched second")
         else refuse("gtd land: no declared pattern matches — declared patterns: * NOTE.md, A NOTE.md")
       }
       """
@@ -197,8 +197,8 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
 
       export default async ({ human }) => {
         // acceptClean: a landing that changes nothing completes the gate.
-        await human("start", { message: "go", acceptClean: true })
-        if (changes().length === 0) await human("settled", { message: "clean" })
+        await human("start", "go", { acceptClean: true })
+        if (changes().length === 0) await human("settled", "clean")
       }
       """
     When I run gtd land
@@ -211,7 +211,7 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         // No acceptClean: a clean landing leaves the gate waiting for a change.
-        await human("start", { message: "go" })
+        await human("start", "go")
         await agent("working", "...")
       })
       """
@@ -231,11 +231,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         const note = changes().get("NOTE.md")
         if (note?.before?.includes("draft") && note.after?.includes("final"))
-          await human("promoted", { message: "promoted" })
-        else await human("other", { message: "other" })
+          await human("promoted", "promoted")
+        else await human("other", "other")
       }
       """
     And "NOTE.md" is modified to:

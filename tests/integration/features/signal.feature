@@ -10,7 +10,7 @@ Feature: signals — a wait step rests until news arrives, then the process cont
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope, wait }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
         const signal = await wait("pr", { kinds: ["review", "merged"] })
         if (signal.kind === "review") await agent("fixing", "address the review")
