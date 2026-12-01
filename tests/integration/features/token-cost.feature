@@ -1,14 +1,13 @@
 @inmem
-Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost, rendered by gtd summary
+Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost, shown by gtd next
 
   A loop driver knows how many tokens the invocation it just drove cost, and on
   which model. `gtd land --cost=<n> [--model=<name>]` records both as a
   `Gtd-Cost: <n> <model>` trailer on the turn commit (persisted in the git log,
   one per turn, subject line untouched). Every such entry across the current
-  process is collected; a workflow's `summary` option renders the
-  whole-process total via `processCost` and the per-model breakdown via
-  `processCostByModel` — the complete cost of the feature,
-  itemized by model, since tokens alone don't tell you the price. `gtd next`
+  process is collected; the
+  whole-process total and the per-model breakdown — the complete cost of the
+  feature, itemized by model, since tokens alone don't tell you the price. `gtd next`
   shows the running total (and per-model breakdown) mid-process — via its
   `--json` `cost`/`costByModel` fields when the resting state is a bare
   `prompt` (whose plain output carries no header at all).
@@ -127,51 +126,6 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And stdout contains "\"state\":\"building\""
     And stdout does not contain "\"cost\""
 
-  Scenario: gtd summary renders it.processCost — the whole-process total, after an ordinary sign-off commit into idle
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { workflow } from "@pmelab/gtd/flows"
-
-      const summary = (it) => `feat: ship it\n\nTotal token cost: ${it.processCost}`
-
-      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
-        await agent("building", "build it")
-        await agent("finishing", "write DONE.md")
-      }), { summary })
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    And gtd lands "gtd(human): idle → building"
-    And I run the pin beat
-    And a file "src/a.ts" with:
-      """
-      export const a = 1
-      """
-    When I run gtd land with "--cost=100"
-    Then it succeeds
-    And the last commit subject is "gtd(agent): building → finishing"
-    And the last commit body contains "Gtd-Cost: 100"
-    Given a file "DONE.md" with:
-      """
-      shipped
-      """
-    When I run gtd land with "--cost=250"
-    Then it succeeds
-    And the last commit subject is "gtd(agent): finishing → gtd:unpin"
-    And the last commit body contains "Gtd-Cost: 250"
-    When I run the unpin beat
-    And I run gtd next with "--json"
-    Then it succeeds
-    And stdout contains "\"idle\":true"
-    When I run gtd with args "summary"
-    Then it succeeds
-    And stdout contains "feat: ship it"
-    And stdout contains "Total token cost: 350"
-
   Scenario: --cost is rejected on a non-land command
     Given a test project
     When I run gtd next with "--cost=5"
@@ -278,56 +232,6 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And stdout contains "\"cost\":350"
     And stdout contains "\"model\":\"opus\",\"cost\":250"
     And stdout contains "\"model\":\"haiku\",\"cost\":100"
-
-  Scenario: gtd summary itemizes it.processCostByModel across the whole process
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { workflow } from "@pmelab/gtd/flows"
-
-      const summary = (it) =>
-        [
-          "feat: ship it",
-          "",
-          `Total token cost: ${it.processCost}`,
-          ...it.processCostByModel.map((m) => `- ${m.model}: ${m.cost}`),
-        ].join("\n")
-
-      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
-        await agent("building", "build it")
-        await agent("finishing", "write DONE.md")
-      }), { summary })
-      """
-    And a file "NOTE.md" with:
-      """
-      a note
-      """
-    And gtd lands "gtd(human): idle → building"
-    And I run the pin beat
-    And a file "src/a.ts" with:
-      """
-      export const a = 1
-      """
-    When I run gtd land with "--cost=100" and "--model=haiku"
-    Then it succeeds
-    And the last commit subject is "gtd(agent): building → finishing"
-    And the last commit body contains "Gtd-Cost: 100 haiku"
-    Given a file "DONE.md" with:
-      """
-      shipped
-      """
-    When I run gtd land with "--cost=250" and "--model=opus"
-    Then it succeeds
-    And the last commit subject is "gtd(agent): finishing → gtd:unpin"
-    And the last commit body contains "Gtd-Cost: 250 opus"
-    When I run the unpin beat
-    When I run gtd with args "summary"
-    Then it succeeds
-    And stdout contains "feat: ship it"
-    And stdout contains "Total token cost: 350"
-    And stdout contains "- opus: 250"
-    And stdout contains "- haiku: 100"
 
   Scenario: --model is rejected on a non-land command
     Given a test project

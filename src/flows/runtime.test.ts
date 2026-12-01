@@ -221,13 +221,11 @@ describe("workflow()", () => {
   it("re-wraps a marked flow with the options it is given, the old ones not inherited", () => {
     const library = workflow(async () => {}, {
       params: { a: "1" },
-      summary: () => "s",
     })
     const mine = workflow(library, { env: { b: "2" } })
     expect(markedOptions(mine)).toEqual({ env: { b: "2" } })
     expect(markedOptions(library)).toEqual({
       params: { a: "1" },
-      summary: expect.any(Function),
     })
   })
 
@@ -236,7 +234,6 @@ describe("workflow()", () => {
       params: { a: "1" },
       env: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
-      summary: () => "s",
     })
     // @ts-expect-error -- the flow is the first argument
     void (() => workflow(async () => {}, { flow: async () => {} }))

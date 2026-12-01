@@ -4,7 +4,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
   the `base` the resting step names, or the process's diff base when it
   names none. It exists so an external
   tool (a diff, a PR tool, another agent) can be pointed at the range under
-  review; gtd never reads the result back. Shaped exactly like `summary`:
+  review; gtd never reads the result back. Shaped like `next`:
   one `Rest` resolved, nothing written. It refuses (exit 1) when no process
   is underway — the only case where the hash would name a range that
   corresponds to no review.

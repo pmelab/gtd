@@ -20,7 +20,6 @@ Start and stop:
   repin                     Pin the process to the live gtd and workflow
 
 Inspect:
-  summary                   Print the prompt for the closing message
   base                      Print the commit a review diff starts from
   strays <range> [glob...]  List changed files outside the globs
   history list              List finished processes
@@ -122,12 +121,12 @@ not stdout: stdout stays byte-empty on every failure, a usage error included
 (see [Error envelope](#error-envelope) below). Any other, truly unknown
 subcommand is likewise a usage error exiting 2 without touching the repository;
 its message names the nearest command when it looks like a typo of one. The
-state commands (`land`, `start`, `abandon`, `restore`, `repin`, `next`,
-`summary`, `judge`, `judge answer`, `history list`, `history show`,
-`history fetch`) must run from the **repository root** — gtd derives the
-workflow, pending changes, and process history relative to cwd, so they refuse
-with a clear error from a subdirectory; `lsp`, `check` and `strays` are
-standalone and run from anywhere (see each command's own help entry).
+state commands (`land`, `start`, `abandon`, `restore`, `repin`, `next`, `judge`,
+`judge answer`, `history list`, `history show`, `history fetch`) must run from
+the **repository root** — gtd derives the workflow, pending changes, and process
+history relative to cwd, so they refuse with a clear error from a subdirectory;
+`lsp`, `check` and `strays` are standalone and run from anywhere (see each
+command's own help entry).
 
 Each long option is valid only on the commands whose help lists it; any other
 `--` option (including a typo like `--jsn`) is rejected with a usage error
@@ -209,8 +208,8 @@ Every JSON document gtd prints carries a top-level integer `schema`, currently
 the string a beat carries in `judge`). The commands that write — `gtd start`,
 `gtd abandon`, `gtd restore`, `gtd repin` and `gtd history fetch` — make their
 git write themselves and, with `--json`, print `{ schema, outcome }`. Bare
-`gtd start --json` is a bare array and carries none. `gtd summary`, `gtd base`
-and `gtd check` take no `--json`.
+`gtd start --json` is a bare array and carries none. `gtd base` and `gtd check`
+take no `--json`.
 
 - `schema` is bumped only when a field is removed or renamed.
 - Adding a field never bumps it: a reader ignores keys it does not know.
@@ -474,24 +473,6 @@ continue at the default workflow's first step.
 
 Options:
   --json[=<path>]     Print { schema, outcome }: what the command did
-  -v, --verbose       Narrate on stderr what gtd resolved
-```
-
-### `gtd summary`
-
-```
-Usage: gtd summary
-
-Print the prompt for an agent to write the closing message of the process HEAD
-closes or sits inside (back on a user branch, the one its gtd/ branch closes):
-its first commit, each commit a person made, the diff range to read, and its
-cost. Writes nothing — what to do with the answer (a squash message, a PR body)
-is the driver's call.
-
-Refuses when the workflow declares no summary template, or when the process has
-no commits.
-
-Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 

@@ -99,7 +99,6 @@ Feature: Command surface — bare gtd, unknown subcommands, --help, --version
       | args                     |
       | lsp --json               |
       | check TODO.md --json     |
-      | summary --json           |
       | base --json              |
 
   Scenario: gtd next --sh is now an unrecognized flag, exit 2

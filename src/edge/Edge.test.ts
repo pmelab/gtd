@@ -14,8 +14,6 @@ import {
   reviewBaseFor,
   snapshotFromRest,
   stalledAt,
-  summaryFor,
-  summaryRun,
   TRUNCATION_NOTICE,
   UNATTRIBUTED_MODEL,
   type RestRequirements,
@@ -476,19 +474,6 @@ describe("history reads stay bounded by the episode, not the repository", () => 
     expect(repo.bodyReadCount).toBeLessThan(20)
   })
 
-  it("summaryRun's closing read stays just as bounded", async () => {
-    const repo = repoWithHistory(600)
-    const boundary = headOf(repo)
-    await land(repo, { "a.txt": "a\n" })
-    await land(repo, { "b.txt": "b\n" })
-    const closing = await land(repo, { "c.txt": "c\n" })
-    repo.bodyReadCount = 0
-    const summary = await provide(summaryRun, repo)
-    expect(summary.closingHash).toBe(closing)
-    expect(summary.startParentHash).toBe(boundary)
-    expect(repo.bodyReadCount).toBeLessThan(20)
-  })
-
   it("an episode reaching the repository's root commit still resolves, with the empty tree as its base", async () => {
     const repo = new InMemRepo()
     write(repo, { "gtd.config.ts": LINEAR })
@@ -545,58 +530,6 @@ describe("history reads stay bounded by the episode, not the repository", () => 
   })
 })
 
-describe("summaryRun", () => {
-  it("matches currentRun while the process is in flight", async () => {
-    const repo = repoWith(LINEAR)
-    await land(repo, { "a.txt": "a\n" })
-    await land(repo, { "b.txt": "b\n" })
-    const [ordinary, summary] = await Promise.all([
-      provide(currentRun, repo),
-      provide(summaryRun, repo),
-    ])
-    expect(summary).toEqual(ordinary)
-    expect(summary.closingHash).toBeUndefined()
-  })
-
-  it("at a closing HEAD, keeps the closed process and folds the closing commit into its trace", async () => {
-    const repo = repoWith(LINEAR)
-    const boundary = headOf(repo)
-    const building = await land(repo, { "a.txt": "a\n" })
-    const checking = await land(repo, { "b.txt": "b\n" })
-    const closing = await land(repo, { "c.txt": "c\n" })
-
-    const ordinary = await provide(currentRun, repo)
-    expect(ordinary.trace).toEqual([])
-    expect(ordinary.startParentHash).toBe(boundary)
-
-    const summary = await provide(summaryRun, repo)
-    expect(summary.closingHash).toBe(closing)
-    expect(summary.startParentHash).toBe(boundary)
-    expect(summary.trace).toEqual([
-      { state: "building", hash: building, actor: "human" },
-      { state: "checking", hash: checking, actor: "agent" },
-      {
-        state: "gtd:unpin",
-        hash: headOf(repo, `${closing}~1`),
-        actor: "agent",
-      },
-      { state: "idle", hash: closing, actor: "check" },
-    ])
-  })
-
-  it("no longer reaches a closed process once another commit lands on top", async () => {
-    const repo = repoWith(LINEAR)
-    await land(repo, { "a.txt": "a\n" })
-    await land(repo, { "b.txt": "b\n" })
-    await land(repo, { "c.txt": "c\n" })
-    repo.writeFile("d.txt", "d\n")
-    repo.seedCommit("chore: unrelated")
-    const summary = await provide(summaryRun, repo)
-    expect(summary.closingHash).toBeUndefined()
-    expect(summary.trace).toEqual([])
-  })
-})
-
 const withTipMessage = (
   repo: InMemRepo,
   edit: (message: string) => string,
@@ -611,102 +544,6 @@ const withTipMessage = (
       ),
   }
 }
-
-describe("summaryFor", () => {
-  const SUMMARISED_FLOW = `import { workflow } from "@pmelab/gtd/flows"
-
-const summary = (it) => JSON.stringify(it)
-
-export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "idle-message" })
-  await agent("building", "build-prompt")
-  await human("gate", { message: "gate-message" })
-  await agent("checking", "check-prompt")
-}), { summary })
-
-`
-  const landCost = async (repo: InMemRepo, files: Files, cost: number, model: string) => {
-    write(repo, files)
-    const { stdout, stderr, exitCode } = await cli(
-      repo,
-      "land",
-      "--json",
-      `--cost=${cost}`,
-      `--model=${model}`,
-    )
-    if (exitCode !== 0) throw new Error(`gtd land exited ${exitCode}: ${stderr}${stdout}`)
-    const turn = headOf(repo)
-    await takePinBeat(repo, "add")
-    const branch = repo.branchName()
-    return (await takePinBeat(repo, "remove")) ? headOf(repo, `refs/heads/${branch}`) : turn
-  }
-  type Rendered = {
-    entryCommit: string
-    processBase: string
-    processTip: string
-    humanCommits: { hash: string; state: string }[]
-    processCost: number
-    processCostByModel: { model: string; cost: number }[]
-    processCheckSeconds: number
-    processPromptSeconds: number
-  }
-
-  /** Entry (human, idle→building), build agent, human gate, check agent closing. */
-  const finished = async () => {
-    const repo = repoWith(SUMMARISED_FLOW)
-    const boundary = headOf(repo)
-    const entry = await landCost(repo, { "NOTE.md": "n\n" }, 1, "opus")
-    await landCost(repo, { "a.txt": "a\n" }, 10, "opus")
-    const gate = await landCost(repo, { "b.txt": "b\n" }, 100, "haiku")
-    const closing = await landCost(repo, { "c.txt": "c\n" }, 1000, "haiku")
-    return { repo, boundary, entry, gate, closing }
-  }
-  const render = async (repo: InMemRepo) => {
-    const run = await provide(summaryRun, repo)
-    const { prompt } = await provide(summaryFor(run), repo)
-    return JSON.parse(prompt!) as Rendered
-  }
-
-  it("renders the whole process: its range, human commits and cost", async () => {
-    const { repo, boundary, entry, gate, closing } = await finished()
-    const whole = await render(repo)
-    expect(whole.entryCommit).toBe(entry)
-    expect([whole.processBase, whole.processTip]).toEqual([boundary, closing])
-    expect(whole.humanCommits.map((c) => c.hash)).toEqual([gate])
-    expect(whole.processCost).toBe(1111)
-  })
-
-  it("sums recorded durations per kind: check turns apart from every other turn", async () => {
-    const repo = repoWith(SUMMARISED_FLOW)
-    await landCost(repo, { "n.txt": "n\n" }, 1, "opus")
-    commit(repo, { actor: "agent", to: "gate", from: "building", duration: 10 }, { "a.txt": "a\n" })
-    commit(repo, { actor: "check", to: "gate", duration: 2.5 }, { "b.txt": "b\n" })
-    commit(repo, { actor: "agent", to: "checking", from: "gate", duration: 5 }, { "c.txt": "c\n" })
-    commit(repo, { actor: "check", to: "checking", duration: 1 }, { "d.txt": "d\n" })
-    const out = await render(repo)
-    expect([out.processCheckSeconds, out.processPromptSeconds]).toEqual([3.5, 15])
-  })
-
-  it("has nothing to render on an empty trace", async () => {
-    const repo = repoWith(SUMMARISED_FLOW)
-    const run = await provide(summaryRun, repo)
-    expect(await provide(summaryFor(run), repo)).toEqual({ prompt: undefined })
-  })
-
-  it("returns no prompt, not a failure, when an edited config no longer exports a summary", async () => {
-    const { repo } = await finished()
-    const run = await provide(summaryRun, repo)
-    repo.writeFile("gtd.config.ts", SUMMARISED_FLOW.replace(", { summary })", ")"))
-    expect(await provide(summaryFor(run), repo)).toEqual({ prompt: undefined })
-  })
-
-  it("still returns a prompt under a config edited since the close, never replaying", async () => {
-    const { repo } = await finished()
-    const run = await provide(summaryRun, repo)
-    repo.writeFile("gtd.config.ts", `${SUMMARISED_FLOW}\n// edited\n`)
-    expect((await provide(summaryFor(run), repo)).prompt).toBeDefined()
-  })
-})
 
 describe("restAt", () => {
   it("totals recorded cost and breaks it down by model, highest first", async () => {

@@ -48,7 +48,6 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import type { SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
@@ -67,7 +66,7 @@ import {
 
 import { GTD_VERSION } from "../install/index.js"
 import { processHistoryRef, shippedRef } from "../platform/index.js"
-import { GTD_BRANCH_PREFIX, startBranchFor, userBranchOf } from "../step/index.js"
+import { startBranchFor, userBranchOf } from "../step/index.js"
 import { type Landing, type RepoSnapshot } from "../step/index.js"
 
 export { UNATTRIBUTED_MODEL }
@@ -518,21 +517,6 @@ const runAtTip = (
   })
 
 /**
- * The process HEAD closes or sits inside — `gtd summary`'s run. On `<b>`, where
- * a finished process leaves HEAD, it is the one `gtd/<b>`'s tip closes, while
- * `<b>` holds nothing since: its start, or its last ship.
- */
-export const summaryRun: Effect.Effect<ProcessRun, Error, ConfigRequirements> = Effect.gen(
-  function* () {
-    const git = yield* GitService
-    const def = (yield* (yield* ConfigService).load).workflow
-    const head = (yield* git.subjectHistory(1, 0))[0]
-    const left = head === undefined ? undefined : yield* leftProcessTip(git, head)
-    return yield* runAtTip(git, def, left ?? head)
-  },
-)
-
-/**
  * Whether `tip` contains the ship `commit`: git ancestry, since a ship landing
  * merges the ship. A ship an older gtd made links only through its `Gtd-Tip`
  * trailer or the `refs/gtd/shipped/` ref.
@@ -548,22 +532,6 @@ export const shipLinked = (
       parseCommitMessage(yield* git.lastCommitMessage(commit)).tip ??
       Option.getOrUndefined(yield* git.readRefOption(shippedRef(commit)))
     return legacy !== undefined && (yield* git.isAncestor(legacy, tip))
-  })
-
-const leftProcessTip = (
-  git: GitOperations,
-  head: { readonly hash: string; readonly subject: string },
-) =>
-  Effect.gen(function* () {
-    if (parseCommitMessage(head.subject).parsed !== undefined) return undefined
-    const current = yield* git.currentBranch()
-    if (Option.isNone(current) || userBranchOf(current.value) !== undefined) return undefined
-    const tip = yield* git.readRefOption(`refs/heads/${GTD_BRANCH_PREFIX}${current.value}`)
-    if (Option.isNone(tip)) return undefined
-    const message = yield* git.lastCommitMessage(tip.value)
-    if (parseCommitMessage(message).parsed?.to === undefined) return undefined
-    if (!(yield* shipLinked(git, head.hash, tip.value))) return undefined
-    return { hash: tip.value, subject: message.split("\n")[0]! }
   })
 
 // ── Trees ───────────────────────────────────────────────────────────────────
@@ -1993,53 +1961,6 @@ export const snapshotFromRest = (
     }
     const decided = yield* decideLanding(rest, verdicts, branch, approver, undefined, turn)
     return snapshotOf(rest, yield* withBranchAndPush(decided))
-  })
-
-// ── Summary ─────────────────────────────────────────────────────────────────
-
-interface SummaryResult {
-  readonly prompt: string | undefined
-}
-
-const humanCommitsOf = (
-  trace: ProcessRun["trace"],
-  entryCommit: string,
-): { hash: string; state: StateName }[] =>
-  trace
-    .filter((entry) => entry.actor === "human" && entry.hash !== entryCommit)
-    .map((entry) => ({ hash: entry.hash, state: entry.state }))
-
-const secondsOf = (run: ProcessRun, pick: (actor: string) => boolean): number =>
-  run.durationEntries.filter((d) => pick(d.actor)).reduce((sum, d) => sum + d.seconds, 0)
-
-const summaryInput = (run: ProcessRun, settings: Pick<SummaryContext, "vars">): SummaryContext => {
-  const entryCommit = run.trace[0]!.hash
-  const { total, byModel } = costTotals(run.costEntries)
-  return {
-    entryCommit,
-    processBase: run.startParentHash,
-    processTip: run.trace[run.trace.length - 1]!.hash,
-    humanCommits: humanCommitsOf(run.trace, entryCommit),
-    processCost: total,
-    processCostByModel: byModel,
-    processCheckSeconds: secondsOf(run, (actor) => actor === "check"),
-    processPromptSeconds: secondsOf(run, (actor) => actor !== "check"),
-    ...settings,
-  }
-}
-
-export const summaryFor = (
-  run: ProcessRun,
-): Effect.Effect<SummaryResult, Error, RestRequirements> =>
-  Effect.gen(function* () {
-    const config = yield* (yield* ConfigService).load
-    const host = yield* Host
-    const resolved = yield* workflowOf(config, run)
-    const summary = resolved.def.summary
-    if (summary === undefined || run.trace.length === 0) return { prompt: undefined }
-    return {
-      prompt: summary(summaryInput(run, settingsFor(resolved, run.pinnedVars, host.env, {}, {}))),
-    }
   })
 
 export interface HistoryStep {
