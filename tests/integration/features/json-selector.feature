@@ -13,12 +13,9 @@ Feature: gtd next/land --json=<selector> — the dotted-path reduction of the sa
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
-
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md", { label: "Doing the work" })
-        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await run("checking", "echo hi")
       })
       """

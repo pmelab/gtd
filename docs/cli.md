@@ -149,8 +149,7 @@ would take the process: gtd replays the workflow as if the working tree were
 landed now and reports the step it would reach. Plain output prints a
 `Next: → <step>` line (or `Next: (nothing would land)` when landing would commit
 nothing); `--json`'s `next` key mirrors it as `{ target }`, or `null`. It is a
-preview, not a landing: a guard or a `refuse()` can still turn the real
-`gtd land` away.
+preview, not a landing: a guard can still turn the real `gtd land` away.
 
 ### `gtd next`'s `skills`
 

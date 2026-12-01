@@ -31,7 +31,6 @@ Feature: gtd base — prints the review anchor hash, writing nothing
           })
           if (changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) continue
           if (changes().length === 0) return
-          refuse("deciding: add FEEDBACK.md or land a clean tree")
         }
       })
       """

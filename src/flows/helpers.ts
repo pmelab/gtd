@@ -6,7 +6,6 @@ import {
   judge,
   matches,
   read,
-  refuse,
   run,
   params,
   type Change,
@@ -87,19 +86,13 @@ export const check: Check = async (
 
 const isCode = (path: string): boolean => path !== ".gtd" && !path.startsWith(".gtd/")
 
-/** Validator form of `requireProgress`: the agent-addressed error, or `undefined` when the turn is valid. */
+/** The agent-addressed error, or `undefined` when the turn is valid. */
 export const progressErrors = (file: string, turnChanges: Changes): string | undefined => {
   const change = turnChanges.get(file)
   if (change?.status !== "deleted") return undefined
   if (turnChanges.some((c) => isCode(c.path))) return undefined
   if ((change.before ?? "").trim().startsWith("NOTHING ACTIONABLE")) return undefined
   return `${file} was deleted without addressing its instructions — implement the changes it lists (then delete it), don't just remove the file. Its content was:\n${change.before ?? ""}`
-}
-
-/** Refuse a turn whose only change deletes `file` — unless it says it found nothing to do. */
-export const requireProgress = (file: string): void => {
-  const error = progressErrors(file, changes())
-  if (error !== undefined) refuse(`gtd land: feedback-progress: ${error}`)
 }
 
 const revertFix = (edited: readonly Change[], base: string): string | undefined => {
@@ -109,16 +102,10 @@ const revertFix = (edited: readonly Change[], base: string): string | undefined 
   return `${residue.join(", ")} still differ from ${base}~1 — the revert did not take. Run \`git checkout ${base}~1 -- ${quoted}\``
 }
 
-/** Validator form of `requireRevert`: reads the tree, not the turn's changes. */
+/** Reads the tree, not the turn's changes. */
 export const revertErrors = (edited: readonly Change[], base: string): string | undefined => {
   const fix = revertFix(edited, base)
   return fix === undefined ? undefined : `${fix}.`
-}
-
-/** Refuse a turn that did not undo the code edits `edited` recorded, back to their content before `base`. */
-export const requireRevert = (edited: readonly Change[], base: string): void => {
-  const fix = revertFix(edited, base)
-  if (fix !== undefined) refuse(`gtd land: require-revert: ${fix}, then \`gtd land\` again.`)
 }
 
 const SHAPES = ["land", "refactor-first", "reject"] as const
