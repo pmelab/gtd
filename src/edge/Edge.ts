@@ -716,6 +716,14 @@ const replayFor = (
       setup.run.diffBase === EMPTY_TREE
         ? treeFromRecord({})
         : commitTree(setup.repoFiles, setup.run.diffBase),
+    treeAt: (hash) => {
+      try {
+        setup.repoFiles.confirmedTreeSync(hash)
+        return commitTree(setup.repoFiles, hash)
+      } catch {
+        return undefined
+      }
+    },
     budgetBytes: setup.budget,
     ...(pending !== undefined ? { pending } : {}),
   })

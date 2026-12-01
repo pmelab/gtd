@@ -54,7 +54,7 @@ Feature: gtd land — the one landing verb, actorless
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do it")
-        if (!changes("DONE.md").some((c) => c.status === "added"))
+        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added"))
           refuse("gtd land: no declared pattern matches — expected A DONE.md")
         await human("waiting", { message: "confirm before continuing" })
       }
@@ -84,7 +84,7 @@ Feature: gtd land — the one landing verb, actorless
         await human("idle", { message: "write NOTE.md to start a process" })
         do {
           await run("checking", "true")
-        } while (!changes("OUT.txt").some((c) => c.status === "added"))
+        } while (!changes({ paths: "OUT.txt" }).some((c) => c.status === "added"))
       }
       """
     And a file "NOTE.md" with:
@@ -105,7 +105,7 @@ Feature: gtd land — the one landing verb, actorless
 
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-        if (!changes("NOTE.md").some((c) => c.status === "added"))
+        if (!changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           refuse("gtd land: no declared pattern matches — expected A NOTE.md")
         await agent("working", "do it")
       }

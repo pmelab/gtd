@@ -114,6 +114,10 @@ export const makeInMemoryRepoFilesOps = (repo: InMemRepo, root: string): RepoFil
       return isGitDirKey(key) ? undefined : (repo.fileAtRef(ref, key) ?? undefined)
     },
     treeSync: treeOf,
+    confirmedTreeSync: (ref) => {
+      if (repo.resolveRef(ref) === null) throw new Error(`gtd: failed to read the tree at "${ref}"`)
+      return treeOf(ref)
+    },
     // No subprocess, no cache to warm — the in-memory fake reads its
     // `InMemRepo` directly for each hash, same as `treeSync` above.
     episodeTrees: (base, commits) =>

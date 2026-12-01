@@ -296,16 +296,19 @@ landed step left — never the live working tree:
 - `read(path)` — a file's content, `undefined` when absent
 - `glob(pattern)` — every path matching `pattern` (`*` stays inside one path
   segment, `**` crosses them)
-- `changes(glob?)` — what the last step changed, optionally only the paths
-  matching a glob: one `{ path, status, before, after }` per path, where
-  `status` is `"added"`, `"modified"` or `"deleted"` and `before`/`after` are
-  the content on either side (`undefined` on the side where the path is absent,
-  or whose content could not be read, such as a submodule or an oversized file).
-  The list also has `paths` and `get(path)`. A landing that changed nothing
-  yields an empty list
-- `changesSince(hash, glob?)` — the same shape as `changes()`, but over every
-  commit from `hash` to where replay stands. `hash` must be a commit this run
-  read from `head()` or `start()`; any other hash fails the step
+- `changes()` — what the last step changed, optionally only the paths matching
+  `paths` (one glob or a list): one `{ path, status, before, after }` per path,
+  where `status` is `"added"`, `"modified"` or `"deleted"` and `before`/`after`
+  are the content on either side (`undefined` on the side where the path is
+  absent, or whose content could not be read, such as a submodule or an
+  oversized file). The list also has `paths` and `get(path)`. A landing that
+  changed nothing yields an empty list
+- `changes({ since?, to?, paths? })` also reads any other range. `since`
+  defaults to the commit the last landed step started from, and accepts a hash
+  this run read from `head()` or `start()`, or any ancestor of the episode base,
+  such as a merge-base before the episode. `to` defaults to the current commit
+  and must be on the branch. `paths` is one glob or a list. A hash that names no
+  commit on the branch fails the step
 - `changedRanges(changes)` — the post-image line ranges those changes touch, as
   `{ path, start, end }` (1-based, inclusive). A pure deletion gives the line it
   left behind; a deleted path gives none. `@pmelab/gtd/workflow-kit`'s review
@@ -323,9 +326,6 @@ landed step left — never the live working tree:
   keeping turn is still landing, `hash` is `""`: never branch on it. Needs a gtd
   that knows `keep`, else it throws asking for an upgrade. See
   [Kept tips](#kept-tips)
-- `matches(path, pattern)` — whether `path` matches `pattern` in the same glob
-  dialect as `glob()` and `changes(glob)`. `@pmelab/gtd/wire`'s `globMatches` is
-  the same check outside a replay
 - `sections(text)` — the top-level `## ` headings of markdown `text`
 - `sectionBodies(text)` — the same sections as `{ title, body }`, `body` being
   the section's own markdown, its heading line included
@@ -365,7 +365,10 @@ while (true) {
   await agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
     file: ".gtd/FEEDBACK.md",
   })
-  if (changes(".gtd/FEEDBACK.md").get(".gtd/FEEDBACK.md")?.status === "deleted")
+  if (
+    changes({ paths: ".gtd/FEEDBACK.md" }).get(".gtd/FEEDBACK.md")?.status ===
+    "deleted"
+  )
     continue
   refuse("fix: delete .gtd/FEEDBACK.md once it is addressed")
 }
@@ -413,8 +416,6 @@ is how a larger workflow is written.
   list of exact paths, compared by equality and never as globs, so an exempt
   path holding `*` covers nothing else. Resolves
   `{ choice, strays, unreadable, judgment }`; see [Judges](#judges)
-- `wrote(path)` and `codeChanges()` — whether the last step wrote `path`, and
-  its changes outside `.gtd/`
 
 The `require*` checks refuse a turn from flow code, called right after the step
 whose turn they check:
@@ -561,7 +562,7 @@ answer `undefined`, so write the flow so that `undefined` takes the conservative
 branch.
 
 `judgeDiffShape(name, { changes, allow, exempt?, minP? })` is a ready-made judge
-for the shape of a diff, such as `kept(name).changes` or `changesSince(hash)`.
+for the shape of a diff, such as `kept(name).changes` or `changes({ since })`.
 It asks one `choice` question, `shape`, and resolves to
 `{ choice, strays, unreadable, judgment }`: `strays` is the sorted list of
 changed paths no `allow` glob matches and no `exempt` path names, and `judgment`
@@ -728,9 +729,10 @@ default workflow's first step — that is where a finished process waits. A late
 repin can anchor again, on top of the first.
 
 Flow code never reads a commit an anchor set aside as a step's: its judge
-verdicts, marks, approvals and kept tips are gone, `changesSince()` on its hash
-fails, and `changes()` counts the whole set-aside range as part of the anchored
-commit's step. The review base, recorded on the process's first commit, stays.
+verdicts, marks, approvals and kept tips are gone, `changes({ since })` on its
+hash fails, and `changes()` counts the whole set-aside range as part of the
+anchored commit's step. The review base, recorded on the process's first commit,
+stays.
 
 A workflow whose first step reads a process or environment setting (enumerating
 them included) fails to load: that step is where a finished process waits. A

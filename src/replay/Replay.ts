@@ -70,6 +70,8 @@ export interface ReplayInput {
   readonly start: string
   /** `start`'s tree, for a diff base outside the episode (an entered process's review base predates its opening commit). */
   readonly startTree?: TreeView
+  /** The tree of any commit on the branch, for a `changes({ since })` older than the episode; `undefined` when it names none. */
+  readonly treeAt?: (hash: string) => TreeView | undefined
   readonly budgetBytes: number
   readonly pending?: PendingTurn
 }
@@ -813,20 +815,26 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       : { kind: "ended", via, trace, landed, marks }
   }
 
-  const changesSince = (hash: string): readonly Change[] => {
-    const tree = treeAt(hash)
+  const treeOfHash = (hash: string, what: string): TreeView => {
     if (setAside.has(hash)) {
       throw new Error(
-        `gtd: changesSince(${hash}): a repin set ${short(hash)} aside — pass a hash this run read from head() or start()`,
+        `gtd: changes(${what}: ${hash}): a repin set ${short(hash)} aside — pass a hash this run read from head() or start()`,
       )
     }
+    const tree = treeAt(hash) ?? input.treeAt?.(hash)
     if (tree === undefined) {
       throw new Error(
-        `gtd: changesSince(${hash}): ${hash} is not the episode base or one of its commits — pass a hash this run read from head() or start(), not one captured earlier, read from state, or from another branch`,
+        `gtd: changes(${what}: ${hash}): ${hash} is not a commit on this branch — pass a hash this run read from head() or start(), or an ancestor of the episode base`,
       )
     }
-    return changesBetween(tree, position.tree)
+    return tree
   }
+
+  const changesIn = (range: { readonly since?: string; readonly to?: string }) =>
+    changesBetween(
+      range.since === undefined ? previousPosition.tree : treeOfHash(range.since, "since"),
+      range.to === undefined ? position.tree : treeOfHash(range.to, "to"),
+    )
 
   const context: FlowContext = {
     step: handleStep,
@@ -845,8 +853,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     },
     read: (path) => position.tree.read(path),
     glob: (pattern) => position.tree.paths().filter((path) => globMatches(path, pattern)),
-    changes: () => changesBetween(previousPosition.tree, position.tree),
-    changesSince,
+    changes: changesIn,
     matches: globMatches,
     sections,
     sectionBodies,

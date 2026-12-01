@@ -119,8 +119,8 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
         await human("idle", { message: "go" })
         for (;;) {
           await agent("working", "...")
-          if (changes("DONE.md").some((c) => c.status === "added")) break
-          if (!changes(".gtd/FEEDBACK.md").some((c) => c.status === "modified"))
+          if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) break
+          if (!changes({ paths: ".gtd/FEEDBACK.md" }).some((c) => c.status === "modified"))
             refuse("working must add DONE.md or edit .gtd/FEEDBACK.md")
           await agent("fixing", "...")
         }
@@ -162,7 +162,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       export default async () => {
         await human("idle", { message: "go" })
         await agent("working", "...")
-        if (!changes("DONE.md").some((c) => c.status === "added")) refuse("working must add DONE.md")
+        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", { message: "done" })
       }
       """
@@ -192,7 +192,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       export default async () => {
         await human("idle", { message: "go" })
         await agent("working", "...")
-        if (!changes("DONE.md").some((c) => c.status === "added")) refuse("working must add DONE.md")
+        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", { message: "done" })
       }
       """
@@ -444,7 +444,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       export default async () => {
         await human("idle", { message: "go" })
         await agent("working", "...")
-        if (!changes("DONE.md").some((c) => c.status === "added")) refuse("working must add DONE.md")
+        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
         await human("done", { message: "done" })
       }
       """
@@ -605,7 +605,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
         await human("idle", { message: "write NOTE.md to start a process" })
         do {
           await run("checking", "echo hi")
-        } while (!changes("OUT.txt").some((c) => c.status === "added"))
+        } while (!changes({ paths: "OUT.txt" }).some((c) => c.status === "added"))
       }
       """
     And a file "NOTE.md" with:
@@ -628,7 +628,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
       export default async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
-        if (!changes("DONE.md").some((c) => c.status === "added")) refuse("working must add DONE.md")
+        if (!changes({ paths: "DONE.md" }).some((c) => c.status === "added")) refuse("working must add DONE.md")
       }
       """
     And a file "NOTE.md" with:

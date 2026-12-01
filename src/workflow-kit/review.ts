@@ -1,12 +1,4 @@
-import {
-  annotations,
-  changesSince,
-  head,
-  read,
-  refuse,
-  widgets,
-  type Change,
-} from "../flows/index.js"
+import { annotations, changes, head, read, refuse, widgets, type Change } from "../flows/index.js"
 
 /** How a review round ended. `feedback`: the person annotated the review; `edited` are the code paths they changed at the gate. */
 export type ReviewOutcome =
@@ -52,7 +44,7 @@ const reviewRound = async (base: string, p: ReviewPolicy): Promise<Round> => {
   return {
     reviewed,
     annotated: annotations(widgets(p.file)).length > 0,
-    edited: changesSince(reviewed).filter((c) => p.isCode(c.path)),
+    edited: changes({ since: reviewed }).filter((c) => p.isCode(c.path)),
   }
 }
 

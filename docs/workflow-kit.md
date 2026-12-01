@@ -163,7 +163,7 @@ The assertions each changed `.feature` file lost — the one way rewording a
 scenario can weaken it.
 
 ```ts
-const weakened = removedAssertions(changes("**/*.feature"))
+const weakened = removedAssertions(changes({ paths: "**/*.feature" }))
 if (weakened.length > 0) {
   refuse(`gtd land: ${weakened.map((r) => r.path).join(", ")} lost assertions`)
 }
