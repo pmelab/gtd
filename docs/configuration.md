@@ -133,8 +133,19 @@ number as `FLOWS_PROTOCOL`.
 ### Steps
 
 A step is one position a process can rest at. Each step function a flow receives
-takes a **literal string name** first, and resolves once that step's turn has
-landed.
+resolves once that step's turn has landed.
+
+Leave the name out and gtd derives it: the name of the function that calls the
+step, the step's kind and the call order — `build.agent`, then `build.agent-2`
+for the second call in the same function and [scope](#composition). The file and
+line never count, so an edit elsewhere keeps every name. Two calls to one
+reusable function from different places differ by scope or call order. Renaming
+the function or reordering its calls is a divergence, healed by `gtd repin`.
+`label` is the display name. A literal name as the first argument —
+`agent(name, prompt, opts?)`, `human(name, …)`, `run(name, body, …)`,
+`commit(name, message, …)`, `judge(name, spec)`, `wait(name, opts)`,
+`check(name, command, report, opts?)` — still works and wins over the derived
+one.
 
 | Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                    |
 | ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
