@@ -6,3 +6,13 @@ export { markedOptions } from "./runtime.js"
 export { configProblems } from "./config.js"
 export { rootSteps } from "./runtime.js"
 export { describeSchema, schemaFindings } from "./schema.js"
+export {
+  applyScript,
+  checkScript,
+  moveScript,
+  removeScript,
+  restoreScript,
+  revertScript,
+  showScript,
+  writeScript,
+} from "./scripts.js"

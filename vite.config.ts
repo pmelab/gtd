@@ -130,7 +130,6 @@ const pack: PackUserConfig[] = [
       agent: "src/agent/index.ts",
       wire: "src/wire/index.ts",
       steering: "src/steering/index.ts",
-      "workflow-kit": "src/workflow-kit/index.ts",
       testkit: "src/testkit/index.ts",
       "testkit/gherkin": "src/gherkin/index.ts",
       workspace: "src/workspace/index.ts",
@@ -146,7 +145,7 @@ const pack: PackUserConfig[] = [
       "dist/chunks",
       "dist/testkit",
       "dist/workspace",
-      "dist/{flows,agent,wire,steering,workflow-kit,testkit,workspace}.mjs",
+      "dist/{flows,agent,wire,steering,testkit,workspace}.mjs",
     ],
     // The test runner the gherkin steps run inside is the consumer's own: its
     // optional peers stay imports.

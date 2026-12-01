@@ -64,16 +64,16 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { check } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start")
         await scope("build", async ({ agent }) => {
           let reds = 0
           for (;;) {
             await agent("fix", "fix it")
             const green = await scope("health", async ({ agent }) => {
-              if (await check("check", "npm test", ".gtd/FEEDBACK.md")) return true
+              if ((await run("check", "npm test"), changes({ paths: ".gtd/FEEDBACK.md" }).every((c) => c.status === "deleted"))) return true
               if (++reds < 2) return false
               reds = 0
               await agent("describe", "describe the failure", { file: ".gtd/ESCALATION.md" })
@@ -121,16 +121,16 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { check } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start")
         await scope("build", async ({ agent }) => {
           let reds = 0
           for (;;) {
             await agent("fix", "fix it")
             const green = await scope("health", async ({ agent }) => {
-              if (await check("check", "npm test", ".gtd/FEEDBACK.md")) return true
+              if ((await run("check", "npm test"), changes({ paths: ".gtd/FEEDBACK.md" }).every((c) => c.status === "deleted"))) return true
               if (++reds < 2) return false
               reds = 0
               await agent("describe", "describe the failure", { file: ".gtd/ESCALATION.md" })
@@ -246,11 +246,11 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { check } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       const healthy = ({ scope }) =>
-        scope("health", async ({ agent }) => {
-          while (!(await check("check", "npm test", ".gtd/FEEDBACK.md")))
+        scope("health", async ({ agent, run }) => {
+          while (!((await run("check", "npm test"), changes({ paths: ".gtd/FEEDBACK.md" }).every((c) => c.status === "deleted"))))
             await agent("fixing", "fix it")
         })
 

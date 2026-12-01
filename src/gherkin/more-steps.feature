@@ -4,16 +4,42 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
   Background:
     Given a gtd config with:
       """
-      import { check, params, workflow } from "@pmelab/gtd/flows"
+      import { head, params, read, workflow } from "@pmelab/gtd/flows"
+      const check = async (run, name, command, report = ".gtd/FEEDBACK.md") => {
+        const q = (v) => `'${v}'`
+        const out = q(`${report}.output`)
+        await run(name, [
+          "#!/usr/bin/env sh",
+          "set +e",
+          `mkdir -p "$(dirname ${q(report)})"`,
+          "(",
+          command,
+          `) > ${out} 2>&1`,
+          "code=$?",
+          'if [ "$code" -ne 0 ]; then',
+          `  if [ -s ${out} ]; then`,
+          `    mv ${out} ${q(report)}`,
+          "  else",
+          `    rm -f ${out}`,
+          `    printf 'the test command failed with exit code %s and produced no output.' "$code" > ${q(report)}`,
+          "  fi",
+          `  printf '\\n<!-- gtd check %s -->\\n' ${q(head().slice(0, 7))} >> ${q(report)}`,
+          "else",
+          `  rm -f ${out} ${q(report)}`,
+          "fi",
+          "",
+        ].join("\n"))
+        return read(report) === undefined
+      }
 
       const defaults = { title: "untitled" }
       const env = { greeting: "hi" }
 
-      export const tested = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
+      export const tested = workflow(async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await scope({ name: "build", model: "smart" }, async ({ agent }) => {
           await agent("plan", "Plan.")
         })
-        const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
+        const green = await check(run, "test", "npm test")
         await agent(green ? "ship" : "repair", `Say {{env.greeting}} to ${params.title}.`)
         await human("done")
       }), { params: defaults, env })

@@ -15,11 +15,11 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { check, read, removeScript } from "@pmelab/gtd/flows"
+      import { read } from "@pmelab/gtd/flows"
 
       export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "No active gtd process.")
-        await check("checking", "true", ".gtd/FEEDBACK.md")
+        await run("checking", "true")
         await agent("designing", "Write .gtd/REQUIREMENTS.md.")
         await human("approving", "Read .gtd/REQUIREMENTS.md, then land.")
         const { answers } = await judge("judging", {
@@ -34,7 +34,7 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
           evidence: { requirements: read(".gtd/REQUIREMENTS.md") ?? "" },
         })
         const drop = answers.shape?.answer === "land" ? ".gtd/REQUIREMENTS.md" : "src/feature.ts"
-        await run("applying", removeScript([drop]))
+        await run("applying", `#!/usr/bin/env sh\nrm -rf -- '${drop}'\n`)
       })
       """
     And a file "src/feature.ts" with:

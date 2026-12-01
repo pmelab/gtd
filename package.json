@@ -27,11 +27,6 @@
       "source": "./src/agent/index.ts",
       "default": "./dist/agent.mjs"
     },
-    "./workflow-kit": {
-      "types": "./src/workflow-kit/index.ts",
-      "source": "./src/workflow-kit/index.ts",
-      "default": "./dist/workflow-kit.mjs"
-    },
     "./testkit": {
       "types": "./src/testkit/index.ts",
       "source": "./src/testkit/index.ts",
@@ -62,7 +57,6 @@
     "dist/",
     "src/agent/",
     "src/flows/",
-    "src/workflow-kit/",
     "src/wire/",
     "src/steering/",
     "src/workspace/",

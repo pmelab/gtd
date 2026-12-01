@@ -57,12 +57,12 @@ Feature: an inline flow end to end — qualified names, process boundaries, read
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { check } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start")
         let fixes = 0
-        while (!(await check("check", "npm test", ".gtd/FEEDBACK.md"))) {
+        while (!((await run("check", "npm test"), changes({ paths: ".gtd/FEEDBACK.md" }).every((c) => c.status === "deleted")))) {
           if (++fixes > 2) {
             await human("stuck", "too many fixes")
             return

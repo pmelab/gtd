@@ -8,14 +8,12 @@ Feature: A step that deletes the steering file closes the review
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { removeScript } from "@pmelab/gtd/flows"
-
       const REVIEW = ".gtd/REVIEW.md"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await agent("reviewing", "Write .gtd/REVIEW.md.", { file: REVIEW })
         await human("await-review", "Review the change.", { file: REVIEW })
-        await run("closing", removeScript([REVIEW]), { label: "Closing the review" })
+        await run("closing", `#!/usr/bin/env sh\nrm -rf -- '${REVIEW}'\n`, { label: "Closing the review" })
         await human("done", "reviewed")
       })
       """

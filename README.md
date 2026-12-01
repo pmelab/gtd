@@ -379,9 +379,8 @@ forced `historyRemote` push, a clone holding the old tip deletes its local ref
 Every human landing records who landed it in a
 `Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}` trailer
 (left out when git has no author identity). A sign-off is a `validate` that
-rejects changes; the `seamGate` helper is one, for a `refactor-first` diff-shape
-judgment. `gtd next --json` lists the process's human landings as `approvals`
-(`[]` when none), and `gtd history show` prints each as
+rejects changes. `gtd next --json` lists the process's human landings as
+`approvals` (`[]` when none), and `gtd history show` prints each as
 `approved <step>#<n> by <name> <<email>>`. See
 [Step options](docs/configuration.md#step-options).
 
@@ -396,7 +395,6 @@ gtd is one package, `@pmelab/gtd`, and every entrypoint shares its version and
 | `@pmelab/gtd/agent`                      | The bundled agent adapter `claude({ models, env })`, its in-memory twin and the contract test an agent adapter passes. `gtd drive` runs agent turns through the adapter set as `agent` in the `config` export.                                                         |
 | `@pmelab/gtd/wire`                       | The wire types: `WIRE_SCHEMA`, the exit codes and the types of every `--json` document.                                                                                                                                                                                |
 | `@pmelab/gtd/steering`                   | The [steering-file](https://github.com/pmelab/gtd/blob/main/docs/steering.md) format as plain functions: `parseWidgets`, `serialize` and the answer rules.                                                                                                             |
-| `@pmelab/gtd/workflow-kit`               | Policy-free building blocks to compose a workflow from: health checks, quality laps, scenario freezing, review tails. See [Workflow kit](https://github.com/pmelab/gtd/blob/main/docs/workflow-kit.md).                                                                |
 | `@pmelab/gtd/testkit`                    | Runs any workflow against the real engine in an in-memory repository, under any test runner, plus a flow-context harness for rendering prompts. See [Testing a workflow](https://github.com/pmelab/gtd/blob/main/docs/testing.md). Also `testFeed` and `testReaction`. |
 | `@pmelab/gtd/testkit/gherkin`            | The testkit as quickpickle steps for vitest. Needs `vitest` and `quickpickle`, optional peer dependencies.                                                                                                                                                             |
 | `@pmelab/gtd/workspace`                  | `defineWorkspace`, `feed`, `reaction` and the adapter interfaces of a `gtd.workspace.ts`. See [Workspace](https://github.com/pmelab/gtd/blob/main/docs/workspace.md).                                                                                                  |

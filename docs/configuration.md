@@ -139,9 +139,8 @@ reusable function from different places differ by scope or call order. Renaming
 the function or reordering its calls is a divergence, healed by `gtd repin`.
 `label` is the display name. A literal name as the first argument —
 `agent(name, prompt, opts?)`, `human(name, …)`, `run(name, body, …)`,
-`commit(name, message, …)`, `judge(name, spec)`, `wait(name, opts)`,
-`check(name, command, report, opts?)` — still works and wins over the derived
-one.
+`commit(name, message, …)`, `judge(name, spec)`, `wait(name, opts)` — still
+works and wins over the derived one.
 
 | Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                             |
 | ------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,10 +180,9 @@ a `merged` signal arrives. A feed delivers signals ([Feeds](workspace.md)); a
 person or a script delivers one with `gtd signal <worktree> <kind>`.
 
 Flow code decides; a `run` body only carries the decision out. Render it from
-the values the flow computed — `check()` and the exported script renderers cover
-the common cases (see [Helpers](#helpers)). **The outcome of a run is what it
-leaves in the tree**: flow code reads it back through `changes()` and `read()`,
-never through a return value.
+the values the flow computed; gtd ships no script renderers. **The outcome of a
+run is what it leaves in the tree**: flow code reads it back through `changes()`
+and `read()`, never through a return value.
 
 The step name is the `<to>` in the commit subject the landing writes,
 `gtd(<actor>): <from> → <to>`, and every step landing carries a
@@ -335,56 +333,6 @@ while (true) {
 Plain TypeScript functions that await steps compose like any other code — this
 is how a larger workflow is written.
 
-### Helpers
-
-`@pmelab/gtd/flows` also exports a few helpers:
-
-- `check(name, command, report, { label?, sweep?, sweepOnGreen?, preamble? }?)`
-  — a `run` step gtd renders for `gtd drive`: it removes `sweep`, runs `command`
-  in a subshell and, on failure, writes its output (stamped with the commit) to
-  `report`; on success it removes `report` and `sweepOnGreen`. `preamble` is
-  shell lines run first, outside the output capture; an `exit 0` in them skips
-  the command and leaves `report` untouched. Resolves `true` unless the run
-  wrote `report`
-- `answered(answer, expected, minP)` — whether a judge answer is `expected` at a
-  probability of at least `minP`
-- `numeric(value, fallback)` — a numeric var, or `fallback` when it is blank or
-  not a number
-- `judgeDiffShape(name, { changes, allow, exempt?, minP? })` — judges whether a
-  change set's strays (every path matching no `allow` glob, same dialect and
-  same list as `gtd strays`, and not in `exempt`) are incidental. `exempt` is a
-  list of exact paths, compared by equality and never as globs, so an exempt
-  path holding `*` covers nothing else. Resolves
-  `{ choice, strays, unreadable, judgment }`; see [Judges](#judges)
-
-Two validator helpers go to `agent(…, { validate })`, so a failing check retries
-the turn with a correction. Each returns `undefined` when the turn is valid, or
-an error addressed to the agent:
-
-- `progressErrors(file, changes)` — a turn that deleted `file` without changing
-  any code, unless the deleted content starts with `NOTHING ACTIONABLE`; judges
-  `turn.changes`
-- `revertErrors(edited, base)` — a turn that left any of the `edited` changes
-  differing from their content before them; reads the tree, not the turn's
-  changes
-
-```ts
-await agent("fix", prompt, {
-  validate: async ({ changes }) => progressErrors("FEEDBACK.md", changes),
-})
-```
-
-`@pmelab/gtd/workflow-kit` has larger building blocks — health loops, quality
-laps, review rounds; see [Workflow kit](./workflow-kit.md).
-
-The script renderers (`checkScript`, `revertScript`, `applyScript`,
-`restoreScript`, `removeScript`, `moveScript`, `showScript`, and `quote`) are
-exported for a workflow's own `run` steps.
-`applyScript(commit, report, failure, exclude?)` applies `commit`'s diff to the
-working tree, leaving out each `exclude` path (literal, no globs) and everything
-under it; one that no longer applies changes nothing and writes `failure` and
-git's error to `report`, as `revertScript` does.
-
 `--param <name>=<value>` is repeatable; the name must already be declared by the
 workflow's `params` — `--param` pins parameters only, and naming an environment
 setting is a usage error (exit 2). Every parameter is recorded as a `Gtd-Param:`
@@ -514,7 +462,7 @@ config — its top level, its imports, and the flows it exports — is pure:
 - **No clock**: no `Date.now()`, `new Date()`, timers or randomness.
 - **No network**: no `fetch`, sockets or child processes.
 - **No file reads beyond imports**: no `fs`; the repository's files reach a flow
-  through the [helpers](#helpers).
+  through the [reads](#branching-helpers-read-the-tree-the-last-step-left).
 
 A `run()` body is exempt — it runs once, and what it leaves is committed. gtd
 does not detect an impure config.

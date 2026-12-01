@@ -21,7 +21,7 @@ import {
   restoredOutcome,
   transitionOutcome,
 } from "../src/emit/index.js"
-import { applyScript, checkScript, restoreScript, revertScript } from "../src/flows/index.js"
+import { applyScript, checkScript, restoreScript, revertScript } from "../src/flows/scripts.js"
 
 const CORPUS_DIR = join(import.meta.dirname, "..", "tests", "shell", "corpus")
 

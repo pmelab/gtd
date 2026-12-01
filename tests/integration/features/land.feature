@@ -127,14 +127,14 @@ Feature: gtd land — the one landing verb, actorless
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { check, workflow } from "@pmelab/gtd/flows"
+      import { changes, workflow } from "@pmelab/gtd/flows"
 
-      export default async ({ human }) => {
+      export default async ({ human, run }) => {
         await human("idle", "write NOTE.md to start a process")
       }
 
-      export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
-        if (await check("fix-precheck", "true", ".gtd/FEEDBACK.md")) return
+      export const fix = workflow(async ({ run, scope }) => scope({}, async ({ agent }) => {
+        if ((await run("fix-precheck", "true"), changes({ paths: ".gtd/FEEDBACK.md" }).every((c) => c.status === "deleted"))) return
         await agent("fixing", "fix .gtd/FEEDBACK.md")
       }))
       """
