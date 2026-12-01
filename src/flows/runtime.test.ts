@@ -109,7 +109,7 @@ describe("agent()", () => {
 describe("human()", () => {
   it("takes its message positionally, the rest as options", async () => {
     const requests = recording()
-    await human("gate", "Sign off.", { acceptClean: true })
+    await human("gate", "Sign off.", { label: "Gate" })
     await human("plain", "As before.")
     await human("bare")
     expect(requests.map((r) => (r.kind === "human" ? r.message : undefined))).toEqual([
@@ -118,7 +118,7 @@ describe("human()", () => {
       undefined,
     ])
     expect(requests.map((r) => (r.kind === "human" ? r.options : undefined))).toEqual([
-      { acceptClean: true },
+      { label: "Gate" },
       {},
       {},
     ])
@@ -250,12 +250,10 @@ describe("step options", () => {
     // @ts-expect-error -- a run step rests on no steering file
     expectTypeOf<{ file: ".gtd/A.md" }>().toMatchTypeOf<RunOptions>()
     expectTypeOf<{
-      approve: true
-      message: "m"
-    }>().toMatchTypeOf<HumanOptions>()
-    type ApproveWithFile = { approve: true; file: ".gtd/A.md" }
-    // @ts-expect-error -- approve excludes file
-    expectTypeOf<ApproveWithFile>().toMatchTypeOf<HumanOptions>()
+      file: ".gtd/A.md"
+    }>().toMatchTypeOf<AgentOptions>()
+    // @ts-expect-error -- acceptClean and approve are gone
+    expectTypeOf<{ approve: true }>().toMatchTypeOf<HumanOptions>()
   })
 })
 

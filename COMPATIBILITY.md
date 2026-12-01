@@ -32,23 +32,22 @@ gtd.
   at least the one before it; an unreadable format is refused with exit `1`. A
   new trailer is additive and does not bump `Gtd-Format` when an older gtd skips
   it as unknown and a newer gtd treats it as absent on older commits.
-  `Gtd-Approved:` is one: only a `human` step with the `approve` option writes
-  it, and an older gtd refuses that workflow at load the same way. `Gtd-Exit:`
-  is another: written on a `run` or `commit` landing, additive, and replay never
-  reads it. A `Gtd-Kept:` or `Gtd-Mark:` trailer on an old commit is skipped as
-  unknown: the commit replays as the landing of its step. `Gtd-Pin:` is not
-  additive: replay steps over the pin and unpin commits it marks, which an older
-  gtd would replay as turns, so it moved `Gtd-Format` to 2. `Gtd-Anchor:` is not
-  additive either: replay sets aside the commits before a repin that carries it,
-  which an older gtd would replay, so it moved `Gtd-Format` to 3. Renaming the
-  pin beats to `gtd:pin` and `gtd:unpin` in commit subjects moved it to 4: an
-  older gtd reads those names as steps. gtd no longer writes `Gtd-Config:` and
-  ignores it on older commits. A commit step writes no gtd trailer on the user's
-  branch; its landing on `gtd/<b>` is a merge whose second parent is that
-  commit, which moved `Gtd-Format` to 6. gtd still reads `Gtd-Shipped:` on older
-  landings, and `Gtd-Tip:` or the `refs/gtd/shipped/<ship>` ref on older
-  commits. `ship()` is a deprecated alias of `commit()`; the persisted names did
-  not change.
+  `Gtd-Approved:` is one: every `human` step landing writes it, and an older gtd
+  reads it as it does any human landing. `Gtd-Exit:` is another: written on a
+  `run` or `commit` landing, additive, and replay never reads it. A `Gtd-Kept:`
+  or `Gtd-Mark:` trailer on an old commit is skipped as unknown: the commit
+  replays as the landing of its step. `Gtd-Pin:` is not additive: replay steps
+  over the pin and unpin commits it marks, which an older gtd would replay as
+  turns, so it moved `Gtd-Format` to 2. `Gtd-Anchor:` is not additive either:
+  replay sets aside the commits before a repin that carries it, which an older
+  gtd would replay, so it moved `Gtd-Format` to 3. Renaming the pin beats to
+  `gtd:pin` and `gtd:unpin` in commit subjects moved it to 4: an older gtd reads
+  those names as steps. gtd no longer writes `Gtd-Config:` and ignores it on
+  older commits. A commit step writes no gtd trailer on the user's branch; its
+  landing on `gtd/<b>` is a merge whose second parent is that commit, which
+  moved `Gtd-Format` to 6. gtd still reads `Gtd-Shipped:` on older landings, and
+  `Gtd-Tip:` or the `refs/gtd/shipped/<ship>` ref on older commits. `ship()` is
+  a deprecated alias of `commit()`; the persisted names did not change.
 - **Pin format** — what the `gtd` on `PATH` reads to hand a pinned process over:
   the `gtdpin <format> gtd <version>` header line of `.gtd/process.gtdpin`, then
   one gzipped ES module, in [Pinned processes](docs/cli.md#pinned-processes).

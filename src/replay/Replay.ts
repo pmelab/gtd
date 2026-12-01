@@ -306,11 +306,11 @@ const STEERING_OPTIONS = ["file", "schema", "label", "noHooks"]
 // type check, so a misspelt key would otherwise be silently ignored.
 const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
   agent: new Set([...STEERING_OPTIONS, "model", "system", "skills", "validate", "correction"]),
-  human: new Set([...STEERING_OPTIONS, "acceptClean", "approve", "validate"]),
-  run: new Set(["label", "noHooks"]),
-  commit: new Set(["label"]),
-  judge: new Set(["label", "noHooks"]),
-  wait: new Set(["label", "kinds", "timeout", "noHooks"]),
+  human: new Set([...STEERING_OPTIONS, "validate"]),
+  run: new Set(["label", "base", "noHooks"]),
+  commit: new Set(["label", "base"]),
+  judge: new Set(["label", "base", "noHooks"]),
+  wait: new Set(["label", "base", "kinds", "timeout", "noHooks"]),
 }
 
 const validatorOptionFault = (
@@ -335,13 +335,8 @@ const unknownOptions = (step: ReachedStep): string | undefined => {
   return `gtd: step "${step.name}": unknown key(s) ${unknown.join(", ")} in ${step.kind}() options`
 }
 
-const approveConflict = (step: ReachedStep): string | undefined => {
-  const request = step.request
-  if (request.kind !== "human" || request.options.approve !== true) return undefined
-  if (request.options.file === undefined) return undefined
-  return `gtd: step "${step.name}": approve cannot be combined with file in human() options — an approval records exactly the judged tree, and a steering file is rewritten on landing`
-}
-
+// The pin and the run logs are the engine's, not the process's: flow code never
+// sees them, so a pin commit is an empty diff replay can step over.
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g
 
@@ -568,18 +563,8 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         step,
       )
     }
-    const error = unknownOptions(step) ?? approveConflict(step)
+    const error = unknownOptions(step)
     return error === undefined ? undefined : { kind: "failed", message: error }
-  }
-
-  const missingApproval = (step: ReachedStep, commit: ParsedCommit, expected: string) => {
-    if (step.request.kind !== "human" || step.request.options.approve !== true) return undefined
-    const approved = commit.parsed.approved
-    if (approved !== undefined && formatStepId(approved.step) === expected) return undefined
-    return diverged(
-      `gtd: commit ${short(commit.hash)} completes approval gate "${expected}" but records no Gtd-Approved for it`,
-      step,
-    )
   }
 
   const consumeCommit = (step: ReachedStep, commit: ParsedCommit): unknown => {
@@ -595,8 +580,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         ),
       )
     }
-    const unapproved = missingApproval(step, commit, expected)
-    if (unapproved !== undefined) return finish(unapproved)
     cursor++
     advance(commit)
     expectNextOf(commit)

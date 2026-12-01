@@ -444,14 +444,6 @@ describe("testRepo", () => {
       expect((await repo.drive(actors)).state).toBe("done")
     })
 
-    it("fails on a human step whose actor changes nothing, instead of repeating it", async () => {
-      const repo = testRepo({ workflow: { default: signOff } })
-      repo.write("go", "\n")
-      await expect(repo.drive({ plan, "sign-off": () => undefined })).rejects.toThrow(
-        'strict drive: the actor for human step "sign-off" changed nothing, so nothing landed',
-      )
-    })
-
     it("fails on a verdict returned at a step that is no judge", async () => {
       const repo = testRepo({ workflow: { default: signOff } })
       repo.write("go", "\n")

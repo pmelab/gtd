@@ -21,7 +21,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
           for (;;) {
             await agent("triage", "plan", { file: ".gtd/REQUIREMENTS.md" })
             await scope("gate", () =>
-              human("answer", "answer", { file: ".gtd/REQUIREMENTS.md", acceptClean: true }),
+              human("answer", "answer", { file: ".gtd/REQUIREMENTS.md" }),
             )
             if (changes().length === 0) return
           }
@@ -77,7 +77,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
               if (++reds < 2) return false
               reds = 0
               await agent("describe", "describe the failure", { file: ".gtd/ESCALATION.md" })
-              await human("stop", "read .gtd/ESCALATION.md", { acceptClean: true })
+              await human("stop", "read .gtd/ESCALATION.md")
               return false
             })
             if (green) return
@@ -134,7 +134,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
               if (++reds < 2) return false
               reds = 0
               await agent("describe", "describe the failure", { file: ".gtd/ESCALATION.md" })
-              await human("stop", "read .gtd/ESCALATION.md", { acceptClean: true })
+              await human("stop", "read .gtd/ESCALATION.md")
               return false
             })
             if (green) return

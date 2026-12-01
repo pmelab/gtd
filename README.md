@@ -128,9 +128,7 @@ export default async ({ human, commit, scope }) => {
   await scope({ model: "smart" }, ({ agent }) =>
     agent("build", "Build what .gtd/TODO.md asks for."),
   )
-  await human("approve", "Review the build. Land a clean tree to approve it.", {
-    approve: true,
-  })
+  await human("approve", "Review the build. Land a clean tree to approve it.")
   await commit("commit", "feat: build the sketch")
 }
 ```
@@ -244,15 +242,17 @@ terminal while it runs.
 
 ### Beat 4 — your approval, and the commit
 
-An `approve` gate takes a clean tree as the answer: review the diff, change
-nothing, and press `p`. (From another terminal, `gtd drive proceed <commit>`
-does the same.) An edit here is refused:
+A human gate completes on any landing, a clean tree included: review the diff,
+change nothing, and press `p`. (From another terminal,
+`gtd drive proceed <commit>` does the same.) To make a gate a sign-off, give it
+a `validate` that rejects changes (`changes.length > 0`); an edit then rests at
+`approve#2` with its message:
 
 ```
-gtd land: approval-gate: approve#1 approves exactly the judged diff — revert your edits and run `gtd land` on a clean tree to approve, or run `gtd abandon`
+Revert your edits and land a clean tree to approve.
 ```
 
-The approval commit records who approved in a `Gtd-Approved:` trailer. Two more
+Every human landing records who landed it in a `Gtd-Approved:` trailer. Two more
 script beats follow, which `gtd drive` runs and lands: `commit` puts the
 process's work on `main` as one commit, and `gtd:unpin` closes the process and
 switches back to `main`:
@@ -376,14 +376,10 @@ The second line makes every plain `git fetch` include them. It has no leading
 forced `historyRemote` push, a clone holding the old tip deletes its local ref
 (`git update-ref -d <ref>`) and fetches again.
 
-A workflow can rest at an approval gate (`human(name, { approve: true })`). Only
-a clean `gtd land` approves it, and the commit records who in a
-`Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}` trailer;
-a landing with any edit is refused (as is a landing after the tree changed —
-revert and land again), and `gtd abandon` is the only other way out. `approve`
-cannot be combined with `file` (refused when replay reaches the step). Git hooks
-do not run on the approval commit; `commit.gpgSign` still applies, so a failing
-signer refuses the approval. `gtd next --json` lists the process's approvals as
+Every human landing records who landed it in a
+`Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}` trailer
+(left out when git has no author identity). A sign-off is a `validate` that
+rejects changes. `gtd next --json` lists the process's human landings as
 `approvals` (`[]` when none), and `gtd history show` prints each as
 `approved <step>#<n> by <name> <<email>>`. See
 [Step options](docs/configuration.md#step-options).

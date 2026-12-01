@@ -21,7 +21,7 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
         await human("idle", "No active gtd process.")
         await run("checking", "true")
         await agent("designing", "Write .gtd/REQUIREMENTS.md.")
-        await human("approving", "Read .gtd/REQUIREMENTS.md, then land.", { acceptClean: true, })
+        await human("approving", "Read .gtd/REQUIREMENTS.md, then land.")
         const { answers } = await judge("judging", {
           questions: [
             {
@@ -56,7 +56,7 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(agent): designing → approving"
-    # An acceptClean human gate lands clean.
+    # A human gate lands clean.
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(human): approving → judging"
