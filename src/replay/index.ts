@@ -23,4 +23,3 @@ export {
   PIN_STATES,
 } from "./Trailers.js"
 export { formatFault } from "./Format.js"
-export { refNameFault } from "./RefName.js"

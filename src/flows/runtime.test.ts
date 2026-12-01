@@ -10,7 +10,6 @@ import {
   installContext,
   markedOptions,
   judge,
-  kept,
   mark,
   protocolMismatch,
   rootSteps,
@@ -109,37 +108,6 @@ describe("mark()", () => {
       expect(calls).toEqual([])
     },
   )
-})
-
-describe("kept()", () => {
-  const change = { path: "a.ts", status: "added", before: undefined, after: "a" } as const
-  const withKept = (tip: unknown) =>
-    installContext({
-      kept: (name: string) => (name === "naive" ? tip : undefined),
-    } as unknown as FlowContext)
-
-  it("returns undefined as given", () => {
-    withKept(undefined)
-    expect(kept("naive")).toBeUndefined()
-  })
-
-  it("wraps a tip's changes with paths and get", () => {
-    withKept({ hash: "abc", changes: [change] })
-    const tip = kept("naive")
-    expect(tip?.hash).toBe("abc")
-    expect(tip?.changes.paths).toEqual(["a.ts"])
-    expect(tip?.changes.get("a.ts")?.after).toBe("a")
-    expect(tip?.changes.get("b.ts")).toBeUndefined()
-    expect(tip?.changes).toHaveLength(1)
-    expect(kept("other")).toBeUndefined()
-  })
-
-  it("throws the upgrade message on a context without kept", () => {
-    installContext(context)
-    expect(() => kept("naive")).toThrow(
-      "gtd: kept() needs a newer gtd — upgrade the gtd that runs it",
-    )
-  })
 })
 
 /** A context that records every step request and resolves it with `reply`. */
@@ -318,9 +286,6 @@ describe("step options", () => {
     expectTypeOf<{ approve: true; message: "m" }>().toMatchTypeOf<HumanOptions>()
     // @ts-expect-error -- approve excludes file
     expectTypeOf<{ approve: true; file: ".gtd/A.md" }>().toMatchTypeOf<HumanOptions>()
-    expectTypeOf<{ keep: true; allowEmpty: false }>().toMatchTypeOf<AgentOptions>()
-    // @ts-expect-error -- keep excludes allowEmpty
-    expectTypeOf<{ keep: true; allowEmpty: true }>().toMatchTypeOf<AgentOptions>()
   })
 })
 
