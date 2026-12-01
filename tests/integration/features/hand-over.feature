@@ -21,7 +21,7 @@ Feature: hand-over — a pinned process runs on its pin
             import { brief } from "./brief.js"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", brief)
         await agent("checking", "check it")
       })
@@ -150,7 +150,7 @@ Feature: hand-over — a pinned process runs on its pin
     And a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("elsewhere", "a workflow the process never ran")
       })
       """

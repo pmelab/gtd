@@ -131,7 +131,7 @@ const LINEAR = `import { workflow } from "@pmelab/gtd/flows"
 const defaults = { base: "", reviewer: "nobody" }
 
 export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "idle-message" })
+  await human("idle", "idle-message")
   await agent("building", "build-prompt")
   await agent("checking", "check-prompt")
 }), { params: defaults })
@@ -233,12 +233,12 @@ describe("currentRun", () => {
     const STARTS_AT_INITIAL = `import { workflow } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "idle-message" })
+  await human("idle", "idle-message")
   await agent("building", "build-prompt")
 })
 
 export const again = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "idle-message" })
+  await human("idle", "idle-message")
   await agent("fixing", "fix-prompt")
   await agent("tidying", "tidy-prompt", { allowEmpty: true })
 }))
@@ -265,11 +265,11 @@ export const again = workflow(async ({ human, scope }) => scope({}, async ({ age
     const repo = repoWith(`import { workflow } from "@pmelab/gtd/flows"
 
 export default async ({ human }) => {
-  await human("idle", { message: "idle-message" })
+  await human("idle", "idle-message")
 }
 
 export const again = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "idle-message" })
+  await human("idle", "idle-message")
   await agent("fixing", "fix-prompt")
 }))
 `)
@@ -1069,7 +1069,6 @@ export default workflow(async ({ human, judge }) => {
     await judge("verdict", {
       questions: [{ id: "q", primitive: "noul", instructions: "i", criteria: "c" }],
       evidence: { log: read("LOG.md") ?? "" },
-      message: "judge-message",
     })
   }, { params: defaults })
 
@@ -1087,13 +1086,13 @@ export default workflow(async ({ human, judge }) => {
     const { rest, rendered } = await judgedAt("40")
     expect(rest.state).toBe("verdict")
     expect(rendered.kind).toBe("message")
-    expect(rendered.content).toBe(`judge-message\n\n${TRUNCATION_NOTICE}`)
+    expect(rendered.content).toContain(TRUNCATION_NOTICE)
     expect(rendered.judge).not.toContain("line 0 of the log")
   })
 
   it("leaves the message alone when nothing was cut", async () => {
     const { rendered } = await judgedAt("32768")
-    expect(rendered.content).toBe("judge-message")
+    expect(rendered.content).not.toContain(TRUNCATION_NOTICE)
     expect(rendered.judge).toContain("line 0 of the log")
   })
 
@@ -1404,7 +1403,7 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
     const repo = repoWith(`
 export default async ({ human }) => {
   await human("idle")
-  await human("gate", { message: "seam report", approve: true })
+  await human("gate", "seam report", { approve: true })
   await human("after")
 }
 `)
@@ -1538,7 +1537,7 @@ describe("landing at an approve rest", () => {
   const GATED = `
 export default async ({ human }) => {
   await human("idle")
-  await human("gate", { message: "seam report", approve: true })
+  await human("gate", "seam report", { approve: true })
   await human("after")
 }
 `

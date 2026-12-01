@@ -13,10 +13,10 @@ Feature: a steering step's prompt — gtd's rules and what the person changed
       import { annotations, widgets } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         for (;;) {
           await agent("plan", "write the plan", { file: ".gtd/PLAN.md" })
-          await human("answer", { message: "answer the plan", file: ".gtd/PLAN.md" })
+          await human("answer", "answer the plan", { file: ".gtd/PLAN.md" })
           if (annotations(widgets(".gtd/PLAN.md")).length === 0) break
         }
         await human("done", "finished")

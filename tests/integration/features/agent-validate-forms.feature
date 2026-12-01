@@ -9,7 +9,7 @@ Feature: validator forms of the turn checks
       import { assertionErrors } from "@pmelab/gtd/workflow-kit"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("work", "address .gtd/FEEDBACK.md", {
           validate: async ({ changes }) => [progressErrors(".gtd/FEEDBACK.md", changes), assertionErrors(changes)].filter((e) => e !== undefined),
         })

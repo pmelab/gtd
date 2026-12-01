@@ -16,12 +16,12 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await scope("design", async ({ agent }) => {
           for (;;) {
             await agent("triage", "plan", { file: ".gtd/REQUIREMENTS.md" })
             await scope("gate", () =>
-              human("answer", { file: ".gtd/REQUIREMENTS.md", message: "answer", acceptClean: true }),
+              human("answer", "answer", { file: ".gtd/REQUIREMENTS.md", acceptClean: true }),
             )
             if (changes().length === 0) return
           }
@@ -67,7 +67,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
       import { check } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await scope("build", async ({ agent }) => {
           let reds = 0
           for (;;) {
@@ -77,7 +77,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
               if (++reds < 2) return false
               reds = 0
               await agent("describe", "describe the failure", { file: ".gtd/ESCALATION.md" })
-              await human("stop", { message: "read .gtd/ESCALATION.md", acceptClean: true })
+              await human("stop", "read .gtd/ESCALATION.md", { acceptClean: true })
               return false
             })
             if (green) return
@@ -124,7 +124,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
       import { check } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await scope("build", async ({ agent }) => {
           let reds = 0
           for (;;) {
@@ -134,7 +134,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
               if (++reds < 2) return false
               reds = 0
               await agent("describe", "describe the failure", { file: ".gtd/ESCALATION.md" })
-              await human("stop", { message: "read .gtd/ESCALATION.md", acceptClean: true })
+              await human("stop", "read .gtd/ESCALATION.md", { acceptClean: true })
               return false
             })
             if (green) return
@@ -215,7 +215,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await scope("implement", async ({ agent }) => {
           await agent("building", "build it")
           await scope("fix", () => scope("suite", () => agent("fixing", "fix it")))
@@ -255,7 +255,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
         })
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await scope("build", async (steps) => {
           await steps.agent("work", "build it")
           await healthy(steps)
@@ -318,18 +318,18 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         for (let round = 1; round <= 2; round++) {
           await scope("design", () => agent("triage", "plan"))
           await scope("build", async ({ agent }) => {
             await agent("work", "build it")
             await scope("review", async ({ agent }) => {
-              await human("await-review", { message: "review it" })
+              await human("await-review", "review it")
               await agent("collecting", "collect the feedback")
             })
           })
         }
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -394,7 +394,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await scope("design", () => agent("triage", "plan"))
         await scope("seam", () => agent("naive", "try it"))
         await scope("implement", () => agent("building", "build it"))
@@ -451,7 +451,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({ model: "smart" }, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("draft", "draft it", { model: "fast" })
       })
       """

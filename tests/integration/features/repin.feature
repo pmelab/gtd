@@ -18,7 +18,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it with the bug")
         await agent("checking", "check it")
       })
@@ -34,7 +34,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it, fixed")
         await agent("checking", "check it")
       })
@@ -112,7 +112,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     When a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("constructing", "build it differently")
         await agent("checking", "check it")
       })
@@ -144,7 +144,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
       }
 
       export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -166,7 +166,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
       import { workflow } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
       }
 
       export const fix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
@@ -186,9 +186,9 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
-        await human("gate", { message: "look at it" })
+        await human("gate", "look at it")
         await agent("checking", "check it")
       })
       """
@@ -208,9 +208,9 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     When a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
-        await human("gate", { message: "look at it", approve: true })
+        await human("gate", "look at it", { approve: true })
         await agent("checking", "check it")
       })
       """
@@ -235,7 +235,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a file "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
       }
       """
     And I run gtd with args "repin"
@@ -256,7 +256,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("constructing", "build it differently")
         await agent("checking", "check it")
       })
@@ -271,7 +271,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     When a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("constructing", "build it differently")
         await agent("verifying", "verify it")
       })
@@ -296,7 +296,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("waiting", { message: "write NOTE.md to start a process" })
+        await human("waiting", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """
@@ -311,7 +311,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("constructing", "build it differently")
       })
       """
@@ -328,7 +328,7 @@ Feature: gtd repin — switch a running process to the live engine and workflow
     And a file "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it, fixed")
         await agent("checking", "check it")
       })

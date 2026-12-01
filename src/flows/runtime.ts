@@ -53,7 +53,6 @@ export type AgentOptions = SteeringOptions &
   }
 
 interface HumanCommon {
-  readonly message?: string | undefined
   /**
    * A landing that changes nothing completes the gate — accepting as-is.
    * Without this a clean landing is a no-op: the gate waits for a change.
@@ -159,10 +158,6 @@ export type JudgeSpec<Q extends readonly JudgeQuestionInput[] = readonly JudgeQu
       readonly questions: Q
       /** What the judge sees. The `judgeBudgetBytes` budget is split evenly across the keys; a value over its share keeps its end. */
       readonly evidence: Readonly<Record<string, string>>
-      /** The human-facing message a driver unaware of judge gates shows. */
-      readonly message?: string | undefined
-      /** The repository file this judgment is about — `gtd next --json`'s `judgeFile`. Not a steering file. */
-      readonly judgeFile?: string | undefined
     }
 
 /** One recorded answer. A `noul`'s boolean reads as `"yes"`/`"no"`, a `score` as its decimal string. */
@@ -225,6 +220,7 @@ export type StepRequest =
   | {
       readonly kind: "human"
       readonly name: string
+      readonly message?: string
       readonly options: HumanOptions
     }
   | {
@@ -249,11 +245,7 @@ export type StepRequest =
       readonly name: string
       readonly questions: readonly JudgeQuestion[]
       readonly evidence: Readonly<Record<string, string>>
-      readonly options: SteeringCommon &
-        NoSteeringFile & {
-          readonly message?: string | undefined
-          readonly judgeFile?: string | undefined
-        }
+      readonly options: SteeringCommon & NoSteeringFile
     }
   | { readonly kind: "restart" }
 
@@ -562,12 +554,9 @@ export const agent: Agent = async (
   return { ...result, changes: toChanges(context.changes({ since: base })) }
 }
 
-// `Omit` over a union collapses it; this keeps each member's own rules.
-type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-
 export interface Human {
-  /** `message` is what the person sees, so `options` take none. */
-  (name: string, message: string, options?: OmitEach<HumanOptions, "message">): Promise<TurnResult>
+  /** `message` is what the person sees; it is positional only. */
+  (name: string, message: string, options?: HumanOptions): Promise<TurnResult>
   (name: string, options?: HumanOptions): Promise<TurnResult>
   /** Derived name. */
   (options?: HumanOptions): Promise<TurnResult>
@@ -577,20 +566,19 @@ export interface Human {
 export const human: Human = (
   first?: string | HumanOptions,
   messageOrOptions?: string | HumanOptions,
-  options?: OmitEach<HumanOptions, "message">,
+  options?: HumanOptions,
 ): Promise<TurnResult> => {
   const literal = typeof first === "string"
   const name = literal ? first : deriveName("human", human)
   if (!literal) messageOrOptions = first
   noValidatorStep("human", name)
+  const message = typeof messageOrOptions === "string" ? messageOrOptions : undefined
   return ctx()
     .step({
       kind: "human",
       name,
-      options:
-        typeof messageOrOptions === "string"
-          ? { ...options, message: messageOrOptions }
-          : (messageOrOptions ?? {}),
+      ...(message === undefined ? {} : { message }),
+      options: (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {},
     })
     .then(turnOf)
 }

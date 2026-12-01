@@ -12,10 +12,10 @@ Feature: requireProgress — deleting the feedback file without addressing it is
       import { requireProgress } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/FEEDBACK.md, then run `gtd land`" })
+        await human("idle", "write .gtd/FEEDBACK.md, then run `gtd land`")
         await agent("drafting", "address .gtd/FEEDBACK.md, then delete it")
         requireProgress(".gtd/FEEDBACK.md")
-        await human("done", { message: "feedback addressed" })
+        await human("done", "feedback addressed")
       })
       """
   Scenario: deleting the feedback file without addressing it is refused

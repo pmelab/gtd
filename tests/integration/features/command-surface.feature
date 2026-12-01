@@ -118,7 +118,7 @@ Feature: Command surface — bare gtd, unknown subcommands, --help, --version
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
       }
       """
     When I run gtd with args "start version"

@@ -19,7 +19,7 @@ Feature: revert scripts undo a commit in the working tree, never the index
       import { head, revertScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/TODO.md to start" })
+        await human("idle", "write .gtd/TODO.md to start")
         const commit = head()
         await run("unwind", revertScript(commit, ".gtd/FEEDBACK.md", `could not unwind ${commit}`))
         await agent("build", "build it")
@@ -48,7 +48,7 @@ Feature: revert scripts undo a commit in the working tree, never the index
       import { head, revertScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/TODO.md to start" })
+        await human("idle", "write .gtd/TODO.md to start")
         const commit = head()
         await run("unwind", revertScript(commit, ".gtd/FEEDBACK.md", `could not unwind ${commit}`))
         await agent("build", "build it")
@@ -84,9 +84,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
       import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("build", "build it")
-        await human("review", { message: "edit code to give feedback" })
+        await human("review", "edit code to give feedback")
         const base = head()
         const edited = changes().filter((c) => !c.path.startsWith(".gtd/"))
         await agent("collect", "write .gtd/REQUIREMENTS.md")
@@ -147,9 +147,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
       import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("build", "build it")
-        await human("review", { message: "edit code to give feedback" })
+        await human("review", "edit code to give feedback")
         const base = head()
         const edited = changes().filter((c) => !c.path.startsWith(".gtd/"))
         await agent("collect", "write .gtd/REQUIREMENTS.md")
@@ -199,9 +199,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
       import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("build", "build it")
-        await human("review", { message: "edit code to give feedback" })
+        await human("review", "edit code to give feedback")
         const base = head()
         const edited = changes().filter((c) => !c.path.startsWith(".gtd/"))
         await agent("collect", "write .gtd/REQUIREMENTS.md")
@@ -258,9 +258,9 @@ Feature: revert scripts undo a commit in the working tree, never the index
       import { changes, head, requireRevert, restoreScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start" })
+        await human("idle", "write NOTE.md to start")
         await agent("build", "build it")
-        await human("review", { message: "edit code to give feedback" })
+        await human("review", "edit code to give feedback")
         const base = head()
         const edited = changes().filter((c) => !c.path.startsWith(".gtd/"))
         await agent("collect", "write .gtd/REQUIREMENTS.md")

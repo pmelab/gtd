@@ -91,7 +91,7 @@ Feature: CLI help and messages — point at the fix, not just the failure
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     And the working tree is committed

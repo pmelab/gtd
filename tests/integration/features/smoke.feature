@@ -18,13 +18,10 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
       import { check, read, removeScript } from "@pmelab/gtd/flows"
 
       export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "No active gtd process." })
+        await human("idle", "No active gtd process.")
         await check("checking", "true", ".gtd/FEEDBACK.md")
         await agent("designing", "Write .gtd/REQUIREMENTS.md.")
-        await human("approving", {
-          message: "Read .gtd/REQUIREMENTS.md, then land.",
-          acceptClean: true,
-        })
+        await human("approving", "Read .gtd/REQUIREMENTS.md, then land.", { acceptClean: true, })
         const { answers } = await judge("judging", {
           questions: [
             {
@@ -86,7 +83,7 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "No active gtd process." })
+        await human("idle", "No active gtd process.")
         await agent("working", "do it")
       })
       """
@@ -102,7 +99,7 @@ Feature: v3 pattern-machine smoke — one-flow hops, gtd next --json, an ordinar
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "develop the note, then sign off")
       })
       """

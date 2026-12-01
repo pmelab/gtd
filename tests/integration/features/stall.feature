@@ -15,7 +15,7 @@ Feature: gtd next --json — attempt commits and the derived stall
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent(
           "working",
           "Build the package described below: write src/calc.ts exporting add(a, b).",
@@ -63,7 +63,7 @@ Feature: gtd next --json — attempt commits and the derived stall
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await scope({ system: "You are a careful senior engineer." }, () =>
           agent("working", "Build the package described below: write src/calc.ts exporting add(a, b)."),
         )
@@ -103,7 +103,7 @@ Feature: gtd next --json — attempt commits and the derived stall
     Given a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent(
           "working",
           "Build the package described below: write src/calc.ts exporting add(a, b).",
@@ -131,7 +131,7 @@ Feature: gtd next --json — attempt commits and the derived stall
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         let fruitless = 0
         for (;;) {
           await agent(
@@ -142,7 +142,7 @@ Feature: gtd next --json — attempt commits and the derived stall
           if (changes({ paths: "DONE.md" }).some((c) => c.status === "added")) break
           fruitless++
           if (fruitless >= 2) {
-            await human("escalate", { message: "stuck — the agent made no progress" })
+            await human("escalate", "stuck — the agent made no progress")
             break
           }
         }
@@ -190,7 +190,7 @@ Feature: gtd next --json — attempt commits and the derived stall
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         for (;;) {
           await agent(
             "working",

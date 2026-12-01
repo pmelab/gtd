@@ -7,9 +7,9 @@ import { driveTwin, type DriveTwin, type DriveTwinOptions } from "./driveTwin.js
 
 const gate = async ({ human, scope }: RootSteps): Promise<void> =>
   scope({}, async ({ agent }: Steps) => {
-    await human("idle", { message: "write .gtd/NEXT.md to start" })
+    await human("idle", "write .gtd/NEXT.md to start")
     await agent("build", "Build it.")
-    await human("review", { message: "read the result", acceptClean: true })
+    await human("review", "read the result", { acceptClean: true })
   })
 
 const setup = (options: DriveTwinOptions = {}) => {
@@ -103,8 +103,8 @@ describe("driveTwin: gtd drive in memory", () => {
     })
     it("e opens the steering file", async () => {
       const steered = async ({ human }: RootSteps): Promise<void> => {
-        await human("idle", { message: "start" })
-        await human("review", { file: "REVIEW.md", message: "read it" })
+        await human("idle", "start")
+        await human("review", "read it", { file: "REVIEW.md" })
       }
       const repo = testRepo({ workflow: { default: workflow(steered) } })
       const twin = driveTwin(repo, { edit: (file, r) => r.write(file, "# Review\n") })
@@ -226,12 +226,12 @@ describe("driveTwin: gtd drive in memory", () => {
 
   it("asks the judge in-process at a judge gate and acts on the verdict", async () => {
     const judged = async ({ human, judge }: RootSteps): Promise<void> => {
-      await human("idle", { message: "start" })
+      await human("idle", "start")
       const { answers } = await judge("ready", {
         questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
         evidence: { plan: "p" },
       })
-      await human(answers.ready?.answer === "yes" ? "ship" : "rework", { message: "rest" })
+      await human(answers.ready?.answer === "yes" ? "ship" : "rework", "rest")
     }
     const repo = testRepo({ workflow: { default: workflow(judged) } })
     const twin = driveTwin(repo, {
@@ -245,12 +245,12 @@ describe("driveTwin: gtd drive in memory", () => {
 
   it("waits at the judge gate when the judge fails, even with --proceed at HEAD", async () => {
     const judged = async ({ human, judge }: RootSteps): Promise<void> => {
-      await human("idle", { message: "start" })
+      await human("idle", "start")
       await judge("ready", {
         questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
         evidence: { plan: "p" },
       })
-      await human("ship", { message: "rest" })
+      await human("ship", "rest")
     }
     const repo = testRepo({ workflow: { default: workflow(judged) } })
     const twin = driveTwin(repo, {
@@ -268,12 +268,12 @@ describe("driveTwin: gtd drive in memory", () => {
 
   describe("environment variables", () => {
     const envFlow = async ({ human, run: runStep, scope }: RootSteps): Promise<void> => {
-      await human("idle", { message: "write .gtd/NEXT.md to start" })
+      await human("idle", "write .gtd/NEXT.md to start")
       await runStep("probe", "echo $GTD_GREETING")
       await scope({}, async ({ agent }: Steps) => {
         await agent("say", "Say {{env.greeting}}.")
       })
-      await human("done", { message: "done", acceptClean: true })
+      await human("done", "done", { acceptClean: true })
     }
     const withEnv = (host: Record<string, string>) => {
       const repo = testRepo({

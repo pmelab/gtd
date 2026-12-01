@@ -11,7 +11,7 @@ Feature: The stderr narration channel, and the -v/-V swap
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTES.md to start a process" })
+        await human("idle", "write NOTES.md to start a process")
         await agent("working", "go")
       })
       """
@@ -25,7 +25,7 @@ Feature: The stderr narration channel, and the -v/-V swap
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTES.md to start a process" })
+        await human("idle", "write NOTES.md to start a process")
         await agent("working", "go")
       })
       """
@@ -39,7 +39,7 @@ Feature: The stderr narration channel, and the -v/-V swap
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTES.md to start a process" })
+        await human("idle", "write NOTES.md to start a process")
         await agent("working", "go")
       })
       """
@@ -71,7 +71,7 @@ Feature: The stderr narration channel, and the -v/-V swap
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTES.md to start a process" })
+        await human("idle", "write NOTES.md to start a process")
         await agent("working", "go")
       })
       """

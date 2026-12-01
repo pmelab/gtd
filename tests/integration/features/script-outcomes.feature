@@ -17,7 +17,7 @@ Feature: Emitted required/optional scripts print their own outcome lines
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
         await agent("working", "go")
       })
       """

@@ -25,7 +25,7 @@ import { EXIT_RUNTIME_ERROR } from "./wire/index.js"
 
 const CONFIG = `
 export default async ({ human }) => {
-  await human("idle", { message: "hi" })
+  await human("idle", "hi")
 }
 `
 

@@ -118,7 +118,7 @@ const step = (actor, from, to, occurrence, files) => ({
 const WORKFLOW = `import { read } from "@pmelab/gtd/flows"
 
 export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "write .gtd/TODO.md to start" })
+  await human("idle", "write .gtd/TODO.md to start")
   await run("unwind", "rm -f .gtd/TODO.md")
   await scope("start-gate", () => run("check", "true"))
   await scope("design", async ({ agent }) => {

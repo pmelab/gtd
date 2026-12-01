@@ -16,4 +16,5 @@ export {
   previewLanding,
   snapshotFromRest,
   historyTrail,
+  type HistoryStep,
 } from "./Edge.js"

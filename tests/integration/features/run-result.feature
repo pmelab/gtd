@@ -9,7 +9,7 @@ Feature: run resolves to { exit, output }
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, run, scope }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         const result = await run("shipping", "ship-it")
         await scope({}, ({ agent }) =>
           agent("after", `shipping exited ${result.exit}: ${result.output}`),

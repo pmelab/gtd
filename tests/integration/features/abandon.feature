@@ -20,14 +20,14 @@ Feature: gtd abandon — end the process underway without completing it
       import { workflow } from "@pmelab/gtd/flows"
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
-        await human("checking", { message: "check it" })
+        await human("checking", "check it")
       }))
 
       export const review = workflow(async function review({ human, scope }) { return scope({}, async ({ agent }) => {
         await agent("reviewing", "review the branch into .gtd/REVIEW.md")
-        await human("await-review", { message: "read .gtd/REVIEW.md" })
+        await human("await-review", "read .gtd/REVIEW.md")
       }) })
       """
   Scenario: abandons a process mid-flight — HEAD back at the process boundary, the work kept as pending changes

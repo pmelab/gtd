@@ -44,7 +44,6 @@ export interface RenderedDemandSource {
   readonly memory?: string
   readonly file?: string
   readonly judge?: string
-  readonly judgeFile?: string
   readonly pin?: PinMark
   /** A wait step's accepted kinds and timeout. */
   readonly signal?: SignalWait

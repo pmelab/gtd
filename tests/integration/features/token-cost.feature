@@ -17,7 +17,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
         await agent("reviewing", "review it")
       })
@@ -45,7 +45,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
       })
       """
@@ -69,7 +69,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
         await agent("reviewing", "review it")
         await agent("polishing", "polish it")
@@ -108,7 +108,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
       })
       """
@@ -149,7 +149,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
         await agent("reviewing", "review it")
       })
@@ -177,7 +177,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
       })
       """
@@ -200,7 +200,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
         await agent("building", "build it")
         await agent("reviewing", "review it")
         await agent("polishing", "polish it")

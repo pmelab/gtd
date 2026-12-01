@@ -108,21 +108,25 @@ describe("human()", () => {
   it("takes its message positionally, the rest as options", async () => {
     const requests = recording()
     await human("gate", "Sign off.", { acceptClean: true })
-    await human("plain", { message: "As before." })
+    await human("plain", "As before.")
     await human("bare")
+    expect(requests.map((r) => (r.kind === "human" ? r.message : undefined))).toEqual([
+      "Sign off.",
+      "As before.",
+      undefined,
+    ])
     expect(requests.map((r) => (r.kind === "human" ? r.options : undefined))).toEqual([
-      { acceptClean: true, message: "Sign off." },
-      { message: "As before." },
+      { acceptClean: true },
+      {},
       {},
     ])
   })
 
-  it("types the positional form without a message option", () => {
+  it("takes the message only positionally", () => {
     expectTypeOf(human).toBeCallableWith("gate", "Sign off.")
-    expectTypeOf(human).toBeCallableWith("gate", {
-      message: "m",
-    } satisfies HumanOptions)
-    // @ts-expect-error -- the message is positional in this form
+    // @ts-expect-error -- message is not an option
+    void (() => human("gate", { message: "m" }))
+    // @ts-expect-error -- message is not an option
     void (() => human("gate", "m", { message: "twice" }))
   })
 })
@@ -308,7 +312,7 @@ describe("derived step names", () => {
   }
 
   const gate = async (): Promise<void> => {
-    await human({ message: "ok?" })
+    await human({})
   }
 
   it("tells two calls of one reusable function apart by call order", async () => {

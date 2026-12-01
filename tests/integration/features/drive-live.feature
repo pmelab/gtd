@@ -10,7 +10,7 @@ Feature: gtd drive runs a real process against a claude on PATH
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("build", "Build it.")
       })
       """

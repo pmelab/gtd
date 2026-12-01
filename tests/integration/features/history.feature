@@ -5,7 +5,7 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("building", "build it")
       })
       """
@@ -132,6 +132,35 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     When I run gtd with args "history show" followed by the first 7 characters of the hash of "entry"
     Then it succeeds
     And stdout contains "gtd(agent): building → gtd:unpin"
+
+  @inmem
+  Scenario: history show carries the label of the step each commit completed, in text and in JSON
+    Given a gtd config file at "gtd.config.ts" with:
+      """
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+        await human("idle", "write NOTE.md to start a process", { label: "Waiting" })
+        await agent("building", "build it")
+      })
+      """
+    And the working tree is committed as "chore: gtd config with label"
+    And a file "NOTE.md" with:
+      """
+      Build a thing.
+      """
+    And gtd lands "gtd(human): idle → building"
+    And I run the pin beat
+    And a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    When I run gtd with args "history show main"
+    Then it succeeds
+    And stdout contains "gtd(human): idle → building [Waiting]"
+    When I run gtd with args "history show main --json"
+    Then it succeeds
+    And stdout contains "\"label\":\"Waiting\""
 
   @inmem
   Scenario: a config file edited since the ref's tip refuses the replay

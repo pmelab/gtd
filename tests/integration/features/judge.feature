@@ -22,7 +22,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
-          message: "hi",
         })
         await agent("working", "go")
       })
@@ -45,7 +44,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
-          message: "hi",
         })
         await agent("working", "go")
       })
@@ -69,7 +67,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "go")
       })
       """
@@ -87,7 +85,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
-          message: "hi",
         })
         await agent("working", "go")
       })
@@ -107,7 +104,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
-          message: "hi",
         })
         await agent("working", "go")
       })
@@ -128,7 +124,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
-          message: "hi",
         })
         await agent("working", "go")
       })
@@ -145,13 +140,11 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, judge, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write NOTE.md to start a process" })
+        await human("idle", "write NOTE.md to start a process")
         await agent("working", "do the work described in NOTE.md")
         await judge("review", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "review" },
-          message:
-            "run `gtd judge answer` and paste a verdict, or land with a clean tree to accept the conservative default",
         })
         await agent("conservative", "the conservative path")
       })
@@ -197,7 +190,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
       const wrote = (path: string): boolean => changes({ paths: path }).some((c) => c.status !== "deleted")
 
       export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         let fixes = 0
         for (;;) {
           await run("checking", "npm test")
@@ -216,8 +209,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
                 current: read(".gtd/FEEDBACK.md") ?? "",
                 previous: read(".gtd/PRIOR_FEEDBACK.md") ?? "",
               },
-              message:
-                "run `gtd judge answer` and paste a verdict, or land with a clean tree to retry the fix",
             })
             const verdict = answers.verdict
             stuck = verdict?.answer === "identical" && verdict.p >= 0.5
@@ -225,13 +216,13 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
             break
           }
           if (stuck || fixes >= 2) {
-            await human("escalate", { message: "stuck" })
+            await human("escalate", "stuck")
             break
           }
           fixes++
           await agent("fixing", "fix it")
         }
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -298,7 +289,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
       const wrote = (path: string): boolean => changes({ paths: path }).some((c) => c.status !== "deleted")
 
       export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
-        await human("start", { message: "go" })
+        await human("start", "go")
         let fixes = 0
         for (;;) {
           await run("checking", "npm test")
@@ -317,8 +308,6 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
                 current: read(".gtd/FEEDBACK.md") ?? "",
                 previous: read(".gtd/PRIOR_FEEDBACK.md") ?? "",
               },
-              message:
-                "run `gtd judge answer` and paste a verdict, or land with a clean tree to retry the fix",
             })
             const verdict = answers.verdict
             stuck = verdict?.answer === "identical" && verdict.p >= 0.5
@@ -326,13 +315,13 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
             break
           }
           if (stuck || fixes >= 2) {
-            await human("escalate", { message: "stuck" })
+            await human("escalate", "stuck")
             break
           }
           fixes++
           await agent("fixing", "fix it")
         }
-        await human("done", { message: "done" })
+        await human("done", "done")
       })
       """
     And a file "NOTE.md" with:
@@ -380,7 +369,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     And stdout matches "^message\n$"
     When I run gtd next
     Then it succeeds
-    And stdout contains "run `gtd judge answer` and paste a verdict"
+    And stdout contains "Run `gtd judge answer` and pipe a verdict"
 
     # An unaware driver ignores the `judge` document, reads only the message,
     # and lands with a clean tree — no `gtd judge answer` ever ran, so the
@@ -402,10 +391,8 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },
-          message:
-            "run `gtd judge answer` and paste a verdict, or land to accept the conservative default",
         })
-        await human("done", { message: "chore: done" })
+        await human("done", "chore: done")
       }
       """
     When I run gtd next with "--json=actor"
@@ -413,57 +400,34 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     And stdout matches "^judge\n$"
 
   @inmem
-  Scenario: gtd next --json at a judge gate reports the judge file the step declares
+  Scenario: judge() refuses a judgeFile option
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      export default async ({ human, judge }) => {
+      export default async ({ judge }) => {
         await judge("criteria", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "criteria" },
           judgeFile: ".gtd/REQUIREMENTS.md",
-        })
-        await human("done", { message: "chore: done" })
-      }
-      """
-    When I run gtd next with "--json=judgeFile"
-    Then it succeeds
-    And stdout matches "^\.gtd/REQUIREMENTS\.md\n$"
-
-  @inmem
-  Scenario: gtd next --json carries no judge file at a judge gate that declares none, nor at any other rest
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      export default async ({ human, judge }) => {
-        await judge("verdict", {
-          questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
-          evidence: { note: "verdict" },
-        })
-        await human("done", { message: "chore: done", file: ".gtd/DONE.md" })
-      }
-      """
-    When I run gtd next with "--json"
-    Then it succeeds
-    And stdout does not contain "judgeFile"
-    When I run gtd with args "land"
-    Then it succeeds
-    When I run gtd next with "--json"
-    Then it succeeds
-    And stdout does not contain "judgeFile"
-
-  @inmem
-  Scenario: a judgeFile on any step but judge() is refused as an unknown option
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      export default async ({ human }) => {
-        await human("done", { message: "chore: done", judgeFile: ".gtd/DONE.md" } as never)
+        } as never)
       }
       """
     When I run gtd next with "--json"
     Then it fails
-    And stderr contains "unknown key(s) judgeFile in human() options"
+    And stderr contains "unknown key(s) judgeFile in judge() options"
+
+  @inmem
+  Scenario: human() refuses a message option
+    Given a test project
+    And a gtd config file at "gtd.config.ts" with:
+      """
+      export default async ({ human }) => {
+        await human("done", { message: "chore: done" } as never)
+      }
+      """
+    When I run gtd next with "--json"
+    Then it fails
+    And stderr contains "unknown key(s) message in human() options"
 
   @inmem
   Scenario: a verdict landed at a judge gate writes a gtd(judge): subject
@@ -474,10 +438,8 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },
-          message:
-            "run `gtd judge answer` and paste a verdict, or land to accept the conservative default",
         })
-        await human("done", { message: "chore: done" })
+        await human("done", "chore: done")
       }
       """
     When I run gtd judge answer with stdin:
@@ -497,10 +459,8 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },
-          message:
-            "run `gtd judge answer` and paste a verdict, or land to accept the conservative default",
         })
-        await human("done", { message: "chore: done" })
+        await human("done", "chore: done")
       }
       """
     When I run gtd land

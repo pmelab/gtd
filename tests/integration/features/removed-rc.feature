@@ -12,7 +12,7 @@ Feature: a leftover .gtdrc fails loudly
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     And a gtd config file at ".gtdrc.json" with:
@@ -35,7 +35,7 @@ Feature: a leftover .gtdrc fails loudly
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     And a gtd config file at ".gtdrc" with:
@@ -52,7 +52,7 @@ Feature: a leftover .gtdrc fails loudly
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     And a gtd config file at ".gtdrc.json" with:
@@ -74,7 +74,7 @@ Feature: a leftover .gtdrc fails loudly
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "go" })
+        await human("idle", "go")
       }
       """
     When I run gtd with args "next"

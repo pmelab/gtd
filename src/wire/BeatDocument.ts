@@ -78,7 +78,6 @@ export interface BeatDocument {
   readonly cost: number | undefined
   readonly costByModel: readonly ModelCost[] | undefined
   readonly judge: string | undefined
-  readonly judgeFile: string | undefined
   /** On a wait step only: the signal kinds it accepts and its timeout. */
   readonly signal: SignalWait | undefined
   readonly approvals: readonly ApprovalEntry[]
@@ -119,7 +118,6 @@ export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument =
     cost: hasCost ? status.cost : undefined,
     costByModel: hasCost ? status.costByModel : undefined,
     judge: status.judge,
-    judgeFile: status.judgeFile,
     signal: status.signal,
     approvals: status.approvals,
     env: status.env,

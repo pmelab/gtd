@@ -13,7 +13,7 @@ Feature: the core bundle — the engine a pinned process runs
       import { read } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
       })
       """

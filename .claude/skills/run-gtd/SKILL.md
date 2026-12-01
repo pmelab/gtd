@@ -57,14 +57,13 @@ cat > gtd.config.ts <<'EOF'
 import { read } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => {
-  await human("idle", { message: "write .gtd/TODO.md to start", file: ".gtd/TODO.md" })
+  await human("idle", { file: ".gtd/TODO.md" })
   await scope("design", async ({ agent, scope }) => {
     for (;;) {
       await agent("triage", "Write .gtd/REQUIREMENTS.md.", { file: ".gtd/REQUIREMENTS.md" })
       if (!(read(".gtd/REQUIREMENTS.md") ?? "").includes("- [ ]")) break
       await scope("gate", () =>
         human("answer", {
-          message: "Awaiting your product answers in .gtd/REQUIREMENTS.md",
           file: ".gtd/REQUIREMENTS.md",
         }),
       )
@@ -193,14 +192,13 @@ cat >gtd.config.ts <<'EOF'
 import { read } from "@pmelab/gtd/flows"
 
 export default async ({ human, scope }) => {
-  await human("idle", { message: "write .gtd/TODO.md to start", file: ".gtd/TODO.md" })
+  await human("idle", { file: ".gtd/TODO.md" })
   await scope("design", async ({ agent, scope }) => {
     for (;;) {
       await agent("triage", "Write .gtd/REQUIREMENTS.md.", { file: ".gtd/REQUIREMENTS.md" })
       if (!(read(".gtd/REQUIREMENTS.md") ?? "").includes("- [ ]")) break
       await scope("gate", () =>
         human("answer", {
-          message: "Awaiting your product answers in .gtd/REQUIREMENTS.md",
           file: ".gtd/REQUIREMENTS.md",
         }),
       )

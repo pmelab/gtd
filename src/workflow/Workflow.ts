@@ -25,7 +25,6 @@ export interface StepDef {
   readonly system?: string
   readonly skills?: readonly string[]
   readonly judge?: string
-  readonly judgeFile?: string
   readonly requireProgress?: boolean
   readonly answerGate?: boolean
   readonly requireRevert?: boolean

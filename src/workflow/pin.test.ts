@@ -55,7 +55,7 @@ describe("EngineCore.layer", () => {
 const CONFIG = `import { message } from "./lib/message.js"
 
 export default async ({ human }) => {
-  await human("idle", { message })
+  await human("idle", message)
 }
 `
 

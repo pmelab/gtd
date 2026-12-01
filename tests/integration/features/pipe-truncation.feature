@@ -22,7 +22,7 @@ Feature: A large prompt survives its exit through a pipe
       import { read } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", { message: "write .gtd/NEXT.md to start" })
+        await human("idle", "write .gtd/NEXT.md to start")
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
       })
       """

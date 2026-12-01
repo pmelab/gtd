@@ -10,7 +10,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
       }
       """
     And the file "gtd.config.ts" ends with:
@@ -29,7 +29,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
       import { defineConfig } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        await human("idle", { message: "start" })
+        await human("idle", "start")
       }
 
       export const config = defineConfig({ vars: { greeting: "hi" } } as never)
@@ -51,7 +51,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
       """
       export default async ({ human }) => {
         ;(globalThis as Record<symbol, unknown>)[Symbol.for("@pmelab/gtd/flow-protocol")] = 3
-        await human("idle", { message: "start" })
+        await human("idle", "start")
       }
       """
     When I run gtd next
@@ -65,7 +65,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
       """
       export default async ({ human, scope }) => {
         await scope({ name: "build", access: { write: ["src/**"] } } as never, () =>
-          human("idle", { message: "start" }),
+          human("idle", "start"),
         )
       }
       """
@@ -80,7 +80,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
       """
       export default async ({ human, scope }) => {
         await scope({ name: "build", access: ["x"] } as never, () =>
-          human("idle", { message: "start" }),
+          human("idle", "start"),
         )
       }
       """
@@ -93,7 +93,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async (steps) => {
-        await steps.human("idle", { message: "start" })
+        await steps.human("idle", "start")
         await steps.agent("work", "do it")
       }
       """
