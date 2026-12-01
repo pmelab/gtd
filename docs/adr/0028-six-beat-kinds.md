@@ -1,6 +1,6 @@
 # Six beat kinds, still closed
 
-Status: accepted, not yet implemented. Supersedes ADR 0004.
+Status: accepted. Supersedes ADR 0004.
 
 Every rest resolves to exactly one of `capture`, `message`, `script`, `prompt`,
 `commit` or `stalled`, and workflows cannot add to that set. `commit` is the

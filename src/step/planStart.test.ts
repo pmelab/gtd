@@ -149,14 +149,14 @@ describe("planStart", () => {
         kind: "gitWrite",
         write: {
           kind: "commitAll",
-          message: "gtd(human): work\n\nGtd-Workflow: working\nGtd-Var: base=\nGtd-Format: 6",
+          message: "gtd(human): work\n\nGtd-Workflow: working\nGtd-Param: base=\nGtd-Format: 7",
         },
       },
       { kind: "outcome", outcome: { kind: "commit", subject: "gtd(human): work" } },
     ])
   })
 
-  it("folds --param overrides into a Gtd-Var: trailer on the commit message, never the outcome subject", async () => {
+  it("folds --param overrides into a Gtd-Param: trailer on the commit message, never the outcome subject", async () => {
     const repo = repoAt()
     const plan = await start(repo, "idle", "human", {
       workflow: "working",
@@ -168,7 +168,7 @@ describe("planStart", () => {
     if (write?.kind !== "gitWrite" || write.write.kind !== "commitAll")
       throw new Error("expected a gitWrite step")
     expect(write.write.message).toBe(
-      "gtd(human): work\n\nGtd-Workflow: working\nGtd-Var: base=main\nGtd-Format: 6",
+      "gtd(human): work\n\nGtd-Workflow: working\nGtd-Param: base=main\nGtd-Format: 7",
     )
     const outcome = plan.steps.find((s) => s.kind === "outcome")
     expect(outcome).toEqual({

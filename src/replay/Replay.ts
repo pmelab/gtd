@@ -61,8 +61,6 @@ export interface ReplayInput {
   readonly episode: Episode
   /** Process settings: flow code may branch on these. */
   readonly vars: Readonly<Record<string, string>>
-  /** Environment settings: read live, so flow code must not let them change the next step. */
-  readonly env: Readonly<Record<string, string>>
   /** The process's diff base — what `start()` returns. */
   readonly start: string
   /** `start`'s tree, for a diff base outside the episode (an entered process's review base predates its opening commit). */
@@ -75,18 +73,20 @@ export interface ReplayInput {
 
 export type StepKind = Exclude<StepRequest["kind"], "restart">
 
-type Actor = "agent" | "human" | "check" | "judge" | "signal"
+type Actor = "agent" | "human" | "check" | "commit" | "judge" | "signal"
 
 const actorOfKind = (kind: StepKind): Actor =>
-  kind === "run" || kind === "commit"
+  kind === "run"
     ? "check"
-    : kind === "agent"
-      ? "agent"
-      : kind === "human"
-        ? "human"
-        : kind === "wait"
-          ? "signal"
-          : "judge"
+    : kind === "commit"
+      ? "commit"
+      : kind === "agent"
+        ? "agent"
+        : kind === "human"
+          ? "human"
+          : kind === "wait"
+            ? "signal"
+            : "judge"
 
 /** One step replay reached, completed or not. */
 export interface ReachedStep {
@@ -832,7 +832,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     steeringFindings: (file, options) =>
       steeringStepFindings(file, position.tree.read(file), options),
     vars: input.vars,
-    env: input.env,
     start: () => input.start,
     // At the rest, trailing attempts sit above the last step commit: the head a
     // prompt names is the commit the process actually stands on.

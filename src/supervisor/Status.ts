@@ -52,7 +52,7 @@ type Next =
 
 // An allowlist: any other actor (a person, a judge, one a workflow invents)
 // waits for someone the driver cannot stand in for.
-const DRIVEN_ACTORS: ReadonlySet<unknown> = new Set(["agent", "check"])
+const DRIVEN_ACTORS: ReadonlySet<unknown> = new Set(["agent", "check", "commit"])
 
 // Only a delivered signal file makes a signal rest the driver's to land; a
 // stray edit leaves the worktree waiting.

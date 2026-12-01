@@ -4,7 +4,7 @@ Feature: process settings are pinned at process start, environment settings are 
   A process setting (`defaults`, or a workflow factory's option) changes which step comes
   next, so it is resolved once and recorded as `Gtd-Var:` trailers in the
   process's first commit; later edits and `GTD_<NAME>` exports are ignored for
-  the running process. An environment setting (`envDefaults`, or a factory option)
+  the running process. An environment setting (`env`, or a factory option)
   only changes how a step runs on this machine, so it is read fresh on every
   call and never recorded.
 
@@ -12,20 +12,20 @@ Feature: process settings are pinned at process start, environment settings are 
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, params, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
-      const envDefaults = { checker: "make check" }
+      const env = { checker: "make check" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
-          await agent("fast", `fast lane, check with ${envSettings.checker}`)
+          await agent("fast", `fast lane, check with {{env.checker}}`)
         } else {
-          await agent("slow", `slow lane, check with ${envSettings.checker}`)
+          await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
       """
     And a file "NOTE.md" with:
       """
@@ -36,28 +36,28 @@ Feature: process settings are pinned at process start, environment settings are 
     When I run gtd land
     Then it succeeds
     And the last commit subject is "gtd(human): idle → working"
-    And the last commit body contains "Gtd-Var: route=fast"
-    And the last commit body does not contain "Gtd-Var: checker"
+    And the last commit body contains "Gtd-Param: route=fast"
+    And the last commit body does not contain "Gtd-Param: checker"
 
   Scenario: a process setting edited in gtd.config.ts mid-process does not re-route the process
     Given gtd lands "gtd(human): idle → working"
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, params, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "slow" }
-      const envDefaults = { checker: "make check" }
+      const env = { checker: "make check" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
-          await agent("fast", `fast lane, check with ${envSettings.checker}`)
+          await agent("fast", `fast lane, check with {{env.checker}}`)
         } else {
-          await agent("slow", `slow lane, check with ${envSettings.checker}`)
+          await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
       """
     And a file "work.txt" with:
       """
@@ -86,9 +86,9 @@ Feature: process settings are pinned at process start, environment settings are 
     Given an environment variable "GTD_ROUTE" set to "slow"
     When I run gtd land
     Then it succeeds
-    And the last commit body contains "Gtd-Var: route=slow"
+    And the last commit body contains "Gtd-Param: route=slow"
 
-  Scenario: an environment setting edited in gtd.config.ts mid-process shows on the next step
+  Scenario: an environment variable edited in gtd.config.ts mid-process leaves what gtd next prints unchanged
     Given gtd lands "gtd(human): idle → working"
     And I run the pin beat
     And a file "work.txt" with:
@@ -98,29 +98,30 @@ Feature: process settings are pinned at process start, environment settings are 
     And gtd lands "gtd(agent): working → fast"
     When I run gtd next
     Then it succeeds
-    And stdout contains "check with make check"
+    And stdout contains "check with {{env.checker}}"
     Given a file "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, params, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
-      const envDefaults = { checker: "just check" }
+      const env = { checker: "just check" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
-          await agent("fast", `fast lane, check with ${envSettings.checker}`)
+          await agent("fast", `fast lane, check with {{env.checker}}`)
         } else {
-          await agent("slow", `slow lane, check with ${envSettings.checker}`)
+          await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
       """
     When I run gtd next
     Then it succeeds
-    And stdout contains "check with just check"
+    And stdout contains "check with {{env.checker}}"
+    And stdout does not contain "just check"
 
-  Scenario: GTD_<NAME> overrides an environment setting on any call
+  Scenario: GTD_<NAME> never reaches what gtd next prints
     Given gtd lands "gtd(human): idle → working"
     And I run the pin beat
     And a file "work.txt" with:
@@ -131,25 +132,26 @@ Feature: process settings are pinned at process start, environment settings are 
     And an environment variable "GTD_CHECKER" set to "ci check"
     When I run gtd next
     Then it succeeds
-    And stdout contains "check with ci check"
+    And stdout contains "check with {{env.checker}}"
+    And stdout does not contain "ci check"
 
   Scenario: a multi-line process setting refuses the first landing, naming the setting
     Given a file "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, params, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast\nslow" }
-      const envDefaults = { checker: "make check" }
+      const env = { checker: "make check" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (params.route === "fast") {
-          await agent("fast", `fast lane, check with ${envSettings.checker}`)
+          await agent("fast", `fast lane, check with {{env.checker}}`)
         } else {
-          await agent("slow", `slow lane, check with ${envSettings.checker}`)
+          await agent("slow", `slow lane, check with {{env.checker}}`)
         }
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
       """
     When I run gtd land
     Then it fails
@@ -171,21 +173,20 @@ Feature: process settings are pinned at process start, environment settings are 
     And stderr contains "reads the process setting \"route\""
     And the last commit subject is "chore: add gtd.config.ts"
 
-  Scenario: a first step that reads an environment setting fails to load, naming it
+  Scenario: a prompt naming an undeclared environment variable is refused, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { envSettings, human, workflow } from "@pmelab/gtd/flows"
+      import { human, workflow } from "@pmelab/gtd/flows"
 
-      const envDefaults = { checker: "make check" }
+      const env = { checker: "make check" }
 
       export default workflow(async () => {
-        await human("idle", { message: `check with ${envSettings.checker}` })
-      }, { envDefaults })
+        await human("idle", { message: "check with {{env.nope}}" })
+      }, { env })
       """
-    When I run gtd land
+    When I run gtd next
     Then it fails
-    And stderr contains "reads the environment setting \"checker\""
-    And the last commit subject is "chore: add gtd.config.ts"
+    And stderr contains "{{env.nope}}"
 
   Scenario: a workflow defaults key outside the setting-name rule is refused
     Given a gtd config file at "gtd.config.ts" with:

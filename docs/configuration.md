@@ -69,7 +69,7 @@ export default workflow(
       "npm test > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md",
     )
   },
-  { envDefaults: { testCommand: "npm test" } },
+  { env: { testCommand: "npm test" } },
 )
 ```
 
@@ -88,7 +88,7 @@ loads — an unknown key fails the load:
   override with `--param`
 - `required` and `checks` — parameters `gtd start` refuses to leave empty, and
   the check a value must pass: the allowed values, or `"number"`
-- `envDefaults` — the workflow's environment settings
+- `env` — the workflow's [environment variables](#settings), with defaults
 - `summary` — the prompt `gtd summary` prints (see [Summary](#summary))
 
 A plain default export takes none of them: wrap it in `workflow(flow, options)`
@@ -161,7 +161,7 @@ The step name is the `<to>` in the commit subject the landing writes,
 `gtd(<actor>): <from> → <to>`, and every step landing carries a
 `Gtd-Step: <name>#<n>` trailer (`<n>` counts how often that name was reached in
 the episode). Other trailers a landing may carry: `Gtd-Judge:` (one per answered
-judge question), `Gtd-Var:` (a process setting), `Gtd-Cost:` (a
+judge question), `Gtd-Param:` (a process setting), `Gtd-Cost:` (a
 `gtd land --cost`), `Gtd-Branch:` (the user's branch `<b>`, never `gtd/<b>`; a
 `gtd/<timestamp>` branch from `/gtd throw` as is) and `Gtd-Version:` (both only
 on the landing that finishes a process), `Gtd-Approved:` (only on the landing
@@ -275,8 +275,6 @@ landed step left — never the live working tree:
   with no answer, a review checklist with an unticked hunk
 - `annotations(list)` — the labels of every annotation marker in the widgets
 - `params` — the parameters, pinned at process start (see [Settings](#settings))
-- `envSettings` — the environment settings, read live (see
-  [Settings](#settings))
 - `head()` — the commit the process stands on at this point of the flow;
   `start()` — the process's diff base. Name them in a prompt for an agent to
   inspect a range itself
@@ -295,7 +293,7 @@ await agent("build", "Implement .gtd/PLAN.md.")
 while (true) {
   await run(
     "check",
-    `${envSettings.testCommand} > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md`,
+    "$GTD_TESTCOMMAND > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md",
   )
   if (read(".gtd/FEEDBACK.md") === undefined) break
   await agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
@@ -388,7 +386,7 @@ git's error to `report`, as `revertScript` does.
 
 `--param <name>=<value>` is repeatable; the name must already be declared by the
 workflow's `params` — `--param` pins parameters only, and naming an environment
-setting is a usage error (exit 2). Every parameter is recorded as a `Gtd-Var:`
+setting is a usage error (exit 2). Every parameter is recorded as a `Gtd-Param:`
 trailer on the process's first commit and stays in force for the whole process
 (see [Settings](#settings)).
 
@@ -466,10 +464,10 @@ verdicts and approvals are gone, `changes({ since })` on its hash fails, and
 `changes()` counts the whole set-aside range as part of the anchored commit's
 step.
 
-A workflow whose first step reads a process or environment setting (enumerating
-them included) fails to load: that step is where a finished process waits. A
-setting name must match `[A-Za-z_][A-Za-z0-9_]*`; any other name in `params`,
-`envDefaults` or `--param` fails to load or is refused.
+A workflow whose first step reads a parameter (enumerating them included) fails
+to load: that step is where a finished process waits. A setting name must match
+`[A-Za-z_][A-Za-z0-9_]*`; any other name in `params`, `env` or `--param` fails
+to load or is refused.
 
 #### History format
 
@@ -511,8 +509,8 @@ differently on two machines, or on the same machine an hour later. So the whole
 config — its top level, its imports, and the flows it exports — is pure:
 
 - **No environment reads**: no `process.env`. A value that differs per machine
-  is a setting: declare it in `envDefaults` and read it as `envSettings`, which
-  `GTD_<NAME>` overrides.
+  is an environment variable: declare it in `env`; scripts read `GTD_<NAME>` and
+  prompts say `{{env.<name>}}`.
 - **No clock**: no `Date.now()`, `new Date()`, timers or randomness.
 - **No network**: no `fetch`, sockets or child processes.
 - **No file reads beyond imports**: no `fs`; the repository's files reach a flow
@@ -556,15 +554,15 @@ exempt — it may do anything. Everything else follows
   ordinary start — that step is where a finished process waits. A flow that
   reaches none fails the load, and so does one whose first step changes with the
   repository's files, and so does one whose first step reads a setting — any
-  `params` or `envSettings` access before it rests, `GTD_<NAME>` overrides
-  included, an enumeration too, and a setting named only in its message, label
-  or model. The step may read files for its content.
-- **Environment settings stay out of branches**: `envSettings` is read live on
-  every call, so branching on it can send a running process to a different step
-  than its history recorded — a divergence. Read `envSettings` only where it
-  cannot change the next step: step options such as `model`, prompt text, and
-  `run()` bodies. gtd enforces this for the first step only; branch on
-  `settings` elsewhere.
+  `params` access before it rests, `GTD_<NAME>` overrides included, an
+  enumeration too, and a setting named only in its message, label or model. The
+  step may read files for its content.
+- **Environment variables are references**: flow code names them but never reads
+  them. A script reads `GTD_<NAME>`, and a prompt says `{{env.<name>}}`, which
+  the driver expands before the agent adapter sees it. `gtd next` prints the
+  placeholder, so two machines with different values replay the same history. A
+  `{{env.<name>}}` the workflow does not declare is an error when the process
+  reaches that step.
 
 ### Summary
 
@@ -618,7 +616,7 @@ gtd: config:
 ```
 
 Process and environment settings are not here: they are the workflow's, set as
-the `params`/`envDefaults` options of `workflow()` (see [Settings](#settings)).
+the `params`/`env` options of `workflow()` (see [Settings](#settings)).
 
 ### Agent
 
@@ -656,8 +654,8 @@ gtd: config:
   - /path/to/repo/gtd.config.ts: config.vars: is not a known key
 ```
 
-A workflow declaring one name in both `params` and `envDefaults` fails to load.
-All load failures exit **1** and write to **stderr**, never stdout.
+A workflow declaring one name in both `params` and `env` fails to load. All load
+failures exit **1** and write to **stderr**, never stdout.
 
 gtd requires a repository with **at least one commit** before any state command
 (`land`, `start`, `next`, `abandon`, `restore`, `repin`, `summary`) will run —
@@ -696,29 +694,32 @@ provider outside the three fails the judge:
 
 A workflow's settings come in two kinds, told apart by what they may change.
 
-- A **process setting** changes which step comes next — flow code branches on
-  it, so every replay must see the same value. Flow code reads `params`.
-- An **environment setting** only changes how a step runs on this machine — the
+- A **parameter** changes which step comes next — flow code branches on it, so
+  every replay must see the same value. Flow code reads `params`.
+- An **environment variable** only changes how a step runs on this machine — the
   test command, a model hint — so it follows the machine, even mid-process. Flow
-  code reads `envSettings`.
+  code never reads it: a `run()` script reads `GTD_<NAME>`, and a prompt says
+  `{{env.<name>}}`, which `gtd drive` expands before the agent adapter sees it.
+  `gtd next` and `gtd next --json` print the placeholder, never the value.
 
-A workflow declares process settings in `params` and environment settings in
-`envDefaults` — options of `workflow()`; a name in both is a load error.
+A workflow declares parameters in `params` and environment variables in `env` —
+options of `workflow()`; a name in both is a load error. A `{{env.<name>}}` for
+a name `env` does not declare is an error when the process reaches that step.
 
 A setting name is a letter or `_`, then letters, digits or `_`
-(`[A-Za-z_][A-Za-z0-9_]*`), in `params`, `envDefaults` and `--param`: any other
-name fails the load, or is refused as a usage error for `--param`. The flow's
-first step — where a finished process waits — may not read a setting at all,
-process or environment (any `params`/`envSettings` access, enumeration
-included); such a workflow fails the load, naming the setting.
+(`[A-Za-z_][A-Za-z0-9_]*`), in `params`, `env` and `--param`: any other name
+fails the load, or is refused as a usage error for `--param`. The flow's first
+step — where a finished process waits — may not read a parameter at all (any
+`params` access, enumeration included); such a workflow fails the load, naming
+the parameter.
 
-**A process setting's value is committed to Git history in its `Gtd-Var:`
+**A process setting's value is committed to Git history in its `Gtd-Param:`
 trailer and stays there. A secret belongs in an environment setting
 (`envDefaults`, or `GTD_<NAME>` for an environment setting's name), which is
 never recorded.** A `GTD_<NAME>` export of a process setting is recorded too.
 
 **Process settings** are resolved once, at process start, from three layers,
-**later wins**, and recorded as sorted `Gtd-Var:` trailers on the process's
+**later wins**, and recorded as sorted `Gtd-Param:` trailers on the process's
 first commit:
 
 1. **The workflow's `params`** — per repository, in `gtd.config.ts`. A
@@ -741,11 +742,11 @@ applies from the next process on. A process recorded before settings were pinned
 resolves live. A value spanning several lines cannot be recorded and refuses the
 process start, naming the setting.
 
-**Environment settings** are resolved on every call, never recorded, from two
-layers, later wins: the workflow's `envDefaults` and `GTD_<UPPERCASE-name>`
-environment variables for any name it declares, except a `flag_*` name, which
-takes no override, as above. A process started on a laptop and continued in CI
-uses CI's test command.
+**Environment variables** are resolved by `gtd drive` on every step, never
+recorded, from two layers, later wins: the workflow's `env` and
+`GTD_<UPPERCASE-name>` environment variables for any name it declares, except a
+`flag_*` name, which takes no override, as above. A process started on a laptop
+and continued in CI uses CI's test command.
 
 Every setting value is a string. A `--param` value is always a single-line
 string as given on the command line. gtd itself blesses no setting names, except
@@ -790,7 +791,7 @@ file and exits **1**. Move each key, then delete the file:
 | `.gtdrc` key | Where it goes now                                                                                                                                   |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vars`       | `workflow(flow, { params })` in `gtd.config.ts`                                                                                                     |
-| `env`        | `workflow(flow, { envDefaults })`; per machine, `GTD_<NAME>`                                                                                        |
+| `env`        | `workflow(flow, { env })`; per machine, `GTD_<NAME>`                                                                                                |
 | `judge`      | `~/.config/gtd/judge.json` (`$XDG_CONFIG_HOME/gtd/judge.json`), or `GTD_JUDGE_PROVIDER` / `GTD_JUDGE_MODEL` — see [Judge settings](#judge-settings) |
 | `modes`      | Nothing: every steering file is a [widget document](./steering.md) gtd checks itself                                                                |
 | `ui`         | The `ui` key of `gtd.workspace.ts` — see [the workspace](./workspace.md)                                                                            |
@@ -801,7 +802,7 @@ file and exits **1**. Move each key, then delete the file:
 A `.gtdrc` in a directory above several checkouts (a worktree parent) has no
 counterpart: each repository's `gtd.config.ts` carries its own settings, and
 machine-wide ones go in `GTD_<NAME>` or `judge.json`. `$NAME` interpolation is
-gone too — declare a per-machine value in `envDefaults` and override it with
+gone too — declare a per-machine value in `env` and override it with
 `GTD_<NAME>` (see [Config purity](#config-purity)). `gtd init`, which only wrote
 a `.gtdrc.json`, is removed; see [Lookup](#lookup) for where a `gtd.config.ts`
 comes from.

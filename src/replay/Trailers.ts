@@ -187,6 +187,11 @@ interface Trailers {
   format: number | undefined
 }
 
+const readParam = (value: string, into: Trailers): void => {
+  const kv = VAR_RE.exec(value)
+  if (kv !== null) into.vars[kv[1]!] = kv[2]!
+}
+
 const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) => void>> = {
   "Gtd-Step": (value, into) => {
     into.step ??= parseStepId(value)
@@ -198,10 +203,9 @@ const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) =
     const parsed = parseJson(value)
     if (isVerdict(parsed)) into.judge.push(parsed)
   },
-  "Gtd-Var": (value, into) => {
-    const kv = VAR_RE.exec(value)
-    if (kv !== null) into.vars[kv[1]!] = kv[2]!
-  },
+  "Gtd-Param": readParam,
+  // The name formats 1 to 6 wrote.
+  "Gtd-Var": readParam,
   "Gtd-Branch": (value, into) => {
     if (value !== "") into.branch ??= value
   },
@@ -300,7 +304,7 @@ export const formatCommitMessage = (spec: CommitSpec): string => {
   const lines = [
     ...trailer("Step", spec.step && formatStepId(spec.step)),
     ...trailer("Workflow", spec.workflow),
-    ...sortedEntries(spec.vars).map(([name, value]) => `Gtd-Var: ${name}=${value}`),
+    ...sortedEntries(spec.vars).map(([name, value]) => `Gtd-Param: ${name}=${value}`),
     ...trailer("Cost", costValue(spec.cost)),
     ...trailer("Duration", spec.duration?.toString()),
     ...(spec.judge ?? []).map((verdict) => `Gtd-Judge: ${JSON.stringify(verdict)}`),

@@ -216,7 +216,7 @@ describe("currentRun", () => {
     const before = headOf(repo)
     const opening = await enter(repo, "side")
     expect(repo.lastCommitMessage(opening)).toBe(
-      `gtd(human): fixing\n\nGtd-Workflow: side\nGtd-Var: base=\nGtd-Var: reviewer=nobody\nGtd-Format: 6`,
+      `gtd(human): fixing\n\nGtd-Workflow: side\nGtd-Param: base=\nGtd-Param: reviewer=nobody\nGtd-Format: 7`,
     )
     const fixed = await land(repo, { "fix.txt": "x\n" })
     const run = await provide(currentRun, repo)
@@ -249,7 +249,7 @@ export const again = workflow(async () => {
     const before = headOf(repo)
     const opening = await enter(repo, "again")
     expect(repo.lastCommitMessage(opening)).toBe(
-      `gtd(human): idle\n\nGtd-Workflow: again\nGtd-Format: 6`,
+      `gtd(human): idle\n\nGtd-Workflow: again\nGtd-Format: 7`,
     )
     const fixed = await land(repo, { "fix.txt": "x\n" })
     const run = await provide(currentRun, repo)
@@ -419,7 +419,7 @@ export const again = workflow(async () => {
       const repo = repoWith(LINEAR)
       await land(repo, { "a.txt": "a\n" })
       await land(repo)
-      expect(repo.lastCommitMessage()).toBe("gtd(agent): building\n\nGtd-Format: 6")
+      expect(repo.lastCommitMessage()).toBe("gtd(agent): building\n\nGtd-Format: 7")
       const run = await provide(currentRun, repo)
       expect(run.headTurn).toEqual({
         state: "building",
@@ -1009,43 +1009,40 @@ export const side = workflow(async () => {
   })
 })
 
-describe("environment settings", () => {
+describe("environment variables", () => {
   const ENVV = `import { agent, human, workflow } from "@pmelab/gtd/flows"
 
 const defaults = { floor: "0.7" }
-const envDefaults = { testCommand: "npm test" }
+const env = { testCommand: "npm test" }
 
 export default workflow(async () => {
   await human("idle")
-  await agent("working", "w")
-}, { params: defaults, envDefaults })
+  await agent("working", "run {{env.testCommand}}")
+}, { params: defaults, env })
 
 `
   const seeded = () => repoWith(ENVV)
 
-  it("resolve from envDefaults and GTD_<NAME>, and never reach vars", async () => {
+  it("rest carries the declared defaults only: a host value never reaches it", async () => {
     const repo = seeded()
-    expect((await provide(currentRest, repo)).env).toEqual({ testCommand: "npm test" })
+    expect((await provide(currentRest, repo)).envDefaults).toEqual({ testCommand: "npm test" })
     const rest = await provide(currentRest, repo, { GTD_TESTCOMMAND: "echo env" })
-    expect(rest.env.testCommand).toBe("echo env")
+    expect(rest.envDefaults).toEqual({ testCommand: "npm test" })
     expect(rest.vars).toEqual({ floor: "0.7" })
   })
 
-  it("are read live mid-process: an edited envDefaults applies, and nothing is recorded", async () => {
-    const repo = seeded()
+  it("a prompt names an undeclared variable: rendering fails", async () => {
+    const repo = repoWith(ENVV.replace("{{env.testCommand}}", "{{env.nope}}"))
     await land(repo, { "a.txt": "a\n" })
-    repo.writeFile("gtd.config.ts", ENVV.replace('"npm test"', '"npm run edited"'))
     const rest = await provide(currentRest, repo)
-    expect(rest.state).toBe("working")
-    expect(rest.env.testCommand).toBe("npm run edited")
-    expect((await provide(currentRun, repo)).pinnedVars).toEqual({ floor: "0.7" })
+    await expect(provide(renderRest(rest), repo)).rejects.toThrow("{{env.nope}}")
   })
 
   it("an ordinary start's first commit pins every process setting, sorted by name", async () => {
     const repo = repoWith(LINEAR)
     const start = await land(repo, { "a.txt": "a\n" })
     expect(repo.lastCommitMessage(start)).toContain(
-      "\n\nGtd-Step: idle#1\nGtd-Var: base=\nGtd-Var: reviewer=nobody",
+      "\n\nGtd-Step: idle#1\nGtd-Param: base=\nGtd-Param: reviewer=nobody",
     )
     await land(repo)
     expect((await provide(currentRun, repo)).pinnedVars).toEqual({ base: "", reviewer: "nobody" })

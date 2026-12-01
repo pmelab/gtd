@@ -8,15 +8,15 @@ Feature: "--param" pins parameters only
       import { agent, human, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
-      const envDefaults = { checker: "make check" }
+      const env = { checker: "make check" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
 
       export const working = workflow(async () => {
         await agent("working", "do the work")
-      }, { params: defaults, envDefaults })
+      }, { params: defaults, env })
       """
 
   Scenario: "--param" naming an environment setting is a usage error
@@ -33,4 +33,4 @@ Feature: "--param" pins parameters only
   Scenario: "--param" naming a process setting is pinned
     When I run gtd with args "start working --param route=slow"
     Then it succeeds
-    And the last commit body contains "Gtd-Var: route=slow"
+    And the last commit body contains "Gtd-Param: route=slow"

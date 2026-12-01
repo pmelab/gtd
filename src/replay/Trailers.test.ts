@@ -42,16 +42,27 @@ describe("the commit-message codec", () => {
       to: "fix-precheck",
       workflow: "fix",
     })
-    expect(message).toBe("gtd(human): fix-precheck\n\nGtd-Workflow: fix\nGtd-Format: 6")
+    expect(message).toBe("gtd(human): fix-precheck\n\nGtd-Workflow: fix\nGtd-Format: 7")
     expect(parseCommitMessage(message).workflow).toBe("fix")
     expect(parseCommitMessage("gtd(human): fix-precheck").workflow).toBeUndefined()
   })
 
-  it("writes Gtd-Var trailers sorted by name, whatever the insertion order", () => {
+  it("reads a parameter from Gtd-Param, and from the Gtd-Var that formats 1 to 6 wrote", () => {
+    expect(parseCommitMessage("gtd(human): x\n\nGtd-Param: a=1\nGtd-Format: 7").vars).toEqual({
+      a: "1",
+    })
+    expect(parseCommitMessage("gtd(human): x\n\nGtd-Var: a=1\nGtd-Format: 6").vars).toEqual({
+      a: "1",
+    })
+  })
+
+  it("writes Gtd-Param trailers sorted by name, whatever the insertion order", () => {
     const one = formatCommitMessage({ actor: "human", to: "x", vars: { b: "2", a: "1", c: "" } })
     const two = formatCommitMessage({ actor: "human", to: "x", vars: { c: "", a: "1", b: "2" } })
     expect(one).toBe(two)
-    expect(one).toBe("gtd(human): x\n\nGtd-Var: a=1\nGtd-Var: b=2\nGtd-Var: c=\nGtd-Format: 6")
+    expect(one).toBe(
+      "gtd(human): x\n\nGtd-Param: a=1\nGtd-Param: b=2\nGtd-Param: c=\nGtd-Format: 7",
+    )
     expect(parseCommitMessage(one).vars).toEqual({ a: "1", b: "2", c: "" })
   })
 
@@ -76,8 +87,8 @@ describe("the commit-message codec", () => {
   it("reads a Gtd-Version carrying control bytes as unknown, and keeps spaces and parens", () => {
     const withVersion = (value: string) =>
       formatCommitMessage({ actor: "a", to: "b" }).replace(
-        "Gtd-Format: 6",
-        `Gtd-Version: ${value}\nGtd-Format: 6`,
+        "Gtd-Format: 7",
+        `Gtd-Version: ${value}\nGtd-Format: 7`,
       )
     expect(parseCommitMessage(withVersion("1.0\u001b]0;x\u0007")).version).toBeUndefined()
     expect(parseCommitMessage(withVersion("1.0\u009b")).version).toBeUndefined()
@@ -95,13 +106,13 @@ describe("the commit-message codec", () => {
 
   it("writes the current Gtd-Format when branch and version are written", () => {
     const message = formatCommitMessage({ actor: "a", to: "b", branch: "m", version: "1" })
-    expect(message.endsWith("Gtd-Format: 6")).toBe(true)
+    expect(message.endsWith("Gtd-Format: 7")).toBe(true)
   })
 
   it("writes Gtd-Format last on every message, even one with no other trailer", () => {
     const message = formatCommitMessage({ actor: "agent", to: "building" })
-    expect(message).toBe("gtd(agent): building\n\nGtd-Format: 6")
-    expect(parseCommitMessage(message).format).toBe(6)
+    expect(message).toBe("gtd(agent): building\n\nGtd-Format: 7")
+    expect(parseCommitMessage(message).format).toBe(7)
   })
 
   it("reads a message without Gtd-Format as format 1, and an explicit one as written", () => {

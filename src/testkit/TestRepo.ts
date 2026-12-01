@@ -528,7 +528,7 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
     actors: Actors,
     { strict = true, checks, unreachedActors = "fail" }: DriveOptions,
   ): Promise<BeatDocument | undefined> => {
-    if (doc.kind === "capture") {
+    if (doc.kind === "capture" || doc.kind === "commit") {
       await runWrite(["land"])
       return undefined
     }

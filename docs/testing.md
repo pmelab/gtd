@@ -175,6 +175,8 @@ const rest = await repo.drive({
 - **A step without an actor.** `rest.state` is its name, `rest.actor` who acts
   there. A judge step without an actor rests too, as a `message` beat; a check
   step without one fails a strict drive.
+- **A commit step.** Never a rest: the drive lands it, as `gtd drive` does, and
+  reads the next beat.
 - **A stall.** An agent actor that changes nothing lands one empty attempt, and
   the drive returns a beat whose `kind` is `stalled` — unless the step sets
   `allowEmpty`.
@@ -298,8 +300,8 @@ context; no engine, git or driver is involved.
 `installContext(context)` from `@pmelab/gtd/testkit` installs `context` for
 every `@pmelab/gtd/flows` call that follows, and `installContext(undefined)`
 removes it. A `FlowContext` answers the reads (`read`, `glob`, `changes`,
-`settings` as `vars`, `envSettings` as `env`, …) and receives each step as a
-`StepRequest`; implement only what the code under test touches.
+`settings` as `vars`, …) and receives each step as a `StepRequest`; implement
+only what the code under test touches.
 
 ```ts
 import assert from "node:assert/strict"

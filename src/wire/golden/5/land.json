@@ -1,0 +1,9 @@
+{
+  "schema": 5,
+  "settled": false,
+  "idle": false,
+  "state": "build.review.closing",
+  "subject": "gtd(agent): build.fixing",
+  "cost": 0.42,
+  "model": "smart"
+}

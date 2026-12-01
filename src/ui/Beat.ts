@@ -52,7 +52,7 @@ const findOwnVersion = (): string => {
  * module's types (`Step`/`StepRead`), so keeping this vocabulary local
  * keeps the client's type-check graph shallow.
  */
-export type StepKind = "capture" | "message" | "script" | "prompt" | "stalled"
+export type StepKind = "capture" | "message" | "script" | "prompt" | "commit" | "stalled"
 
 /** The worktree a gate page serves — the input `readStep` is keyed on. */
 export interface WorktreeRef {
@@ -205,7 +205,14 @@ type ParsedBeatFields = {
   readonly file?: unknown
 }
 
-const STEP_KINDS: readonly StepKind[] = ["capture", "message", "script", "prompt", "stalled"]
+const STEP_KINDS: readonly StepKind[] = [
+  "capture",
+  "message",
+  "script",
+  "prompt",
+  "commit",
+  "stalled",
+]
 
 /**
  * Validates the two fields the row can't render without: `kind` must be one
