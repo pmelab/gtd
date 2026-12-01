@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-  decisionCount,
   noteText,
   parseScreen,
   nowView,
@@ -12,7 +11,6 @@ import {
   waitText,
   statusText,
   worktreeName,
-  type InboxItem,
   type ProjectView,
   type WorktreeView,
 } from "./view.js"
@@ -108,25 +106,6 @@ describe("pressFor", () => {
     expect(pressFor(worktree("a", { status: "error" }))).toBe("retry")
     expect(pressFor(worktree("a", { status: "working" }))).toBeUndefined()
     expect(pressFor(worktree("a", { status: "idle" }))).toBeUndefined()
-  })
-})
-
-describe("decisionCount", () => {
-  it("counts the proposed and failed items, which wait for Start or Retry", () => {
-    const item = (state: InboxItem["state"]): InboxItem => ({
-      feed: "f",
-      project: "p",
-      key: state,
-      title: state,
-      action: "start:work",
-      priority: 0,
-      blockedBy: [],
-      data: null,
-      state,
-      firstSeen: "2026-01-01T00:00:00.000Z",
-    })
-    const states = ["proposed", "queued", "blocked", "starting", "started", "failed"] as const
-    expect(decisionCount(states.map(item))).toBe(2)
   })
 })
 

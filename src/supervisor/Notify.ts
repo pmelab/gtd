@@ -1,6 +1,5 @@
 import { basename } from "node:path"
 import type {
-  InboxItem,
   NotificationKind,
   NotificationPriority,
   NotificationsAdapter,
@@ -31,7 +30,7 @@ export interface Notifier {
   /** The worktree statuses as of now. */
   readonly worktrees: (projects: readonly ProjectView[]) => void
   /** A feed's poll ended, with the inbox and the feeds as of now. */
-  readonly polled: (feed: string, items: readonly InboxItem[], feeds: readonly FeedView[]) => void
+  readonly polled: (feed: string, feeds: readonly FeedView[]) => void
   /** The config reloaded: `failure` is why it was not, or `undefined`. */
   readonly reloaded: (file: string, failure: string | undefined) => void
   /** The project's main checkout refreshed: `reason` is why it is stale, or `undefined`. */
@@ -65,7 +64,6 @@ const reportedByDriver = (w: WorktreeView): boolean =>
 const PRIORITY: Readonly<Record<Kind | "note", NotificationPriority>> = {
   needsYou: "high",
   error: "high",
-  proposed: "default",
   feedFailing: "low",
   configError: "default",
   mainStale: "default",
@@ -182,13 +180,13 @@ export const notifier = (deps: NotifierDeps): Notifier => {
     worktrees: (projects) => {
       if (url !== undefined) send(worktreeNews(projects), false)
     },
-    polled: (feed, items, feeds) => {
+    polled: (feed, feeds) => {
       if (url === undefined) return
       const quiet = baseline && !polledOnce.has(feed)
       polledOnce.add(feed)
       const view = feeds.find((f) => f.feed === feed)
       if (view?.failing === undefined) forget((key) => key !== `feedFailing:${feed}`)
-      send(feedNews(feed, items, view), quiet)
+      send(feedNews(feed, view), quiet)
     },
     reloaded: (file, failure) => {
       if (failure === undefined) {
@@ -258,36 +256,19 @@ export const notifier = (deps: NotifierDeps): Notifier => {
   }
 }
 
-const feedNews = (
-  feed: string,
-  items: readonly InboxItem[],
-  view: FeedView | undefined,
-): Pending[] => [
-  ...items
-    .filter((item) => item.feed === feed && item.state === "proposed")
-    .map(
-      (item): Pending => ({
-        kind: "proposed",
-        project: item.project,
-        key: `proposed:${item.feed}/${item.key}`,
-        title: `Proposed: ${item.title}`,
-        body: `${item.feed} · ${item.project}`,
-        link: "/",
-      }),
-    ),
-  ...(view?.failing === undefined
+const feedNews = (feed: string, view: FeedView | undefined): Pending[] =>
+  view?.failing === undefined
     ? []
     : [
         {
-          kind: "feedFailing" as const,
+          kind: "feedFailing",
           project: view.project,
           key: `feedFailing:${feed}`,
           title: `feed ${feed} failing`,
           body: view.failing,
           link: "/",
         },
-      ]),
-]
+      ]
 
 /** The dashboard, with the worktree's detail open. */
 export const detailLink = (path: string): string => `/?worktree=${encodeURIComponent(path)}`

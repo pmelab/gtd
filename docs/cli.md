@@ -651,10 +651,10 @@ Usage: gtd workspace pause [project [feed]] [options]
 
 Pause dispatch in the workspace, in the project <project>, or for its feed
 <feed>, as the dashboard's Inbox does: no item in that scope starts until
-`gtd workspace resume` with the same words. An item a pause holds waits, queued.
-Drivers that run go on; with --wait the command returns once no driver runs in
-that scope, for example before a deploy. The pause stays when the supervisor
-restarts.
+`gtd workspace resume` with the same words. An item a pause holds stays in the
+Inbox. Drivers that run go on; with --wait the command returns once no driver
+runs in that scope, for example before a deploy. The pause stays when the
+supervisor restarts.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is
 innermost from the current directory, or the one --config names, through a unix

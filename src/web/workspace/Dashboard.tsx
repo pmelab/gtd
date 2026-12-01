@@ -15,14 +15,13 @@ import { Skeleton } from "../ui/skeleton.js"
 import { workspaceTrpc } from "./api.js"
 import { Banners } from "./Banners.js"
 import { Detail } from "./Detail.js"
-import { Inbox, type PressFailure } from "./Inbox.js"
+import { Inbox } from "./Inbox.js"
 import { Notifications } from "./Notifications.js"
 import { Now } from "./Now.js"
 import { Projects } from "./Projects.js"
 import { ViewNav, type ViewTab } from "./TabBar.js"
 import { useExpanded } from "./useExpanded.js"
 import {
-  decisionCount,
   nowView,
   parseScreen,
   screenUrl,
@@ -84,18 +83,6 @@ const find = (projects: readonly ProjectView[], path: string | undefined): Entry
   return undefined
 }
 
-interface Sent<Input> {
-  readonly error: { readonly message: string } | null
-  readonly variables?: Input | undefined
-}
-
-const pressFailuresOf = (
-  sent: readonly Sent<{ readonly feed: string; readonly key: string }>[],
-): readonly PressFailure[] =>
-  sent.flatMap(({ error, variables }) =>
-    error !== null && variables !== undefined ? [{ ...variables, message: error.message }] : [],
-  )
-
 const NEXT_STEP = "Check that gtd workspace is running, then retry."
 
 /** Placeholder cards while the first read is on its way. */
@@ -136,11 +123,6 @@ const InboxView = () => {
   const inbox = useInbox()
   const utils = workspaceTrpc.useUtils()
   const settled = { onSettled: () => utils.inbox.invalidate() }
-  const mutations = {
-    start: workspaceTrpc.startItem.useMutation(settled),
-    retry: workspaceTrpc.retryItem.useMutation(settled),
-    dismiss: workspaceTrpc.dismiss.useMutation(settled),
-  }
   const pause = workspaceTrpc.pause.useMutation(settled)
   const resume = workspaceTrpc.resume.useMutation(settled)
   if (inbox.data === undefined) return <Unread error={inbox.error} />
@@ -152,14 +134,10 @@ const InboxView = () => {
       feeds={inbox.data.feeds}
       drives={inbox.data.drives}
       paused={inbox.data.paused}
-      onPress={(press, item) => {
-        mutations[press].mutate({ feed: item.feed, key: item.key })
-      }}
       onPause={(scope, paused) => {
         if (paused) pause.mutate(scope)
         else resume.mutate(scope)
       }}
-      pressFailures={pressFailuresOf(Object.values(mutations))}
       pauseFailure={pausing.error?.message}
     />
   )
@@ -229,11 +207,10 @@ const Loaded = ({
   const desktop = useDesktop()
   const [railOpen, toggleRail] = useRailExpanded()
   const attention = nowView(projects).attention.length
-  const decisions = decisionCount(useInbox().data?.items ?? [])
   const tabs: readonly ViewTab<View>[] = [
     { id: "now", label: "Now", icon: Zap, count: attention, attention: true },
     { id: "projects", label: "Projects", icon: FolderGit2 },
-    { id: "inbox", label: "Inbox", icon: InboxIcon, count: decisions },
+    { id: "inbox", label: "Inbox", icon: InboxIcon },
   ]
   const title = tabs.find((t) => t.id === view)?.label
   const onSelect = (next: View) => {

@@ -27,7 +27,6 @@ describe("workspaceProblems", () => {
         notify: {
           needsYou: true,
           error: true,
-          proposed: false,
           feedFailing: true,
           configError: true,
           mainStale: true,

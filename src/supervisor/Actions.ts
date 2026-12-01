@@ -61,16 +61,13 @@ export interface ActionRuns {
     /** Told how the action ended, once its exit is known (`exit: null` when it is not). */
     ended?: (run: ActionRun) => void,
   ) => Promise<void>
-  /**
-   * Follows the newest action pane an earlier supervisor opened in the
-   * worktree, as `run` does; `false` when that pane is gone.
-   */
-  readonly resume: (
+  /** Opens a pane running the start command `argv`, and follows it as `run` does a start action. */
+  readonly launch: (
     project: string,
     worktree: string,
-    env: Readonly<Record<string, string>>,
+    argv: readonly string[],
     ended: (run: ActionRun) => void,
-  ) => Promise<boolean>
+  ) => Promise<void>
   readonly last: (worktree: string) => ActionRun | undefined
   /** Stops waiting for the panes of running actions. */
   readonly stop: () => void
@@ -262,14 +259,16 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
         throw error
       }
     },
-    resume: async (project, path, env, ended) => {
-      const pane = deps.panes.of(path).findLast((p) => p.action !== undefined)
-      if (pane?.action === undefined) return false
-      if ((await deps.terminal.status(pane.handle).catch(() => undefined)) === undefined)
-        return false
-      runs.set(path, { id: pane.action.id, label: pane.action.label, exit: null })
-      void follow(project, path, pane.action, pane.handle, env, ended)
-      return true
+    launch: async (project, path, argv, ended) => {
+      const worktree = await worktreeOf(project, path)
+      const status = await deps.status(path)
+      const action = { id: "start", label: argv.join(" "), status: "idle" } as const
+      const handle = await deps.terminal.run(project, path, argv, {
+        GTD_WORKSPACE_STATUS: statusVariable(status, worktree),
+      })
+      deps.panes.add(path, { handle, action })
+      runs.set(path, { id: action.id, label: action.label, exit: null })
+      void follow(project, path, action, handle, {}, ended)
     },
     last: (path) => runs.get(path),
     stop: () => {

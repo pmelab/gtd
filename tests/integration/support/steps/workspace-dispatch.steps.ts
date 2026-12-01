@@ -32,49 +32,22 @@ Given("the tree of {string} has uncommitted changes", (world: GtdWorld, ref: str
   bench(world).worktrees.dirty(...split(ref), true)
 })
 
-const press = async (world: GtdWorld, procedure: string, ref: string) => {
-  const [feed, key] = split(ref)
-  const response = await bench(world).post(`/trpc/${procedure}`, { feed, key })
-  assert.strictEqual(response.status, 200, await response.text())
-}
-
-When("I start {string} in the Inbox", (world: GtdWorld, ref: string) =>
-  press(world, "startItem", ref),
-)
-
-When("I retry {string} in the Inbox", (world: GtdWorld, ref: string) =>
-  press(world, "retryItem", ref),
-)
-
-When(
-  "I retry {string} in the Inbox, which answers {int}",
-  async (world: GtdWorld, ref: string, status: number) => {
-    const [feed, key] = split(ref)
-    const response = await bench(world).post("/trpc/retryItem", { feed, key })
-    assert.strictEqual(response.status, status, await response.text())
-  },
-)
-
-const itemOf = (world: GtdWorld, handle: string): unknown => {
-  const pane = bench(world)
-    .terminal.panes()
-    .find((p) => p.handle === handle)!
-  return JSON.parse(pane.env["GTD_WORKSPACE_ITEM"] ?? "null")
-}
-
-Then(
-  "the action in {string} got GTD_WORKSPACE_ITEM:",
-  async (world: GtdWorld, ref: string, expected: string) => {
-    const handle = await bench(world).actionPaneOf(ref)
-    assert.deepStrictEqual(itemOf(world, handle), JSON.parse(expected))
+Given(
+  "the worktree {string} is claimed by {string}",
+  async (world: GtdWorld, ref: string, claim: string) => {
+    const [project, branch] = split(ref)
+    await bench(world).worktrees.adapter.claim!(project, branch, claim)
   },
 )
 
 Then(
-  "the driver in {string} got GTD_WORKSPACE_ITEM:",
-  async (world: GtdWorld, ref: string, expected: string) => {
-    const handle = await bench(world).paneOf(ref)
-    assert.deepStrictEqual(itemOf(world, handle), JSON.parse(expected))
+  "the worktree {string} holds the claim {string}",
+  async (world: GtdWorld, ref: string, claim: string) => {
+    const [project, branch] = split(ref)
+    const found = (await bench(world).worktrees.adapter.list(project)).find(
+      (w) => w.branch === branch,
+    )
+    assert.strictEqual(found?.claim, claim)
   },
 )
 

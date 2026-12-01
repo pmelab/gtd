@@ -149,14 +149,12 @@ Given("the command {string} prints:", (world: GtdWorld, argv: string, stdout: st
   bench(world).commands.set(argv, { status: 0, stdout, stderr: "" })
 })
 
-When("the clock advances {string}", async (world: GtdWorld, duration: string) => {
-  await bench(world).advance(durationMs(duration as Duration))
+When("the clock advances {string} without waiting", (world: GtdWorld, duration: string) => {
+  bench(world).fire(durationMs(duration as Duration))
 })
 
-When("I dismiss {string} in the Inbox", async (world: GtdWorld, ref: string) => {
-  const [feed, key] = ref.split("/") as [string, string]
-  const response = await bench(world).post("/trpc/dismiss", { feed, key })
-  assert.strictEqual(response.status, 200, await response.text())
+When("the clock advances {string}", async (world: GtdWorld, duration: string) => {
+  await bench(world).advance(durationMs(duration as Duration))
 })
 
 Then("the Inbox lists:", async (world: GtdWorld, table: DataTable) => {
@@ -190,15 +188,22 @@ Then("the Inbox lists:", async (world: GtdWorld, table: DataTable) => {
 Then("the Inbox reports these feeds:", async (world: GtdWorld, table: DataTable) => {
   const { feeds } = await bench(world).inbox()
   assert.deepStrictEqual(
-    feeds.map(({ feed, project, mode, failing }) => ({
+    feeds.map(({ feed, project, failing }) => ({
       feed,
       project,
-      mode,
       failing: failing ?? "",
     })),
     table.hashes(),
   )
 })
+
+Then(
+  "the supervisor's state store holds no {string} and no {string}",
+  (world: GtdWorld, first: string, second: string) => {
+    const keys = bench(world).stateKeys()
+    assert.ok(!keys.includes(first) && !keys.includes(second), keys.join(", "))
+  },
+)
 
 Then("the workspace directory holds only {string}", (world: GtdWorld, name: string) => {
   assert.deepStrictEqual(bench(world).rootEntries(), [name])
@@ -358,6 +363,10 @@ const split = (ref: string): [string, string] => ref.split("/") as [string, stri
 
 Given("the worktrees adapter has no watch", (world: GtdWorld) => {
   bench(world).watching = false
+})
+
+Given("the worktrees adapter writes no claims", (world: GtdWorld) => {
+  bench(world).claimOffered = false
 })
 
 Given("the worktrees adapter has no unpushed", (world: GtdWorld) => {

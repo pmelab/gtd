@@ -21,7 +21,8 @@ Given(
   "the program {string} exits {int} as soon as it starts",
   (world: GtdWorld, program: string, code: number) => {
     bench(world).terminal = inMemoryTerminal({
-      programs: (argv) => (argv[0] === program ? (process) => process.exit(code) : undefined),
+      programs: (argv) =>
+        argv.join(" ").startsWith(program) ? (process) => process.exit(code) : undefined,
     })
   },
 )

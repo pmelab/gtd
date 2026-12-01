@@ -2,7 +2,7 @@
 Feature: gtd workspace sends notifications
 
   The supervisor publishes a notification through the notifications adapter
-  when a worktree needs you or is in error, when a feed proposes an item or
+  when a worktree needs you or is in error, when a feed
   starts failing, and when gtd.workspace.ts does not reload. Each kind can be
   switched off for the workspace and for each project. Each key is sent once,
   also across restarts: the supervisor keeps the sent keys in its state
@@ -46,7 +46,7 @@ Feature: gtd workspace sends notifications
       | key                                     | title               | body    | link                                  | priority |
       | error:portal/plan:<HEAD of portal/plan> | portal/plan: error | Stalled | /?worktree=<path of portal/plan>      | high     |
 
-  Scenario: a proposed item and a failing feed each send a notification
+  Scenario: a failing feed sends a notification, and a new item sends none
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { feed } from "@pmelab/gtd/workspace"
@@ -54,14 +54,13 @@ Feature: gtd workspace sends notifications
       export const boardReady = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => {
           const out = await ctx.exec(["gh", "issue", "list"])
           return JSON.parse(out.stdout).map((i: { number: number; title: string }) => ({
             key: String(i.number),
             title: i.title,
-            action: "start:feature",
-            priority: 0,
+            workflow: "feature",
+            params: {},
           }))
         },
       })
@@ -84,7 +83,6 @@ Feature: gtd workspace sends notifications
     And the clock advances "5m"
     Then gtd sent these notifications:
       | key                    | title                    | link | priority |
-      | proposed:boardReady/1  | Proposed: Add login      | /    | default  |
       | feedFailing:boardReady | feed boardReady failing  | /    | low      |
 
   Scenario: a feed that fails again after it recovered sends again
@@ -95,7 +93,6 @@ Feature: gtd workspace sends notifications
       export const boardReady = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
@@ -216,8 +213,7 @@ Feature: gtd workspace sends notifications
       export const boardReady = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
-        poll: async () => [{ key: "1", title: "Add login", action: "start:feature", priority: 0 }],
+        poll: async () => [{ key: "1", title: "Add login", workflow: "feature", params: {} }],
       })
       """
     And gtd next --json in "portal/plan" prints:
@@ -269,8 +265,8 @@ Feature: gtd workspace sends notifications
     When I start gtd workspace
     And I subscribe the device "https://push.example/phone" with kinds "needsYou,error"
     Then the adapter knows the device "https://push.example/phone" with kinds "needsYou,error"
-    When I subscribe the device "https://push.example/phone" with kinds "proposed"
-    Then the adapter knows the device "https://push.example/phone" with kinds "proposed"
+    When I subscribe the device "https://push.example/phone" with kinds "feedFailing"
+    Then the adapter knows the device "https://push.example/phone" with kinds "feedFailing"
     When I unsubscribe the device "https://push.example/phone"
     Then the adapter does not know the device "https://push.example/phone"
     And the audit log reads:

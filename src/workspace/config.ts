@@ -12,7 +12,6 @@ export type Duration = `${number}${"ms" | "s" | "m" | "h"}`
 export interface NotifySettings {
   readonly needsYou?: boolean
   readonly error?: boolean
-  readonly proposed?: boolean
   readonly feedFailing?: boolean
   readonly configError?: boolean
   readonly mainStale?: boolean
@@ -134,10 +133,7 @@ const adapter =
 
 const notify = object(
   Object.fromEntries(
-    ["needsYou", "error", "proposed", "feedFailing", "configError", "mainStale"].map((k) => [
-      k,
-      flag,
-    ]),
+    ["needsYou", "error", "feedFailing", "configError", "mainStale"].map((k) => [k, flag]),
   ),
 )
 

@@ -16,6 +16,8 @@ interface Branch {
   dirty: boolean
   /** The branch exists, its worktree is gone. */
   bare?: boolean
+  /** The `<feed>/<key>` claim, which stays with the branch. */
+  claim?: string
 }
 
 interface ProjectState {
@@ -141,6 +143,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
         ? integration.get(ref)
         : !main && branch.own.length > 0 && branch.own.every((c) => project.integrated.has(c)),
       dirty: branch.dirty,
+      ...(branch.claim !== undefined ? { claim: branch.claim } : {}),
     }
   }
   const failure = (op: string, message: string): AdapterError =>
@@ -183,6 +186,16 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
       hint(id)
       return found.path
     },
+    claim: async (id, branch, claim) => {
+      const found = projectOf(id, "claim").branches.get(branch)
+      if (found === undefined) throw failure("claim", `no branch named ${branch}`)
+      found.claim = claim
+      hint(id)
+    },
+    claims: async (id) =>
+      [...projectOf(id, "claims").branches.values()].flatMap((b) =>
+        b.bare !== true && b.claim !== undefined ? [b.claim] : [],
+      ),
     unpushed: async (id, branch) => {
       const found = projectOf(id, "unpushed").branches.get(branch)
       return found === undefined ? undefined : found.own.some((c) => !pushed.has(c))

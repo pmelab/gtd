@@ -69,10 +69,6 @@ export const screenUrl = ({ view, worktree }: Screen): string => {
   return query === "" ? "/" : `/?${query}`
 }
 
-/** Inbox items that wait for a decision: Start on a proposed one, Retry on a failed one. */
-export const decisionCount = (items: readonly InboxItem[]): number =>
-  items.filter((item) => item.state === "proposed" || item.state === "failed").length
-
 /** Worktrees of a project that need you or are in error. */
 export const attentionCount = (project: ProjectView): number =>
   project.worktrees.filter((w) => w.status === "needsYou" || w.status === "error").length

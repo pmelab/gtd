@@ -326,12 +326,10 @@ export const runWorkspaceCommand = (
         worktrees,
         exec: tools.exec,
         fetch: tools.fetch,
-        now: clock.now,
         every: clock.every,
-        store,
+        claimed: () => dispatch.claimed(),
         log,
-        afterPoll: (feed) => notify.polled(feed, feeds.items(), feeds.feeds()),
-        ended: (inbox) => dispatch.endStarted(inbox),
+        afterPoll: (feed) => notify.polled(feed, feeds.feeds()),
         polled: () => dispatch.pass(),
         signaled: (feed, project, news) => signalRunner.fromFeed(feed, project, news),
       })
@@ -346,9 +344,13 @@ export const runWorkspaceCommand = (
         driving: snapshot.driving,
         refresh: snapshot.refresh,
         settings: config,
-        audit,
-        now: clock.now,
         paused: (item) => paused.holds(item),
+        nameWorktree: () => current.nameWorktree,
+        note: (path, message) => {
+          noted.note(path, { message, error: true }, "dispatch")
+          reactions.worktrees(noted.withNotes(snapshot.projects()))
+        },
+        log,
       })
       const paused = pausesOf({
         store,
@@ -530,22 +532,7 @@ export const runWorkspaceCommand = (
               projects,
               banners,
               actions,
-              feeds: {
-                ...feeds,
-                dismiss: (feed: string, key: string) => {
-                  const item = feeds.items().find((i) => i.feed === feed && i.key === key)
-                  const dismissed = feeds.dismiss(feed, key)
-                  audit.write({
-                    time: new Date(clock.now()).toISOString(),
-                    identity: identity ?? "-",
-                    endpoint: path,
-                    ...(item !== undefined ? { project: item.project } : {}),
-                    action: "dismiss",
-                    outcome: dismissed ? "accepted" : "unknown",
-                  })
-                  return dismissed
-                },
-              },
+              feeds,
               continueWaiting: (worktree, note) => continueWaiting(worktree, note, caller),
               press: (action, input) =>
                 control.press({
@@ -605,7 +592,6 @@ export const runWorkspaceCommand = (
       out.write(yield* Effect.promise(() => push.startLine(url)))
       out.write(spoolRefusals.map((refusal) => `spool ${refusal}\n`).join(""))
       out.flush()
-      yield* Effect.promise(dispatch.resume)
       feeds.start()
       const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, () => signalRunner.timeouts())
       clean.schedule()
