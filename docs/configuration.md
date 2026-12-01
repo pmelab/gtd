@@ -46,14 +46,12 @@ step names.
 
 Every export of `gtd.config.ts` except `config` is a workflow, named by its
 export: any exported function, a `workflow(flow, options?)` call from
-`@pmelab/gtd/flows` (it only attaches options), or an exported
-[workflow factory](#workflow-factories) or a call of one; `gtd start <name>`
-starts it (see [Workflows](#workflows)). The `default` export is the ordinary
-start — what a bare change in the tree begins — and is required: a plain
-function, a `workflow()` call or a factory. A default that is also a named
-export goes by that name. An export that is not a function fails the load,
-naming the export: code a workflow reuses lives in imported modules. The names
-`default` and `config` are reserved.
+`@pmelab/gtd/flows` (it only attaches options); `gtd start <name>` starts it
+(see [Workflows](#workflows)). The `default` export is the ordinary start — what
+a bare change in the tree begins — and is required: a plain function or a
+`workflow()` call. A default that is also a named export goes by that name. An
+export that is not a function fails the load, naming the export: code a workflow
+reuses lives in imported modules. The names `default` and `config` are reserved.
 
 ```ts
 import { agent, human, run, workflow } from "@pmelab/gtd/flows"
@@ -83,13 +81,14 @@ A flow takes no arguments; which workflow runs is decided by name.
 so one flow can back several workflows — `flow` may itself be a `workflow()`
 call, e.g. one a library exports, re-wrapped with your own options:
 `workflow(libraryFlow, options)`. The options given **replace** the wrapped
-flow's, as a factory build returns its whole set: nothing is inherited or
-merged. Its options are the keys a [factory build](#workflow-factories) returns
-besides `flow`, checked the same way when the config loads — an unknown key
-fails the load:
+flow's: nothing is inherited or merged. Its options are checked when the config
+loads — an unknown key fails the load:
 
-- `defaults` and `envDefaults` — the workflow's process and environment settings
-  (see [Settings](#settings))
+- `params` — the workflow's [parameters](#settings): strings a `gtd start` may
+  override with `--param`
+- `required` and `checks` — parameters `gtd start` refuses to leave empty, and
+  the check a value must pass: the allowed values, or `"number"`
+- `envDefaults` — the workflow's environment settings
 - `summary` — the prompt `gtd summary` prints (see [Summary](#summary))
 - `base` — the diff base of a process `gtd start` starts (see
   [Workflows](#workflows))
@@ -101,7 +100,7 @@ export now fails the load, naming its replacement:
 
 ```text
 gtd: config:
-  - /repo/gtd.config.ts: defaults: the "defaults" export is no longer read — pass it to the workflow it configures: `workflow(flow, { defaults })`, or the build a workflow factory returns
+  - /repo/gtd.config.ts: defaults: the "defaults" export is no longer read — pass it to the workflow it configures: `workflow(flow, { params })`
 ```
 
 `@pmelab/gtd/flows` types the options: `WorkflowOptions` as a whole, and
@@ -337,8 +336,7 @@ landed step left — never the live working tree:
 - `unanswered(list)` — the widgets a person still has to answer: a single select
   with no answer, a review checklist with an unticked hunk
 - `annotations(list)` — the labels of every annotation marker in the widgets
-- `settings` — the process settings, pinned at process start (see
-  [Settings](#settings))
+- `params` — the parameters, pinned at process start (see [Settings](#settings))
 - `envSettings` — the environment settings, read live (see
   [Settings](#settings))
 - `head()` — the commit the process stands on at this point of the flow;
@@ -449,245 +447,46 @@ working tree, leaving out each `exclude` path (literal, no globs) and everything
 under it; one that no longer applies changes nothing and writes `failure` and
 git's error to `report`, as `revertScript` does.
 
-### Workflow factories
-
-A workflow factory is a function that, called with options, returns a workflow
-configured by them — `feature({ testCommand: "npm run ci" })`. Exported called
-or uncalled (then with its default options), it is a workflow, and gtd
-**validates the options when it loads the config**. A rejected option fails
-every command, naming the workflow, the key and what was expected:
-
-```text
-gtd: config:
-  - /repo/gtd.config.ts: testComand: workflow "default" option "testComand": is unexpected, expected: "reviewBase" | … | "coderModel"
-```
-
-Each option becomes that workflow's own default of its kind — beneath `--var`
-and `GTD_<NAME>`, which still layer on top (see [Settings](#settings)).
-
-Make a factory of your own with `defineWorkflow` from `@pmelab/gtd/flows`. Its
-options schema is any [Standard Schema](https://standardschema.dev) — Effect
-Schema, Zod, Valibot, ArkType — and should reject unknown keys; validation must
-be synchronous. The build function gets the validated options and returns the
-flow, plus the settings it declares:
-
-```ts
-import { defineWorkflow, human } from "@pmelab/gtd/flows"
-import { z } from "zod"
-
-export const greeter = defineWorkflow(
-  z.strictObject({ greeting: z.string().optional() }),
-  (options) => ({
-    flow: async () => {
-      await human("idle", { message: options.greeting ?? "hello" })
-    },
-  }),
-)
-```
-
-The build may also return the keys `workflow(flow, options)` takes (see
-[Shape](#shape)): `base(workflow, vars)`, the workflow's diff base; and
-`steering` and `summary`, so `export default feature()` alone is a whole config.
-A key it does not know fails the load.
-
-Read a setting through `settings`/`envSettings` in flow code when `--var` or
-`GTD_<NAME>` should reach it; an option read straight from `options` is fixed by
-the config. `settingsOf(defaults)` and `envSettingsOf(envDefaults)` return the
-same settings typed by the names you pass in, so a declared name reads as a
-`string` and a misspelled one is a type error:
-
-```ts
-const defaults = { greeting: "hello" }
-const typed = settingsOf(defaults)
-
-export const greeter = defineWorkflow(schema, () => ({
-  defaults,
-  flow: async () => {
-    await human("idle")
-    await human("greet", typed.greeting)
-  },
-}))
-```
-
-`--var`, `GTD_<NAME>` and the pinned value never pass through the schema, so a
-schema that transforms (trims, lowercases) or constrains a setting does not bind
-them. Keep the schema a plain check.
-
-`workflow()` and a factory build take the same options and are checked alike, so
-a plain flow needs no factory to declare settings or a base.
-
-Awaiting a factory's call inside a composed flow throws — compose the plain
-flows it is built from instead.
-
-### Judges
-
-`judge(name, { questions, evidence, message?, label?, base? })` asks one or more
-questions and resolves to `{ answers, truncated }`. `base` and `label` are the
-step options every step takes (see [Step options](#step-options)). A question is
-`{ id, primitive, instructions, criteria }`, where `primitive` is `noul` (also
-spelled `yesno`; yes/no, read back as `"yes"`/`"no"`), `choice`, or `score`
-(read back as its decimal string). A `yesno` question reaches the judge as
-`noul`. A `choice` or `score` question's `criteria` lists at least two options
-as `label: description` — a label is a letter then letters, digits, `_` or `-`,
-and starts the string or follows `. ` (a newline does not separate options).
-`evidence` is what the judge sees as its `state`: an object of strings, built
-from `read`/`sections`/`changes`, never from anything the working tree holds
-uncommitted. The `judgeBudgetBytes` var is split evenly across its keys; a value
-over its share keeps its end, cut on a line boundary.
-
-`answers` holds one `{ answer, p }` per question id, or `undefined` for a
-question the verdict left out; with the questions written inline, its type names
-their ids, and reading any other literal id is a type error (a computed id, such
-as `` `standard-${i}` ``, reads as any string). `truncated` lists the evidence
-keys the budget cut. The flow decides what an answer means with plain
-comparisons:
-
-```ts
-const { answers, truncated } = await judge("same", {
-  questions: [{ id: "verdict", primitive: "choice", instructions, criteria }],
-  evidence: { current, previous },
-})
-const verdict = answers.verdict
-const stuck =
-  truncated.length === 0 && verdict?.answer === "identical" && verdict.p >= 0.9
-```
-
-gtd never calls a model. The rest is a `message` whose `judge` field carries the
-questions; `gtd drive` asks the judge in-process (see
-[Judge settings](#judge-settings)) and records the verdict, and
-`gtd judge answer` records one by hand, as `Gtd-Judge:` trailers (see
-[the CLI reference](./cli.md#commands)). Landing with no verdict leaves every
-answer `undefined`, so write the flow so that `undefined` takes the conservative
-branch.
-
-`judgeDiffShape(name, { changes, allow, exempt?, minP? })` is a ready-made judge
-for the shape of a diff, such as `kept(name).changes` or `changesSince(hash)`.
-It asks one `choice` question, `shape`, and resolves to
-`{ choice, strays, unreadable, judgment }`: `strays` is the sorted list of
-changed paths no `allow` glob matches and no `exempt` path names, and `judgment`
-is the whole `judge()` result (`judgment.truncated` included). The choice is one
-of:
-
-- `land` — every stray is incidental (a needed import, a test fixture, a renamed
-  call site)
-- `refactor-first` — the strays are a seam change the task needs; land them
-  first as a behaviour-neutral refactor
-- `reject` — the naive pass solved the task the wrong way; discard it and
-  re-implement, no human. Strays a refactor could absorb never count as `reject`
-
-With zero strays it resolves `land` without a judge step. A verdict below
-`minP`, no verdict, or an answer that is none of the three labels resolves
-`refactor-first`, and so does truncated evidence. A stray whose content cannot
-be read (an `added` one without its after, a `modified` one missing either side,
-a `deleted` one without its before) resolves `refactor-first` too, with no judge
-step; a refactor cannot make such a stray readable, so route a non-empty
-`unreadable` to a human instead of looping. `minP` defaults to the
-`judgeShapeMinP` var the workflow declares, or `0.7` when it declares none. The
-judge sees the strays, the allowlist, the paths inside it (paths only) and each
-stray's content before and after.
-
-`seamGate(name, shape)` takes a `judgeDiffShape` result and rests at an approval
-gate `name` — `human(name, { approve: true })` — only when `shape.choice` is
-`refactor-first`; `land` and `reject` reach no step, so nothing rests and
-nothing is committed. The gate's `message` is a seam report: every stray in
-order (an unreadable one suffixed ` (unreadable — not judged)`), then the
-instruction that a clean `gtd land` approves and `gtd abandon` stops. Approving
-is the only outcome, and the person cannot narrow the list of strays: a landing
-with any edit is refused and the gate stays. The approval commit is
-`gtd(human): <name> → <next>` with `Gtd-Approved:`. Commit hooks do not run on
-it; commit signing (`commit.gpgSign`) still applies, so a failing signer refuses
-the approval. Replay never asks again, and a second `refactor-first` rests at
-the same name as occurrence `#2`.
-
-### Landing rules
-
-What a `gtd land` does depends on the step and on whether the tree changed:
-
-- **Agent, tree changed** — the step completes; the commit carries the
-  `Gtd-Step:` trailer.
-- **Agent, nothing changed** — an **attempt**: gtd records an empty commit
-  `gtd(agent): <step>` and the process stays at the step. Dispatching again
-  after an attempt is a **stall** (`kind: "stalled"`), which clears only when
-  something changes. Set `allowEmpty: true` on a step where "nothing to change"
-  is a legitimate outcome.
-- **Human, nothing changed** — a no-op (nothing lands), unless the step sets
-  `acceptClean: true`, in which case the clean landing completes the gate. An
-  `approve: true` gate (see [Step options](#step-options)) goes further: a clean
-  landing completes it and records the git author identity it ran under as the
-  approver, and a landing with any change is refused.
-- **Run, nothing changed** — the step completes. If replaying that landing
-  brings the flow straight back to the same step, the landing is a **settled**
-  no-op (`gtd land --json`'s `settled: true`): there is nothing more a landing
-  can do by running it again.
-- **The flow calls `refuse(message)`** while replaying the pending turn — the
-  landing is refused, `gtd land` exits 1, and nothing lands.
-
-### Workflows
-
-`gtd start <name>` starts a process on the named workflow (bare `gtd start`
-lists what it can start). An unknown name is a usage error (exit 2) listing the
-startable names. The name is recorded on the process's opening commit
-(`Gtd-Workflow:`), so every later command replays that workflow, and a process
-stays on it even if the config's `default` changes.
-
-A workflow's `base(workflow, vars)` option may return a commitish that fixes the
-new process's diff base (`start()`), or `undefined` for none. It runs when the
-process is started, with the workflow's name and the `--var` values:
-
-```ts
-export const reviewOnly = workflow(
-  async () => {
-    /* … */
-  },
-  {
-    defaults: { reviewBase: "" },
-    base: (_workflow, vars) => vars.reviewBase ?? "",
-  },
-)
-```
-
-```bash
-gtd start reviewOnly --var reviewBase=main
-```
-
 A blank `base` result means the repository's default branch. Any base is pinned
 as its merge-base with `HEAD`, not as the named tip. It is refused when the
 commitish does not resolve, shares no common ancestor with `HEAD`, or its
-merge-base is `HEAD` itself (nothing to review). `--var <name>=<value>` is
-repeatable; the name must already be declared by the workflow's `defaults` —
-`--var` pins process settings only, and naming an environment setting is a usage
-error (exit 2). Every process setting is recorded as a `Gtd-Var:` trailer on the
+merge-base is `HEAD` itself (nothing to review). `--param <name>=<value>` is
+repeatable; the name must already be declared by the workflow's `params` —
+`--param` pins parameters only, and naming an environment setting is a usage
+error (exit 2). Every parameter is recorded as a `Gtd-Var:` trailer on the
 process's first commit and stays in force for the whole process (see
 [Settings](#settings)).
 
 ### Starting by name
 
-`gtd start <name> --var <key>=<value>` starts the workflow exported as `<name>`
-with the setting pinned, so a person (or a driver) types
-`gtd start review --var reviewBase=main`. Positional args after the name are a
-usage error (exit 2) that points at `--var`. Bare `gtd start` lists the
+`gtd start <name> --param <key>=<value>` starts the workflow exported as
+`<name>` with the setting pinned, so a person (or a driver) types
+`gtd start review --param reviewBase=main`. Positional args after the name are a
+usage error (exit 2) that points at `--param`. Bare `gtd start` lists the
 workflows; `gtd start --json` prints them as data for a driver to offer.
 
-A workflow that needs a setting declares it in `defaults` with a blank value and
-calls `refuse(message)` when the setting is still blank, naming the `--var` to
-pass:
+A workflow that needs a parameter declares it in `params` with a blank value and
+lists it in `required`; `gtd start` then stops with exit 2 and a message naming
+the `--param` to pass while it is blank. `checks` holds a parameter to its
+allowed values (`["fast", "slow"]`) or to `"number"`; a value that fails stops
+the start the same way:
 
 ```ts
 export const review = workflow(
   async () => {
-    if (settings.prNumber === "")
-      refuse(
-        "gtd start review: pass the PR number with --var prNumber=<number>",
-      )
     // …
   },
-  { defaults: { prNumber: "" } },
+  {
+    params: { prNumber: "", mode: "fast" },
+    required: ["prNumber"],
+    checks: { prNumber: "number", mode: ["fast", "slow"] },
+  },
 )
 ```
 
 `gtd start review` then refuses to start. A workflow that passes the
 positional-shortcut option of earlier versions fails the load; pass the setting
-with `--var` instead.
+with `--param` instead.
 
 ### Episodes, replay and divergence
 
@@ -734,8 +533,8 @@ commit's step. The review base, recorded on the process's first commit, stays.
 
 A workflow whose first step reads a process or environment setting (enumerating
 them included) fails to load: that step is where a finished process waits. A
-setting name must match `[A-Za-z_][A-Za-z0-9_]*`; any other name in `defaults`,
-`envDefaults` or `--var` fails to load or is refused.
+setting name must match `[A-Za-z_][A-Za-z0-9_]*`; any other name in `params`,
+`envDefaults` or `--param` fails to load or is refused.
 
 #### History format
 
@@ -822,7 +621,7 @@ exempt — it may do anything. Everything else follows
   ordinary start — that step is where a finished process waits. A flow that
   reaches none fails the load, and so does one whose first step changes with the
   repository's files, and so does one whose first step reads a setting — any
-  `settings` or `envSettings` access before it rests, `GTD_<NAME>` overrides
+  `params` or `envSettings` access before it rests, `GTD_<NAME>` overrides
   included, an enumeration too, and a setting named only in its message, label
   or model. The step may read files for its content.
 - **Environment settings stay out of branches**: `envSettings` is read live on
@@ -885,8 +684,7 @@ gtd: config:
 ```
 
 Process and environment settings are not here: they are the workflow's, set as
-[factory options](#workflow-factories) or the `defaults`/`envDefaults` options
-of `workflow()` (see [Settings](#settings)).
+the `params`/`envDefaults` options of `workflow()` (see [Settings](#settings)).
 
 ### Agent
 
@@ -924,8 +722,8 @@ gtd: config:
   - /path/to/repo/gtd.config.ts: config.vars: is not a known key
 ```
 
-A workflow declaring one name in both `defaults` and `envDefaults` fails to
-load. All load failures exit **1** and write to **stderr**, never stdout.
+A workflow declaring one name in both `params` and `envDefaults` fails to load.
+All load failures exit **1** and write to **stderr**, never stdout.
 
 gtd requires a repository with **at least one commit** before any state command
 (`land`, `start`, `next`, `abandon`, `restore`, `repin`, `summary`) will run —
@@ -965,20 +763,19 @@ provider outside the three fails the judge:
 A workflow's settings come in two kinds, told apart by what they may change.
 
 - A **process setting** changes which step comes next — flow code branches on
-  it, so every replay must see the same value. Flow code reads `settings`.
+  it, so every replay must see the same value. Flow code reads `params`.
 - An **environment setting** only changes how a step runs on this machine — the
   test command, a model hint — so it follows the machine, even mid-process. Flow
   code reads `envSettings`.
 
-A workflow declares process settings in `defaults` and environment settings in
-`envDefaults` — options of `workflow()`, or a [factory](#workflow-factories)'s
-build, which may take each setting as an option; a name in both is a load error.
+A workflow declares process settings in `params` and environment settings in
+`envDefaults` — options of `workflow()`; a name in both is a load error.
 
 A setting name is a letter or `_`, then letters, digits or `_`
-(`[A-Za-z_][A-Za-z0-9_]*`), in `defaults`, `envDefaults` and `--var`: any other
-name fails the load, or is refused as a usage error for `--var`. The flow's
+(`[A-Za-z_][A-Za-z0-9_]*`), in `params`, `envDefaults` and `--param`: any other
+name fails the load, or is refused as a usage error for `--param`. The flow's
 first step — where a finished process waits — may not read a setting at all,
-process or environment (any `settings`/`envSettings` access, enumeration
+process or environment (any `params`/`envSettings` access, enumeration
 included); such a workflow fails the load, naming the setting.
 
 **A process setting's value is committed to Git history in its `Gtd-Var:`
@@ -990,11 +787,10 @@ never recorded.** A `GTD_<NAME>` export of a process setting is recorded too.
 **later wins**, and recorded as sorted `Gtd-Var:` trailers on the process's
 first commit:
 
-1. **The workflow's `defaults`** — per repository, in `gtd.config.ts` (for a
-   factory, an option). A `flag_<name>` setting it declares is a release flag of
-   its own: `GTD_FLAG_<NAME>` pins it here (see
-   [Feature flags](#feature-flags)).
-2. **`--var <name>=<value>`** on `gtd start <name>`. Each name must already be
+1. **The workflow's `params`** — per repository, in `gtd.config.ts`. A
+   `flag_<name>` setting it declares is a release flag of its own:
+   `GTD_FLAG_<NAME>` pins it here (see [Feature flags](#feature-flags)).
+2. **`--param <name>=<value>`** on `gtd start <name>`. Each name must already be
    declared by layer 1; an undeclared name is refused (exit 1), and naming an
    environment setting is a usage error (exit 2). A `flag_*` value must be `1`,
    `0`, `true` or `false`, and is recorded as `1` or `0`.
@@ -1017,10 +813,10 @@ environment variables for any name it declares, except a `flag_*` name, which
 takes no override, as above. A process started on a laptop and continued in CI
 uses CI's test command.
 
-Every setting value is a string. A `--var` value is always a single-line string
-as given on the command line. gtd itself blesses no setting names, except that a
-`flag_*` name takes no env override — a test command is a workflow's data like
-any other.
+Every setting value is a string. A `--param` value is always a single-line
+string as given on the command line. gtd itself blesses no setting names, except
+that a `flag_*` name takes no env override — a test command is a workflow's data
+like any other.
 
 ## Feature flags
 
@@ -1040,13 +836,13 @@ a list of feature flags; gtd itself currently declares none.
   any feature flag may appear, flip or vanish in any release.
 
 **A workflow may own release flags.** A `flag_<name>` process setting the
-workflow declares in `defaults` (default `"0"` for off) is pinned when a process
+workflow declares in `params` (default `"0"` for off) is pinned when a process
 starts: `GTD_FLAG_<NAME>` set to `1`/`true` records `1`, `0`/`false` records
 `0`, unset or empty keeps the declared default, and any other value refuses the
-start, naming the variable. `--var flag_<name>=…` overrides it and takes the
+start, naming the variable. `--param flag_<name>=…` overrides it and takes the
 same four values; `GTD_<NAME>` never does. The value is recorded like any
 process setting, so flipping the variable mid-process never moves a running
-process — branch on `settings.flag_<name>`, never on the live environment.
+process — branch on `params.flag_<name>`, never on the live environment.
 
 ## Migrating from `.gtdrc`
 
@@ -1059,8 +855,8 @@ file and exits **1**. Move each key, then delete the file:
 
 | `.gtdrc` key | Where it goes now                                                                                                                                   |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vars`       | A [factory option](#workflow-factories) in `gtd.config.ts` (`feature({ qualityReviews: "correctness" })`), or `workflow(flow, { defaults })`        |
-| `env`        | A factory option in `gtd.config.ts` (`feature({ testCommand: "npm run ci" })`), or `envDefaults`; per machine, `GTD_<NAME>`                         |
+| `vars`       | `workflow(flow, { params })` in `gtd.config.ts`                                                                                                     |
+| `env`        | `workflow(flow, { envDefaults })`; per machine, `GTD_<NAME>`                                                                                        |
 | `judge`      | `~/.config/gtd/judge.json` (`$XDG_CONFIG_HOME/gtd/judge.json`), or `GTD_JUDGE_PROVIDER` / `GTD_JUDGE_MODEL` — see [Judge settings](#judge-settings) |
 | `modes`      | Nothing: every steering file is a [widget document](./steering.md) gtd checks itself                                                                |
 | `ui`         | The `ui` key of `gtd.workspace.ts` — see [the workspace](./workspace.md)                                                                            |

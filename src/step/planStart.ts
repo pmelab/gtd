@@ -48,7 +48,7 @@ const checkOverrides = (
     if (environmentOnly.length > 0) {
       return yield* Effect.fail(
         new GtdUsageError(
-          `${commandLabel}: --var pins process settings only; ${environmentOnly.join(", ")} ${
+          `${commandLabel}: --param pins parameters only; ${environmentOnly.join(", ")} ${
             environmentOnly.length === 1 ? "is an environment setting" : "are environment settings"
           } — set it as a workflow option in gtd.config.ts or with a GTD_<NAME> environment variable`,
         ),
@@ -58,7 +58,7 @@ const checkOverrides = (
     if (undeclared.length > 0) {
       return yield* Effect.fail(
         new GtdUsageError(
-          `${commandLabel}: --var name(s) not declared by this workflow: ${undeclared.join(
+          `${commandLabel}: --param name(s) not declared by this workflow: ${undeclared.join(
             ", ",
           )} — declared: ${declaredNames.length > 0 ? declaredNames.join(", ") : "(none)"}`,
         ),
@@ -66,10 +66,49 @@ const checkOverrides = (
     }
   })
 
+/** Why a parameter's value is rejected by its check, or undefined when it passes. */
+const checkFailure = (check: "number" | readonly string[], value: string): string | undefined => {
+  const bad =
+    check === "number" ? value.trim() === "" || Number.isNaN(Number(value)) : !check.includes(value)
+  if (!bad) return undefined
+  return check === "number" ? "a number" : `one of ${check.join(", ")}`
+}
+
+/** A start precondition: every required parameter is set and every checked one passes. */
+const checkParams = (
+  commandLabel: string,
+  params: Readonly<Record<string, string>>,
+  workflow: ResolvedWorkflow,
+): Effect.Effect<void, GtdUsageError> => {
+  const required = workflow.required ?? []
+  const missing = required.find((name) => params[name] === "")
+  if (missing !== undefined) {
+    return Effect.fail(
+      new GtdUsageError(
+        `${commandLabel}: parameter "${missing}" is required — pass --param ${missing}=<value>`,
+      ),
+    )
+  }
+  for (const [name, check] of Object.entries(workflow.checks ?? {})) {
+    const value = params[name]!
+    // An empty optional parameter is unset, so no check applies.
+    if (value === "" && !required.includes(name)) continue
+    const expected = checkFailure(check, value)
+    if (expected !== undefined) {
+      return Effect.fail(
+        new GtdUsageError(
+          `${commandLabel}: parameter "${name}" must be ${expected}; got "${value}"`,
+        ),
+      )
+    }
+  }
+  return Effect.void
+}
+
 /**
  * `gtd start <name>`: start a brand NEW process on a workflow, writing an
  * opening commit that names the workflow's first step and carries a
- * `Gtd-Workflow:` trailer, every process setting as a `Gtd-Var:` trailer, plus
+ * `Gtd-Workflow:` trailer, every parameter as a `Gtd-Var:` trailer, plus
  * and a `Gtd-Review-Base:` trailer when the workflow fixes the process's diff base.
  * All validation is a REFUSAL, not an Effect failure.
  */
@@ -115,6 +154,7 @@ export const planStart = (
     const badFlag = ownFlagRefusal(workflow.vars, flags, hostEnv)
     if (badFlag !== undefined) return refusal(`${commandLabel}: ${badFlag}`)
     const vars = resolveStartVars(workflow.vars, flags, varOverrides, hostEnv)
+    yield* checkParams(commandLabel, vars, workflow)
     const multiline = multilineSetting(vars)
     if (multiline !== undefined) {
       return refusal(

@@ -183,7 +183,6 @@
   },
   "dependencies": {
     "@effect/platform-node-shared": "^4.1.0",
-    "@standard-schema/spec": "^1.1.0",
     "@trpc/server": "^11.18.0",
     "effect": "^4.1.0",
     "mdast-util-from-markdown": "^2.0.3",

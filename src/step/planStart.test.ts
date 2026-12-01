@@ -16,14 +16,25 @@ export const working = workflow(
   async () => {
     await agent("work", "work-prompt")
   },
-  { defaults: { base: "" } },
+  { params: { base: "" } },
 )
 
 export const reviewcheck = workflow(
   async () => {
     await agent("work", "work-prompt")
   },
-  { defaults: { base: "" }, base: (_workflow, vars) => vars.base ?? "" },
+  { params: { base: "" }, base: (_workflow, vars) => vars.base ?? "" },
+)
+
+export const gated = workflow(
+  async () => {
+    await agent("work", "work-prompt")
+  },
+  {
+    params: { ticket: "", mode: "fast", retries: "1" },
+    required: ["ticket"],
+    checks: { mode: ["fast", "slow"], retries: "number" },
+  },
 )
 `
 
@@ -87,14 +98,47 @@ describe("planStart", () => {
     })
   })
 
-  it("fails an undeclared --var name as a usage error", async () => {
+  it("fails an undeclared --param name as a usage error", async () => {
     const repo = repoAt()
     const failure = await start(repo, "idle", "human", {
       workflow: "working",
       commandLabel: "gtd test",
       vars: { nope: "x" },
     }).catch((e: unknown) => e)
-    expect(String(failure)).toContain(`${GtdUsageError.name}: gtd test: --var name(s) not declared`)
+    expect(String(failure)).toContain(
+      `${GtdUsageError.name}: gtd test: --param name(s) not declared`,
+    )
+  })
+
+  describe("parameter rules", () => {
+    const gated = (vars: Record<string, string>) =>
+      start(repoAt(), "idle", "human", { workflow: "gated", commandLabel: "gtd test", vars }).catch(
+        (e: unknown) => String(e),
+      )
+
+    it("fails a missing required parameter as a usage error", async () => {
+      expect(await gated({})).toContain(
+        `${GtdUsageError.name}: gtd test: parameter "ticket" is required`,
+      )
+    })
+
+    it("fails a value outside the allowed values", async () => {
+      expect(await gated({ ticket: "1", mode: "medium" })).toContain(
+        `parameter "mode" must be one of fast, slow; got "medium"`,
+      )
+    })
+
+    it("fails a value that is not a number", async () => {
+      expect(await gated({ ticket: "1", retries: "many" })).toContain(
+        `parameter "retries" must be a number; got "many"`,
+      )
+    })
+
+    it("starts when every rule holds", async () => {
+      expect(await gated({ ticket: "1", mode: "slow", retries: "3" })).toMatchObject({
+        kind: "start",
+      })
+    })
   })
 
   describe("a workflow's diff base", () => {
@@ -184,7 +228,7 @@ describe("planStart", () => {
     ])
   })
 
-  it("folds --var overrides into a Gtd-Var: trailer on the commit message, never the outcome subject", async () => {
+  it("folds --param overrides into a Gtd-Var: trailer on the commit message, never the outcome subject", async () => {
     const repo = repoAt()
     const plan = await start(repo, "idle", "human", {
       workflow: "working",

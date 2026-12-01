@@ -1,5 +1,5 @@
 @inmem
-Feature: "--var" pins process settings only
+Feature: "--param" pins parameters only
 
   Background:
     Given a test project
@@ -12,25 +12,25 @@ Feature: "--var" pins process settings only
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
-      }, { defaults, envDefaults })
+      }, { params: defaults, envDefaults })
 
       export const working = workflow(async () => {
         await agent("working", "do the work")
-      }, { defaults, envDefaults })
+      }, { params: defaults, envDefaults })
       """
 
-  Scenario: "--var" naming an environment setting is a usage error
-    When I run gtd with args "start working --var checker=true"
+  Scenario: "--param" naming an environment setting is a usage error
+    When I run gtd with args "start working --param checker=true"
     Then the exit code is 2
-    And stderr contains "pins process settings only"
+    And stderr contains "pins parameters only"
     And stderr contains "set it as a workflow option in gtd.config.ts"
 
-  Scenario: "--var" naming an undeclared setting is a usage error too
-    When I run gtd with args "start working --var nonsense=true"
+  Scenario: "--param" naming an undeclared setting is a usage error too
+    When I run gtd with args "start working --param nonsense=true"
     Then the exit code is 2
     And stderr contains "not declared by this workflow"
 
-  Scenario: "--var" naming a process setting is pinned
-    When I run gtd with args "start working --var route=slow"
+  Scenario: "--param" naming a process setting is pinned
+    When I run gtd with args "start working --param route=slow"
     Then it succeeds
     And the last commit body contains "Gtd-Var: route=slow"

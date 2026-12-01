@@ -12,14 +12,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewer: "alice" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
-        await agent("working", `Assigned reviewer: ${settings.reviewer}`)
-      }, { defaults })
+        await agent("working", `Assigned reviewer: ${params.reviewer}`)
+      }, { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -35,14 +35,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewer: "alice" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
-        await agent("working", `Assigned reviewer: ${settings.reviewer}`)
-      }, { defaults })
+        await agent("working", `Assigned reviewer: ${params.reviewer}`)
+      }, { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -60,11 +60,11 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, settings } from "@pmelab/gtd/flows"
+      import { agent, human, params } from "@pmelab/gtd/flows"
 
       export default async () => {
         await human("idle", { message: "start" })
-        await agent("working", `Brand new: ${settings.brandNew}`)
+        await agent("working", `Brand new: ${params.brandNew}`)
       }
       """
     And a file "NOTE.md" with:
@@ -82,15 +82,15 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run, settings, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, run, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { testCommand: "npm test" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("building", "build")
-        await run("checking", `${settings.testCommand} > .gtd/.check-output 2>&1`)
-      }, { defaults })
+        await run("checking", `${params.testCommand} > .gtd/.check-output 2>&1`)
+      }, { params: defaults })
       """
     And an environment variable "GTD_TESTCOMMAND" set to "echo overridden"
     And a file "NOTE.md" with:
@@ -113,14 +113,14 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, scope, settings, workflow } from "@pmelab/gtd/flows"
+      import { agent, human, scope, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewModel: "opus" }
 
       export default workflow(async () => {
         await human("idle", { message: "start" })
-        await scope({ model: settings.reviewModel }, () => agent("working", "do the work"))
-      }, { defaults })
+        await scope({ model: params.reviewModel }, () => agent("working", "do the work"))
+      }, { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -140,10 +140,10 @@ Feature: "vars" and "env" — the merged setting maps every workflow sees
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, settings } from "@pmelab/gtd/flows"
+      import { agent, params } from "@pmelab/gtd/flows"
 
       export default async () => {
-        const nope = settings.nope as unknown as { deeper: string }
+        const nope = params.nope as unknown as { deeper: string }
         await agent("working", "do the work", { model: nope.deeper })
       }
       """

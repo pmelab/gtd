@@ -165,12 +165,12 @@ Feature: gtd base — prints the review anchor hash, writing nothing
 
       export default workflow(async () => {
         await human("idle", { message: "write NOTE.md to start a process" })
-      }, { defaults, base })
+      }, { params: defaults, base })
 
       export const review = workflow(async function review() {
         await agent("reviewing", "review the branch into REVIEW.md")
         await human("await-review", { message: "read REVIEW.md" })
-      }, { defaults, base })
+      }, { params: defaults, base })
       """
     And I mark the current commit as "boundary"
     And a commit "feat: add calculator" that adds "src/calc.ts" with:
@@ -181,7 +181,7 @@ Feature: gtd base — prints the review anchor hash, writing nothing
       """
       export const untouched = () => true
       """
-    When I run gtd with args "start review --var reviewBase=boundary"
+    When I run gtd with args "start review --param reviewBase=boundary"
     Then it succeeds
     And the last commit subject is "gtd(human): reviewing"
     And I run the pin beat

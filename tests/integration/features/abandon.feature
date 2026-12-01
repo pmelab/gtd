@@ -26,12 +26,12 @@ Feature: gtd abandon — end the process underway without completing it
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         await human("checking", { message: "check it" })
-      }, { defaults, base })
+      }, { params: defaults, base })
 
       export const review = workflow(async function review() {
         await agent("reviewing", "review the branch into .gtd/REVIEW.md")
         await human("await-review", { message: "read .gtd/REVIEW.md" })
-      }, { defaults, base })
+      }, { params: defaults, base })
       """
 
   Scenario: abandons a process mid-flight — HEAD back at the process boundary, the work kept as pending changes
@@ -85,7 +85,7 @@ Feature: gtd abandon — end the process underway without completing it
       """
       export const add = (a: number, b: number) => a + b
       """
-    When I run gtd with args "start review --var reviewBase=base"
+    When I run gtd with args "start review --param reviewBase=base"
     Then it succeeds
     And the last commit subject is "gtd(human): reviewing"
     And I run the pin beat

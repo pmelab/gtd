@@ -102,11 +102,11 @@ gtd.
   An export marked `@deprecated` keeps its name, type and behaviour until a
   major release removes it.
 
-- **The `gtd.config.ts` shape** — every export passed through `workflow()` and
-  every workflow factory (or call of one) is a workflow, the `default` export is
-  the ordinary start, `config` is the repository config, and the options
-  `workflow()` and a factory build take (`defaults`, `envDefaults`, `base`,
-  `summary`) keep their meaning. See [Shape](docs/configuration.md#shape).
+- **The `gtd.config.ts` shape** — every export passed through `workflow()` is a
+  workflow, the `default` export is the ordinary start, `config` is the
+  repository config, and the options `workflow()` takes (`params`,
+  `envDefaults`, `base`, `summary`) keep their meaning. See
+  [Shape](docs/configuration.md#shape).
 - **The steering file format** — the widget syntax, the rules gtd checks a
   steering file against and its canonical form. See
   [Steering files](docs/steering.md).
