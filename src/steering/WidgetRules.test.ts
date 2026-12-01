@@ -5,8 +5,8 @@ import { parseWidgets } from "./index.js"
 const lines = (...ls: string[]): string => `${ls.join("\n")}\n`
 const answers = (content: string): string[] =>
   answerFindings(parseWidgets(content)).map((f) => `${(f.line ?? -1) + 1}: ${f.message}`)
-const agent = (content: string, options?: Parameters<typeof agentFindings>[1]): string[] =>
-  agentFindings(parseWidgets(content), options).map(
+const agent = (content: string): string[] =>
+  agentFindings(parseWidgets(content)).map(
     (f) => `${f.line === undefined ? "-" : f.line + 1}: ${f.message}`,
   )
 
@@ -46,12 +46,6 @@ describe("agentFindings", () => {
     expect(agent(lines("Intro.[^1]", "", "[^1]: Why?"))).toEqual([
       "3: annotation [^1] is still in the file: work what it says into the document, then remove the marker and its note",
     ])
-  })
-
-  it("refuses a widget kind the step does not allow", () => {
-    expect(
-      agent(lines("# T", "", "## ❔ Ok?", "", "- [ ] Yes"), { allow: ["single-select"] }),
-    ).toEqual(['3: "Ok?": this step does not take a ❔ boolean widget; use single-select'])
   })
 
   it("accepts a hunk pointer wherever it points", () => {

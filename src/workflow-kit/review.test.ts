@@ -3,19 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const state = vi.hoisted(() => ({
   head: "h1",
   files: {} as Record<string, string | undefined>,
-  annotations: [] as string[],
+  annotated: false,
   since: [] as { path: string; status: string }[],
 }))
 
 vi.mock("../flows/index.js", () => ({
-  annotations: () => state.annotations,
   changes: () => state.since,
   head: () => state.head,
-  read: (path: string) => state.files[path],
+  read: (schema: { steeringFile: string }) => {
+    const text = state.files[schema.steeringFile]
+    return text === undefined ? undefined : { annotated: state.annotated }
+  },
   refuse: (m: string) => {
     throw new Error(m)
   },
-  widgets: () => [],
 }))
 
 import { review, reviewToHandOff, type HandOffPolicy } from "./review.js"
@@ -23,7 +24,7 @@ import { review, reviewToHandOff, type HandOffPolicy } from "./review.js"
 const setup = () => {
   const calls: string[] = []
   const p: HandOffPolicy = {
-    file: "r.md",
+    file: { steeringFile: "r.md", sections: [] },
     isCode: (path) => !path.startsWith(".gtd/"),
     reviewing: async (base) => {
       calls.push(`reviewing:${base}`)
@@ -45,7 +46,7 @@ const setup = () => {
 beforeEach(() => {
   state.head = "h1"
   state.files = {}
-  state.annotations = []
+  state.annotated = false
   state.since = []
 })
 
@@ -68,7 +69,7 @@ describe("review", () => {
 
   it("returns feedback when the person annotated the review", async () => {
     const { p, calls } = setup()
-    state.annotations = ["fn1"]
+    state.annotated = true
     state.since = [{ path: "src/a.ts", status: "modified" }]
     expect(await review("b", p)).toEqual({
       verdict: "feedback",
@@ -81,7 +82,10 @@ describe("review", () => {
 
   it("refuses a gate that deleted the review", async () => {
     const { p } = setup()
-    const deleting = { ...p, awaitReview: async () => void delete state.files["r.md"] }
+    const deleting = {
+      ...p,
+      awaitReview: async () => void delete state.files["r.md"],
+    }
     await expect(review("b", deleting)).rejects.toThrow("keep r.md")
   })
 })
@@ -89,7 +93,7 @@ describe("review", () => {
 describe("reviewToHandOff", () => {
   it("hands an annotated review on", async () => {
     const { p, calls } = setup()
-    state.annotations = ["fn1"]
+    state.annotated = true
     await reviewToHandOff("b", p)
     expect(calls).toEqual(["reviewing:b", "await", "handOff:h2"])
   })

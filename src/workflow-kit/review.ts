@@ -1,4 +1,4 @@
-import { annotations, changes, head, read, refuse, widgets, type Change } from "../flows/index.js"
+import { changes, head, read, refuse, type Change, type Schema } from "../flows/index.js"
 
 /** How a review round ended. `feedback`: the person annotated the review; `edited` are the code paths they changed at the gate. */
 export type ReviewOutcome =
@@ -15,7 +15,7 @@ export type ReviewOutcome =
 /** Everything a review round runs or says, passed in: its file, steps and refusal. */
 export interface ReviewPolicy {
   /** The review steering file: 🔍 widgets the reviewer writes, which the person ticks or annotates. */
-  readonly file: string
+  readonly file: Schema
   /** Whether a path is code, as opposed to steering state. */
   readonly isCode: (path: string) => boolean
   /** A steering step that writes `file` over everything since `base`. */
@@ -40,10 +40,11 @@ const reviewRound = async (base: string, p: ReviewPolicy): Promise<Round> => {
   await p.reviewing(base)
   const reviewed = head()
   await p.awaitReview(base)
-  if (read(p.file) === undefined) refuse(p.deleted)
+  const document = read(p.file)
+  if (document === undefined) return refuse(p.deleted)
   return {
     reviewed,
-    annotated: annotations(widgets(p.file)).length > 0,
+    annotated: document.annotated,
     edited: changes({ since: reviewed }).filter((c) => p.isCode(c.path)),
   }
 }
@@ -64,7 +65,12 @@ export const review = async (base: string, p: ReviewPolicy): Promise<ReviewOutco
     await signOff(p, round)
     return { verdict: "signoff" }
   }
-  return { verdict: "feedback", base, restoreFrom: round.reviewed, edited: round.edited }
+  return {
+    verdict: "feedback",
+    base,
+    restoreFrom: round.reviewed,
+    edited: round.edited,
+  }
 }
 
 /** A review round whose feedback another workflow acts on. */

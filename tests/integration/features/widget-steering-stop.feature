@@ -14,7 +14,6 @@ Feature: steering steps — a validator can stop a steering step that keeps fail
         await human("idle", "write NOTE.md to start a process")
         await agent("plan", "write the plan", {
           file: ".gtd/PLAN.md",
-          widgets: ["single-select"],
           validate: async (turn) => turn.steering.length > 0 && turn.attempt >= 2 ? stop(turn.steering) : undefined,
         })
         await human("done", "finished")

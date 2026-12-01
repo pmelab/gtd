@@ -183,14 +183,6 @@ await agent("rewrite", prompt, {
 
 ## Review rounds
 
-### `reviewPointers(file, base)` and `reviewCoverage(file, base)`
-
-Validators for an agent step's `validate:` over a steering `file` of 🔍 review
-checklists. `reviewPointers` refuses a hunk pointer outside the change since
-`base`; `reviewCoverage` refuses a changed range that no pointer lists. Both
-leave `.gtd/` out of the change and are built on `changedRanges()`. To use both,
-call each and join the two lists in your own validator.
-
 ### `review(base, policy)`
 
 A reviewer writes the review over everything since `base` — a
@@ -203,21 +195,21 @@ the reviewer's own review was written at, `edited` the code the person changed
 at the gate — for the caller to act on.
 
 ```ts
+const base = start()
 const policy: ReviewPolicy = {
-  file: ".gtd/REVIEW.md",
+  file: steeringFile(".gtd/REVIEW.md", {
+    sections: [
+      section("Review", many(reviewChecklist({ since: base, coverage: true }))),
+    ],
+  }),
   isCode: (path) => !path.startsWith(".gtd/"),
   reviewing: (base) =>
     agent("reviewing", `Write .gtd/REVIEW.md over everything since ${base}.`, {
-      file: ".gtd/REVIEW.md",
-      widgets: ["review-checklist"],
-      validate: async () => [
-        ...(await reviewPointers(".gtd/REVIEW.md", base)()),
-        ...(await reviewCoverage(".gtd/REVIEW.md", base)()),
-      ],
+      file: policy.file,
     }),
   awaitReview: () =>
     human("review-gate", "Review .gtd/REVIEW.md, then land.", {
-      file: ".gtd/REVIEW.md",
+      file: policy.file,
     }),
   keepGreen: async () => {
     await check("green", "npm test", ".gtd/FEEDBACK.md")
@@ -225,7 +217,7 @@ const policy: ReviewPolicy = {
   close: () => run("close", removeScript([".gtd/REVIEW.md"])),
   deleted: "gtd land: keep .gtd/REVIEW.md — sign off by ticking every hunk.",
 }
-const outcome = await review(start(), policy)
+const outcome = await review(base, policy)
 ```
 
 ### `reviewToHandOff(base, policy)`

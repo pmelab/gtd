@@ -1,9 +1,9 @@
 @inmem
-Feature: review rules live in the workflow kit, not in core
+Feature: review pointers and coverage are checked against `since`
 
-  A steering step checks the file's format. Whether a 🔍 pointer lies in the
-  change since a base, and whether every changed range is listed, are the
-  kit's `reviewPointers` and `reviewCoverage` validators.
+  A steering schema's `reviewChecklist({ since, coverage })` part checks that
+  every 🔍 pointer lies in the change since `since`, and, with `coverage`,
+  that every changed range is listed. A step with no schema checks neither.
 
   Scenario: a steering step with no validator accepts a pointer outside the diff
     Given a test project
@@ -11,7 +11,7 @@ Feature: review rules live in the workflow kit, not in core
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
-        await agent("review", "write the review", { file: ".gtd/REVIEW.md", widgets: ["review-checklist"] })
+        await agent("review", "write the review", { file: ".gtd/REVIEW.md" })
         await human("done", "finished")
       })
       """
@@ -32,19 +32,19 @@ Feature: review rules live in the workflow kit, not in core
     Then it succeeds
     And the last commit subject is "gtd(agent): review → done"
 
-  Scenario: reviewPointers refuses a pointer outside the diff
+  Scenario: a pointer outside the diff since `since` goes back to the agent
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { start } from "@pmelab/gtd/flows"
-      import { reviewPointers } from "@pmelab/gtd/workflow-kit"
+      import { many, reviewChecklist, section, start, steeringFile } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+        const review = steeringFile(".gtd/REVIEW.md", {
+          sections: [section("Review", many(reviewChecklist({ since: start() })))],
+        })
         await human("idle", "write NOTE.md to start a process")
         await agent("review", "write the review", {
-          file: ".gtd/REVIEW.md",
-          widgets: ["review-checklist"],
-          validate: reviewPointers(".gtd/REVIEW.md", start()),
+          file: review,
         })
         await human("done", "finished")
       })
@@ -58,6 +58,8 @@ Feature: review rules live in the workflow kit, not in core
     And I run the pin beat
     Given a file ".gtd/REVIEW.md" with:
       """
+      ## Review
+
       ## 🔍 Chunk
 
       - [ ] ./elsewhere.ts#10-12
@@ -65,21 +67,21 @@ Feature: review rules live in the workflow kit, not in core
     When I run gtd land
     Then it succeeds
     When I run gtd next with "--json"
-    Then stdout contains "./elsewhere.ts#10-12 is not part of the change under review: point at lines the diff changes"
+    Then stdout contains "./elsewhere.ts#10-12 is not part of the change since"
 
-  Scenario: reviewCoverage refuses an unlisted changed range
+  Scenario: an unlisted changed range goes back to the agent when coverage is on
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { start } from "@pmelab/gtd/flows"
-      import { reviewCoverage, reviewPointers } from "@pmelab/gtd/workflow-kit"
+      import { many, reviewChecklist, section, start, steeringFile } from "@pmelab/gtd/flows"
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+        const review = steeringFile(".gtd/REVIEW.md", {
+          sections: [section("Review", many(reviewChecklist({ since: start(), coverage: true })))],
+        })
         await human("idle", "write NOTE.md to start a process")
         await agent("review", "write the review", {
-          file: ".gtd/REVIEW.md",
-          widgets: ["review-checklist"],
-          validate: reviewCoverage(".gtd/REVIEW.md", start()),
+          file: review,
         })
         await human("done", "finished")
       })
@@ -93,6 +95,8 @@ Feature: review rules live in the workflow kit, not in core
     And I run the pin beat
     Given a file ".gtd/REVIEW.md" with:
       """
+      ## Review
+
       ## 🔍 Chunk
 
       - [ ] ./elsewhere.ts#10-12
@@ -102,7 +106,7 @@ Feature: review rules live in the workflow kit, not in core
     When I run gtd next with "--json"
     Then stdout contains "./NOTE.md#1-1 is changed but no 🔍 widget lists it"
 
-  Scenario: a config that passes coverage is refused with the migration message
+  Scenario: a config that passes coverage as a step option is refused
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
@@ -118,4 +122,4 @@ Feature: review rules live in the workflow kit, not in core
       """
     When I run gtd land
     Then it fails
-    And stderr contains "add reviewCoverage(file, base) from @pmelab/gtd/workflow-kit"
+    And stderr contains "unknown key(s) coverage"
