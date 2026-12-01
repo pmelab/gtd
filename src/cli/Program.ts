@@ -580,7 +580,7 @@ const performLanding = (
  * rather than demanding a clean tree.
  *
  * An unknown name is a usage error. Refused when a process is already
- * underway, the workflow reaches no step, a `--var` name is undeclared, or
+ * underway, the workflow reaches no step, a `--param` name is undeclared, or
  * `base` renders to something that is not an ancestor of (and differs from)
  * HEAD.
  */
@@ -644,7 +644,7 @@ const listingCommitted = (script: string, changes: readonly PendingChange[]): st
   return at === -1 ? script : `${script.slice(0, at)}\n\n${listing}${script.slice(at)}`
 }
 
-/** `gtd start <name> [--var k=v]`: a workflow, which takes no positional args. No name lists them. */
+/** `gtd start <name> [--param k=v]`: a workflow, which takes no positional args. No name lists them. */
 const runStartCommand = (
   command: Extract<Command, { kind: "start" }>,
   json: JsonMode,
@@ -665,7 +665,7 @@ const runStartCommand = (
     if (args.length > 0) {
       return yield* Effect.fail(
         new GtdUsageError(
-          `${label}: too many arguments — a workflow takes none — pass settings with --var <name>=<value>; got: ${args.join(", ")}`,
+          `${label}: too many arguments — a workflow takes none — pass settings with --param <name>=<value>; got: ${args.join(", ")}`,
         ),
       )
     }

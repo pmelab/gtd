@@ -5,14 +5,14 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   the named workflow; an ordinary start runs the default. Every
   `workflow()` export of a `gtd.config.ts` is a workflow named by its export. The
   workflow's name is recorded on the opening commit (`Gtd-Workflow:`), so every
-  later command replays that workflow. Repeatable `--var <name>=<value>`
+  later command replays that workflow. Repeatable `--param <name>=<value>`
   supplies that process's fixed vars, which must already be declared by the
   workflow's `defaults` option (or its factory's options).
 
   A workflow's `base` option fixes its diff base: below, `review`'s is
-  the merge-base of `--var reviewBase=<commitish>` and HEAD; the empty string
+  the merge-base of `--param reviewBase=<commitish>` and HEAD; the empty string
   means the default branch (`origin/HEAD`, else `main`). A base with nothing
-  between it and HEAD is refused. `fix` has no base and needs no `--var`.
+  between it and HEAD is refused. `fix` has no base and needs no `--param`.
 
   Resting at the initial state is required — a process already underway
   refuses. The working tree need not be clean: whatever it carries is CAPTURED
@@ -31,7 +31,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       export default workflow(async function feature({ human, scope }) { return scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "develop the note")
-      }) }, { defaults, base })
+      }) }, { params: defaults, base })
 
       export const review = workflow(async function review({ run, scope }) { return scope({}, async ({ agent }) => {
         await scope("review-gate", () => run("check", "true"))
@@ -39,11 +39,11 @@ Feature: gtd start <name> — start a brand new process on a named workflow
           await scope("health", () => run("check", "true"))
           await scope("review", () => agent("reviewing", `Review everything since ${start()}.`))
         })
-      }) }, { defaults, base })
+      }) }, { params: defaults, base })
 
       export const fix = workflow(async function fix({ run }) {
         await run("fix-precheck", "true")
-      }, { defaults, base })
+      }, { params: defaults, base })
       """
   Scenario: happy path — a local branch started for review, gated then resting at build.review.reviewing
     And I mark the current commit as "base"
@@ -51,7 +51,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
       export const add = (a: number, b: number) => a + b
       """
-    When I run gtd with args "start review --var reviewBase=base"
+    When I run gtd with args "start review --param reviewBase=base"
     Then it succeeds
     And the last commit subject is "gtd(human): review-gate.check"
     When I run the pin beat
@@ -78,7 +78,7 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
       not committed yet
       """
-    When I run gtd with args "start review --var reviewBase=base"
+    When I run gtd with args "start review --param reviewBase=base"
     Then it succeeds
     And the last commit subject is "gtd(human): review-gate.check"
 
@@ -124,10 +124,10 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     And stderr contains "a process is already underway"
     And the commit count is unchanged
 
-  Scenario: an undeclared "--var" name is a usage error
-    When I run gtd with args "start review --var bogus=1"
+  Scenario: an undeclared "--param" name is a usage error
+    When I run gtd with args "start review --param bogus=1"
     Then the exit code is 2
-    And stderr contains "--var name(s) not declared by this workflow"
+    And stderr contains "--param name(s) not declared by this workflow"
 
   Scenario: a blank "reviewBase" reviews since the default branch's merge-base
     Given I mark the current commit as "main"
@@ -161,18 +161,18 @@ Feature: gtd start <name> — start a brand new process on a named workflow
       """
       b
       """
-    When I run gtd with args "start review --var reviewBase=branch-a"
+    When I run gtd with args "start review --param reviewBase=branch-a"
     Then it succeeds
     And the last commit body contains "Gtd-Review-Base: " followed by the hash of "shared"
 
   Scenario: refuses a "reviewBase" that does not resolve
-    When I run gtd with args "start review --var reviewBase=no-such-ref"
+    When I run gtd with args "start review --param reviewBase=no-such-ref"
     Then it fails
     And stderr contains "\"no-such-ref\" does not resolve to a commit"
 
   Scenario: refuses a "reviewBase" that resolves to HEAD — nothing to review
     Given I mark the current commit as "here"
-    When I run gtd with args "start review --var reviewBase=here"
+    When I run gtd with args "start review --param reviewBase=here"
     Then it fails
     And stderr contains "nothing to review: HEAD has no commits beyond here"
 

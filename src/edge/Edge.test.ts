@@ -113,7 +113,7 @@ const land = async (repo: InMemRepo, files: Files = {}): Promise<string> => {
 }
 
 const enter = async (repo: InMemRepo, workflow: string, ...vars: string[]): Promise<string> => {
-  const flags = vars.flatMap((v) => ["--var", v])
+  const flags = vars.flatMap((v) => ["--param", v])
   const { stderr, exitCode } = await cli(repo, "start", workflow, ...flags)
   if (exitCode !== 0) throw new Error(`gtd start exited ${exitCode}: ${stderr}`)
   const opening = headOf(repo)
@@ -137,16 +137,16 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
   await human("idle", { message: "idle-message" })
   await agent("building", "build-prompt")
   await agent("checking", "check-prompt")
-}), { defaults, base })
+}), { params: defaults, base })
 
 export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
   await agent("tidying", "tidy-prompt", { allowEmpty: true })
-}), { defaults, base })
+}), { params: defaults, base })
 
 export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
-}), { defaults, base })
+}), { params: defaults, base })
 
 `
 
@@ -852,11 +852,11 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     await human("checkpoint", { base })
     await agent("building", "build-prompt", { base })
   }
-}), { defaults, base })
+}), { params: defaults, base })
 
 export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
-}), { defaults, base })
+}), { params: defaults, base })
 
 `
 
@@ -1054,11 +1054,11 @@ const defaults = { deployTarget: "npm test", reviewer: "nobody" }
 
 export default workflow(async ({ human }) => {
   await human("idle")
-}, { defaults })
+}, { params: defaults })
 
 export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("working", "w")
-}), { defaults })
+}), { params: defaults })
 
 `
   const seeded = () => repoWith(VARS)
@@ -1118,11 +1118,11 @@ const defaults = { flag_risk_tier: "0", other: "x" }
 
 export default workflow(async ({ human }) => {
   await human("idle")
-}, { defaults })
+}, { params: defaults })
 
 export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("working", "w")
-}), { defaults })
+}), { params: defaults })
 
 `
   const withFlags = <A>(
@@ -1165,7 +1165,7 @@ const envDefaults = { testCommand: "npm test" }
 export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("working", "w")
-}), { defaults, envDefaults })
+}), { params: defaults, envDefaults })
 
 `
   const seeded = () => repoWith(ENVV)
@@ -1293,7 +1293,7 @@ export default workflow(async ({ human, judge }) => {
       evidence: { log: read("LOG.md") ?? "" },
       message: "judge-message",
     })
-  }, { defaults })
+  }, { params: defaults })
 
 `
   const LOG = Array.from({ length: 10 }, (_, i) => `line ${i} of the log`).join("\n") + "\n"

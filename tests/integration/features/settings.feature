@@ -12,7 +12,7 @@ Feature: process settings are pinned at process start, environment settings are 
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const envDefaults = { checker: "make check" }
@@ -20,12 +20,12 @@ Feature: process settings are pinned at process start, environment settings are 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-        if (settings.route === "fast") {
+        if (params.route === "fast") {
           await agent("fast", `fast lane, check with ${envSettings.checker}`)
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }), { defaults, envDefaults })
+      }), { params: defaults, envDefaults })
       """
     And a file "NOTE.md" with:
       """
@@ -43,7 +43,7 @@ Feature: process settings are pinned at process start, environment settings are 
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "slow" }
       const envDefaults = { checker: "make check" }
@@ -51,12 +51,12 @@ Feature: process settings are pinned at process start, environment settings are 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-        if (settings.route === "fast") {
+        if (params.route === "fast") {
           await agent("fast", `fast lane, check with ${envSettings.checker}`)
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }), { defaults, envDefaults })
+      }), { params: defaults, envDefaults })
       """
     And a file "work.txt" with:
       """
@@ -100,7 +100,7 @@ Feature: process settings are pinned at process start, environment settings are 
     And stdout contains "check with make check"
     Given a file "gtd.config.ts" with:
       """
-      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const envDefaults = { checker: "just check" }
@@ -108,12 +108,12 @@ Feature: process settings are pinned at process start, environment settings are 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-        if (settings.route === "fast") {
+        if (params.route === "fast") {
           await agent("fast", `fast lane, check with ${envSettings.checker}`)
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }), { defaults, envDefaults })
+      }), { params: defaults, envDefaults })
       """
     When I run gtd next
     Then it succeeds
@@ -135,7 +135,7 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a multi-line process setting refuses the first landing, naming the setting
     Given a file "gtd.config.ts" with:
       """
-      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast\nslow" }
       const envDefaults = { checker: "make check" }
@@ -143,12 +143,12 @@ Feature: process settings are pinned at process start, environment settings are 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-        if (settings.route === "fast") {
+        if (params.route === "fast") {
           await agent("fast", `fast lane, check with ${envSettings.checker}`)
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }), { defaults, envDefaults })
+      }), { params: defaults, envDefaults })
       """
     When I run gtd land
     Then it fails
@@ -157,13 +157,13 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a first step that branches on a process setting fails to load, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { settings, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
 
       export default workflow(async ({ human }) => {
-        await human(settings.route === "fast" ? "fast-idle" : "slow-idle")
-      }, { defaults })
+        await human(params.route === "fast" ? "fast-idle" : "slow-idle")
+      }, { params: defaults })
       """
     When I run gtd land
     Then it fails
@@ -195,15 +195,15 @@ Feature: process settings are pinned at process start, environment settings are 
 
       export default workflow(async ({ human }) => {
         await human("idle")
-      }, { defaults })
+      }, { params: defaults })
       """
     When I run gtd land
     Then it fails
-    And stderr contains "workflow \"default\" declares defaults \"a=b\", not a valid setting name"
+    And stderr contains "workflow \"default\" declares params \"a=b\", not a valid setting name"
     And the last commit subject is "chore: add gtd.config.ts"
 
-  Scenario: a --var name outside the setting-name rule is a usage error
-    When I run gtd with "start" and "working" and "--var" and "a b=1"
+  Scenario: a --param name outside the setting-name rule is a usage error
+    When I run gtd with "start" and "working" and "--param" and "a b=1"
     Then it fails
-    And stderr contains "--var \"a b\" is not a valid setting name"
+    And stderr contains "--param \"a b\" is not a valid setting name"
     And the last commit subject is "chore: add gtd.config.ts"

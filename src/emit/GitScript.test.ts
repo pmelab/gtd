@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -8,9 +8,9 @@ import {
   commitAll,
   commitAsIs,
   commitClean,
+  commitPath,
   deleteRef,
   discardPending,
-  failRestScript,
   fetchHistoryRefs,
   hardResetTo,
   mixedResetTo,
@@ -81,6 +81,8 @@ const allBuilders: ReadonlyArray<[string, string]> = [
   ["updateRef", updateRef("refs/worktree/gtd/review-head", "abc123")],
   ["deleteRef", deleteRef("refs/worktree/gtd/review-head")],
 ]
+
+const LOG = ".gtd/run/step#1.log"
 
 describe("commitAll", () => {
   it("stages everything then commits with --allow-empty, retrying without hooks", () => {
@@ -230,7 +232,9 @@ describe("shellQuote", () => {
     ["a command substitution", "$(touch PWNED_MARKER)"],
     ["a semicolon-chained command", "host; touch PWNED_MARKER"],
   ])("round-trips a message containing %s", (_label, s) => {
-    const out = execFileSync("bash", ["-c", `printf %s ${shellQuote(s)}`], { encoding: "utf8" })
+    const out = execFileSync("bash", ["-c", `printf %s ${shellQuote(s)}`], {
+      encoding: "utf8",
+    })
     expect(out).toBe(s)
   })
 
@@ -264,8 +268,14 @@ describe("every builder's output", () => {
 describe("ScriptSurface.render", () => {
   const steps: readonly LandStep[] = [
     { kind: "command", command: `echo hi` },
-    { kind: "gitWrite", write: { kind: "commitAll", message: "gtd(human): building" } },
-    { kind: "outcome", outcome: { kind: "commit", subject: "gtd(human): building" } },
+    {
+      kind: "gitWrite",
+      write: { kind: "commitAll", message: "gtd(human): building" },
+    },
+    {
+      kind: "outcome",
+      outcome: { kind: "commit", subject: "gtd(human): building" },
+    },
   ]
 
   it("renders every step in order ", () => {
@@ -291,7 +301,10 @@ describe("ScriptSurface.render", () => {
 
   it("renders a transition outcome naming both states", () => {
     const script = ScriptSurface.render([
-      { kind: "outcome", outcome: { kind: "transition", from: "building", to: "done" } },
+      {
+        kind: "outcome",
+        outcome: { kind: "transition", from: "building", to: "done" },
+      },
     ])
     expect(script).toContain("building")
     expect(script).toContain("done")
@@ -301,8 +314,14 @@ describe("ScriptSurface.render", () => {
 
 describe("ScriptSurface.render — updateRef", () => {
   const steps: readonly LandStep[] = [
-    { kind: "gitWrite", write: { kind: "commitAll", message: "gtd(human): building → done" } },
-    { kind: "gitWrite", write: { kind: "updateRef", ref: "refs/gtd/history/abc", target: "HEAD" } },
+    {
+      kind: "gitWrite",
+      write: { kind: "commitAll", message: "gtd(human): building → done" },
+    },
+    {
+      kind: "gitWrite",
+      write: { kind: "updateRef", ref: "refs/gtd/history/abc", target: "HEAD" },
+    },
   ]
 
   it("renders git update-ref after the commit, under set -eu", () => {
@@ -336,39 +355,69 @@ describe("a run step's exit code", () => {
     return dir
   }
   const landed = (dir: string): string =>
-    execFileSync("git", ["log", "-1", "--format=%B"], { cwd: dir, encoding: "utf8" })
+    execFileSync("git", ["log", "-1", "--format=%B"], {
+      cwd: dir,
+      encoding: "utf8",
+    })
   const land = (dir: string) =>
     sh(
       dir,
       ScriptSurface.render([
         {
           kind: "gitWrite",
-          write: { kind: "commitAll", message: "gtd(check): a → b", exit: true },
+          write: {
+            kind: "commitAll",
+            message: "gtd(check): a → b",
+            exit: true,
+          },
         },
       ]),
     )
 
   it("lands a failing body's exit code as a Gtd-Exit trailer", () => {
     const dir = repo()
-    expect(sh(dir, recordExitScript("exit 3")).status).toBe(3)
+    expect(sh(dir, recordExitScript("exit 3", LOG)).status).toBe(3)
     land(dir)
     expect(landed(dir)).toContain("Gtd-Exit: 3")
   })
 
   it("lands a passing body's exit code, and none without a body", () => {
     const dir = repo()
-    sh(dir, recordExitScript("true"))
+    sh(dir, recordExitScript("true", LOG))
     land(dir)
     expect(landed(dir)).toContain("Gtd-Exit: 0")
     land(dir)
     expect(landed(dir)).not.toContain("Gtd-Exit")
   })
 
-  it("records a rest body's failure although the script succeeds", () => {
+  it("commits the merged output in the landing, and the next landing's tree has no log", () => {
     const dir = repo()
-    expect(sh(dir, failRestScript("exit 4", ".gtd/run-failed.txt")).status).toBe(0)
+    sh(dir, recordExitScript("echo out1\necho err1 >&2\necho out2\nexit 4", LOG))
     land(dir)
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8" })
+    expect(git("show", `HEAD:${LOG}`)).toBe("out1\nerr1\nout2\n")
     expect(landed(dir)).toContain("Gtd-Exit: 4")
+    sh(dir, commitAll("gtd(agent): next"))
+    expect(git("ls-tree", "-r", "--name-only", "HEAD")).not.toContain(".gtd/run")
+    expect(existsSync(join(dir, LOG))).toBe(false)
+  })
+
+  it("leaves no log in the tree or on disk after any landing kind that follows the run's", () => {
+    const git = (dir: string, ...a: string[]) =>
+      execFileSync("git", a, { cwd: dir, encoding: "utf8" })
+    const landings: Record<string, string> = {
+      path: commitPath("pin.txt", "gtd: unpin"),
+      clean: commitClean("gtd: approve"),
+    }
+    for (const [kind, script] of Object.entries(landings)) {
+      const dir = repo()
+      sh(dir, recordExitScript("echo out", LOG))
+      land(dir)
+      if (kind !== "clean") writeFileSync(join(dir, "pin.txt"), "pin")
+      expect(sh(dir, script).status, kind).toBe(0)
+      expect(git(dir, "ls-tree", "-r", "--name-only", "HEAD"), kind).not.toContain(".gtd/run")
+      expect(existsSync(join(dir, LOG)), kind).toBe(false)
+    }
   })
 
   it("lands a ship with the recorded exit code, or 0 without a body, as a merge of the ship", () => {
@@ -382,7 +431,7 @@ describe("a run step's exit code", () => {
       git("branch", "target")
       const parent = git("rev-parse", "target")
       git("commit", "-q", "--allow-empty", "-m", "work")
-      if (body !== undefined) sh(dir, recordExitScript(body))
+      if (body !== undefined) sh(dir, recordExitScript(body, LOG))
       sh(dir, shipCommit("target", parent, "shipped", "gtd(check): a → b"))
       expect(landed(dir)).toContain(`Gtd-Exit: ${code}`)
       expect(landed(dir)).not.toContain("Gtd-Shipped")
@@ -393,7 +442,7 @@ describe("a run step's exit code", () => {
   it("records the exit code of a body that changes directory", () => {
     const dir = repo()
     execFileSync("mkdir", ["sub"], { cwd: dir })
-    sh(dir, recordExitScript("cd sub\nexit 6"))
+    sh(dir, recordExitScript("cd sub\nexit 6", LOG))
     land(dir)
     expect(landed(dir)).toContain("Gtd-Exit: 6")
   })
@@ -420,9 +469,12 @@ describe("commitAll with noHooks", () => {
   it("lands while a failing hook is installed", () => {
     const dir = withFailingHook()
     expect(run(dir, commitAll("gtd(agent): work", false, true)).status).toBe(0)
-    expect(execFileSync("git", ["log", "-1", "--format=%s"], { cwd: dir, encoding: "utf8" })).toBe(
-      "gtd(agent): work\n",
-    )
+    expect(
+      execFileSync("git", ["log", "-1", "--format=%s"], {
+        cwd: dir,
+        encoding: "utf8",
+      }),
+    ).toBe("gtd(agent): work\n")
   })
 
   it("is refused by the same hook without the option", () => {

@@ -1,6 +1,6 @@
 # Parameters are strings that a start can override
 
-Status: accepted, not yet implemented.
+Status: accepted.
 
 A workflow's only configuration is its
 [parameters](../../GLOSSARY.md#parameter): flat strings with a default, each one

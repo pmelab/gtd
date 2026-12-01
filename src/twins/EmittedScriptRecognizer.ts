@@ -19,6 +19,7 @@ import {
   deleteBranch,
   pushRef,
   recordExitScript,
+  RUN_LOG_DIR,
   shipCommit,
   shellQuote,
   softResetTo,
@@ -28,7 +29,6 @@ import {
   PRESENTATION_ONLY_COMMENT,
   OUTCOME_MARKER,
   pinScript,
-  failRestScript,
   repinScript,
   unpinScript,
 } from "../emit/index.js"
@@ -203,6 +203,7 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
       message !== undefined &&
       [false, true].some((noHooks) => commitAll(message, false, noHooks) === block)
     ) {
+      repo.removeDir(RUN_LOG_DIR)
       const failure = repo.commitAllWithPrefix(message)
       return failure === undefined
         ? { kind: "applied" }
@@ -385,35 +386,6 @@ const shellWords = (repo: InMemRepo, text: string): string[] =>
     const hash = repo.resolveRef(m[3]!) ?? ""
     return m[2] === "rev-parse --short" ? hash.slice(0, 7) : (repo.lastCommitSubject(hash) ?? "")
   })
-
-const FAIL_REST_MIDDLE = '\n} 2>&1 )" || gtd_run_status=$?\n'
-
-/** A `run(…, { onFail: "rest" })` body: the inner script's failure is recorded in the tree and the block itself succeeds. */
-// fallow-ignore-next-line complexity
-const recognizeFailRest = (
-  repo: InMemRepo,
-  commands: CommandTable,
-  block: string,
-): BlockOutcome | undefined => {
-  if (!block.startsWith("rm -f -- '") || !block.includes("gtd_run_out=")) return undefined
-  const [path] = extractQuotedTokens(block)
-  const headerEnd = block.indexOf('gtd_run_out="$( {\n')
-  const bodyEnd = block.indexOf(FAIL_REST_MIDDLE)
-  if (path === undefined || headerEnd === -1 || bodyEnd === -1) return undefined
-  const body = block.slice(headerEnd + 'gtd_run_out="$( {\n'.length, bodyEnd)
-  if (failRestScript(body, path) !== block) return undefined
-  if (repo.readFile(path) !== undefined) repo.deleteFile(path)
-  const result = applyEmittedScript(repo, commands, body)
-  if (!result.ok && result.error?.startsWith(UNRECOGNIZED_PREFIX)) {
-    return { kind: "failed", error: `${result.output}${result.error}` }
-  }
-  if (!result.ok) {
-    // Mirrors `$(…)` (strips trailing newlines) and the script's `tail -n 50`.
-    const lines = result.output.replace(/\n+$/, "").split("\n")
-    repo.writeFile(path, `exit ${result.status}\n${lines.slice(-50).join("\n")}\n`)
-  }
-  return { kind: "noop", output: result.output }
-}
 
 /**
  * `failurePromptWrapper`. The constants below bracket the template's one
@@ -631,7 +603,6 @@ const recognizersFor = (
   (block) => (git ? recognizeGitBuilders(repo, block) : undefined),
   (block) => recognizeWriteLines(repo, block),
   (block) => recognizePinScripts(repo, block),
-  (block) => recognizeFailRest(repo, commands, block),
   (block) => recognizeFailurePromptWrapper(repo, commands, block),
   (block) => recognizePresentationSubshell(repo, commands, block, git),
   (block) => recognizeGtdFormat(repo, block),
@@ -650,6 +621,8 @@ const recognizeBlock = (
   return undefined
 }
 
+const unquote = (word: string): string => word.slice(1, -1)
+
 /**
  * Applies `script` to `repo` block by block, stopping at the first failure —
  * an unrecognized block, a tripped precondition, a failing `gtd check`, or a
@@ -663,11 +636,16 @@ export const applyEmittedScript = (
   { git = true }: { readonly git?: boolean } = {},
 ): AppliedScriptResult => {
   // The exit-recording prefix of a run body is no part of what the twin runs.
-  const recording = recordExitScript("")
-  if (script.startsWith(recording)) {
+  const logPath = /^gtd_log=.*\/('\.gtd\/run\/[^\n]*')/m.exec(script)?.[1]
+  const recording = logPath === undefined ? undefined : recordExitScript("", unquote(logPath))
+  if (recording !== undefined && script.startsWith(recording)) {
     repo.runExit = undefined
+    repo.removeDir(RUN_LOG_DIR)
     const result = applyEmittedScript(repo, commands, script.slice(recording.length), { git })
     repo.runExit = result.status
+    const path = unquote(logPath!)
+    repo.writeFile(path, result.output)
+    repo.writeFile(`${path}.exit`, `${result.status}\n`)
     return result
   }
   const flow = applyFlowScript(repo, commands, script)
@@ -694,7 +672,10 @@ const busyLockStep = (
   return busy.failures >= 5
     ? {
         output,
-        failed: { error: `fatal: Unable to create '${busy.path}': File exists.`, status: 1 },
+        failed: {
+          error: `fatal: Unable to create '${busy.path}': File exists.`,
+          status: 1,
+        },
       }
     : { output }
 }

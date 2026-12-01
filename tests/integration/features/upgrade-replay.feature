@@ -69,14 +69,14 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
-      }, { defaults, base })
+      }, { params: defaults, base })
 
       export const review = workflow(async ({ run, scope }) => scope({}, async ({ agent }) => {
         await scope("review-gate", () => run("check", "true"))
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "Review it."))),
         )
-      }), { defaults, base })
+      }), { params: defaults, base })
       """
     And I run the pin beat
     When I run gtd next
@@ -129,14 +129,14 @@ Feature: a process gtd started without a gtd.config.ts continues once one exists
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("unwind", "git checkout HEAD~1 -- .")
         await scope("start-gate", () => run("check", "true"))
-      }, { defaults, base })
+      }, { params: defaults, base })
 
       export const review = workflow(async ({ run, scope }) => scope({}, async ({ agent }) => {
         await scope("review-gate", () => run("check", "true"))
         await scope("build", () =>
           scope("quality", () => scope("correctness", () => agent("reviewing", "Review it."))),
         )
-      }), { defaults, base })
+      }), { params: defaults, base })
       """
     And I run the pin beat
     When I run gtd next

@@ -23,8 +23,8 @@ export {
   restart,
   sectionBodies,
   sections,
-  settings,
-  settingsOf,
+  params,
+  paramsOf,
   start,
   annotations,
   unanswered,
@@ -48,6 +48,7 @@ export {
   type ValidateTurn,
   type Judgment,
   type RunOptions,
+  type RunResult,
   type ScopeOptions,
   type Section,
   type Settings,
@@ -95,10 +96,4 @@ export {
   writeScript,
   type CheckScriptOptions,
 } from "./scripts.js"
-export {
-  defineWorkflow,
-  type ConfiguredWorkflow,
-  type WorkflowBuild,
-  type WorkflowFactory,
-} from "./factory.js"
 export { defineConfig, type GtdConfig } from "./config.js"

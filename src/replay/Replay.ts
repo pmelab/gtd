@@ -9,12 +9,13 @@ import {
   type ScopeOptions,
   type StepRequest,
   type Flow,
+  type RunResult,
 } from "../flows/internal.js"
 import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
 import { flowWidgets } from "./FlowWidgets.js"
-import { globMatches, PIN_PATH, RUN_FAILED_PATH, SIGNAL_PATH } from "../wire/index.js"
-import { diffTrees, isEmptyDiff, withoutPath, type TreeView } from "./Tree.js"
+import { globMatches, PIN_PATH, runLogPath, RUN_LOG_PREFIX, SIGNAL_PATH } from "../wire/index.js"
+import { diffTrees, isEmptyDiff, withoutPaths, type TreeView } from "./Tree.js"
 import {
   formatStepId,
   parseCommitMessage,
@@ -315,7 +316,7 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     "widgets",
   ]),
   human: new Set([...STEERING_OPTIONS, "message", "acceptClean", "approve"]),
-  run: new Set(["label", "base", "onFail", "noHooks"]),
+  run: new Set(["label", "base", "noHooks"]),
   commit: new Set(["label", "base"]),
   judge: new Set(["label", "base", "message", "judgeFile", "noHooks"]),
   wait: new Set(["label", "base", "kinds", "timeout", "noHooks"]),
@@ -337,16 +338,6 @@ const validatorOptionFault = (
   }
   return undefined
 }
-
-const restsOnFail = (step: ReachedStep): boolean =>
-  step.request.kind === "run" && step.request.options.onFail === "rest"
-
-const onFailFault = (step: ReachedStep): string | undefined =>
-  step.request.kind === "run" &&
-  step.request.options.onFail !== undefined &&
-  step.request.options.onFail !== "rest"
-    ? `gtd: step "${step.name}": onFail must be "rest" in run() options`
-    : undefined
 
 const unknownOptions = (step: ReachedStep): string | undefined => {
   const unknown = Object.keys(step.request.options).filter(
@@ -394,10 +385,20 @@ const coverageFault = (step: ReachedStep): string | undefined =>
     ? `gtd: step "${step.name}": the coverage option is gone from agent() options — add reviewCoverage(file, base) from @pmelab/gtd/workflow-kit to validate instead`
     : undefined
 
-// The pin is the engine's, not the process's: flow code never sees it, so a
-// pin commit is an empty diff replay can step over.
+// The pin and the run logs are the engine's, not the process's: flow code never
+// sees them, so a pin commit is an empty diff replay can step over.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g
+
+const runResult = (exit: number | undefined, log: string | undefined): RunResult => ({
+  exit: exit === undefined || Number.isNaN(exit) ? 0 : exit,
+  output: (log ?? "").replace(ANSI, ""),
+})
+
+const isEngineFile = (path: string): boolean => path === PIN_PATH || path.startsWith(RUN_LOG_PREFIX)
+
 const withoutPin = (input: ReplayInput): ReplayInput => {
-  const hide = (tree: TreeView): TreeView => withoutPath(tree, PIN_PATH)
+  const hide = (tree: TreeView): TreeView => withoutPaths(tree, isEngineFile)
   return {
     ...input,
     episode: {
@@ -416,6 +417,7 @@ const withoutPin = (input: ReplayInput): ReplayInput => {
 
 export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   const input = withoutPin(raw)
+  const rawTrees = new Map(raw.episode.commits.map((c) => [c.hash, c.tree]))
   const all: readonly ParsedCommit[] = input.episode.commits.map((c) => ({
     ...c,
     parsed: parseCommitMessage(c.message),
@@ -501,8 +503,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     commit.parsed.parsed !== undefined &&
     commit.parsed.parsed.from === undefined &&
     commit.parsed.parsed.to === step.name &&
-    (isEmptyDiff(diffTrees(position.tree, commit.tree)) ||
-      (restsOnFail(step) && commit.tree.read(RUN_FAILED_PATH) !== undefined))
+    isEmptyDiff(diffTrees(position.tree, commit.tree))
 
   const advance = (next: Position): void => {
     previousPosition = position
@@ -522,17 +523,20 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     request: Exclude<StepRequest, { kind: "restart" }>,
     verdicts: readonly JudgeVerdict[],
     shipped: string | undefined,
+    result?: RunResult,
   ): unknown =>
-    request.kind === "wait"
-      ? signalOf()
-      : request.kind === "judge"
-        ? {
-            answers: answersFrom(verdicts, request.questions),
-            truncated: judgeCuts.get(request) ?? [],
-          }
-        : request.kind === "commit"
-          ? shipped
-          : undefined
+    request.kind === "run"
+      ? result
+      : request.kind === "wait"
+        ? signalOf()
+        : request.kind === "judge"
+          ? {
+              answers: answersFrom(verdicts, request.questions),
+              truncated: judgeCuts.get(request) ?? [],
+            }
+          : request.kind === "commit"
+            ? shipped
+            : undefined
 
   const judgeCuts = new WeakMap<object, readonly string[]>()
 
@@ -603,7 +607,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const error =
       coverageFault(step) ??
       unknownOptions(step) ??
-      onFailFault(step) ??
       approveConflict(step) ??
       widgetOptionsFault(step)
     return error === undefined ? undefined : { kind: "failed", message: error }
@@ -642,6 +645,9 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       step.request,
       commit.parsed.judge,
       commit.parsed.format >= 6 ? commit.mergeParent : commit.parsed.shipped,
+      step.request.kind === "run"
+        ? runResult(commit.parsed.exit, rawTrees.get(commit.hash)?.read(runLogPath(step.id)))
+        : undefined,
     )
   }
 
@@ -655,15 +661,21 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     pendingUsed = true
     landed = step
     advance({ hash: "", tree: pending.tree })
-    return replyFor(step.request, pending.verdicts ?? [], pending.shipped)
+    return replyFor(
+      step.request,
+      pending.verdicts ?? [],
+      pending.shipped,
+      step.request.kind === "run"
+        ? runResult(
+            Number(raw.pending?.tree.read(`${runLogPath(step.id)}.exit`)),
+            raw.pending?.tree.read(runLogPath(step.id)),
+          )
+        : undefined,
+    )
   }
 
   const answer = (step: ReachedStep): unknown => {
     while (cursor < commits.length && isAttemptAt(commits[cursor]!, step)) {
-      // An attempt that recorded a failure carries its tree; an empty one changes nothing.
-      if (!isEmptyDiff(diffTrees(position.tree, commits[cursor]!.tree))) {
-        advance({ hash: commits[cursor]!.hash, tree: commits[cursor]!.tree })
-      }
       cursor++
       skipPins()
     }
@@ -676,9 +688,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         trace,
         landed,
       })
-    }
-    if (restsOnFail(step) && input.pending.tree.read(RUN_FAILED_PATH) !== undefined) {
-      return finish({ kind: "rest", rest: step, trace, landed })
     }
     return landPending(step, input.pending)
   }

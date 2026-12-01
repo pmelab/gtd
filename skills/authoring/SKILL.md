@@ -14,19 +14,18 @@ A gtd workflow is **plain async TypeScript**: a `gtd.config.ts` at the
 repository root exports **workflows** — each an async flow, named by its export,
 awaiting **steps** built from `@pmelab/gtd/flows`. Every export except `config`
 is a workflow: a plain function, a `workflow(flow, options?)` call (it only
-attaches options) or a `defineWorkflow` factory. The `default` export is the
-ordinary start and is required. An export that is not a function fails the load,
-so never export a helper or a value (`export const testCommand = "npm test"`) —
-a helper function would be listed by `gtd start` as a workflow. Put helpers and
-values in imported modules. A workflow's options — `defaults` (process
-settings), `envDefaults` (environment settings), `summary`, `base` — go in
-`workflow(flow, { … })` or a factory build, never in file-level exports:
-exporting one of those names fails the load. `workflow()` returns a new function
-and leaves `flow` untouched, so an already-wrapped flow (one a library exports)
-can be wrapped again: `workflow(libraryFlow, { … })` — its options replace the
-library's, nothing is merged. Every step is a commit; gtd finds where a process
-rests by **replaying** the flow over the episode's commits, so the git history
-IS the state and nothing is stored anywhere else.
+attaches options). The `default` export is the ordinary start and is required.
+An export that is not a function fails the load, so never export a helper or a
+value (`export const testCommand = "npm test"`) — a helper function would be
+listed by `gtd start` as a workflow. Put helpers and values in imported modules.
+A workflow's options — `params` (parameters), `envDefaults` (environment
+settings), `summary`, `base` — go in `workflow(flow, { … })` never in file-level
+exports: exporting one of those names fails the load. `workflow()` returns a new
+function and leaves `flow` untouched, so an already-wrapped flow (one a library
+exports) can be wrapped again: `workflow(libraryFlow, { … })` — its options
+replace the library's, nothing is merged. Every step is a commit; gtd finds
+where a process rests by **replaying** the flow over the episode's commits, so
+the git history IS the state and nothing is stored anywhere else.
 
 Your job is to produce or edit that module so it loads cleanly and does what the
 user wants. Driving a workflow once it exists is a separate concern — that is
@@ -105,11 +104,11 @@ left, never the live working tree): `read(path)`, `glob(pattern)`,
 `changes(glob?)` (what the last step changed: `{ path, status, before, after }`
 per path, `status` one of `"added"`/`"modified"`/`"deleted"`, plus `paths` and
 `get(path)`), `sections(text)` (`## ` headings), `openQuestions(text)` (a `qa`
-document's unanswered questions), `settings` (process settings, pinned at
-process start — safe to branch on), `envSettings` (environment settings, read
-live — only for prompt text, step options and `run()` bodies, never a branch) —
-`settingsOf(defaults)` types them by the declared names — `head()` (the commit
-the flow stands on) and `start()` (the process's diff base). State a flow needs
+document's unanswered questions), `params` (parameters, pinned at process start
+— safe to branch on), `envSettings` (environment settings, read live — only for
+prompt text, step options and `run()` bodies, never a branch) —
+`paramsOf(params)` types them by the declared names — `head()` (the commit the
+flow stands on) and `start()` (the process's diff base). State a flow needs
 across steps — a counter, the previous report, a review round's base — lives in
 local variables; replay rebuilds them.
 
@@ -142,12 +141,13 @@ ranges. `sections`, `threads` and `openQuestions` throw outside a replay;
   process waits (typically a `human("idle", …)` step).
 - `gtd start <name>` starts a process on the exported workflow `<name>` (an
   unknown name is a usage error; positional args are refused); bare `gtd start`
-  lists them. A workflow that needs a setting declares it in `defaults` and
-  calls `refuse(…)` while it is blank. A
+  lists them. A workflow that needs a parameter declares it in `params` and
+  lists it in `required` (or gives it a `checks` entry: allowed values or
+  `"number"`); `gtd start` stops with exit 2 otherwise. A
   `base: (workflow, vars) => commitish | undefined` option fixes a started
   process's diff base (blank = default-branch merge-base).
-  `--var <name>=<value>` only pins process settings: names the workflow's
-  `defaults` declare — never an environment setting.
+  `--param <name>=<value>` only pins parameters: names the workflow's `params`
+  declare — never an environment setting.
 
 ## Landing rules you are designing for
 
@@ -167,7 +167,7 @@ Branch on what the step left, not on who acted:
 ```ts
 await run(
   "check",
-  `${envSettings.testCommand} > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md`,
+  `${envSettings.testCommand} >.gtd/FEEDBACK.md 2>&1 && rm -f.gtd/FEEDBACK.md`,
 )
 if (read(".gtd/FEEDBACK.md") !== undefined) {
   await scope({}, ({ agent }) =>

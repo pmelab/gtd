@@ -19,7 +19,7 @@ import {
   read,
   removeScript,
   showScript,
-  settings as vars,
+  params as vars,
   workflow,
 } from "../flows/index.js"
 import {
@@ -563,7 +563,7 @@ describe("testRepo", () => {
             await agent("wake", "Wake up.")
             await agent("greet", `Say ${env["greeting"]}, flag ${vars["flag_probe"]}.`)
           }),
-        { envDefaults: { greeting: "hi" }, defaults: { flag_probe: "0" } },
+        { envDefaults: { greeting: "hi" }, params: { flag_probe: "0" } },
       ),
     }
     const greet = async (repo: TestRepo): Promise<string> => {

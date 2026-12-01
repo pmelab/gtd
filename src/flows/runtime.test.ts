@@ -13,8 +13,8 @@ import {
   protocolMismatch,
   rootSteps,
   agent,
-  settings,
-  settingsOf,
+  params,
+  paramsOf,
   workflow,
   type FlowContext,
   type AgentOptions,
@@ -183,14 +183,14 @@ describe("judge()", () => {
 describe("settings", () => {
   it("read the replay's process and environment settings", () => {
     recording()
-    expect(settings.greeting).toBe("hi")
+    expect(params.greeting).toBe("hi")
     expect(envSettings.testCommand).toBe("npm test")
   })
 
-  it("settingsOf() types the declared names, reading the same settings", () => {
+  it("paramsOf() types the declared names, reading the same settings", () => {
     const defaults = { greeting: "hello" }
     const envDefaults = { testCommand: "npm test" }
-    const typed = settingsOf(defaults)
+    const typed = paramsOf(defaults)
     const typedEnv = envSettingsOf(envDefaults)
     recording()
     expect(typed.greeting).toBe("hi")
@@ -202,7 +202,7 @@ describe("settings", () => {
   })
 
   it("can be taken outside a replay, read inside one", () => {
-    expect(() => settingsOf({ a: "" })).not.toThrow()
+    expect(() => paramsOf({ a: "" })).not.toThrow()
   })
 })
 
@@ -212,11 +212,11 @@ describe("workflow()", () => {
     const flow = async function feature(): Promise<void> {
       ran++
     }
-    const marked = workflow(flow, { defaults: { a: "1" } })
+    const marked = workflow(flow, { params: { a: "1" } })
     expect(marked).not.toBe(flow)
     expect(marked.name).toBe("feature")
     expect(markedOptions(flow)).toBeUndefined()
-    expect(markedOptions(marked)).toEqual({ defaults: { a: "1" } })
+    expect(markedOptions(marked)).toEqual({ params: { a: "1" } })
     await marked(rootSteps)
     expect(ran).toBe(1)
     expect(markedOptions(workflow(async () => {}))).toEqual({})
@@ -225,20 +225,20 @@ describe("workflow()", () => {
 
   it("re-wraps a marked flow with the options it is given, the old ones not inherited", () => {
     const library = workflow(async () => {}, {
-      defaults: { a: "1" },
+      params: { a: "1" },
       summary: () => "s",
     })
     const mine = workflow(library, { envDefaults: { b: "2" } })
     expect(markedOptions(mine)).toEqual({ envDefaults: { b: "2" } })
     expect(markedOptions(library)).toEqual({
-      defaults: { a: "1" },
+      params: { a: "1" },
       summary: expect.any(Function),
     })
   })
 
   it("takes a factory build's options, its flow aside", () => {
     expectTypeOf(workflow).toBeCallableWith(async () => {}, {
-      defaults: { a: "1" },
+      params: { a: "1" },
       envDefaults: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
       base: () => undefined,

@@ -44,20 +44,20 @@ Feature: workflow() makes an exported function a workflow
   Scenario: workflow() carries the settings a factory build declares
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { settings, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       export const hotfix = workflow(
         async ({ human }) => {
-          await human("fixing", `ticket ${settings.ticket}`)
+          await human("fixing", `ticket ${params.ticket}`)
         },
-        { defaults: { ticket: "none" } },
+        { params: { ticket: "none" } },
       )
 
       export default async ({ human }) => {
         await human("idle")
       }
       """
-    When I run gtd with args "start hotfix --var ticket=T-1"
+    When I run gtd with args "start hotfix --param ticket=T-1"
     Then it succeeds
     And I run the pin beat
     When I run gtd next
@@ -104,11 +104,11 @@ Feature: workflow() makes an exported function a workflow
       """
     When I run gtd next
     Then it fails
-    And stderr contains "<name>: the \"<name>\" export is no longer read — pass it to the workflow it configures: `workflow(flow, { <name> })`, or the build a workflow factory returns"
+    And stderr contains "<name>: the \"<name>\" export is no longer read — pass it to the workflow it configures: `workflow(flow, { <target> })`"
 
     Examples:
-      | name        | value                                 |
-      | defaults    | { ticket: "none" }                    |
-      | envDefaults | { testCommand: "npm test" }           |
-      | summary     | () => "summary"                       |
-      | base        | () => undefined                       |
+      | name        | target      | value                                 |
+      | defaults    | params      | { ticket: "none" }                    |
+      | envDefaults | envDefaults | { testCommand: "npm test" }           |
+      | summary     | summary     | () => "summary"                       |
+      | base        | base        | () => undefined                       |

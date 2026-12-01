@@ -118,25 +118,25 @@ Feature: gtd lsp — the steering-file LSP server (stdio)
 
   @inmem
   Scenario: gtd.openSteeringFile renders file: with the process's own start vars, matching what gtd next reports (issue #156)
-    # A step started with `--var planFile=OTHER.md` renders its `file`
+    # A step started with `--param planFile=OTHER.md` renders its `file`
     # against THAT override, the same file `gtd next` reports.
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { settings, workflow } from "@pmelab/gtd/flows"
+      import { params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { planFile: "PLAN.md" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
-        await agent("working", "develop the plan", { file: `.gtd/${settings.planFile}` })
-      }), { defaults })
+        await agent("working", "develop the plan", { file: `.gtd/${params.planFile}` })
+      }), { params: defaults })
 
       export const reviewCheck = workflow(async ({ human }) => {
-        await human("review-check", { file: `.gtd/${settings.planFile}`, message: "reviewing" })
-      }, { defaults })
+        await human("review-check", { file: `.gtd/${params.planFile}`, message: "reviewing" })
+      }, { params: defaults })
       """
-    And I run gtd with args "start reviewCheck --var planFile=OTHER.md"
+    And I run gtd with args "start reviewCheck --param planFile=OTHER.md"
     And I run the pin beat
     And an LSP server started in the test project
     When the LSP client sends an initialize request

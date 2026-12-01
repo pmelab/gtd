@@ -770,7 +770,8 @@ describe("human({ approve })", () => {
   })
 
   it("refuses a steering file on a run step", async () => {
-    const flow = ({ run }: RootSteps) => run("gate", "true", { file: ".gtd/A.md" } as never)
+    const flow = async ({ run }: RootSteps) =>
+      void (await run("gate", "true", { file: ".gtd/A.md" } as never))
     expect(await replayOf(flow, new History())).toEqual({
       kind: "failed",
       message: 'gtd: step "gate": unknown key(s) file in run() options',

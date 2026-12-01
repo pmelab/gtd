@@ -175,7 +175,7 @@ Feature: testkit drives any workflow against the real engine
     Then the process rests at "rework"
 
   Scenario: a start the workflow refuses is reported with its message
-    Then starting workflow "picky" with "--var mode=bad" is refused with "picky refuses every start"
+    Then starting workflow "picky" with "--param mode=bad" is refused with "picky refuses every start"
 
   # Fails if run: proves the `workflows` project honours @skip.
   @skip

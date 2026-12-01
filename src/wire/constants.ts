@@ -20,8 +20,12 @@ export const renderFormat = (fmt: string, ...args: readonly string[]): string =>
 /** Where a process keeps its pin: the engine and workflow it runs on, as `gtd bundle` prints them. */
 export const PIN_PATH = ".gtd/process.gtdpin"
 
-/** Where a `run(…, { onFail: "rest" })` body's failure is recorded in the tree: the exit status and the output. */
-export const RUN_FAILED_PATH = ".gtd/run-failed.txt"
+/** The directory, in a run step's landing commit, of its output log. */
+export const RUN_LOG_PREFIX = ".gtd/run/"
+
+/** Where a run step's output log lives in its landing commit: `.gtd/run/<step>#<n>.log`. */
+export const runLogPath = (step: { readonly name: string; readonly occurrence: number }): string =>
+  `${RUN_LOG_PREFIX}${step.name}#${step.occurrence}.log`
 
 /** Where a delivered signal is written, and so what a wait step's turn lands: `{ kind, fingerprint, at, data }`. */
 export const SIGNAL_PATH = ".gtd/SIGNAL.json"

@@ -1,6 +1,6 @@
 {
   "name": "@pmelab/gtd",
-  "version": "80.0.0",
+  "version": "81.0.0",
   "private": false,
   "description": "Git-aware CLI that emits the next prompt for an autonomous coding agent based on the current repository state",
   "bin": {
@@ -183,7 +183,6 @@
   },
   "dependencies": {
     "@effect/platform-node-shared": "^4.1.0",
-    "@standard-schema/spec": "^1.1.0",
     "@trpc/server": "^11.18.0",
     "effect": "^4.1.0",
     "mdast-util-from-markdown": "^2.0.3",

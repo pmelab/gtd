@@ -2,7 +2,7 @@
 Feature: flow branches read their paths from "vars"
 
   A flow reads the paths it branches on from `vars`, so repointing a path var
-  (a `GTD_` override, or a `--var` at the start) reroutes the
+  (a `GTD_` override, or a `--param` at the start) reroutes the
   branch along with any prompt or `file:` reading or writing the same path,
   instead of desyncing the flow. The workflow's own `defaults` supply the
   default the override replaces.
@@ -11,18 +11,18 @@ Feature: flow branches read their paths from "vars"
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse, settings, workflow } from "@pmelab/gtd/flows"
+      import { changes, refuse, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { outFile: "OUT.md" }
 
       export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-        if (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added")) {
-          refuse(`gtd land: no declared pattern matches — declared patterns: A ${settings.outFile}`)
+        if (!changes({ paths: params.outFile ?? "" }).some((c) => c.status === "added")) {
+          refuse(`gtd land: no declared pattern matches — declared patterns: A ${params.outFile}`)
         }
         await human("captured", { message: "done" })
-      }), { defaults })
+      }), { params: defaults })
       """
     And an environment variable "GTD_OUTFILE" set to "RENAMED.md"
     And a file "NOTE.md" with:
@@ -43,7 +43,7 @@ Feature: flow branches read their paths from "vars"
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, settings, workflow } from "@pmelab/gtd/flows"
+      import { changes, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { outFile: "OUT.md" }
 
@@ -51,9 +51,9 @@ Feature: flow branches read their paths from "vars"
         await human("idle", { message: "start" })
         do {
           await agent("working", "do the work")
-        } while (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added"))
+        } while (!changes({ paths: params.outFile ?? "" }).some((c) => c.status === "added"))
         await human("captured", { message: "done" })
-      }), { defaults })
+      }), { params: defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -74,7 +74,7 @@ Feature: flow branches read their paths from "vars"
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, settings, workflow } from "@pmelab/gtd/flows"
+      import { changes, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { outFile: "OUT.md" }
 
@@ -82,9 +82,9 @@ Feature: flow branches read their paths from "vars"
         await human("idle", { message: "start" })
         do {
           await agent("working", "do the work")
-        } while (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added"))
+        } while (!changes({ paths: params.outFile ?? "" }).some((c) => c.status === "added"))
         await human("captured", { message: "done" })
-      }), { defaults })
+      }), { params: defaults })
       """
     And an environment variable "GTD_OUTFILE" set to "RENAMED.md"
     And a file "NOTE.md" with:

@@ -6,7 +6,6 @@ import {
   commitAsIs,
   deleteBranch,
   emitScripts,
-  failRestScript,
   failurePromptWrapper,
   recordExitScript,
   switchBranchTo,
@@ -263,30 +262,13 @@ printf '%s\n' 'a' '' 'it'\''s' '100%' '-x' 'a\b' '.gtd/packages/00-x.md' > '.gtd
       })
     })
 
-    describe("failRestScript", () => {
-      const FAIL_PATH = ".gtd/run-failed.txt"
-      const wrapped = (body: string) => failRestScript(body, FAIL_PATH)
-
-      it("records the status and output, without the output's trailing newline, and succeeds", () => {
-        expect(run(wrapped(FAILING)).ok).toBe(true)
-        expect(read(FAIL_PATH)).toBe(`exit 2\nbad: ${FILE}\n`)
-      })
-
-      it("leaves no record when the body passes, and clears an earlier one", () => {
-        t.seed.writeFile(FAIL_PATH, "exit 1\nold\n")
-        t.seed.writeFile(FILE, "a\n")
-        expect(run(wrapped(COPY)).ok).toBe(true)
-        expect(read(FAIL_PATH)).toBeUndefined()
-      })
-    })
-
     describe("commitAll", () => {
       it("a run body's exit status lands as Gtd-Exit, then is gone", async () => {
         const trailers = async () =>
           (await t.provide(Effect.flatMap(GitService, (g) => g.lastCommitMessage())))
             .split("\n")
             .filter((l) => l.startsWith("Gtd-Exit"))
-        expect(run(recordExitScript("exit 3")).ok).toBe(false)
+        expect(run(recordExitScript("exit 3", ".gtd/run/step#1.log")).ok).toBe(false)
         t.seed.writeFile("a.txt", "a\n")
         expect(run(commitAll("gtd(check): a → b", true)).ok).toBe(true)
         expect(await trailers()).toEqual(["Gtd-Exit: 3"])

@@ -3,7 +3,6 @@
 // a registered symbol, not a module-local variable, so a copy of this file
 // a user's `gtd.config.ts` brings along and the copy bundled into the
 // gtd binary drive the same replay.
-import type { WorkflowBuild } from "./factory.js"
 
 interface SteeringCommon {
   /** Display name for drivers and viewers. */
@@ -80,15 +79,13 @@ export type HumanOptions = HumanCommon &
 /** A step that rests on no steering file. */
 type NoSteeringFile = { readonly file?: undefined }
 
-export type RunOptions = SteeringCommon &
-  NoSteeringFile & {
-    /**
-     * `"rest"`: a non-zero exit is recorded in the tree and the process rests at
-     * the step as `stalled`; any tree change runs the script again, and only a
-     * zero exit advances. Without it a failing body lands and the flow carries on.
-     */
-    readonly onFail?: "rest" | undefined
-  }
+export type RunOptions = SteeringCommon & NoSteeringFile
+
+/** What a run step resolves to: the body's exit status and its stdout and stderr, merged in order, colour codes stripped. */
+export interface RunResult {
+  readonly exit: number
+  readonly output: string
+}
 
 /** News a feed delivered to a process resting at a wait step. */
 export interface Signal {
@@ -484,9 +481,19 @@ const wait = (name: string, options: WaitOptions): Promise<Signal> => {
 }
 
 /** A check: `body` runs at the edge and its effect on the tree is committed. */
-export const run = async (name: string, body: string, options: RunOptions = {}): Promise<void> => {
-  await ctx().step({ kind: "run", name, body, options })
+export const run = async (
+  name: string,
+  body: string,
+  options: RunOptions = {},
+): Promise<RunResult> => {
+  const result = (await ctx().step({
+    kind: "run",
+    name,
+    body,
+    options,
+  })) as RunResult
   noteValidatorPaths()
+  return result
 }
 
 /**
@@ -684,8 +691,8 @@ const settingsProxy = (
     },
   )
 
-/** The process settings: pinned at process start, so flow code may branch on them. */
-export const settings: Settings = settingsProxy(() => ctx().vars)
+/** The parameters: pinned at process start, so flow code may branch on them. */
+export const params: Settings = settingsProxy(() => ctx().vars)
 
 /**
  * The environment settings: resolved live on every invocation. Flow code must
@@ -695,13 +702,13 @@ export const settings: Settings = settingsProxy(() => ctx().vars)
 export const envSettings: Settings = settingsProxy(() => ctx().env)
 
 /**
- * `settings`, typed by the names `declared` holds — pass the workflow's
- * `defaults`. Every declared name resolves to a string, so none reads as
+ * `params`, typed by the names `declared` holds — pass the workflow's
+ * `params`. Every declared name resolves to a string, so none reads as
  * possibly `undefined`, and a misspelled one is a type error.
  */
-export const settingsOf = <D extends Readonly<Record<string, string>>>(
+export const paramsOf = <D extends Readonly<Record<string, string>>>(
   _declared: D,
-): Settings<keyof D & string> => settings as Settings<keyof D & string>
+): Settings<keyof D & string> => params as Settings<keyof D & string>
 
 /** `envSettings`, typed by the names `declared` holds — pass the workflow's `envDefaults`. */
 export const envSettingsOf = <D extends Readonly<Record<string, string>>>(
@@ -806,13 +813,25 @@ export type Flow = (steps: RootSteps) => Promise<void>
 // Registered, like the replay context: any copy of this file marks for the engine's.
 const MARKED = Symbol.for("@pmelab/gtd/workflow")
 
-/** What `workflow(flow, options)` takes: a factory build's keys but `flow`. */
-export type WorkflowOptions = Omit<WorkflowBuild, "flow">
+/** What `workflow(flow, options)` takes. */
+export interface WorkflowOptions {
+  /** Parameters this workflow declares: each a string a `gtd start` may override with `--param`. */
+  readonly params?: Readonly<Record<string, string>> | undefined
+  /** Parameters that `gtd start` refuses to leave empty. */
+  readonly required?: readonly string[] | undefined
+  /** Per-parameter check at `gtd start`: the allowed values, or `"number"`. */
+  readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
+  /** Environment settings this workflow declares. */
+  readonly envDefaults?: Readonly<Record<string, string>> | undefined
+  /** This workflow's diff base. */
+  readonly base?: WorkflowBase | undefined
+  /** `gtd summary`'s prompt for this workflow. */
+  readonly summary?: Summary | undefined
+}
 
 /**
  * Make `flow` a workflow: exported from `gtd.config.ts`, it is startable by its
  * export name. An exported function not passed through this is a plain helper.
- * `options` are the ones a `defineWorkflow` build returns, checked the same way.
  * Returns a new function that runs `flow`, leaving `flow` itself untouched, so
  * an already-marked flow can be wrapped again: like a build, the options given
  * are the whole set — the wrapped flow's own are not inherited.
@@ -857,7 +876,7 @@ export type Summary = (context: SummaryContext) => string
 /**
  * A workflow's optional `base` option: the commitish that fixes the diff base
  * of a process `gtd start <workflow>` starts, or `undefined` for none. Runs
- * when the process is started, with the settings `--var` sets.
+ * when the process is started, with the parameters `--param` sets.
  */
 export type WorkflowBase = (
   workflow: string,

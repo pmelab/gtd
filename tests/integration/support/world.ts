@@ -40,6 +40,8 @@ import type { SteeringView } from "../../../src/steering/index.js"
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "../../..")
 // Exported so hooks.ts's PATH shim execs this SAME bundle, never a globally-installed gtd.
+const UNRECOGNIZED = "unrecognized script block"
+
 export const GTD_BIN = join(PROJECT_ROOT, "dist/gtd.bundle.mjs")
 
 // The gate shim's marker poll: how often, and how long before giving up.
@@ -319,7 +321,8 @@ export class GtdWorld extends QuickPickleWorld {
       )
     }
     const run = await this.runEmittedScript(stringField(beat, "content"))
-    if (run.exitCode !== 0) throw new Error(`the script beat failed: ${run.output}`)
+    // The driver lands a script whatever its exit status: a run body's failure is its Gtd-Exit.
+    if (run.output.includes(UNRECOGNIZED)) throw new Error(`the script beat failed: ${run.output}`)
     await this.runGtd("land")
   }
 

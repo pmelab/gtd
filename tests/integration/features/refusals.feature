@@ -42,17 +42,17 @@ Feature: Refusals — no-match steps commit nothing
     And stderr contains "M COMMIT_MSG.md"
     And the commit count is unchanged
 
-  Scenario: a duplicate "--var" name is a usage error, not last-wins
+  Scenario: a duplicate "--param" name is a usage error, not last-wins
     Given a test project
-    When I run gtd with args "start review --var reviewBase=a --var reviewBase=b"
+    When I run gtd with args "start review --param reviewBase=a --param reviewBase=b"
     Then the exit code is 2
     And stderr contains "specified more than once"
 
-  Scenario: "--var" outside "gtd start" is a usage error
+  Scenario: "--param" outside "gtd start" is a usage error
     Given a test project
-    When I run gtd with args "--var reviewBase=a"
+    When I run gtd with args "--param reviewBase=a"
     Then the exit code is 2
-    And stderr contains "--var is only valid for `gtd start <name>`"
+    And stderr contains "--param is only valid for `gtd start <name>`"
 
   Scenario: "--cost" on "gtd start" is a usage error
     Given a test project

@@ -4,7 +4,7 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
   Background:
     Given a gtd config with:
       """
-      import { check, envSettings, settings, workflow } from "@pmelab/gtd/flows"
+      import { check, envSettings, params, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { title: "untitled" }
       const envDefaults = { greeting: "hi" }
@@ -14,9 +14,9 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
           await agent("plan", "Plan.")
         })
         const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
-        await agent(green ? "ship" : "repair", `Say ${envSettings.greeting} to ${settings.title}.`)
+        await agent(green ? "ship" : "repair", `Say ${envSettings.greeting} to ${params.title}.`)
         await human("done")
-      }), { defaults, envDefaults })
+      }), { params: defaults, envDefaults })
 
       export default tested
       """
@@ -34,7 +34,7 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
       add two numbers
       """
     And check step "test" passes
-    When gtd starts workflow "tested" with "--var 'title=a calculator'"
+    When gtd starts workflow "tested" with "--param 'title=a calculator'"
     And the process is driven
     Then the resting step's content contains "Say hi to a calculator."
 

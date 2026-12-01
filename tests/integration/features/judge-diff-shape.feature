@@ -161,7 +161,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }), { defaults })
+      }), { params: defaults })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

@@ -108,9 +108,9 @@ stderr, since stdout is exactly the agent's input.
 
 Every usage mistake — an unknown option or command, missing/extra arguments, a
 scope violation (e.g. `--cost` on a command other than `gtd land`), a bad flag
-value, a `--var` the workflow does not declare, a stdin that `gtd judge answer`
-cannot read — is a USAGE error (`2`), never a runtime error (`1`): nothing was
-even attempted. `--help`/`--version` still exit `0`.
+value, a `--param` the workflow does not declare, a stdin that
+`gtd judge answer` cannot read — is a USAGE error (`2`), never a runtime error
+(`1`): nothing was even attempted. `--help`/`--version` still exit `0`.
 
 `--version` (`-V`) / `gtd version` and `--help` (`-h`) / `gtd help`
 short-circuit before any git or repository-state work — they run outside a repo
@@ -132,16 +132,16 @@ standalone and run from anywhere (see each command's own help entry).
 Each long option is valid only on the commands whose help lists it; any other
 `--` option (including a typo like `--jsn`) is rejected with a usage error
 rather than silently ignored, so a mistyped flag can never degrade a JSON caller
-to plain-text mode. A value takes the `--flag=value` form; `--var` also takes
+to plain-text mode. A value takes the `--flag=value` form; `--param` also takes
 the space-separated `--flag value` form, and `--json` takes only
 `--json=<path>`. `--` ends the options: every word after it is an argument, even
 one starting with `-`, and `--help`/`--version` after it are no short-circuit.
 
 `--model` (with `--cost`) names the model to record that cost against, on
-`gtd land` only. `--var` pins a process setting on `gtd start <name>` only. A
-duplicate `--var` name, `--var` on bare `gtd start`, or `--cost`/`--model` on a
-command they are not valid for are usage errors too — landing and starting are
-different verbs.
+`gtd land` only. `--param` pins a process setting on `gtd start <name>` only. A
+duplicate `--param` name, `--param` on bare `gtd start`, or `--cost`/`--model`
+on a command they are not valid for are usage errors too — landing and starting
+are different verbs.
 
 ### `gtd next`'s `Next:`/`next`
 
@@ -407,18 +407,18 @@ working tree holds. The process runs on the branch
 `gtd/<b>` (created, or reused when nothing on it would be lost), never on `<b>`;
 a branch already named `gtd/…` and a detached HEAD start in place.
 
-<name> is a workflow the config exports. It takes no positional args; --var pins
-one of its declared settings.
+<name> is a workflow the config exports. It takes no positional args; --param
+pins one of its declared parameters.
 
 With no <name>, list every workflow it can start. An unknown <name>, the wrong
-number of args, or a --var the workflow does not declare is a usage error (exit
-2); a process already underway is a refusal (exit 1).
+number of args, or a --param the workflow does not declare is a usage error
+(exit 2); a process already underway is a refusal (exit 1).
 
 Options:
   --json[=<path>]     Print { schema, outcome }: what the command did. Bare,
                       print the list as a JSON array of { kind, name }
-  --var <name>=<value>
-                      Pin one of the workflow's declared settings for the new
+  --param <name>=<value>
+                      Pin one of the workflow's declared parameters for the new
                       process (repeatable)
   -v, --verbose       Narrate on stderr what gtd resolved
 ```

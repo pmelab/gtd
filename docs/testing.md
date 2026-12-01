@@ -89,8 +89,8 @@ the repository:
 
 - `workflow` — the workflow module, as the test imported it. Its exports are
   read as a `gtd.config.ts`'s would be: the default export starts on a change in
-  the tree, every `workflow()` export and factory is startable by name. A
-  `{ default: feature({ … }) }` object works too.
+  the tree, every `workflow()` export is startable by name. A
+  `{ default: workflow(flow) }` object works too.
 - `files` — committed with the config before anything runs.
 - `env` — the environment gtd sees. The real `process.env` is never read, except
   `GTD_FLAG_*`. `repo.setEnv(name, value)` changes a variable from gtd's next
@@ -444,7 +444,7 @@ string is compared as is, anything else as JSON; `includes` looks for an element
 of an array, or a substring of a string.
 
 `with {string}` splits its arguments on spaces; a word in quotes keeps them:
-`gtd starts workflow "feature" with "--var 'title=a calculator'"`.
+`gtd starts workflow "feature" with "--param 'title=a calculator'"`.
 
 `check step {string} passes` runs the check step's script with every command it
 runs exiting 0; `check step {string} fails with:` with every command exiting 1,

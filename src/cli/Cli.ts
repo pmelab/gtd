@@ -353,14 +353,14 @@ const FLAGS: readonly FlagRow[] = [
     help: "With --cost: the model that cost was spent on — recorded on the commit, nothing runs on it",
   },
   {
-    name: "--var",
+    name: "--param",
     arity: 1,
     repeatable: true,
     scope: (kind) => kind === "start",
-    decode: (raws) => decodeAssignments("--var", raws),
-    scopeError: "gtd: --var is only valid for `gtd start <name>`",
+    decode: (raws) => decodeAssignments("--param", raws),
+    scopeError: "gtd: --param is only valid for `gtd start <name>`",
     valueHint: "<name>=<value>",
-    help: "Pin one of the workflow's declared settings for the new process (repeatable)",
+    help: "Pin one of the workflow's declared parameters for the new process (repeatable)",
   },
 
   {
@@ -516,9 +516,9 @@ Makes the commit itself and prints its outcome line. --json prints what it did: 
     summary: "Start a workflow; bare, list them",
     details: `Start a new process: make its first commit, which also commits whatever the working tree holds. The process runs on the branch \`gtd/<b>\` (created, or reused when nothing on it would be lost), never on \`<b>\`; a branch already named \`gtd/…\` and a detached HEAD start in place.
 
-<name> is a workflow the config exports. It takes no positional args; --var pins one of its declared settings.
+<name> is a workflow the config exports. It takes no positional args; --param pins one of its declared parameters.
 
-With no <name>, list every workflow it can start. An unknown <name>, the wrong number of args, or a --var the workflow does not declare is a usage error (exit 2); a process already underway is a refusal (exit 1).`,
+With no <name>, list every workflow it can start. An unknown <name>, the wrong number of args, or a --param the workflow does not declare is a usage error (exit 2); a process already underway is a refusal (exit 1).`,
   },
   {
     token: "abandon",
@@ -762,7 +762,7 @@ const pairlessSynopsis = (token: string, arity: Arity): string => {
   return `${token} <${arity.name}>`
 }
 
-const SPACE_FORM_FLAGS = new Set(["--var"])
+const SPACE_FORM_FLAGS = new Set(["--param"])
 
 const flagHeader = (row: FlagRow): string => {
   if (row.valueHint === "") return row.name
@@ -1301,7 +1301,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
 
   if (row === undefined || first === undefined) {
     // No dispatchable row resolved (missing/unknown command) — a scoped flag
-    // used here (e.g. a bare `gtd --var x=1`) is a more specific error than
+    // used here (e.g. a bare `gtd --param x=1`) is a more specific error than
     // "missing command"/"unknown command", so it takes priority.
     const violation = scopeViolation(undefined, present)
     if (violation !== undefined) return usagePlan(violation, jsonSeen)
@@ -1346,7 +1346,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     readonly "--cost"?: number
     readonly "--duration"?: number
     readonly "--model"?: string
-    readonly "--var"?: Readonly<Record<string, string>>
+    readonly "--param"?: Readonly<Record<string, string>>
     readonly "--write"?: boolean
     readonly "--host"?: string
     readonly "--self-signed"?: boolean
@@ -1389,9 +1389,9 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
 
   if (kind === "start") {
     const [name, ...args] = restPositionals
-    if (name === undefined && bag["--var"] !== undefined) {
+    if (name === undefined && bag["--param"] !== undefined) {
       return usagePlan(
-        "gtd start: --var needs a <name> — run `gtd start` to list the workflows",
+        "gtd start: --param needs a <name> — run `gtd start` to list the workflows",
         jsonSeen,
       )
     }
@@ -1401,7 +1401,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         kind: "start",
         ...(name !== undefined ? { name } : {}),
         args,
-        vars: bag["--var"] ?? {},
+        vars: bag["--param"] ?? {},
       },
       json,
       verbose,

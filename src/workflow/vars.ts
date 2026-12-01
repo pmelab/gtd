@@ -8,7 +8,7 @@ export const StartFlags = Context.Reference<Readonly<Record<string, string>>>("S
 })
 
 /**
- * One kind of setting, later wins: the workflow's own defaults, `--var`
+ * One kind of setting, later wins: the workflow's own defaults, `--param`
  * overrides (process settings only; environment settings pass `{}`), then
  * `GTD_<NAME>` for any name an earlier layer declared (a shell variable never
  * introduces a name).
@@ -58,7 +58,7 @@ export const ownFlagRefusal = (
 
 /**
  * `resolveVars` for a process being STARTED: `flags` land between the workflow
- * defaults and `--var`, for already-declared names only, and so does
+ * defaults and `--param`, for already-declared names only, and so does
  * `GTD_FLAG_<NAME>` for a `flag_<name>` the workflow declares itself. A running
  * process never calls this — it replays its pinned record.
  */

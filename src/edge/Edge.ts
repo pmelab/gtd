@@ -52,19 +52,14 @@ import {
 import type { SummaryContext } from "../flows/index.js"
 import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
-import {
-  failRestScript,
-  noteOutcome,
-  pinScript,
-  recordExitScript,
-  unpinScript,
-} from "../emit/index.js"
+import { noteOutcome, pinScript, recordExitScript, unpinScript } from "../emit/index.js"
 import {
   judgeJson,
+  runLogPath,
+  RUN_LOG_PREFIX,
   parseSignal,
   PIN_PATH,
   SIGNAL_PATH,
-  RUN_FAILED_PATH,
   UNATTRIBUTED_MODEL,
   type ApprovalEntry,
   type ModelCost,
@@ -629,7 +624,7 @@ const pendingTree = (
  * The one resolver of both setting kinds. Process settings: the recorded
  * (pinned) value wins per name, anything unrecorded resolves live — the
  * fallback for a process started before pinning existed. Environment settings
- * are always live. `startOverrides` are `--var` values, passed only while a
+ * are always live. `startOverrides` are `--param` values, passed only while a
  * process is being started.
  */
 const settingsFor = (
@@ -813,14 +808,10 @@ const promptDef = (common: StepCommon, request: RequestOf<"agent">): StepDef => 
   ...optional("original", request.original),
 })
 
-const scriptDef = (common: StepCommon, request: RequestOf<"run">): StepDef => ({
+const scriptDef = (common: StepCommon, request: RequestOf<"run">, step: ReachedStep): StepDef => ({
   ...common,
   kind: "script",
-  content:
-    request.options.onFail === "rest"
-      ? failRestScript(request.body, RUN_FAILED_PATH)
-      : recordExitScript(request.body),
-  ...optional("onFail", request.options.onFail),
+  content: recordExitScript(request.body, runLogPath(step.id)),
 })
 
 const SHIP_CONTENT = noteOutcome("gtd: landing this step ships the process onto your branch")
@@ -875,7 +866,7 @@ const stepDefOf = (step: ReachedStep): StepDef => {
     case "agent":
       return promptDef(common, request)
     case "run":
-      return scriptDef(common, request)
+      return scriptDef(common, request, step)
     case "commit":
       return shipDef(common)
     case "judge":
@@ -1139,10 +1130,12 @@ export const restAt = (
     yield* (yield* Narrator).narrate(`rest resolved: ${state} (awaits ${stepDef.actor})`)
     const changes =
       ref === undefined
-        ? (yield* pendingChanges(git, stepDef.approve === true)).map((e) => ({
-            status: normalizeStatus(e.status),
-            path: e.path,
-          }))
+        ? (yield* pendingChanges(git, stepDef.approve === true))
+            .filter((e) => !e.path.startsWith(RUN_LOG_PREFIX))
+            .map((e) => ({
+              status: normalizeStatus(e.status),
+              path: e.path,
+            }))
         : []
     // Only the current rest notices, so a command must read it once — a
     // second read notices twice. An earlier ref (restore's tip) is not the
@@ -1348,7 +1341,6 @@ export interface RenderedRest extends RestHints {
   readonly memoryResumed: boolean
   readonly original?: string
   readonly pin?: PinChange
-  readonly failure?: string
   readonly blocked?: string
 }
 
@@ -1386,9 +1378,6 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
     kind: rest.stepDef.kind,
     ...steeringPrompt(rest),
     ...rest.hints,
-    ...(failedRunStalled(rest)
-      ? { failure: rest.setup.repoFiles.readSync(RUN_FAILED_PATH) ?? "" }
-      : {}),
     ...(rest.shipBlocked !== undefined ? { blocked: rest.shipBlocked } : {}),
     ...(rest.memory !== undefined ? { memory: rest.memory } : {}),
     memoryResumed: rest.memoryResumed,
@@ -1400,7 +1389,6 @@ export const renderRest = (rest: Rest): Effect.Effect<RenderedRest, Error> =>
  * attempt at this very agent rest, and another dispatch would repeat it.
  */
 export const stalledAt = (rest: Rest): boolean =>
-  failedRunStalled(rest) ||
   rest.shipBlocked !== undefined ||
   (rest.changes.length === 0 &&
     rest.stepDef.kind === "prompt" &&
@@ -1409,16 +1397,6 @@ export const stalledAt = (rest: Rest): boolean =>
     rest.run.headTurn.actor === rest.actor &&
     !rest.run.headTurn.step &&
     rest.run.headTurn.empty)
-
-/** A `run(…, { onFail: "rest" })` step whose last turn recorded a failure, on a clean tree. */
-const failedRunStalled = (rest: Rest): boolean =>
-  rest.changes.length === 0 &&
-  rest.stepDef.onFail === "rest" &&
-  rest.run.headTurn?.state === rest.state &&
-  !rest.run.headTurn.step &&
-  // Read from the (clean) tree, not the commit's touched paths: a retry that
-  // fails with identical output touches nothing yet must still stall.
-  rest.setup.repoFiles.readSync(RUN_FAILED_PATH) !== undefined
 
 /** No process is underway: the default workflow's first step, first visit — a dirty tree there is a turn not yet landed, not a process. */
 export const noProcessUnderway = (rest: Rest): boolean =>
@@ -1701,13 +1679,6 @@ const decideLanding = (
       rest.setup.pendingWorktree(),
       landingRewrite(rest.stepDef),
     )
-    // A recorded failure lands as an attempt: the process stays at the step.
-    if (rest.stepDef.onFail === "rest" && landing.read(RUN_FAILED_PATH) !== undefined) {
-      return {
-        kind: "attempt",
-        subject: formatSubject(rest.actor, rest.state),
-      }
-    }
     const outcome = yield* Effect.promise(() =>
       replayFor(rest.setup, {
         tree: landing,

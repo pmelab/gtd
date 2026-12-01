@@ -35,7 +35,7 @@ const FLAG_NAMES = [
   "--http",
   "--cost",
   "--model",
-  "--var",
+  "--param",
   "--write",
   "--verbose",
 ]
@@ -192,15 +192,15 @@ describe("parseArgv — scope", () => {
     )
   })
 
-  it("--var outside `gtd start` is rejected", () => {
+  it("--param outside `gtd start` is rejected", () => {
     for (const args of [
-      ["land", "--var", "a=1"],
-      ["history", "list", "--var", "a=1"],
+      ["land", "--param", "a=1"],
+      ["history", "list", "--param", "a=1"],
     ]) {
       const plan = parseArgv(["node", "gtd.js", ...args])
       expect(plan.kind).toBe("usage")
       if (plan.kind === "usage")
-        expect(plan.message).toBe("gtd: --var is only valid for `gtd start <name>`")
+        expect(plan.message).toBe("gtd: --param is only valid for `gtd start <name>`")
     }
   })
 
@@ -452,27 +452,27 @@ describe("parseArgv — bare/unknown command under --json", () => {
   })
 })
 
-describe("parseArgv — --var details", () => {
-  it("a second --var occurrence of one name is a usage error (not last-wins)", () => {
-    const plan = parseArgv(["node", "gtd.js", "start", "e", "--var", "a=1", "--var", "a=2"])
+describe("parseArgv — --param details", () => {
+  it("a second --param occurrence of one name is a usage error (not last-wins)", () => {
+    const plan = parseArgv(["node", "gtd.js", "start", "e", "--param", "a=1", "--param", "a=2"])
     expect(plan.kind).toBe("usage")
-    if (plan.kind === "usage") expect(plan.message).toContain("--var a")
+    if (plan.kind === "usage") expect(plan.message).toContain("--param a")
   })
 
-  it("a --var name outside the setting-name rule is a usage error naming it", () => {
+  it("a --param name outside the setting-name rule is a usage error naming it", () => {
     for (const raw of ["a b=1", "a-b=1", "1a=1", "a\nb=1"]) {
-      const plan = parseArgv(["node", "gtd.js", "start", "e", "--var", raw])
+      const plan = parseArgv(["node", "gtd.js", "start", "e", "--param", raw])
       expect(plan.kind).toBe("usage")
       if (plan.kind === "usage") {
         expect(plan.message).toContain(
-          `--var ${JSON.stringify(raw.slice(0, raw.indexOf("=")))} is not a valid setting name`,
+          `--param ${JSON.stringify(raw.slice(0, raw.indexOf("=")))} is not a valid setting name`,
         )
       }
     }
   })
 
-  it("a multiline --var value is a usage error", () => {
-    const plan = parseArgv(["node", "gtd.js", "start", "e", "--var", "a=1\n2"])
+  it("a multiline --param value is a usage error", () => {
+    const plan = parseArgv(["node", "gtd.js", "start", "e", "--param", "a=1\n2"])
     expect(plan.kind).toBe("usage")
   })
 })
@@ -777,22 +777,22 @@ describe("parseArgv — gtd start", () => {
     expect(parse("start", "--json")).toMatchObject({ json: { kind: "document" } })
   })
 
-  it("carries the name, every positional after it, and the --var pins", () => {
-    expect(parse("start", "review", "main", "--var", "a=1", "--var=b=2")).toMatchObject({
+  it("carries the name, every positional after it, and the --param pins", () => {
+    expect(parse("start", "review", "main", "--param", "a=1", "--param=b=2")).toMatchObject({
       command: { kind: "start", name: "review", args: ["main"], vars: { a: "1", b: "2" } },
     })
   })
 
-  it("--var with no name is a usage error", () => {
-    const plan = parse("start", "--var", "a=1")
-    expect(plan.kind === "usage" && plan.message).toContain("--var needs a <name>")
+  it("--param with no name is a usage error", () => {
+    const plan = parse("start", "--param", "a=1")
+    expect(plan.kind === "usage" && plan.message).toContain("--param needs a <name>")
   })
 
-  it("its help names workflows and --var, and no longer the --json=script idiom", () => {
+  it("its help names workflows and --param, and no longer the --json=script idiom", () => {
     const help = helpFor("help", "start")
     expect(help).toMatch(/^Usage: gtd start \[name\] \[args\.\.\.\] \[options\]\n/)
     expect(help).not.toMatch(/door/i)
-    expect(help).toContain("--var <name>=<value>")
+    expect(help).toContain("--param <name>=<value>")
     expect(help).not.toContain("--json=script")
   })
 })
@@ -804,8 +804,8 @@ describe("parseArgv — -- ends the options", () => {
     expect(parse("strays", "a..b", "--", "--weird", "-x")).toMatchObject({
       command: { kind: "strays", globs: ["--weird", "-x"] },
     })
-    expect(parse("start", "fix", "--json=outcome", "--", "--var")).toMatchObject({
-      command: { kind: "start", name: "fix", args: ["--var"], vars: {} },
+    expect(parse("start", "fix", "--json=outcome", "--", "--param")).toMatchObject({
+      command: { kind: "start", name: "fix", args: ["--param"], vars: {} },
       json: { kind: "select", path: "outcome" },
     })
   })
@@ -823,8 +823,8 @@ describe("parseArgv — -- ends the options", () => {
   })
 
   it("an option that needs a value never takes -- as it", () => {
-    const plan = parse("start", "fix", "--var", "--", "a=1")
-    expect(plan.kind === "usage" && plan.message).toContain("--var requires a value")
+    const plan = parse("start", "fix", "--param", "--", "a=1")
+    expect(plan.kind === "usage" && plan.message).toContain("--param requires a value")
   })
 })
 
@@ -1134,7 +1134,7 @@ export const side = workflow(
   async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("working", "w")
   }),
-  { defaults: { flag_beta: "0" } },
+  { params: { flag_beta: "0" } },
 )
 `
   const BETA = { name: "beta", owner: "pmelab", expiry: "2099-01-01", kind: "release" } as const

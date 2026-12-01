@@ -1,6 +1,6 @@
 // No real filesystem/git.
 import { createHash } from "node:crypto"
-import { CHANGED_SINCE_LAND } from "../emit/index.js"
+import { CHANGED_SINCE_LAND, RUN_LOG_DIR } from "../emit/index.js"
 
 /** Embedded in every value this fake reaches (see also `strictGitOperations`'s default message) so `scripts/assert-no-test-doubles.mjs` can catch a leak into the shipped bundle by string search. */
 export const TEST_DOUBLE_SENTINEL = "gtd:test-double:never-ship"
@@ -284,7 +284,11 @@ export class InMemRepo {
   listRefs(prefix: string): Array<{ ref: string; hash: string; date: string }> {
     return [...this.refs.entries()]
       .filter(([ref]) => ref.startsWith(prefix))
-      .map(([ref, hash]) => ({ ref, hash, seq: this.getCommit(hash)?.seq ?? 0 }))
+      .map(([ref, hash]) => ({
+        ref,
+        hash,
+        seq: this.getCommit(hash)?.seq ?? 0,
+      }))
       .sort((a, b) => b.seq - a.seq)
       .map(({ ref, hash, seq }) => ({
         ref,
@@ -376,7 +380,10 @@ export class InMemRepo {
 
     const page = chain.slice(skip, Number.isFinite(pageSize) ? skip + pageSize : undefined)
     page.reverse()
-    return page.map((c) => ({ hash: c.hash, subject: c.message.split("\n")[0] ?? "" }))
+    return page.map((c) => ({
+      hash: c.hash,
+      subject: c.message.split("\n")[0] ?? "",
+    }))
   }
 
   fileAtRef(ref: string, path: string): string | null {
@@ -549,8 +556,14 @@ export class InMemRepo {
     if (this.head === null) return "fatal: Needed a single revision"
     if (this.statusPorcelain().trim() !== "") return CHANGED_SINCE_LAND
     if (this.signingFails) return "error: gpg failed to sign the data"
+    this.removeDir(RUN_LOG_DIR)
+    this.index = this.headTreeWithoutRunLogs()
     this.writeCommit(message)
     return undefined
+  }
+
+  private headTreeWithoutRunLogs(): Map<string, string> {
+    return new Map([...this.headTree()].filter(([path]) => !path.startsWith(`${RUN_LOG_DIR}/`)))
   }
 
   headSigned(): boolean {
@@ -574,6 +587,7 @@ export class InMemRepo {
     message: string,
   ): string | undefined {
     this.stageAll()
+    this.removeDir(RUN_LOG_DIR)
     if (this.head === null) return "fatal: Needed a single revision"
     if (this.signingFails) return "error: gpg failed to sign the data"
     const kept = [...(this.commits.get(parent)?.files ?? [])]
@@ -610,8 +624,9 @@ export class InMemRepo {
     if (!this.worktree.has(path) && !this.headTree().has(path) && !this.index.has(path)) {
       return `error: pathspec '${path}' did not match any file(s) known to git`
     }
+    this.removeDir(RUN_LOG_DIR)
     const staged = new Map(this.index)
-    this.index = new Map(this.headTree())
+    this.index = this.headTreeWithoutRunLogs()
     this.stage(path)
     const failure = this.commitAsIs(message)
     this.index = staged
@@ -696,6 +711,13 @@ export class InMemRepo {
     // A live overwrite keeps the mode.
     const was = this.worktree.get(path)
     this.worktree.set(path, was?.startsWith(EXEC) ? EXEC + content : content)
+  }
+
+  /** `git rm -r -f -- <dir>`: the files under `dir` leave the working tree and the deletion is staged. */
+  removeDir(dir: string): void {
+    for (const map of [this.worktree, this.index]) {
+      for (const path of map.keys()) if (path.startsWith(`${dir}/`)) map.delete(path)
+    }
   }
 
   deleteFile(path: string): void {

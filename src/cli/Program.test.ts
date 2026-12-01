@@ -85,7 +85,7 @@ export const hotfix = workflow(
   async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("working", "go")
   }),
-  { defaults: { greeting: "hello" } },
+  { params: { greeting: "hello" } },
 )
 `
 
@@ -143,10 +143,10 @@ export const hotfix = workflow(
     expect(stderr).toContain("already underway")
   })
 
-  it("an undeclared --var name is a usage error (exit 2), listing the declared names", async () => {
+  it("an undeclared --param name is a usage error (exit 2), listing the declared names", async () => {
     const repo = seed(WORKFLOW)
     const before = repo.commitHistory().length
-    const { exitCode, stderr, stdout } = await run(repo, "start", "hotfix", "--var", "bogus=1")
+    const { exitCode, stderr, stdout } = await run(repo, "start", "hotfix", "--param", "bogus=1")
     expect(exitCode).toBe(2)
     expect(stdout).toBe("")
     expect(repo.commitHistory()).toHaveLength(before)
@@ -154,9 +154,9 @@ export const hotfix = workflow(
     expect(stderr).toContain("greeting")
   })
 
-  it("a declared --var override renders as a Gtd-Var trailer on the opening commit", async () => {
+  it("a declared --param override renders as a Gtd-Var trailer on the opening commit", async () => {
     const repo = seed(WORKFLOW)
-    const { exitCode } = await run(repo, "start", "hotfix", "--var", "greeting=world")
+    const { exitCode } = await run(repo, "start", "hotfix", "--param", "greeting=world")
     expect(exitCode).toBe(0)
     expect(repo.lastCommitMessage()).toContain("Gtd-Var: greeting=world")
   })
@@ -211,16 +211,16 @@ export const review = workflow(
   async ({ human }) => {
     await human("checking", { message: "check" })
   },
-  { defaults: { reviewBase: "" }, base: (_workflow, vars) => vars.reviewBase },
+  { params: { reviewBase: "" }, base: (_workflow, vars) => vars.reviewBase },
 )
 `
 
-  it("start review --var reviewBase=<base> anchors the process to that base", async () => {
+  it("start review --param reviewBase=<base> anchors the process to that base", async () => {
     const repo = seed(WORKFLOW)
     const base = repo.commitHistory().at(-1)!.hash
     repo.writeFile("scratch.txt", "more work\n")
     repo.seedCommit("chore: more work")
-    const { exitCode } = await run(repo, "start", "review", "--var", `reviewBase=${base}`)
+    const { exitCode } = await run(repo, "start", "review", "--param", `reviewBase=${base}`)
     expect(exitCode).toBe(0)
     const message = repo.lastCommitMessage()
     expect(message).toContain("gtd(human): checking")
@@ -1447,7 +1447,7 @@ export default workflow(
     await judge("idle", { questions: [${QUESTION}], evidence: ${evidence} })
     await ${then}
   },
-  { defaults: ${vars} },
+  { params: ${vars} },
 )
 `
 
