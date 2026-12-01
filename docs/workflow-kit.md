@@ -164,9 +164,7 @@ scenario can weaken it.
 
 ```ts
 const weakened = removedAssertions(changes({ paths: "**/*.feature" }))
-if (weakened.length > 0) {
-  refuse(`gtd land: ${weakened.map((r) => r.path).join(", ")} lost assertions`)
-}
+if (weakened.length > 0) await agent("restore", "Restore the lost assertions.")
 ```
 
 ### `assertionErrors(changes)`
@@ -223,7 +221,6 @@ const policy: ReviewPolicy = {
     await check("green", "npm test", ".gtd/FEEDBACK.md")
   },
   close: () => run("close", removeScript([".gtd/REVIEW.md"])),
-  deleted: "gtd land: keep .gtd/REVIEW.md — sign off by ticking every hunk.",
 }
 const outcome = await review(start(), policy)
 ```

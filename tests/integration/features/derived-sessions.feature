@@ -13,7 +13,7 @@ Feature: Derived sessions — session.id is UUIDv5(memory key), never stored
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start")
@@ -24,8 +24,6 @@ Feature: Derived sessions — session.id is UUIDv5(memory key), never stored
               await run("verify", "echo verify")
               await agent("ask", "confirm before returning")
             })
-          } else if (!changes({ paths: "NOTE.md" }).some((c) => c.status === "modified")) {
-            refuse("working: modify NOTE.md or write CHECKFILE.md")
           }
         }
       })

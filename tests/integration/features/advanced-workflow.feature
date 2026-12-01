@@ -14,7 +14,7 @@ Feature: A picking-arbiter example — a per-task queue loop via a custom workfl
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       const pick = `next=$(ls .gtd/tasks/*.md 2>/dev/null | head -n 1)
       if [ -n "$next" ]; then
@@ -30,7 +30,6 @@ Feature: A picking-arbiter example — a per-task queue loop via a custom workfl
           await run("picking", pick)
           // The empty-queue check comes first: a deletion is also a change to NEXT.md.
           if (changes({ paths: ".gtd/NEXT.md" }).some((c) => c.status === "deleted") || changes().length === 0) break
-          if (changes({ paths: ".gtd/NEXT.md" }).length === 0) refuse("picking must write .gtd/NEXT.md")
           await agent("building", "Implement the task named in .gtd/NEXT.md, then delete that task file.")
         }
         await human("done", "tasks complete")
@@ -89,7 +88,7 @@ Feature: A picking-arbiter example — a per-task queue loop via a custom workfl
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, refuse } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
       const pick = `next=$(ls .gtd/tasks/*.md 2>/dev/null | head -n 1)
       if [ -n "$next" ]; then
@@ -105,7 +104,6 @@ Feature: A picking-arbiter example — a per-task queue loop via a custom workfl
           await run("picking", pick)
           // The empty-queue check comes first: a deletion is also a change to NEXT.md.
           if (changes({ paths: ".gtd/NEXT.md" }).some((c) => c.status === "deleted") || changes().length === 0) break
-          if (changes({ paths: ".gtd/NEXT.md" }).length === 0) refuse("picking must write .gtd/NEXT.md")
           await agent("building", "Implement the task named in .gtd/NEXT.md, then delete that task file.")
         }
         await human("done", "tasks complete")

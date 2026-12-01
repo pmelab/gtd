@@ -1,46 +1,5 @@
 @inmem
-Feature: Refusals — no-match steps commit nothing
-
-  A flow refuses a landing it cannot explain with `refuse(message)`: the
-  landing exits non-zero, the message is printed on stderr, and no commit is
-  ever written for a refused step — the process stays where it rests.
-
-  Scenario: no-match refusal names the declared patterns and commits nothing
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { changes, refuse } from "@pmelab/gtd/flows"
-
-      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "write NOTE.md to start a process")
-        await agent("working", "develop the note, then write COMMIT_MSG.md with the final message")
-        if (!changes({ paths: "COMMIT_MSG.md" }).some((c) => c.status !== "deleted")) {
-          refuse(
-            "gtd land: no declared pattern matches the pending changes — expected A COMMIT_MSG.md or M COMMIT_MSG.md",
-          )
-        }
-        await human("done", "done")
-      })
-      """
-    And a file "NOTE.md" with:
-      """
-      Remember the milk.
-      """
-    When I run gtd land
-    Then it succeeds
-    And the last commit subject is "gtd(human): idle → working"
-    And I run the pin beat
-    Given I record the commit count
-    And a file "scratch.txt" with:
-      """
-      unrelated pending change
-      """
-    When I run gtd land
-    Then it fails
-    And stderr contains "no declared pattern matches"
-    And stderr contains "A COMMIT_MSG.md"
-    And stderr contains "M COMMIT_MSG.md"
-    And the commit count is unchanged
+Feature: Usage errors on "gtd start" arguments
 
   Scenario: a duplicate "--param" name is a usage error, not last-wins
     Given a test project

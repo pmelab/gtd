@@ -721,7 +721,6 @@ const replayFor = (
 
 const replayError = (outcome: ReplayOutcome): Error | undefined => {
   if (outcome.kind === "divergence" || outcome.kind === "failed") return new Error(outcome.message)
-  if (outcome.kind === "refused") return new Error(`gtd: ${outcome.message}`)
   if (outcome.kind === "ended") {
     return new Error(
       "gtd: history ends the episode, but HEAD does not enter the default workflow's first step — the workflow changed under this process; run `gtd abandon` to start over",
@@ -1278,7 +1277,6 @@ export const startRefusal = (
       }),
     )
     if (outcome.kind === "rest") return { firstStep: outcome.rest.name }
-    if (outcome.kind === "refused") return { refusal: outcome.message }
     const why = outcome.kind === "ended" ? "the flow reaches no step" : outcome.message
     return { refusal: `workflow "${resolved.name}" cannot start — ${why}` }
   })
@@ -1426,12 +1424,16 @@ const formattingOnly = (rest: Rest): boolean => {
   return pending !== undefined && committed !== undefined && serialize(pending) === committed
 }
 
-/** A person's landing on a widget file: broken widgets, then unanswered required ones, refuse it. */
+/** A person's landing on a widget file: a missing file, broken widgets, then unanswered required ones, refuse it. */
 const humanWidgetRefusal = (rest: Rest): Landing | undefined => {
   const def = rest.stepDef
   if (rest.actor !== "human" || !isWidgetStep(def)) return undefined
   const pending = rest.setup.repoFiles.readSync(def.file)
-  if (pending === undefined) return undefined
+  if (pending === undefined)
+    return {
+      kind: "refusal",
+      message: `gtd land: ${def.file} is missing; restore it before landing.`,
+    }
   const doc = parseWidgets(serialize(pending))
   const findings = doc.findings.length > 0 ? doc.findings : answerFindings(doc)
   if (findings.length === 0) return undefined
@@ -1481,8 +1483,6 @@ const landingTarget = (
   outcome: ReplayOutcome,
   rest: Rest,
 ): Effect.Effect<StateName | Landing, Error> => {
-  if (outcome.kind === "refused")
-    return Effect.succeed({ kind: "refusal", message: outcome.message })
   if (outcome.kind === "divergence" || outcome.kind === "failed") {
     return Effect.fail(new Error(outcome.message))
   }
@@ -1958,7 +1958,7 @@ export interface HistoryStep {
 export interface HistoryTrail {
   readonly tip: string
   readonly steps: readonly HistoryStep[]
-  readonly ended: "return" | "restart"
+  readonly ended: "return"
   readonly version: {
     readonly recorded: string | undefined
     readonly running: string

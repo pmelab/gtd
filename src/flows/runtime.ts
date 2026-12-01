@@ -259,12 +259,10 @@ export type StepRequest =
       readonly evidence: Readonly<Record<string, string>>
       readonly options: SteeringCommon & NoSteeringFile
     }
-  | { readonly kind: "restart" }
 
 /** The engine side of the facade — see `installContext`. */
 export interface FlowContext {
   readonly step: (request: StepRequest) => Promise<unknown>
-  readonly refuse: (message: string) => never
   readonly pushScope: (scope: ScopeOptions) => void
   readonly popScope: () => void
   readonly read: (path: string) => string | undefined
@@ -724,15 +722,6 @@ export const judge: Judge = (
       return judgment as Judgment<string>
     })
 }
-
-/** End the episode from any depth. The next episode starts the flow afresh. */
-export const restart = (): Promise<never> => {
-  noValidatorStep("restart", "restart")
-  return ctx().step({ kind: "restart" }) as Promise<never>
-}
-
-/** Refuse the pending turn: nothing lands, the process stays where it rests. */
-export const refuse = (message: string): never => ctx().refuse(message)
 
 // ── Composition ─────────────────────────────────────────────────────────────
 
