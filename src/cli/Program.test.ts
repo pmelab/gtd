@@ -15,7 +15,7 @@ vi.mock("node:os", async (importOriginal) => ({
 }))
 
 import { runCli, type Command } from "./index.js"
-import { EXIT_USAGE_ERROR, stallDiagnosis, noopText, WIRE_SCHEMA } from "../wire/index.js"
+import { EXIT_USAGE_ERROR, noopText, WIRE_SCHEMA } from "../wire/index.js"
 import { needsOf, runCommand, SelectorUsageError, type CommandRequirements } from "./Program.js"
 import { InMemRepo, makeCapturingCliIo, testLayers, takePinBeat } from "../twins/index.js"
 import { GitService, HISTORY_REF, Host } from "../platform/index.js"
@@ -402,30 +402,11 @@ export const resume = workflow(work)
     return repo
   }
 
-  const attempted = async (): Promise<InMemRepo> => {
-    const repo = await atWorking()
-    await landTurn(repo)
-    return repo
-  }
-
   it("is not kind stalled before the attempt lands", async () => {
     const repo = await atWorking()
     const { stdout, exitCode } = await run(repo, "next", "--json")
     expect(exitCode).toBe(0)
     expect(JSON.parse(stdout).kind).not.toBe("stalled")
-  })
-
-  it("is kind stalled once `gtd land` has landed an empty attempt, with the diagnosis as content and no session/validate key", async () => {
-    const repo = await attempted()
-    expect(repo.lastCommitSubject()).toBe("gtd(agent): working")
-    expect(repo.lastCommitMessage()).not.toContain("Gtd-Step:")
-
-    const { stdout } = await run(repo, "next", "--json")
-    const parsed = JSON.parse(stdout) as Record<string, unknown>
-    expect(parsed.kind).toBe("stalled")
-    expect(parsed.content).toBe(stallDiagnosis("working", "agent"))
-    expect(parsed).not.toHaveProperty("session")
-    expect(parsed).not.toHaveProperty("validate")
   })
 
   it("a clean-tree entry commit resting at a prompt step is NOT a stall — the actor differs (human entered, agent acts)", async () => {
@@ -435,27 +416,6 @@ export const resume = workflow(work)
     const { stdout, exitCode } = await run(repo, "next", "--json")
     expect(exitCode).toBe(0)
     expect(JSON.parse(stdout).kind).toBe("prompt")
-  })
-
-  it("plain gtd next renders the stall diagnosis too — a human peek must not see the prompt that went nowhere", async () => {
-    const repo = await attempted()
-    const { stdout, exitCode } = await run(repo, "next")
-    expect(exitCode).toBe(0)
-    expect(stdout.startsWith("State: working\nAwaits: agent\nWorkflow: default\n")).toBe(true)
-    expect(stdout).toContain(`\n\n${stallDiagnosis("working", "agent")}`)
-  })
-
-  it("stays stalled on a repeat", async () => {
-    const repo = await attempted()
-    expect(JSON.parse((await run(repo, "next", "--json")).stdout).kind).toBe("stalled")
-    expect(JSON.parse((await run(repo, "next", "--json")).stdout).kind).toBe("stalled")
-  })
-
-  it("is not kind stalled with a dirty tree", async () => {
-    const repo = await attempted()
-    repo.writeFile("scratch.txt", "x\n")
-    const { stdout } = await run(repo, "next", "--json")
-    expect(JSON.parse(stdout).kind).not.toBe("stalled")
   })
 
   it("is never stalled at a script rest", async () => {

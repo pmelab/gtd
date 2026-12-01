@@ -94,7 +94,7 @@ workflow that fails to load breaks every gtd command in the repository.
 
 Options (all optional): `label`, `file` (a `.gtd/` path), `mode` (needs `file`;
 `qa`, `review`, `findings`, or a `config.modes` name), `message` (human/judge),
-`model`, `system` (agent), `allowEmpty` (agent), `acceptClean` (human),
+`model`, `system` (agent), `validate` (agent, human), `acceptClean` (human),
 `approve` (human, not with `file`/`mode`), `base` (the commit the step reviews
 since — what `gtd base` prints). The types reject the combinations replay
 refuses.
@@ -150,9 +150,9 @@ ranges. `sections`, `threads` and `openQuestions` throw outside a replay;
 ## Landing rules you are designing for
 
 - **Agent turn changed something** → the step completes.
-- **Agent turn changed nothing** → an **attempt**: an empty commit, the process
-  stays; the next dispatch is a **stall**. Pass `allowEmpty: true` when "nothing
-  to change" is a legitimate result (a reviewer approving by writing nothing).
+- **Agent turn landed** → the step completes, unless its `validate` returns
+  errors: the retry rests at `<step>#2`. `stop(errors)` resolves the step with
+  them. For "must change something", write the validator (`changes.length`).
 - **Human landing changed nothing** → a no-op, the gate keeps waiting — unless
   `acceptClean: true`, which makes "change nothing" mean "accept as-is".
 - **Run landed a clean tree** → the step completes; if replay comes straight

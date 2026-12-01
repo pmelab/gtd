@@ -52,28 +52,20 @@ Feature: agent() validate — a validator's errors retry the turn
     And stdout contains "\"fresh\":\"write "
     And stdout does not contain "\"content\":\"write "
 
-  Scenario: after the cap the process rests at the invalid gate
+  Scenario: a rejected turn lands at the step and the retry rests at work#2
     Given a file "src/a.ts" with:
       """
-      export const a = "bad1"
-      """
-    When I run gtd land
-    Given a file "src/a.ts" with:
-      """
-      export const a = "bad2"
-      """
-    When I run gtd land
-    Given a file "src/a.ts" with:
-      """
-      export const a = "bad3"
-      """
-    When I run gtd land
-    Given a file "src/a.ts" with:
-      """
-      export const a = "bad4"
+      export const a = "bad"
       """
     When I run gtd land
     Then it succeeds
+    And the last commit subject is "gtd(agent): work"
     When I run gtd next with "--json"
-    Then stdout contains "\"state\":\"work.invalid\""
-    And stdout contains "src/a.ts must contain ok"
+    Then stdout contains "src/a.ts must contain ok"
+    Given a file "src/a.ts" with:
+      """
+      export const a = "bad again"
+      """
+    When I run gtd land
+    Then it succeeds
+    And the last commit body contains "Gtd-Step: work#2"

@@ -38,13 +38,10 @@ describe("beatKindOf", () => {
 })
 
 describe("stallDiagnosis", () => {
-  it("names the step and mentions both escapes", () => {
-    const text = stallDiagnosis("build.working", "agent")
-    expect(text).toContain('stalled at "build.working"')
-    expect(text).toContain("gtd(agent): build.working")
-    expect(text).toMatch(/escalation/)
-    expect(text).toMatch(/allowEmpty: true/)
-    expect(text).toMatch(/prompt so the turn has something concrete/)
+  it("names the step and carries the refusal", () => {
+    const text = stallDiagnosis("ship", "agent", "dirty tree")
+    expect(text).toContain('stalled at "ship"')
+    expect(text).toContain("dirty tree")
   })
 })
 
@@ -58,7 +55,7 @@ describe("demandOf", () => {
 
   it("uses the stall diagnosis as content, never the rendered content, at kind stalled", () => {
     const demand = demandOf({ rendered: rendered(), kind: "stalled" })
-    expect(demand.content).toBe(stallDiagnosis("build.fixing", "agent"))
+    expect(demand.content).toBe(stallDiagnosis("build.fixing", "agent", ""))
     expect(demand.content).not.toBe("fix it")
   })
 

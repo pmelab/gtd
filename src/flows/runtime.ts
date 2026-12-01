@@ -26,33 +26,43 @@ export type SteeringOptions = SteeringCommon & SteeringFile
 export interface ValidateTurn {
   /** Every change since before the first try, minus the files the validator's own steps wrote. */
   readonly changes: Changes
+  /** 1 for the first turn, 2 for the retry at `<step>#2`, and so on. */
+  readonly attempt: number
+  /** A steering step's own findings for this turn (its file and its one-file rule); empty otherwise. They retry unless the validator returns `stop`. */
+  readonly steering: readonly string[]
 }
 
-export type ValidateResult = string | readonly string[] | undefined
+/** A validator's verdict that no retry will help: the step resolves with these errors. */
+export interface Stop {
+  readonly stop: readonly string[]
+}
+
+/** Resolve the step with `errors` instead of retrying it. */
+export const stop = (errors: string | readonly string[]): Stop => ({
+  stop: typeof errors === "string" ? [errors] : errors,
+})
+
+const isStop = (result: ValidateResult): result is Stop =>
+  typeof result === "object" && result !== null && "stop" in result
+
+export type ValidateResult = string | readonly string[] | Stop | undefined
+
+/** Runs after each landed turn; errors it returns become the retry at `<step>#<n>`, `stop(errors)` resolves the step. Only `check`, `run` and `judge` may run inside. */
+type Validate = (turn: ValidateTurn) => Promise<ValidateResult>
 
 interface AgentCommon {
   /** With `file`: the widget kinds the steering file may hold. Static content is always allowed. */
   readonly widgets?: readonly WidgetKind[] | undefined
-  /** Runs after each landed turn; errors it returns become the correction the next try gets. Only `check`, `run` and `judge` may run inside. */
-  readonly validate?: ((turn: ValidateTurn) => Promise<ValidateResult>) | undefined
-  /** Retries before `exhausted` runs. Default 3. */
-  readonly cap?: number | undefined
-  /** Runs once `cap` retries failed; default rests at a `<name>.invalid` gate. The validator then runs again. */
-  readonly exhausted?: ((errors: readonly string[]) => Promise<void>) | undefined
+  readonly validate?: Validate | undefined
   /** The retry's `content`, instead of the default lead-in plus the errors. */
   readonly correction?: ((errors: readonly string[]) => string) | undefined
 }
 
-export type AgentOptions = SteeringOptions &
-  AgentCommon & {
-    /**
-     * A turn that changes nothing completes the step. Without this an empty turn
-     * is an attempt: recorded, but the process stays at the step (a stall).
-     */
-    readonly allowEmpty?: boolean | undefined
-  }
+export type AgentOptions = SteeringOptions & AgentCommon
 
 interface HumanCommon {
+  /** Runs after each landed turn; errors it returns rest at `<step>#<n>`, shown as the message. */
+  readonly validate?: Validate | undefined
   /**
    * A landing that changes nothing completes the gate — accepting as-is.
    * Without this a clean landing is a no-op: the gate waits for a change.
@@ -106,6 +116,8 @@ export interface RunResult extends Landed {
 /** What an agent or human step resolves to: the changes the turn made. */
 export interface TurnResult extends Landed {
   readonly changes: Changes
+  /** Set when the validator stopped the step: the errors it gave. */
+  readonly errors?: readonly string[]
 }
 
 /** What a commit step resolves to: the commit it put on the user's branch, `undefined` when nothing was committed. */
@@ -381,8 +393,6 @@ export const deriveName = (kind: string, from: Function): string => {
 type Validating = { readonly name: string; readonly paths: Set<string> }
 const validatingBy = new WeakMap<FlowContext, Validating>()
 
-const DEFAULT_CAP = 3
-
 const noValidatorStep = (kind: string, name: string): void => {
   const validating = validatingBy.get(ctx())
   if (validating !== undefined) {
@@ -398,7 +408,13 @@ const noteValidatorPaths = (): void => {
 }
 
 const errorList = (result: ValidateResult): readonly string[] =>
-  result === undefined ? [] : typeof result === "string" ? [result] : result
+  result === undefined
+    ? []
+    : typeof result === "string"
+      ? [result]
+      : isStop(result)
+        ? result.stop
+        : result
 
 /**
  * A steering step's own validator, in front of the workflow's: the file must
@@ -407,8 +423,8 @@ const errorList = (result: ValidateResult): readonly string[] =>
 const withSteeringCheck = (options: AgentOptions): AgentOptions["validate"] => {
   const { file, validate } = options
   if (file === undefined) return validate
-  return async (turn) => {
-    const others = turn.changes.paths.filter((path) => path !== file)
+  return async (given) => {
+    const others = given.changes.paths.filter((path) => path !== file)
     const errors = [
       ...ctx().steeringFindings(file, {
         widgets: options.widgets,
@@ -419,8 +435,16 @@ const withSteeringCheck = (options: AgentOptions): AgentOptions["validate"] => {
             `this step writes only ${file}; undo your changes to ${others.join(", ")} — say what should change in ${file} instead`,
           ]),
     ]
-    if (errors.length > 0) return errors
-    return validate === undefined ? undefined : validate(turn)
+    const turn: ValidateTurn = {
+      attempt: given.attempt,
+      get changes() {
+        return given.changes
+      },
+      steering: errors,
+    }
+    const verdict = validate === undefined ? undefined : await validate(turn)
+    if (isStop(verdict)) return verdict
+    return [...errors, ...errorList(verdict)]
   }
 }
 
@@ -486,72 +510,75 @@ export const agent: Agent = async (
   noValidatorStep("agent", name)
   refuseScopeOptions(name, options)
   const context = ctx()
-  const { cap = DEFAULT_CAP, exhausted, correction } = options
+  const { correction } = options
   const validate = withSteeringCheck(options)
   const base = typeof validate === "function" ? context.head() : ""
-  let result = turnOf(await context.step({ kind: "agent", name, prompt, options }))
+  const result = turnOf(await context.step({ kind: "agent", name, prompt, options }))
   if (typeof validate !== "function") return result
+  return settle(name, validate, base, result, async (errors) =>
+    turnOf(
+      await context.step({
+        kind: "agent",
+        name,
+        prompt:
+          correction !== undefined
+            ? correction(errors)
+            : `The result did not pass validation. Fix these errors:\n\n${errors.join("\n")}\n`,
+        options,
+        original: prompt,
+      }),
+    ),
+  )
+}
 
+/** Runs `validate` on each landed turn; on errors `retry` lands the next turn, until it passes or stops. */
+const settle = async (
+  name: string,
+  validate: Validate,
+  base: string,
+  first: TurnResult,
+  retry: (errors: readonly string[]) => Promise<TurnResult>,
+): Promise<TurnResult> => {
+  const context = ctx()
   const own = new Set<string>()
   // Paths an agent turn or a person changed. Whatever changed since the last validator returned
   // is theirs — even on a path a validator `run` (lint --fix) wrote in an earlier round.
-  const agentPaths = new Set<string>()
+  const actorPaths = new Set<string>()
   let validated = base
-  const validateNow = async (): Promise<readonly string[]> => {
-    for (const c of context.changes({ since: validated })) agentPaths.add(c.path)
+  const validateNow = async (attempt: number): Promise<ValidateResult> => {
+    for (const c of context.changes({ since: validated })) actorPaths.add(c.path)
     const turn: ValidateTurn = {
+      attempt,
+      steering: [],
       get changes() {
         return toChanges(
           context
             .changes({ since: base })
-            .filter((c) => !own.has(c.path) || agentPaths.has(c.path)),
+            .filter((c) => !own.has(c.path) || actorPaths.has(c.path)),
         )
       },
     }
     validatingBy.set(context, { name, paths: own })
     try {
-      return errorList(await inScope(`${name}.validate`, () => validate(turn)))
+      return await inScope(`${name}.validate`, () => validate(turn))
     } finally {
       validatingBy.delete(context)
       validated = context.head()
     }
   }
 
-  let errors = await validateNow()
-  let retries = 0
-  while (errors.length > 0) {
-    if (retries >= cap) {
-      if (exhausted !== undefined) await exhausted(errors)
-      else
-        result = addTurn(
-          result,
-          await human(`${name}.invalid`, errors.join("\n"), {
-            acceptClean: true,
-          }),
-        )
-      retries = 0
-    } else {
-      retries++
-      const text =
-        correction !== undefined
-          ? correction(errors)
-          : `The result did not pass validation. Fix these errors:\n\n${errors.join("\n")}\n`
-      result = addTurn(
-        result,
-        turnOf(
-          await context.step({
-            kind: "agent",
-            name,
-            prompt: text,
-            options,
-            original: prompt,
-          }),
-        ),
-      )
-    }
-    errors = await validateNow()
+  let result = first
+  for (let attempt = 1; ; attempt++) {
+    const verdict = await validateNow(attempt)
+    const errors = errorList(verdict)
+    const settled = (): TurnResult => ({
+      ...result,
+      changes: toChanges(context.changes({ since: base })),
+    })
+    if (isStop(verdict)) return { ...settled(), errors }
+    if (errors.length === 0) return settled()
+    result = addTurn(result, await retry(errors))
   }
-  return { ...result, changes: toChanges(context.changes({ since: base })) }
 }
 
 export interface Human {
@@ -563,7 +590,7 @@ export interface Human {
 }
 
 /** A human gate: the process rests until a person lands a turn. */
-export const human: Human = (
+export const human: Human = async (
   first?: string | HumanOptions,
   messageOrOptions?: string | HumanOptions,
   options?: HumanOptions,
@@ -572,15 +599,25 @@ export const human: Human = (
   const name = literal ? first : deriveName("human", human)
   if (!literal) messageOrOptions = first
   noValidatorStep("human", name)
+  const context = ctx()
   const message = typeof messageOrOptions === "string" ? messageOrOptions : undefined
-  return ctx()
-    .step({
+  const resolved = (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {}
+  const { validate } = resolved
+  const base = typeof validate === "function" ? context.head() : ""
+  const result = turnOf(
+    await context.step({
       kind: "human",
       name,
       ...(message === undefined ? {} : { message }),
-      options: (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {},
-    })
-    .then(turnOf)
+      options: resolved,
+    }),
+  )
+  if (typeof validate !== "function") return result
+  return settle(name, validate, base, result, async (errors) =>
+    turnOf(
+      await context.step({ kind: "human", name, message: errors.join("\n"), options: resolved }),
+    ),
+  )
 }
 
 interface Wait {

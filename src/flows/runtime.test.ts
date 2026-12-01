@@ -90,7 +90,7 @@ describe("agent()", () => {
     void (() => agent("a", "p", { system: "s" }))
     // @ts-expect-error a conversation's identity is the scope's
     void (() => agent("a", "p", { skills: ["x"] }))
-    expectTypeOf(agent).toBeCallableWith("a", "p", { allowEmpty: true })
+    expectTypeOf(agent).toBeCallableWith("a", "p", { validate: async () => undefined })
   })
 
   it("refuses a model at runtime too", async () => {

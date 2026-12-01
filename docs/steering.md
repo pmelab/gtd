@@ -83,9 +83,9 @@ the workflow's rule: add `reviewPointers(file, base)` or
 `coverage` option is gone; a workflow that passes it is refused.
 
 A turn that fails any of these goes back to the agent in the same session with
-each problem as `file:line: message`; after `cap` tries the process rests at
-`<step>.invalid`. gtd opens the step's prompt with these rules, a reference of
-every widget, and the lines the person last changed in the file.
+each problem as `file:line: message`. gtd opens the step's prompt with these
+rules, a reference of every widget, and the lines the person last changed in the
+file.
 
 ## Formatting
 

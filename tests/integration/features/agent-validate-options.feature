@@ -39,7 +39,7 @@ Feature: agent() validate — steps in the validator, options and misuse
     And stdout contains "lint said: fix it in src/a.ts"
     And stdout does not contain ".lint-report"
 
-  Scenario: a custom exhausted and correction replace the defaults, and a clean result then completes the step
+  Scenario: a custom correction replaces the default, and a clean result then completes the step
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
@@ -48,11 +48,9 @@ Feature: agent() validate — steps in the validator, options and misuse
       export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
         await agent("work", "write src/a.ts", {
-          cap: 1,
           validate: async ({ changes }) =>
             changes.get("src/a.ts")?.after?.includes("ok") ? [] : ["needs ok", "really"],
           correction: (errors) => "PLEASE: " + errors.join(" / "),
-          exhausted: async (errors) => human("custom", "stuck on " + errors.length + " errors"),
         })
         await human("done", "finished")
       })
@@ -74,62 +72,11 @@ Feature: agent() validate — steps in the validator, options and misuse
     Then stdout contains "PLEASE: needs ok / really"
     Given a file "src/a.ts" with:
       """
-      export const a = "still bad"
-      """
-    When I run gtd land
-    Then it succeeds
-    When I run gtd next with "--json"
-    Then stdout contains "\"state\":\"custom\""
-    And stdout contains "stuck on 2 errors"
-    Given a file "src/a.ts" with:
-      """
       export const a = "ok"
       """
     When I run gtd land
     Then it succeeds
-    And the last commit subject is "gtd(human): custom → done"
-
-  Scenario: after the invalid gate lands, a rejected result starts a new round of retries
-    Given a test project
-    And a gtd config file at "gtd.config.ts" with:
-      """
-      import { restart } from "@pmelab/gtd/flows"
-
-      export default async ({ human, commit, scope }) => scope({}, async ({ agent }) => {
-        await human("idle", "write NOTE.md to start a process")
-        await agent("work", "write src/a.ts", {
-          cap: 1,
-          validate: async ({ changes }) =>
-            changes.get("src/a.ts")?.after?.includes("ok") ? undefined : "needs ok",
-        })
-        await human("done", "finished")
-      })
-      """
-    And the working tree is committed as "chore: gtd config"
-    And a file "NOTE.md" with:
-      """
-      Build a thing.
-      """
-    And gtd lands "gtd(human): idle → work"
-    And I run the pin beat
-    Given a file "src/a.ts" with:
-      """
-      export const a = "bad"
-      """
-    When I run gtd land
-    Given a file "src/a.ts" with:
-      """
-      export const a = "bad2"
-      """
-    When I run gtd land
-    Then it succeeds
-    When I run gtd next with "--json"
-    Then stdout contains "\"state\":\"work.invalid\""
-    When I run gtd land
-    Then it succeeds
-    When I run gtd next with "--json"
-    Then stdout contains "\"kind\":\"prompt\""
-    And stdout contains "needs ok"
+    And the last commit subject is "gtd(agent): work → done"
 
   Scenario: a retry's edit to a file the validator's run wrote reaches the next validation
     Given a test project
@@ -207,7 +154,6 @@ Feature: agent() validate — steps in the validator, options and misuse
 
     Examples:
       | options                                                      | message                       |
-      | { validate: async () => undefined, cap: 0 }                  | step \"work\": cap must be a positive integer |
       | { validate: 3 }                                              | step \"work\": validate must be a function |
 
   Scenario Outline: a <kind> step inside the validator fails the process naming the step

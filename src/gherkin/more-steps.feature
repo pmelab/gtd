@@ -38,12 +38,6 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
     And the process is driven
     Then the resting step's content contains "Say {{env.greeting}} to a calculator."
 
-  Scenario: an agent step that changes nothing stalls
-    Given step "build.plan" changes nothing
-    When gtd starts workflow "tested"
-    And the process is driven
-    Then the process stalls at "build.plan"
-
   Scenario: a passing check step goes on, and a variable changed mid-process never changes what gtd prints
     Given step "build.plan" writes "PLAN.md" with:
       """

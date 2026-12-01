@@ -1,6 +1,5 @@
 import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
-import { workflow } from "../flows/index.js"
 import { testRepo } from "../testkit/index.js"
 import {
   assertContains,
@@ -107,16 +106,6 @@ describe("contains", () => {
 })
 
 describe("assertRestsAt", () => {
-  it("fails on a stall at the step, pointing to the stall assertion", async () => {
-    const repo = testRepo({ workflow: { default: flow, flow: workflow(flow) } })
-    await repo.start("flow")
-    const stall = await repo.drive({ plan: () => undefined })
-    expect(stall.kind).toBe("stalled")
-    expect(await thrown(() => assertRestsAt(stall, "plan"))).toBe(
-      'expected a rest at "plan", but the process stalls at "plan" — assert a stall with: the process stalls at "plan"',
-    )
-  })
-
   it("passes at a rest at the step, and fails at another", async () => {
     const repo = testRepo({ workflow: { default: flow } })
     repo.write("go", "\n")
