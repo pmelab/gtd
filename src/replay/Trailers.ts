@@ -114,8 +114,6 @@ export interface CommitMessage {
   /** Written only on a process's finishing landing. */
   readonly branch: string | undefined
   readonly version: string | undefined
-  /** The off-branch tip a keep step set aside; a non-hash value is skipped. */
-  readonly kept: string | undefined
   /** `Gtd-Approved`; a malformed or control-character value is skipped. */
   readonly approved: Approval | undefined
   /** `Gtd-Pin`: a commit that adds or removes the pin — never a turn. */
@@ -182,7 +180,6 @@ interface Trailers {
   reviewBase: string | undefined
   branch: string | undefined
   version: string | undefined
-  kept: string | undefined
   approved: Approval | undefined
   pin: PinChange | undefined
   anchor: string | undefined
@@ -228,9 +225,6 @@ const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) =
     // eslint-disable-next-line no-control-regex
     if (value !== "" && !/[\u0000-\u001f\u007f-\u009f]/.test(value)) into.version ??= value
   },
-  "Gtd-Kept": (value, into) => {
-    if (HASH_RE.test(value)) into.kept ??= value
-  },
   "Gtd-Approved": (value, into) => {
     into.approved ??= decodeApproval(value)
   },
@@ -270,7 +264,6 @@ export const parseCommitMessage = (message: string): CommitMessage => {
     reviewBase: undefined,
     branch: undefined,
     version: undefined,
-    kept: undefined,
     approved: undefined,
     pin: undefined,
     anchor: undefined,

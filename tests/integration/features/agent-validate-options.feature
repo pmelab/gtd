@@ -211,7 +211,6 @@ Feature: agent() validate — steps in the validator, options and misuse
 
     Examples:
       | options                                                      | message                       |
-      | { keep: true, validate: async () => undefined }              | step \"work\": validate cannot be combined with keep |
       | { validate: async () => undefined, cap: 0 }                  | step \"work\": cap must be a positive integer |
       | { validate: 3 }                                              | step \"work\": validate must be a function |
 

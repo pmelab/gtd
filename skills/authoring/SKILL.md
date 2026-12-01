@@ -93,10 +93,10 @@ workflow that fails to load breaks every gtd command in the repository.
 
 Options (all optional): `label`, `file` (a `.gtd/` path), `mode` (needs `file`;
 `qa`, `review`, `findings`, or a `config.modes` name), `message` (human/judge),
-`model`, `system` (agent), `allowEmpty` (agent), `keep` (agent, not with
-`allowEmpty`), `acceptClean` (human), `approve` (human, not with `file`/`mode`),
-`base` (the commit the step reviews since — what `gtd base` prints). The types
-reject the combinations replay refuses.
+`model`, `system` (agent), `allowEmpty` (agent), `acceptClean` (human),
+`approve` (human, not with `file`/`mode`), `base` (the commit the step reviews
+since — what `gtd base` prints). The types reject the combinations replay
+refuses.
 
 Helpers — pure reads of the commit replay stands on (the tree the last step
 left, never the live working tree): `read(path)`, `glob(pattern)`,
