@@ -561,6 +561,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
                 ? { branch: (w.foreground ?? w.branch)! }
                 : {}),
               ...(w.description !== undefined ? { description: w.description } : {}),
+              ...(w.claim !== undefined ? { claim: w.claim } : {}),
               head: w.head,
               main: w.main,
               gate: gatePath(id, w),

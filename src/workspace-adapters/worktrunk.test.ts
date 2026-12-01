@@ -346,3 +346,62 @@ describe("worktrunk foreground branch", () => {
     expect(w).not.toHaveProperty("foreground")
   })
 })
+
+describe("worktrunk claims", () => {
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync("git", args, { cwd, env, encoding: "utf8" })
+
+  const withProject = async (
+    body: (p: { adapter: ReturnType<typeof worktrunk>; main: string }) => Promise<void>,
+  ): Promise<void> => {
+    const workspace = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-")))
+    try {
+      const main = join(workspace, "demo")
+      execFileSync("git", ["init", "-q", "-b", "main", main], { env })
+      writeFileSync(join(main, "a.txt"), "a")
+      git(main, "add", ".")
+      git(main, "commit", "-q", "-m", "a")
+      await body({
+        adapter: worktrunk({ roots: [join(workspace, "*")] }),
+        main,
+      })
+    } finally {
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  }
+  const claimOf = async (
+    adapter: ReturnType<typeof worktrunk>,
+    branch: string,
+  ): Promise<string | undefined> =>
+    (await adapter.list("demo")).find((w) => w.branch === branch)?.claim
+
+  it("writes a claim on a branch and reads it from the worktree", async () => {
+    await withProject(async ({ adapter }) => {
+      await adapter.create!("demo", "work")
+      expect(await claimOf(adapter, "work")).toBeUndefined()
+      await adapter.claim!("demo", "work", "github/pmelab/gtd#1")
+      expect(await claimOf(adapter, "work")).toBe("github/pmelab/gtd#1")
+      expect(await adapter.claims!("demo")).toEqual(["github/pmelab/gtd#1"])
+    })
+  }, 30_000)
+
+  it("a branch kept without its worktree claims nothing", async () => {
+    await withProject(async ({ adapter, main }) => {
+      const path = await adapter.create!("demo", "work")
+      await adapter.claim!("demo", "work", "github/pmelab/gtd#1")
+      git(main, "worktree", "remove", path)
+      expect(await adapter.claims!("demo")).toEqual([])
+    })
+  }, 30_000)
+
+  it("a worktree made again on the branch has its claim back", async () => {
+    await withProject(async ({ adapter, main }) => {
+      const path = await adapter.create!("demo", "work")
+      await adapter.claim!("demo", "work", "github/pmelab/gtd#1")
+      git(main, "worktree", "remove", path)
+      await adapter.switch!("demo", "work")
+      expect(await claimOf(adapter, "work")).toBe("github/pmelab/gtd#1")
+      expect(await adapter.claims!("demo")).toEqual(["github/pmelab/gtd#1"])
+    })
+  }, 30_000)
+})
