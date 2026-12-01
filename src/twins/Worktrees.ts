@@ -51,6 +51,8 @@ export interface InMemoryWorktrees {
   /** `list(project)` fails with `message`; `undefined` makes it answer again. */
   readonly failList: (project: string, message: string | undefined) => void
   /** The branch's `integrated` is `value` from now on, whatever its commits say. */
+  /** The branch's worktree holds the claim `<feed>/<key>` from now on. */
+  readonly holdClaim: (project: string, branch: string, claim: string) => void
   readonly reportIntegrated: (project: string, branch: string, value: boolean | undefined) => void
   /** `refresh(project)` reports the main checkout stale with `reason`; `undefined` makes it current again. */
   readonly stale: (project: string, reason: string | undefined) => void
@@ -69,6 +71,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
   const stale = new Map<string, string>()
   // By `<project>/<branch>`.
   const integration = new Map<string, boolean | undefined>()
+  const claims = new Map<string, string>()
   const streams = new Set<Stream>()
   const pushed = new Set<string>()
   let subscriptions = 0
@@ -141,6 +144,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
         ? integration.get(ref)
         : !main && branch.own.length > 0 && branch.own.every((c) => project.integrated.has(c)),
       dirty: branch.dirty,
+      ...(claims.has(ref) ? { claim: claims.get(ref) } : {}),
     }
   }
   const failure = (op: string, message: string): AdapterError =>
@@ -266,6 +270,10 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
     failList: (id, message) => {
       if (message === undefined) failing.delete(id)
       else failing.set(id, message)
+    },
+    holdClaim: (id, branch, claim) => {
+      claims.set(`${id}/${branch}`, claim)
+      hint(id)
     },
     reportIntegrated: (id, branch, value) => {
       integration.set(`${id}/${branch}`, value)
