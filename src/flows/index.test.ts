@@ -22,7 +22,6 @@ describe("@pmelab/gtd/flows", () => {
         "glob",
         "head",
         "judgeDiffShape",
-        "mark",
         "moveScript",
         "numeric",
         "progressErrors",

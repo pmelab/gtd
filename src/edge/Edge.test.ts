@@ -23,7 +23,6 @@ import {
 import { GTD_VERSION } from "../install/index.js"
 import { processHistoryRef, shippedRef } from "../platform/index.js"
 import { GitService, RepoFiles, type GitOperations, type RepoFilesOps } from "../platform/index.js"
-import type { Mark } from "../flows/index.js"
 import { formatCommitMessage, type CommitSpec } from "../replay/index.js"
 import { StartFlags } from "../workflow/index.js"
 import {
@@ -330,12 +329,22 @@ export const again = workflow(async ({ human, scope }) => scope({}, async ({ age
     commit(repo, { actor: "human", to: "building", workflow: "linear" }, { "a.txt": "a\n" })
     commit(
       repo,
-      { actor: "agent", to: "checking", step: { name: "building", occurrence: 1 }, duration: 12.5 },
+      {
+        actor: "agent",
+        to: "checking",
+        step: { name: "building", occurrence: 1 },
+        duration: 12.5,
+      },
       { "b.txt": "b\n" },
     )
     commit(
       repo,
-      { actor: "check", to: "building", step: { name: "checking", occurrence: 1 }, duration: 3 },
+      {
+        actor: "check",
+        to: "building",
+        step: { name: "checking", occurrence: 1 },
+        duration: 3,
+      },
       { "c.txt": "c\n" },
     )
     const run = await provide(currentRun, repo)
@@ -602,7 +611,11 @@ describe("summaryRun", () => {
     expect(summary.trace).toEqual([
       { state: "building", hash: building, actor: "human" },
       { state: "checking", hash: checking, actor: "agent" },
-      { state: "gtd:unpin", hash: headOf(repo, `${closing}~1`), actor: "agent" },
+      {
+        state: "gtd:unpin",
+        hash: headOf(repo, `${closing}~1`),
+        actor: "agent",
+      },
       { state: "idle", hash: closing, actor: "check" },
     ])
   })
@@ -617,65 +630,6 @@ describe("summaryRun", () => {
     const summary = await provide(summaryRun, repo)
     expect(summary.closingHash).toBeUndefined()
     expect(summary.trace).toEqual([])
-  })
-})
-
-describe("process marks", () => {
-  const SUMMARISED = LINEAR.replace(
-    "export default",
-    `const summary = (it) => it.marks.map((m) => m.name + "=" + m.value).join("|")\n\nexport default`,
-  ).replaceAll("{ defaults, base }", "{ defaults, base, summary }")
-  const opening = (marks: readonly Mark[]): CommitSpec => ({
-    actor: "human",
-    from: "idle",
-    to: "building",
-    step: { name: "idle", occurrence: 1 },
-    marks,
-  })
-
-  it("buildRun collects marks from the process's commits only, oldest first", async () => {
-    const repo = repoWith(SUMMARISED)
-    commit(
-      repo,
-      {
-        actor: "agent",
-        from: "checking",
-        to: "idle",
-        marks: [{ name: "risk-tier", value: "high" }],
-      },
-      { "old.txt": "o\n" },
-    )
-    commit(
-      repo,
-      opening([
-        { name: "production-signal", value: "one" },
-        { name: "production-signal", value: "two" },
-      ]),
-      { "a.txt": "a\n" },
-    )
-    commit(
-      repo,
-      {
-        actor: "agent",
-        from: "building",
-        to: "checking",
-        step: { name: "building", occurrence: 1 },
-        marks: [{ name: "production-signal", value: "three" }],
-      },
-      { "b.txt": "b\n" },
-    )
-    const run = await provide(currentRun, repo)
-    expect(run.marks).toEqual([
-      { name: "production-signal", value: "one" },
-      { name: "production-signal", value: "two" },
-      { name: "production-signal", value: "three" },
-    ])
-  })
-
-  it("is empty for a process whose commits carry no marks", async () => {
-    const repo = repoWith(SUMMARISED)
-    await land(repo, { "a.txt": "a\n" })
-    expect((await provide(currentRun, repo)).marks).toEqual([])
   })
 })
 
@@ -695,13 +649,12 @@ const withTipMessage = (
 }
 
 describe("summaryFor", () => {
-  const SUMMARISED_FLOW = `import { mark, workflow } from "@pmelab/gtd/flows"
+  const SUMMARISED_FLOW = `import { workflow } from "@pmelab/gtd/flows"
 
 const summary = (it) => JSON.stringify(it)
 
 export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
-  mark("risk-tier", "high")
   await agent("building", "build-prompt")
   await human("gate", { message: "gate-message" })
   await agent("checking", "check-prompt")
@@ -732,7 +685,6 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     processCostByModel: { model: string; cost: number }[]
     processCheckSeconds: number
     processPromptSeconds: number
-    marks: Mark[]
   }
 
   /** Entry (human, idle→building), build agent, human gate, check agent closing. */
@@ -751,14 +703,13 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     return JSON.parse(prompt!) as Rendered
   }
 
-  it("renders the whole process: its range, human commits, cost and marks", async () => {
+  it("renders the whole process: its range, human commits and cost", async () => {
     const { repo, boundary, entry, gate, closing } = await finished()
     const whole = await render(repo)
     expect(whole.entryCommit).toBe(entry)
     expect([whole.processBase, whole.processTip]).toEqual([boundary, closing])
     expect(whole.humanCommits.map((c) => c.hash)).toEqual([gate])
     expect(whole.processCost).toBe(1111)
-    expect(whole.marks.length).toBeGreaterThan(0)
   })
 
   it("sums recorded durations per kind: check turns apart from every other turn", async () => {
@@ -963,7 +914,12 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   const memoryAt = async (repo: InMemRepo) => {
     const rest = await provide(currentRest, repo)
     const rendered = await provide(renderRest(rest), repo)
-    return { state: rest.state, key: rest.memory, resumed: rendered.memoryResumed, rendered }
+    return {
+      state: rest.state,
+      key: rest.memory,
+      resumed: rendered.memoryResumed,
+      rendered,
+    }
   }
 
   it("keys each agent rest by <scope>#<hash7>, resuming only within one unbroken run of its scope", async () => {
@@ -973,15 +929,27 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
     const next = () => land(repo, { [`f${n++}.txt`]: "x\n" })
 
     const idle = await memoryAt(repo)
-    expect(idle).toMatchObject({ state: "idle", key: undefined, resumed: false })
+    expect(idle).toMatchObject({
+      state: "idle",
+      key: undefined,
+      resumed: false,
+    })
     expect(idle.rendered).not.toHaveProperty("memory")
 
     await next()
     const rootKey = `root#${boundary.slice(0, 7)}`
-    expect(await memoryAt(repo)).toMatchObject({ state: "build", key: rootKey, resumed: false })
+    expect(await memoryAt(repo)).toMatchObject({
+      state: "build",
+      key: rootKey,
+      resumed: false,
+    })
 
     await next()
-    expect(await memoryAt(repo)).toMatchObject({ state: "build", key: rootKey, resumed: true })
+    expect(await memoryAt(repo)).toMatchObject({
+      state: "build",
+      key: rootKey,
+      resumed: true,
+    })
 
     await land(repo, { ROOT_DONE: "" })
     const firstA = await memoryAt(repo)
@@ -989,7 +957,10 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
     expect(firstA.key).toMatch(/^a#[0-9a-f]{7}$/)
 
     await next()
-    expect(await memoryAt(repo)).toMatchObject({ state: "b.work", resumed: false })
+    expect(await memoryAt(repo)).toMatchObject({
+      state: "b.work",
+      resumed: false,
+    })
 
     await next()
     const secondA = await memoryAt(repo)
@@ -1017,7 +988,10 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
 `)
     await land(repo, { "start.txt": "x\n" })
     await land(repo, { "child.txt": "x\n" })
-    expect(await memoryAt(repo)).toMatchObject({ state: "build", resumed: false })
+    expect(await memoryAt(repo)).toMatchObject({
+      state: "build",
+      resumed: false,
+    })
   })
 })
 
@@ -1034,7 +1008,11 @@ export default async ({ human, scope }) => scope("build", async ({ agent, scope 
   const at = async (repo: InMemRepo) => {
     const rest = await provide(currentRest, repo)
     const rendered = await provide(renderRest(rest), repo)
-    return { state: rest.state, key: rest.memory, resumed: rendered.memoryResumed }
+    return {
+      state: rest.state,
+      key: rest.memory,
+      resumed: rendered.memoryResumed,
+    }
   }
 
   it("keeps the parent's conversation across it, and gives the child its own key", async () => {
@@ -1048,7 +1026,11 @@ export default async ({ human, scope }) => scope("build", async ({ agent, scope 
     expect(b.key).not.toBe(a.key)
     expect(b.resumed).toBe(false)
     await land(repo, { "b.txt": "x\n" })
-    expect(await at(repo)).toMatchObject({ state: "build.c", key: a.key, resumed: true })
+    expect(await at(repo)).toMatchObject({
+      state: "build.c",
+      key: a.key,
+      resumed: true,
+    })
   })
 
   it("hands the scope's skills to the driver", async () => {
@@ -1094,7 +1076,9 @@ export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) =>
   })
 
   it("GTD_<NAME> beats the default while nothing is pinned", async () => {
-    const rest = await provide(currentRest, seeded(), { GTD_DEPLOYTARGET: "echo env-wins" })
+    const rest = await provide(currentRest, seeded(), {
+      GTD_DEPLOYTARGET: "echo env-wins",
+    })
     expect(rest.vars.deployTarget).toBe("echo env-wins")
   })
 
@@ -1102,7 +1086,9 @@ export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) =>
     const repo = seeded()
     await enter(repo, "side", "deployTarget=npm run entry")
     repo.writeFile("gtd.config.ts", VARS.replace('"npm test"', '"npm run edited"'))
-    const rest = await provide(currentRest, repo, { GTD_DEPLOYTARGET: "echo env-late" })
+    const rest = await provide(currentRest, repo, {
+      GTD_DEPLOYTARGET: "echo env-late",
+    })
     expect(rest.vars.deployTarget).toBe("npm run entry")
   })
 
@@ -1111,11 +1097,16 @@ export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) =>
     await enter(repo, "side")
     repo.writeFile("gtd.config.ts", VARS.replace('"nobody"', '"somebody"'))
     const run = await provide(currentRun, repo)
-    expect(run.pinnedVars).toEqual({ reviewer: "nobody", deployTarget: "npm test" })
+    expect(run.pinnedVars).toEqual({
+      reviewer: "nobody",
+      deployTarget: "npm test",
+    })
   })
 
   it("ignores a GTD_ env var naming no declared var", async () => {
-    const rest = await provide(currentRest, seeded(), { GTD_BRANDNEW: "hello" })
+    const rest = await provide(currentRest, seeded(), {
+      GTD_BRANDNEW: "hello",
+    })
     expect(Object.keys(rest.vars).sort()).toEqual(["deployTarget", "reviewer"])
   })
 })
@@ -1181,8 +1172,12 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
 
   it("resolve from envDefaults and GTD_<NAME>, and never reach vars", async () => {
     const repo = seeded()
-    expect((await provide(currentRest, repo)).env).toEqual({ testCommand: "npm test" })
-    const rest = await provide(currentRest, repo, { GTD_TESTCOMMAND: "echo env" })
+    expect((await provide(currentRest, repo)).env).toEqual({
+      testCommand: "npm test",
+    })
+    const rest = await provide(currentRest, repo, {
+      GTD_TESTCOMMAND: "echo env",
+    })
     expect(rest.env.testCommand).toBe("echo env")
     expect(rest.vars).toEqual({ floor: "0.7" })
   })
@@ -1194,7 +1189,9 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
     const rest = await provide(currentRest, repo)
     expect(rest.state).toBe("working")
     expect(rest.env.testCommand).toBe("npm run edited")
-    expect((await provide(currentRun, repo)).pinnedVars).toEqual({ floor: "0.7" })
+    expect((await provide(currentRun, repo)).pinnedVars).toEqual({
+      floor: "0.7",
+    })
   })
 
   it("an ordinary start's first commit pins every process setting, sorted by name", async () => {
@@ -1204,7 +1201,10 @@ export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) 
       "\n\nGtd-Step: idle#1\nGtd-Var: base=\nGtd-Var: reviewer=nobody",
     )
     await land(repo)
-    expect((await provide(currentRun, repo)).pinnedVars).toEqual({ base: "", reviewer: "nobody" })
+    expect((await provide(currentRun, repo)).pinnedVars).toEqual({
+      base: "",
+      reviewer: "nobody",
+    })
   })
 })
 
@@ -1646,7 +1646,10 @@ export default async ({ human }) => {
   it("records the version and warns about none while they match", async () => {
     const { repo, tip } = await finished()
     const trail = await provide(historyTrail(tip), repo)
-    expect(trail.version).toEqual({ recorded: GTD_VERSION, running: GTD_VERSION })
+    expect(trail.version).toEqual({
+      recorded: GTD_VERSION,
+      running: GTD_VERSION,
+    })
     expect(trail.versionWarning).toBeUndefined()
   })
 
@@ -1777,7 +1780,11 @@ export default async ({ human }) => {
   it("rests at a message step carrying approve", async () => {
     const rest = await provide(currentRest, await atGate())
     expect(rest.state).toBe("gate")
-    expect(rest.stepDef).toMatchObject({ kind: "message", content: "seam report", approve: true })
+    expect(rest.stepDef).toMatchObject({
+      kind: "message",
+      content: "seam report",
+      approve: true,
+    })
   })
 
   it("refuses a dirty tree and commits nothing", async () => {
@@ -1815,12 +1822,18 @@ export default async ({ human }) => {
     const rest = await provide(currentRest, repo)
     expect(rest.state).toBe("after")
     expect(rest.changes).toEqual([])
-    expect((await snapshotAt(repo)).landing).toEqual({ kind: "noop", settled: false })
+    expect((await snapshotAt(repo)).landing).toEqual({
+      kind: "noop",
+      settled: false,
+    })
   })
 
   it("refuses a clean tree when git has no author identity", async () => {
     const repo = await atGate()
-    const git = { ...fakeGitOperations(repo), authorIdent: () => Effect.succeed(Option.none()) }
+    const git = {
+      ...fakeGitOperations(repo),
+      authorIdent: () => Effect.succeed(Option.none()),
+    }
     const { landing } = await snapshotAt(repo, git)
     expect(landing).toEqual({
       kind: "refusal",
@@ -1875,7 +1888,12 @@ export default async ({ human }) => {
     expect((await provide(currentRun, repo)).approvals).toEqual([])
     const approval = await land(repo)
     expect((await provide(currentRun, repo)).approvals).toEqual([
-      { step: "gate#1", name: "Test", email: "test@test.com", commit: approval },
+      {
+        step: "gate#1",
+        name: "Test",
+        email: "test@test.com",
+        commit: approval,
+      },
     ])
   })
 
@@ -1886,58 +1904,6 @@ export default async ({ human }) => {
       'Gtd-Approved: {"step":"gate#1","name":"Test","email":"test@test.com"}',
     )
     expect((await provide(currentRest, repo)).state).toBe("after")
-  })
-})
-
-describe("marks on a landing", () => {
-  const MARKING = `import { mark } from "@pmelab/gtd/flows"
-
-export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle", { message: "idle-message" })
-  mark("risk-tier", "high")
-  mark("production-signal", "error rate")
-  await agent("building", "build-prompt")
-  await agent("checking", "check-prompt")
-})
-`
-
-  const landingOf = async (repo: InMemRepo) => {
-    const rest = await provide(currentRest, repo)
-    const snapshot = await provide(snapshotFromRest(rest), repo)
-    const landing = snapshot.landing
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    return landing
-  }
-
-  it("writes the outcome's marks, in order, into the landing's commit spec", async () => {
-    const repo = repoWith(MARKING)
-    repo.writeFile("TODO.md", "go\n")
-    const landing = await landingOf(repo)
-    expect(landing.spec.marks).toEqual([
-      { name: "risk-tier", value: "high" },
-      { name: "production-signal", value: "error rate" },
-    ])
-  })
-
-  it("writes the marks of a flow that ends right after marking", async () => {
-    const repo = repoWith(`import { mark } from "@pmelab/gtd/flows"
-
-export default async ({ human }) => {
-  await human("idle", { message: "idle-message" })
-  mark("done", "yes")
-}
-`)
-    repo.writeFile("TODO.md", "go\n")
-    const landing = await landingOf(repo)
-    expect(landing.spec.marks).toEqual([{ name: "done", value: "yes" }])
-  })
-
-  it("leaves marks off a landing the flow marked nothing on", async () => {
-    const repo = repoWith(MARKING)
-    await land(repo, { "TODO.md": "go\n" })
-    repo.writeFile("a.txt", "a\n")
-    const landing = await landingOf(repo)
-    expect(landing.spec.marks).toBeUndefined()
   })
 })
 

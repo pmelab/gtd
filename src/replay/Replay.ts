@@ -9,7 +9,6 @@ import {
   type ScopeOptions,
   type StepRequest,
   type Flow,
-  type Mark,
 } from "../flows/internal.js"
 import { sectionBodies, sections } from "../steering/index.js"
 import { changedRanges, steeringStepFindings } from "../steering/internal.js"
@@ -104,7 +103,10 @@ export interface ReachedStep {
   /** Whether the judge budget cut this step's evidence. */
   readonly truncated: boolean
   /** The named `scope()` calls enclosing the step, outermost first: each call's prefix and its own id. */
-  readonly scopeCalls: readonly { readonly prefix: string; readonly call: number }[]
+  readonly scopeCalls: readonly {
+    readonly prefix: string
+    readonly call: number
+  }[]
 }
 
 export type ReplayOutcome =
@@ -114,15 +116,12 @@ export type ReplayOutcome =
       readonly trace: readonly ReachedStep[]
       /** The step the pending turn completed, when one was supplied. */
       readonly landed: ReachedStep | undefined
-      /** Marks the flow made after the pending turn's step resolved; [] without a pending turn. */
-      readonly marks: readonly Mark[]
     }
   | {
       readonly kind: "ended"
       readonly via: "return" | "restart"
       readonly trace: readonly ReachedStep[]
       readonly landed: ReachedStep | undefined
-      readonly marks: readonly Mark[]
     }
   | {
       readonly kind: "divergence"
@@ -215,7 +214,10 @@ const answersFrom = (
   for (const question of questions) answers[question.id] = undefined
   for (const verdict of verdicts) {
     if (!(verdict.id in answers)) continue
-    answers[verdict.id] = { answer: normalizeAnswer(verdict.answer), p: verdict.p }
+    answers[verdict.id] = {
+      answer: normalizeAnswer(verdict.answer),
+      p: verdict.p,
+    }
   }
   return answers
 }
@@ -469,7 +471,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   let scopeCallCount = 0
   const trace: ReachedStep[] = []
   let landed: ReachedStep | undefined
-  const marks: Mark[] = []
   let outcome: ReplayOutcome | undefined
   let signal: (() => void) | undefined
   const settled = new Promise<void>((resolve) => {
@@ -674,11 +675,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         rest: step,
         trace,
         landed,
-        marks,
       })
     }
     if (restsOnFail(step) && input.pending.tree.read(RUN_FAILED_PATH) !== undefined) {
-      return finish({ kind: "rest", rest: step, trace, landed, marks })
+      return finish({ kind: "rest", rest: step, trace, landed })
     }
     return landPending(step, input.pending)
   }
@@ -732,7 +732,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
         : received
     if (request.kind === "restart") return finish(endOfFlow("restart"))
     if (typeof request.name !== "string" || request.name === "") {
-      return finish({ kind: "failed", message: "gtd: a step was called without a name" })
+      return finish({
+        kind: "failed",
+        message: "gtd: a step was called without a name",
+      })
     }
     const fault = requestFault(request)
     if (fault !== undefined) return finish({ kind: "failed", message: fault })
@@ -754,7 +757,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
           `gtd: the flow ended, but commit ${short(commits[cursor]!.hash)} continues the episode`,
           undefined,
         )
-      : { kind: "ended", via, trace, landed, marks }
+      : { kind: "ended", via, trace, landed }
   }
 
   const treeOfHash = (hash: string, what: string): TreeView => {
@@ -803,9 +806,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     lineRanges: changedRanges,
     steeringFindings: (file, options) =>
       steeringStepFindings(file, position.tree.read(file), options),
-    mark: (name, value) => {
-      if (pendingUsed) marks.push({ name, value })
-    },
     vars: input.vars,
     env: input.env,
     start: () => input.start,
@@ -827,7 +827,10 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const flowDone = input.flow(rootSteps).then(
       () => {
         if (outcome === undefined && trace.length === 0) {
-          outcome = { kind: "failed", message: "gtd: the flow returned without reaching any step" }
+          outcome = {
+            kind: "failed",
+            message: "gtd: the flow returned without reaching any step",
+          }
         }
         outcome ??= endOfFlow("return")
       },

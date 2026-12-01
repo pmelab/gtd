@@ -1,16 +1,7 @@
 import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
 import fc from "fast-check"
-import {
-  FLOWS_PROTOCOL,
-  changes,
-  head,
-  mark,
-  read,
-  refuse,
-  restart,
-  type Flow,
-} from "../flows/index.js"
+import { FLOWS_PROTOCOL, changes, head, read, refuse, restart, type Flow } from "../flows/index.js"
 import type { Episode, ReplayOutcome } from "./Replay.js"
 import {
   formatCommitMessage,
@@ -139,7 +130,10 @@ describe("the flows protocol handshake", () => {
     const outcome = await replayOf(async () => {
       throw new Error("boom")
     }, new History())
-    expect(outcome).toEqual({ kind: "failed", message: "gtd: the workflow threw: boom" })
+    expect(outcome).toEqual({
+      kind: "failed",
+      message: "gtd: the workflow threw: boom",
+    })
   })
 
   it("unwraps a mismatch thrown by a second copy of the flows facade", async () => {
@@ -200,9 +194,13 @@ describe("replay", () => {
   })
 
   it("counts loop rounds with an ordinary counter", async () => {
-    const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
+    const h = new History().land("human", "idle", 1, "check", {
+      "TODO.md": "go",
+    })
     for (let round = 1; round <= 2; round++) {
-      h.land("check", "check", round, "fix", { ".gtd/FEEDBACK.md": `red ${round}` })
+      h.land("check", "check", round, "fix", {
+        ".gtd/FEEDBACK.md": `red ${round}`,
+      })
       h.land("agent", "fix", round, "check", { "src/a.ts": `${round}` })
     }
     h.land("check", "check", 3, "stuck", { ".gtd/FEEDBACK.md": "red 3" })
@@ -212,22 +210,30 @@ describe("replay", () => {
   it("is deterministic: the same history always yields the same rest", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(fc.boolean(), { maxLength: 6 }), async (reds) => {
-        const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
+        const h = new History().land("human", "idle", 1, "check", {
+          "TODO.md": "go",
+        })
         let checks = 0
         let fixes = 0
         for (const red of reds) {
           checks++
           if (!red) {
-            h.land("check", "check", checks, "done", { ".gtd/FEEDBACK.md": null })
+            h.land("check", "check", checks, "done", {
+              ".gtd/FEEDBACK.md": null,
+            })
             break
           }
           const to = checks > 2 ? "stuck" : "fix"
-          h.land("check", "check", checks, to, { ".gtd/FEEDBACK.md": `red ${checks}` })
+          h.land("check", "check", checks, to, {
+            ".gtd/FEEDBACK.md": `red ${checks}`,
+          })
           if (to === "stuck") {
             h.land("human", "stuck", checks - 2, "check")
           } else {
             fixes++
-            h.land("agent", "fix", fixes, "check", { "src/a.ts": `${fixes}` })
+            h.land("agent", "fix", fixes, "check", {
+              "src/a.ts": `${fixes}`,
+            })
           }
         }
         const first = await replayOf(fixLoop, h)
@@ -241,7 +247,9 @@ describe("replay", () => {
 
   describe("divergence", () => {
     it("is reported when a commit records a different step than replay reaches", async () => {
-      const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
+      const h = new History().land("human", "idle", 1, "check", {
+        "TODO.md": "go",
+      })
       h.land("check", "fix", 1, "check", { ".gtd/FEEDBACK.md": "red" })
       const outcome = await replayOf(fixLoop, h)
       expect(outcome.kind).toBe("divergence")
@@ -249,14 +257,18 @@ describe("replay", () => {
     })
 
     it("is reported when a step commit carries no Gtd-Step trailer", async () => {
-      const h = new History().raw("gtd(human): idle → check", { "TODO.md": "go" })
+      const h = new History().raw("gtd(human): idle → check", {
+        "TODO.md": "go",
+      })
       const outcome = await replayOf(fixLoop, h)
       expect(outcome.kind).toBe("divergence")
       expect(outcome.kind === "divergence" && outcome.message).toContain("records no step")
     })
 
     it("is reported when the subject names a different next step than replay reaches", async () => {
-      const h = new History().land("human", "idle", 1, "fix", { "TODO.md": "go" })
+      const h = new History().land("human", "idle", 1, "fix", {
+        "TODO.md": "go",
+      })
       const outcome = await replayOf(fixLoop, h)
       expect(outcome.kind).toBe("divergence")
       expect(outcome.kind === "divergence" && outcome.message).toContain('reached "check"')
@@ -280,54 +292,14 @@ describe("replay", () => {
   })
 
   it("lands a pending turn on the resting step and rests at the next one", async () => {
-    const h = new History().land("human", "idle", 1, "check", { "TODO.md": "go" })
-    const outcome = await replayOf(fixLoop, h, { pending: { ".gtd/FEEDBACK.md": "red" } })
+    const h = new History().land("human", "idle", 1, "check", {
+      "TODO.md": "go",
+    })
+    const outcome = await replayOf(fixLoop, h, {
+      pending: { ".gtd/FEEDBACK.md": "red" },
+    })
     expect(outcome.kind === "rest" && outcome.landed?.name).toBe("check")
     expect(restName(outcome)).toBe("fix#1")
-  })
-
-  it("collects marks made after the pending turn's step resolved, in call order", async () => {
-    const wf = async ({ human, scope }: RootSteps) =>
-      scope({}, async ({ agent }: Steps) => {
-        mark("before", "no-turn-yet")
-        await human("idle")
-        mark("risk-tier", "high")
-        mark("production-signal", "a")
-        mark("production-signal", "b")
-        await agent("next", "go")
-      })
-    const h = new History()
-    const outcome = await replayOf(wf, h, { pending: { "TODO.md": "go" } })
-    expect(outcome.kind === "rest" && outcome.marks).toEqual([
-      { name: "risk-tier", value: "high" },
-      { name: "production-signal", value: "a" },
-      { name: "production-signal", value: "b" },
-    ])
-  })
-
-  it("ignores marks made while replaying history, and has none without a pending turn", async () => {
-    const wf = async ({ human, scope }: RootSteps) =>
-      scope({}, async ({ agent }: Steps) => {
-        await human("idle")
-        mark("risk-tier", "high")
-        await agent("next", "go")
-        mark("late", "x")
-        await agent("last", "go")
-      })
-    const h = new History().land("human", "idle", 1, "next", { "TODO.md": "go" })
-    const resting = await replayOf(wf, h)
-    expect(resting.kind === "rest" && resting.marks).toEqual([])
-    const landing = await replayOf(wf, h, { pending: { "a.txt": "a" } })
-    expect(landing.kind === "rest" && landing.marks).toEqual([{ name: "late", value: "x" }])
-  })
-
-  it("carries marks on an ended outcome", async () => {
-    const wf = async ({ human }: RootSteps) => {
-      await human("idle")
-      mark("done", "yes")
-    }
-    const outcome = await replayOf(wf, new History(), { pending: { "TODO.md": "go" } })
-    expect(outcome.kind === "ended" && outcome.marks).toEqual([{ name: "done", value: "yes" }])
   })
 
   it("reads helpers against the replay position, not the working tree", async () => {
@@ -338,7 +310,9 @@ describe("replay", () => {
           await agent("saw", read(".gtd/NOTE.md") ?? "")
         else await agent("missed", "nothing")
       })
-    const h = new History().land("human", "write", 1, "saw", { ".gtd/NOTE.md": "hello" })
+    const h = new History().land("human", "write", 1, "saw", {
+      ".gtd/NOTE.md": "hello",
+    })
     const outcome = await replayOf(wf, h)
     expect(restName(outcome)).toBe("saw#1")
     expect(
@@ -353,12 +327,21 @@ describe("replay", () => {
     const wf = async ({ human }: RootSteps) => {
       for (;;) {
         await human("write")
-        seen = changes().map(({ path, status, before, after }) => ({ path, status, before, after }))
+        seen = changes().map(({ path, status, before, after }) => ({
+          path,
+          status,
+          before,
+          after,
+        }))
       }
     }
     const h = new History()
       .land("human", "write", 1, "write", { keep: "old", gone: "bye" })
-      .land("human", "write", 2, "write", { keep: "new", gone: null, fresh: "hi" })
+      .land("human", "write", 2, "write", {
+        keep: "new",
+        gone: null,
+        fresh: "hi",
+      })
     await replayOf(wf, h)
     expect(seen).toEqual([
       { path: "fresh", status: "added", before: undefined, after: "hi" },
@@ -403,7 +386,9 @@ describe("replay", () => {
     const h = new History()
       .land("human", "write", 1, "write", { a: "1" })
       .land("human", "write", 2, "write", { b: "1" })
-    await replayOf(wf, h, { treeAt: (hash) => (hash === older ? treeFromRecord({}) : undefined) })
+    await replayOf(wf, h, {
+      treeAt: (hash) => (hash === older ? treeFromRecord({}) : undefined),
+    })
     expect(fromOlder).toEqual(["a", "b"])
     expect(upTo).toEqual(["a", "README.md"])
     expect(filtered).toEqual(["a"])
@@ -470,7 +455,10 @@ describe("replay", () => {
 
     // Then: a squash collapses those two commits into one, so the same hash
     // no longer names anything in this episode's commit list.
-    const squashed = new History().land("human", "write", 1, "write", { a: "1", b: "1" })
+    const squashed = new History().land("human", "write", 1, "write", {
+      a: "1",
+      b: "1",
+    })
     const outcome = await replayOf(wf, squashed)
     expect(outcome.kind).toBe("failed")
     expect(outcome.kind === "failed" && outcome.message).toContain(
@@ -499,9 +487,17 @@ describe("replay", () => {
   })
 
   it("answers a judge step from its Gtd-Judge trailer", async () => {
-    const question = { id: "verdict", primitive: "choice", instructions: "", criteria: "" } as const
+    const question = {
+      id: "verdict",
+      primitive: "choice",
+      instructions: "",
+      criteria: "",
+    } as const
     const wf = async ({ human, judge }: RootSteps) => {
-      const { answers } = await judge("same", { questions: [question], evidence: {} })
+      const { answers } = await judge("same", {
+        questions: [question],
+        evidence: {},
+      })
       const verdict = answers.verdict
       if (verdict?.answer === "identical" && verdict.p >= 0.7) await human("escalate")
       else await human("retry")
@@ -559,7 +555,10 @@ describe("replay", () => {
       await human("only")
     }
     const h = new History().land("human", "only", 1, "only")
-    expect(await replayOf(returning, h)).toMatchObject({ kind: "ended", via: "return" })
+    expect(await replayOf(returning, h)).toMatchObject({
+      kind: "ended",
+      via: "return",
+    })
 
     const restarting = async ({ human }: RootSteps) => {
       await human("first")
@@ -567,7 +566,10 @@ describe("replay", () => {
       await human("never")
     }
     const r = new History().land("human", "first", 1, "first")
-    expect(await replayOf(restarting, r)).toMatchObject({ kind: "ended", via: "restart" })
+    expect(await replayOf(restarting, r)).toMatchObject({
+      kind: "ended",
+      via: "restart",
+    })
   })
 
   it("reports refuse() as a refusal and a throw as a failure", async () => {
@@ -576,13 +578,17 @@ describe("replay", () => {
       if (read("bad") !== undefined) refuse("no bad files")
       await human("next")
     }
-    const outcome = await replayOf(refusing, new History(), { pending: { bad: "x" } })
+    const outcome = await replayOf(refusing, new History(), {
+      pending: { bad: "x" },
+    })
     expect(outcome).toEqual({ kind: "refused", message: "no bad files" })
 
     const throwing = async () => {
       throw new Error("boom")
     }
-    expect(await replayOf(throwing, new History())).toMatchObject({ kind: "failed" })
+    expect(await replayOf(throwing, new History())).toMatchObject({
+      kind: "failed",
+    })
   })
 
   it("fails a run step whose body is not a shell script", async () => {
@@ -830,7 +836,9 @@ describe("pin commits", () => {
   const pinned = () =>
     new History()
       .land("human", "idle", 1, "build", { "NOTE.md": "n" })
-      .raw("gtd(check): gtd:pin → build\n\nGtd-Pin: add", { [PIN]: "gtdpin 1 gtd 1\n" })
+      .raw("gtd(check): gtd:pin → build\n\nGtd-Pin: add", {
+        [PIN]: "gtdpin 1 gtd 1\n",
+      })
 
   it("are never a turn: the next step answers from the commit after the pin", async () => {
     const flow = async ({ human, scope }: RootSteps) =>
@@ -844,7 +852,12 @@ describe("pin commits", () => {
   })
 
   it("hide the pin from every tree flow code reads, so a turn's changes leave it out", async () => {
-    let seen: { readonly changed: readonly string[]; readonly pin: string | undefined } | undefined
+    let seen:
+      | {
+          readonly changed: readonly string[]
+          readonly pin: string | undefined
+        }
+      | undefined
     const flow = async ({ human, scope }: RootSteps) =>
       scope({}, async ({ agent }: Steps) => {
         await human("idle")
@@ -884,7 +897,13 @@ describe("pin commits", () => {
 
 describe("replay: a repin's anchor", () => {
   const anchorTo = (to: string, at: number): string =>
-    formatCommitMessage({ actor: "check", from: "gtd:pin", to, pin: "add", anchor: hashOf(at) })
+    formatCommitMessage({
+      actor: "check",
+      from: "gtd:pin",
+      to,
+      pin: "add",
+      anchor: hashOf(at),
+    })
 
   // The old flow went idle → build → old; this one goes idle → build → check.
   const anchoredHistory = (): History =>
@@ -894,9 +913,15 @@ describe("replay: a repin's anchor", () => {
       .raw(anchorTo("build", 1))
 
   it("records where replay diverged and the step it reached there", async () => {
-    const h = new History().land("human", "idle", 1, "fix", { "TODO.md": "go" })
+    const h = new History().land("human", "idle", 1, "fix", {
+      "TODO.md": "go",
+    })
     const outcome = await replayOf(fixLoop, h)
-    expect(outcome).toMatchObject({ kind: "divergence", at: hashOf(1), reached: "check" })
+    expect(outcome).toMatchObject({
+      kind: "divergence",
+      at: hashOf(1),
+      reached: "check",
+    })
   })
 
   it("rests at the anchored step, redone on the anchor's tree", async () => {
@@ -909,7 +934,9 @@ describe("replay: a repin's anchor", () => {
         await agent("check", "p")
       })
     expect(restName(await replayOf(flow, anchoredHistory()))).toBe("build#1")
-    const outcome = await replayOf(flow, anchoredHistory(), { pending: { "c.txt": "c" } })
+    const outcome = await replayOf(flow, anchoredHistory(), {
+      pending: { "c.txt": "c" },
+    })
     expect(restName(outcome)).toBe("check#1")
     expect(afterBuild).toEqual(["c.txt"])
   })
@@ -945,14 +972,20 @@ describe("replay: a repin's anchor", () => {
         await agent("build", `seen: ${read("b.txt") ?? "nothing"}`)
       })
     const outcome = await replayOf(flow, anchoredHistory())
-    expect(outcome.kind === "rest" && outcome.rest.request).toMatchObject({ prompt: "seen: b" })
+    expect(outcome.kind === "rest" && outcome.rest.request).toMatchObject({
+      prompt: "seen: b",
+    })
   })
 
   it("diverges when the flow ends where it names a step", async () => {
     const outcome = await replayOf(async ({ human }: RootSteps) => {
       await human("idle")
     }, anchoredHistory())
-    expect(outcome).toMatchObject({ kind: "divergence", at: hashOf(3), reached: undefined })
+    expect(outcome).toMatchObject({
+      kind: "divergence",
+      at: hashOf(3),
+      reached: undefined,
+    })
   })
 
   it("closes the process when it names the unpin and the flow ends", async () => {

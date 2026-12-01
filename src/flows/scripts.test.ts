@@ -27,7 +27,10 @@ describe("checkScript preamble", () => {
   }
 
   it("renders before the command subshell", () => {
-    const script = checkScript("npm test", { ...options, preamble: ["echo pre"] })
+    const script = checkScript("npm test", {
+      ...options,
+      preamble: ["echo pre"],
+    })
     expect(script.indexOf("echo pre")).toBeGreaterThan(-1)
     expect(script.indexOf("echo pre")).toBeLessThan(script.indexOf("npm test"))
   })
