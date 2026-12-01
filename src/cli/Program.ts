@@ -63,8 +63,6 @@ import {
   shipLinked,
   snapshotFromRest,
   stalledAt,
-  summaryFor,
-  summaryRun,
   type RenderedRest,
 } from "../edge/index.js"
 import { formatCommitMessage, PIN_STATES } from "../replay/index.js"
@@ -222,7 +220,6 @@ export type Command =
       readonly write?: boolean
     }
   | { readonly kind: "bundle" }
-  | { readonly kind: "summary" }
   | { readonly kind: "base" }
   | { readonly kind: "judge" }
   | { readonly kind: "judgeAnswer" }
@@ -393,28 +390,6 @@ const planLanding = (
       settled: false,
       idle: outcome.to === rest.def.initial,
     }
-  })
-
-/**
- * `gtd summary`: print the prompt for an agent to write the process HEAD
- * closes or sits inside its own closing message. Writes nothing — no git, no
- * state transition, no file. Refuses (throws, mapped to the runtime-error
- * exit code) when the workflow declares no `summary` prompt, or the resolved
- * run has no commits to name.
- */
-const runSummaryCommand = (out: ArtifactOut): Effect.Effect<void, Error, CommandRequirements> =>
-  Effect.gen(function* () {
-    const run = yield* summaryRun
-    const { prompt } = yield* summaryFor(run)
-    if (prompt === undefined) {
-      return yield* Effect.fail(
-        new Error(
-          `gtd summary: refused — either this workflow declares no "summary:" template, or ` +
-            `there is no finished/in-flight process to summarize at HEAD`,
-        ),
-      )
-    }
-    out.write(prompt.endsWith("\n") ? prompt : prompt + "\n")
   })
 
 /** Prints the review anchor hash bare, so an external tool can be pointed at the range under review. Nothing is written. Refuses when the run has no commits, where the hash would name a range with no review. */
@@ -1347,8 +1322,6 @@ const dispatchVoidCommand = (
       return runWidgetCheckCommand(command.file, command.write ?? false)
     case "bundle":
       return runBundleCommand(out)
-    case "summary":
-      return runSummaryCommand(out)
     case "base":
       return runBaseCommand(out)
     case "judge":

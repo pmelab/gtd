@@ -598,10 +598,10 @@ describe("a history written in a format this gtd does not read", () => {
     expect(stderr).not.toContain("the workflow changed under this process")
   })
 
-  it("`gtd abandon` and `gtd summary` refuse it too, rewinding nothing", async () => {
+  it("`gtd abandon` refuses it too, rewinding nothing", async () => {
     const repo = await foreignStep()
     const before = repo.commitHistory().length
-    for (const command of ["abandon", "summary"]) {
+    for (const command of ["abandon"]) {
       const { exitCode, stderr } = await run(repo, command)
       expect(exitCode).toBe(1)
       expect(stderr).toContain(FOREIGN)
@@ -1026,7 +1026,6 @@ describe("runCommand — refuses in a repository with no commits", () => {
     next: { kind: "next" },
     check: { kind: "check", file: ".gtd/TODO.md" },
     bundle: { kind: "bundle" },
-    summary: { kind: "summary" },
     base: { kind: "base" },
     judge: { kind: "judge" },
     judgeAnswer: { kind: "judgeAnswer" },
@@ -1043,7 +1042,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
   const NO_COMMITS_MESSAGE =
     "gtd: the repository has no commits yet — make an initial commit, then run gtd again"
 
-  it("derives exactly the seventeen non-standalone kinds — a canary for the table-driven cases below", () => {
+  it("derives exactly the sixteen non-standalone kinds — a canary for the table-driven cases below", () => {
     expect(stateKinds.sort()).toEqual(
       [
         "abandon",
@@ -1056,7 +1055,6 @@ describe("runCommand — refuses in a repository with no commits", () => {
         "restore",
         "repin",
         "signal",
-        "summary",
         "judge",
         "judgeAnswer",
         "historyList",
@@ -1105,77 +1103,6 @@ describe("runCommand — refuses in a repository with no commits", () => {
 
     expect(Exit.isSuccess(exit)).toBe(true)
     expect(written.length).toBeGreaterThan(0)
-  })
-})
-
-describe("gtd summary", () => {
-  const SUMMARY_WORKFLOW = `import { workflow } from "@pmelab/gtd/flows"
-
-export default workflow(
-  async ({ human, scope }) => scope({}, async ({ agent }) => {
-    await human("idle", { message: "hi" })
-    await agent("working", "go")
-    await human("reviewing", { message: "check it" })
-    await agent("polishing", "polish")
-  }),
-  {
-    summary: (c) => \`entry=\${c.entryCommit} tip=\${c.processTip} humans=\${c.humanCommits.length}\`,
-  },
-)
-`
-
-  const reviewed = async (): Promise<InMemRepo> => {
-    const repo = seed(SUMMARY_WORKFLOW)
-    await landTurn(repo, { "NOTE.md": "a note\n" })
-    await landTurn(repo, { "WORK.md": "done\n" })
-    await landTurn(repo, { "REVIEW.md": "looks fine\n" })
-    return repo
-  }
-
-  it("refuses when the workflow declares no summary, even with an in-flight process", async () => {
-    const repo = seed(IDLE_THEN_WORKING)
-    await landTurn(repo, { "NOTE.md": "a note\n" })
-    const before = repo.commitHistory().length
-    const { exitCode, stdout, stderr } = await run(repo, "summary")
-    expect(exitCode).toBe(1)
-    expect(stderr).toContain("gtd summary: refused —")
-    expect(stdout).toBe("")
-    expect(repo.commitHistory()).toHaveLength(before)
-  })
-
-  it("refuses when no process is underway at HEAD — an empty trace", async () => {
-    const repo = seed(SUMMARY_WORKFLOW)
-    const before = repo.commitHistory().length
-    const { exitCode, stdout, stderr } = await run(repo, "summary")
-    expect(exitCode).toBe(1)
-    expect(stderr).toContain("gtd summary: refused —")
-    expect(stdout).toBe("")
-    expect(repo.commitHistory()).toHaveLength(before)
-  })
-
-  it("writes the rendered summary, with a trailing newline, counting the human turns after the entry commit", async () => {
-    const repo = await reviewed()
-    const history = repo.commitHistory()
-    const entryHash = history[history.length - 4]!.hash
-    const tipHash = history[history.length - 1]!.hash
-
-    const { exitCode, stdout } = await run(repo, "summary")
-    expect(exitCode).toBe(0)
-    expect(stdout).toBe(`entry=${entryHash} tip=${tipHash} humans=1\n`)
-  })
-
-  it("writes nothing to git and emits no script — the output is the prompt only", async () => {
-    const repo = await reviewed()
-    const before = repo.commitHistory()
-
-    const { exitCode, stdout } = await run(repo, "summary")
-    expect(exitCode).toBe(0)
-    expect(stdout).not.toContain("git reset --mixed")
-    expect(stdout).not.toContain("git commit")
-
-    const after = repo.commitHistory()
-    expect(after).toHaveLength(before.length)
-    expect(after.at(-1)!.hash).toBe(before.at(-1)!.hash)
   })
 })
 

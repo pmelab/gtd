@@ -981,8 +981,6 @@ export interface WorkflowOptions {
   readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
   /** Environment variables this workflow names, with defaults: scripts read `GTD_<NAME>`, prompts say `{{env.<name>}}`. */
   readonly env?: Readonly<Record<string, string>> | undefined
-  /** `gtd summary`'s prompt for this workflow. */
-  readonly summary?: Summary | undefined
 }
 
 /**
@@ -1004,26 +1002,3 @@ export const markedOptions = (value: unknown): Readonly<Record<string, unknown>>
   typeof value === "function" && MARKED in value
     ? (value as unknown as Record<symbol, Readonly<Record<string, unknown>>>)[MARKED]
     : undefined
-
-export interface SummaryContext {
-  readonly entryCommit: string
-  readonly processBase: string
-  readonly processTip: string
-  readonly humanCommits: readonly {
-    readonly hash: string
-    readonly state: string
-  }[]
-  readonly processCost: number
-  readonly processCostByModel: readonly {
-    readonly model: string
-    readonly cost: number
-  }[]
-  /** Seconds recorded by `gtd land --duration` on check turns. */
-  readonly processCheckSeconds: number
-  /** Seconds recorded by `gtd land --duration` on every other turn. */
-  readonly processPromptSeconds: number
-  readonly vars: Readonly<Record<string, string>>
-}
-
-/** `gtd summary`'s prompt — a workflow's optional `summary` option. */
-export type Summary = (context: SummaryContext) => string
