@@ -40,7 +40,9 @@ export interface DriveTwinOptions {
    */
   readonly landing?: (call: number) => RanGtd | undefined
   /** What a script beat's script does in memory; the repository's own run otherwise. */
-  readonly scripts?: (script: string) => number | undefined
+  readonly scripts?: (script: string, env: Readonly<Record<string, string>>) => number | undefined
+  /** The host environment the driver reads `GTD_<NAME>` from. */
+  readonly env?: Readonly<Record<string, string | undefined>>
 }
 
 export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): DriveTwin => {
@@ -66,8 +68,9 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
         stdin === undefined ? await repo.gtd(...args) : await repo.gtdStdin(stdin, ...args)
       return { exitCode: done.exitCode, stdout: done.stdout, stderr: done.stderr }
     },
-    sh: async (script, log) => {
-      const canned = options.scripts?.(script)
+    env: options.env ?? {},
+    sh: async (script, log, env) => {
+      const canned = options.scripts?.(script, env)
       if (canned !== undefined) return canned
       const ran = repo.sh(script)
       logs.set(log, (logs.get(log) ?? "") + ran.output)

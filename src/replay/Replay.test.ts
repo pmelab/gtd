@@ -102,7 +102,6 @@ const replayOf = (
     flow: wf,
     episode: h.episode(),
     vars: { cap: "2" },
-    env: {},
     start: hashOf(0),
     budgetBytes: 1024,
     ...(extra.treeAt !== undefined ? { treeAt: extra.treeAt } : {}),
