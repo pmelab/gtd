@@ -473,9 +473,9 @@ Options:
 ```
 Usage: gtd base
 
-Print the commit a review diff should start from, bare: the process's diff base
-before the first review round, the latest round's boundary after it. Writes
-nothing; refuses when no process is underway.
+Print the commit a review diff should start from, bare: the `since` of the
+resting step's review checklist, else the process's diff base. Writes nothing;
+refuses when no process is underway.
 
 Options:
   -v, --verbose       Narrate on stderr what gtd resolved

@@ -1,4 +1,4 @@
-import type { Flow } from "../flows/index.js"
+import type { Flow, Schema } from "../flows/index.js"
 import type { Actor, ContentKind, StateName } from "../wire/index.js"
 
 export type { Actor, ContentKind, StateName }
@@ -21,6 +21,8 @@ export interface StepDef {
   readonly content: string
   readonly label?: string
   readonly file?: string
+  /** The steering schema the file is checked against. */
+  readonly schema?: Schema
   readonly model?: string
   readonly system?: string
   readonly skills?: readonly string[]
@@ -33,7 +35,10 @@ export interface StepDef {
   readonly acceptClean?: boolean
   readonly approve?: boolean
   /** A wait step: the signal kinds it accepts and its timeout. */
-  readonly signal?: { readonly kinds: readonly string[]; readonly timeout?: string }
+  readonly signal?: {
+    readonly kinds: readonly string[]
+    readonly timeout?: string
+  }
 }
 
 /**

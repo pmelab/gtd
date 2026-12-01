@@ -43,12 +43,6 @@ export {
   type WidgetOption,
 } from "./Widgets.js"
 export { LINE_WIDTH, serialize } from "./Serialize.js"
-export {
-  agentFindings,
-  answerFindings,
-  isAnnotated,
-  unansweredWidgets,
-  type AgentRuleOptions,
-} from "./WidgetRules.js"
+export { agentFindings, answerFindings, isAnnotated, unansweredWidgets } from "./WidgetRules.js"
 export { widgetFormat } from "./widget.js"
 export { gateKind } from "./GateKind.js"

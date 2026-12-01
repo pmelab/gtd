@@ -8,6 +8,7 @@ export {
   type ReachedStep,
   type ReplayOutcome,
 } from "./Replay.js"
+export { flowWidgets } from "./FlowWidgets.js"
 export { diffTrees, treeFromRecord, type TreeView } from "./Tree.js"
 export {
   formatCommitMessage,

@@ -10,14 +10,16 @@ Feature: a steering step's prompt — gtd's rules and what the person changed
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { annotations, widgets } from "@pmelab/gtd/flows"
+      import { read, steeringFile } from "@pmelab/gtd/flows"
+
+      const plan = steeringFile(".gtd/PLAN.md", { sections: [] })
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
         for (;;) {
-          await agent("plan", "write the plan", { file: ".gtd/PLAN.md" })
-          await human("answer", "answer the plan", { file: ".gtd/PLAN.md" })
-          if (annotations(widgets(".gtd/PLAN.md")).length === 0) break
+          await agent("plan", "write the plan", { file: plan })
+          await human("answer", "answer the plan", { file: plan })
+          if (read(plan)?.annotated !== true) break
         }
         await human("done", "finished")
       })
