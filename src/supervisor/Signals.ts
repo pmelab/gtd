@@ -52,7 +52,8 @@ export const timeoutMs = (timeout: string): number | undefined => {
   return match === null ? undefined : Number(match[1]) * UNITS[match[2]!]!
 }
 
-const branchOf = (view: WorktreeView): string | undefined => view.branch?.replace(/^gtd\//, "")
+export const branchOf = (view: WorktreeView): string | undefined =>
+  view.branch?.replace(/^gtd\//, "")
 
 const accepting = (view: WorktreeView, kind: string): boolean =>
   view.status === "waiting" && view.signal?.kinds.includes(kind) === true
@@ -101,16 +102,21 @@ export const signals = (deps: SignalDeps): Signals => {
     fromFeed: async (feed, project, news) => {
       if (news.length === 0 || deps.holds({ project, feed }) !== undefined) return
       const view = deps.projects().find((p) => p.id === project)
+      // One signal per process per poll, in the feed's order: the rest wait for the next poll.
+      const delivered = new Set<string>()
       for (const signal of news) {
         const target = view?.worktrees.find(
           (w) => branchOf(w) === signal.branch && accepting(w, signal.kind),
         )
-        if (target === undefined) continue
-        await deliver(project, target.path, {
-          kind: signal.kind,
-          fingerprint: signal.fingerprint,
-          data: signal.data ?? null,
-        })
+        if (target === undefined || delivered.has(target.path)) continue
+        if (
+          await deliver(project, target.path, {
+            kind: signal.kind,
+            fingerprint: signal.fingerprint,
+            data: signal.data ?? null,
+          })
+        )
+          delivered.add(target.path)
       }
     },
     timeouts: async () => {

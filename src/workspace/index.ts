@@ -44,6 +44,7 @@ export {
   type ExecResult,
   type Feed,
   type FeedContext,
+  type WaitingProcess,
   type FeedItem,
   type FeedSignal,
   type FeedMode,

@@ -20,6 +20,8 @@ export interface TestFeedOptions {
   readonly clock?: () => Date
   /** The feed's export name, which each item carries as `feed`. Default: `"feed"`. */
   readonly name?: string
+  /** The waiting processes `ctx.waiting` lists. Default: none. */
+  readonly waiting?: FeedContext["waiting"]
 }
 
 export interface FeedPollResult {
@@ -63,6 +65,7 @@ export const testFeed = (feed: Feed, options: TestFeedOptions = {}): TestFeed =>
       return options.fetch(input, init)
     },
     log: (message) => void logs.push(message),
+    waiting: options.waiting ?? [],
   }
   return {
     poll: async () => {

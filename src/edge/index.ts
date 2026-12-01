@@ -2,7 +2,7 @@ export {
   currentRun,
   restAt,
   currentRest,
-  lastSignalFingerprint,
+  signalLanded,
   refuseHugeUntracked,
   repinAnchor,
   startRefusal,
