@@ -516,7 +516,7 @@ Feature: Driver protocol — gtd next --json content kinds, next and pending cha
 
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         for (;;) {
-          await human("gate", routes, { acceptClean: true })
+          await human("gate", routes)
           if (changes().length === 0) break
           await agent("revise", "revise")
         }

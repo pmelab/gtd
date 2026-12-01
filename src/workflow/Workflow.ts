@@ -32,8 +32,6 @@ export interface StepDef {
   readonly noHooks?: boolean
   /** A validator retry: the step's original prompt, `content` being the correction. */
   readonly original?: string
-  readonly acceptClean?: boolean
-  readonly approve?: boolean
   /** A wait step: the signal kinds it accepts and its timeout. */
   readonly signal?: { readonly kinds: readonly string[]; readonly timeout?: string }
 }

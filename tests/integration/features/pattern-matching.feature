@@ -6,8 +6,7 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
   (`*` stays within one path segment, `**` crosses them). Branches are plain code, so
   the first one that matches in code order wins; a landing no branch
   explains is refused with `refuse(message)`. A clean landing completes a
-  human gate only when it declares `acceptClean` — otherwise it is a silent
-  no-op. Each scenario declares a minimal `gtd.config.ts` isolating one
+  human gate; at idle, where no process is underway, it is a silent no-op. Each scenario declares a minimal `gtd.config.ts` isolating one
   concern so the helper under test is the only thing that could make it pass
   or fail.
 
@@ -196,21 +195,28 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       import { changes } from "@pmelab/gtd/flows"
 
       export default async ({ human }) => {
-        // acceptClean: a landing that changes nothing completes the gate.
-        await human("start", "go", { acceptClean: true })
+        await human("start", "go")
+        // A landing that changes nothing completes the gate.
+        await human("gate", "go")
         if (changes().length === 0) await human("settled", "clean")
       }
       """
+    And a file "NOTE.md" with:
+      """
+      start
+      """
     When I run gtd land
+    And I run the pin beat
+    And I run gtd land
     Then it succeeds
-    And the last commit subject is "gtd(human): start → settled"
+    And the last commit subject is "gtd(human): gate → settled"
 
   Scenario: a clean tree with no declared "C" event is a silent no-op
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-        // No acceptClean: a clean landing leaves the gate waiting for a change.
+        // Idle: a clean landing has no process to complete.
         await human("start", "go")
         await agent("working", "...")
       })

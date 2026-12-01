@@ -1,9 +1,10 @@
 Feature: seamGate — a refactor-first judgment rests at a human approval gate
 
-  `seamGate(name, shape)` rests at `human(name, { approve: true })` only when
-  the judged shape is `refactor-first`; `land` and `reject` reach no step. The
-  gate's message is the seam report. A clean `gtd land` approves it and the
-  commit records `Gtd-Approved`; a landing with any edit is refused.
+  `seamGate(name, shape)` rests at a human step `name` only when the judged
+  shape is `refactor-first`; `land` and `reject` reach no step. The gate's
+  message is the seam report. A clean `gtd land` approves it and the commit
+  records `Gtd-Approved`; a landing with an edit is sent back and the gate
+  rests again at `name#2`.
 
   Background:
     Given a test project
@@ -135,35 +136,27 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
     And the last commit body contains "Gtd-Approved: "
 
   @inmem
-  Scenario: a dirty land is refused and the gate stays
+  Scenario: a land with an edit is rejected and the gate rests at #2
     Given gtd lands "gtd(human): idle → shape"
     And I run the pin beat
     And gtd lands "gtd(judge): shape → gate" judging:
       """
       [{"id":"shape","answer":"refactor-first","p":0.9}]
       """
-    And I record the commit count
     And a file "src/edit.ts" with:
       """
       export const edit = 1
       """
     When I run gtd land
-    Then it fails
-    And stderr contains "approval-gate: gate#1 approves exactly the judged diff"
-    And stderr contains "gtd abandon"
-    And the commit count is unchanged
-    When I run gtd next with "--json=state"
-    Then stdout is:
-      """
-      gate
-      """
+    Then it succeeds
+    And the last commit body contains "Gtd-Step: gate#1"
+    And the process rests at "gate"
+    When I run gtd next with "--json=content"
+    Then stdout contains "revert your edits"
+
   @inmem
-  Scenario: an edit staged and then reverted is refused by gtd land, not by the script
-    Given a file "src/edit.ts" with:
-      """
-      export const edit = 1
-      """
-    And gtd lands "gtd(human): idle → shape"
+  Scenario: an edit staged and then reverted is not a clean landing at a human gate
+    Given gtd lands "gtd(human): idle → shape"
     And I run the pin beat
     And gtd lands "gtd(judge): shape → gate" judging:
       """
@@ -178,11 +171,11 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       """
       export const edit = 1
       """
-    And I record the commit count
     When I run gtd land
-    Then it fails
-    And stderr contains "approval-gate: gate#1 approves exactly the judged diff"
-    And the commit count is unchanged
+    Then it succeeds
+    And the process rests at "gate"
+    When I run gtd next with "--json=content"
+    Then stdout contains "revert your edits"
 
   @inmem
   Scenario: after approval the process rests past the gate and a second refactor-first rests as #2
@@ -212,7 +205,7 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       """
       export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", "write NOTE.md to start a process")
-        await human("phase#1 review", "sign off", { approve: true })
+        await human("phase#1 review", "sign off")
         await agent("after", "carry on")
       })
       """
@@ -227,7 +220,7 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
     Then it succeeds
     And the last commit body contains '"step":"phase#1 review#1"'
     And the process rests at "after"
-    When I run gtd next with "--json=approvals.0.step"
+    When I run gtd next with "--json=approvals.1.step"
     Then stdout is:
       """
       phase#1 review#1
@@ -241,25 +234,25 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       [{"id":"shape","answer":"refactor-first","p":0.9}]
       """
     When I run gtd next with "--json"
-    Then stdout contains "\"approvals\":[]"
+    Then stdout does not contain "gate#1"
     When I run gtd land
     Then it succeeds
-    When I run gtd next with "--json=approvals.0.step"
+    When I run gtd next with "--json=approvals.1.step"
     Then stdout is:
       """
       gate#1
       """
-    When I run gtd next with "--json=approvals.0.name"
+    When I run gtd next with "--json=approvals.1.name"
     Then stdout is:
       """
       Test
       """
-    When I run gtd next with "--json=approvals.0.email"
+    When I run gtd next with "--json=approvals.1.email"
     Then stdout is:
       """
       test@test.com
       """
-    When I run gtd next with "--json=approvals.0.commit"
+    When I run gtd next with "--json=approvals.1.commit"
     Then stdout matches "^[0-9a-f]{40}\n$"
 
   @inmem
@@ -290,14 +283,3 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       """
       gate#1
       """
-  @inmem
-  Scenario: approve combined with file is refused naming the step and the key
-    Given a gtd config file at "gtd.config.ts" with:
-      """
-      export default async ({ human }) => {
-        await human("gate", { approve: true, file: ".gtd/REVIEW.md" })
-      }
-      """
-    When I run gtd next
-    Then it fails
-    And stderr contains 'step "gate": approve cannot be combined with file in human() options'

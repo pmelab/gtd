@@ -19,7 +19,7 @@ Feature: gtd drive asks the judge each time a process reaches a judge state
           if (answers.ready?.answer === "yes") break
           await human("handoff", "add what is missing", { file: ".gtd/HANDOFF.md" })
         }
-        await human("done", "finished", { acceptClean: true })
+        await human("done", "finished")
       })
       """
     And the drive file ".gtd/NEXT.md" holds:

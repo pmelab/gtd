@@ -28,7 +28,6 @@ Feature: gtd base — prints the review anchor hash, writing nothing
           base = head()
           await human("deciding", "sign off (clean tree) or send back for changes", {
             base,
-            acceptClean: true,
           })
           if (changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) continue
           if (changes().length === 0) return

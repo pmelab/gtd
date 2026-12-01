@@ -107,7 +107,7 @@ describe("agent()", () => {
 describe("human()", () => {
   it("takes its message positionally, the rest as options", async () => {
     const requests = recording()
-    await human("gate", "Sign off.", { acceptClean: true })
+    await human("gate", "Sign off.", { label: "Gate" })
     await human("plain", "As before.")
     await human("bare")
     expect(requests.map((r) => (r.kind === "human" ? r.message : undefined))).toEqual([
@@ -116,7 +116,7 @@ describe("human()", () => {
       undefined,
     ])
     expect(requests.map((r) => (r.kind === "human" ? r.options : undefined))).toEqual([
-      { acceptClean: true },
+      { label: "Gate" },
       {},
       {},
     ])
@@ -252,13 +252,8 @@ describe("step options", () => {
       file: ".gtd/A.md"
       widgets: ["boolean"]
     }>().toMatchTypeOf<AgentOptions>()
-    expectTypeOf<{
-      approve: true
-      message: "m"
-    }>().toMatchTypeOf<HumanOptions>()
-    type ApproveWithFile = { approve: true; file: ".gtd/A.md" }
-    // @ts-expect-error -- approve excludes file
-    expectTypeOf<ApproveWithFile>().toMatchTypeOf<HumanOptions>()
+    // @ts-expect-error -- acceptClean and approve are gone
+    expectTypeOf<{ approve: true }>().toMatchTypeOf<HumanOptions>()
   })
 })
 

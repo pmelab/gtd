@@ -60,30 +60,10 @@ interface AgentCommon {
 
 export type AgentOptions = SteeringOptions & AgentCommon
 
-interface HumanCommon {
+export type HumanOptions = SteeringOptions & {
   /** Runs after each landed turn; errors it returns rest at `<step>#<n>`, shown as the message. */
   readonly validate?: Validate | undefined
-  /**
-   * A landing that changes nothing completes the gate — accepting as-is.
-   * Without this a clean landing is a no-op: the gate waits for a change.
-   */
-  readonly acceptClean?: boolean | undefined
 }
-
-export type HumanOptions = HumanCommon &
-  (
-    | (SteeringOptions & { readonly approve?: false | undefined })
-    | (SteeringCommon & {
-        /**
-         * A sign-off gate: only a clean landing completes it, and that commit
-         * carries `Gtd-Approved: {"step":"<step>#<n>","name":"<name>","email":"<email>"}`.
-         * A dirty landing is refused. Implies `acceptClean`. Excludes `file`:
-         * an approval records exactly the judged tree.
-         */
-        readonly approve: true
-        readonly file?: undefined
-      })
-  )
 
 /** A step that rests on no steering file. */
 type NoSteeringFile = { readonly file?: undefined }

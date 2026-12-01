@@ -1077,7 +1077,7 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   for (;;) {
     await agent("working", "go", { base })
     base = head()
-    await human("deciding", "decide", { base, acceptClean: true })
+    await human("deciding", "decide", { base })
     if (!changes({ paths: "FEEDBACK.md" }).some((c) => c.status === "added")) return
   }
 })

@@ -406,14 +406,6 @@ const refuseVerdict = (doc: BeatDocument, returned: unknown): void => {
   }
 }
 
-const refuseNothingLanded = (doc: BeatDocument, nothing: boolean): void => {
-  if (doc.actor === "human" && nothing) {
-    throw new Error(
-      `strict drive: the actor for human step "${doc.state}" changed nothing, so nothing landed and the drive would repeat the step`,
-    )
-  }
-}
-
 export const testRepo = (options: TestRepoOptions): TestRepo => {
   const repo = new InMemRepo()
   const env: Record<string, string | undefined> = { ...options.env }
@@ -540,9 +532,7 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
     if (scripted) reached.add(doc.state)
     const returned = await actor(doc, self)
     if (strict) refuseVerdict(doc, returned)
-    const before = repo.commitHistory().length
     await act(doc, returned)
-    if (strict) refuseNothingLanded(doc, repo.commitHistory().length === before)
     return undefined
   }
 

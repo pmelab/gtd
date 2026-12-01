@@ -822,8 +822,6 @@ const messageDef = (
   ...common,
   kind: "message",
   content: request.message ?? request.options.label ?? step.name,
-  ...optional("acceptClean", request.options.approve === true || request.options.acceptClean),
-  ...optional("approve", request.options.approve),
 })
 
 const stepDefOf = (step: ReachedStep): StepDef => {
@@ -1041,9 +1039,10 @@ export const refuseHugeUntracked = Effect.gen(function* () {
   )
 })
 
-// Only an approval gate counts an index-only edit (one staged, then reverted
-// in the worktree): its approval must cover exactly the judged diff. Every
-// other rest keeps the worktree's view, so a net-zero turn stays an attempt.
+// A human rest also counts an index-only edit (staged, then reverted in the
+// worktree): `commitClean` refuses a dirty index, so the plan must not call
+// that tree clean. Other rests keep the worktree's view, so a net-zero turn
+// stays an attempt.
 const pendingChanges = (git: GitOperations, withIndex: boolean) =>
   Effect.gen(function* () {
     const worktree = yield* git.changedPaths()
@@ -1088,7 +1087,7 @@ export const restAt = (
     yield* (yield* Narrator).narrate(`rest resolved: ${state} (awaits ${stepDef.actor})`)
     const changes =
       ref === undefined
-        ? (yield* pendingChanges(git, stepDef.approve === true))
+        ? (yield* pendingChanges(git, stepDef.actor === "human"))
             .filter((e) => !e.path.startsWith(RUN_LOG_PREFIX))
             .map((e) => ({
               status: normalizeStatus(e.status),
@@ -1375,38 +1374,12 @@ export const restIsIdle = (rest: Rest): boolean =>
 
 // ── Landing ─────────────────────────────────────────────────────────────────
 
-// An approval covers exactly the judged diff, so any edit refuses it; the
-// approver is read only at such a rest, and must be a name a trailer can carry.
-const approvalRefusal = (rest: Rest, approver: Option.Option<AuthorIdent>): Landing | undefined => {
-  if (rest.stepDef.approve !== true) return undefined
-  const id = rest.step.id
-  if (rest.changes.length > 0) {
-    return {
-      kind: "refusal",
-      message: `gtd land: approval-gate: ${formatStepId(id)} approves exactly the judged diff — revert your edits and run \`gtd land\` on a clean tree to approve, or run \`gtd abandon\``,
-    }
-  }
-  if (Option.isNone(approver)) {
-    return {
-      kind: "refusal",
-      message: `gtd land: approval-gate: ${formatStepId(id)} records who approved it, but git has no author identity — set user.name and user.email`,
-    }
-  }
-  if (!isRecordableApproval({ step: id, ...approver.value })) {
-    return {
-      kind: "refusal",
-      message: `gtd land: approval-gate: ${formatStepId(id)} cannot record ${approver.value.name} <${approver.value.email}> as approver — it would not read back unchanged from its Gtd-Approved trailer (a control character, for example)`,
-    }
-  }
-  return undefined
-}
-
 /** The landing a clean tree decides before any replay, if it decides one. */
 const cleanLanding = (rest: Rest): Landing | undefined => {
   if (rest.changes.length > 0) return undefined
-  const def = rest.stepDef
-  if (rest.actor === "human" && def.acceptClean !== true) return { kind: "noop", settled: false }
   if (rest.actor === "signal") return { kind: "noop", settled: false }
+  // Idle: a clean landing has no process to complete and starts none.
+  if (rest.actor === "human" && restIsIdle(rest)) return { kind: "noop", settled: false }
   return undefined
 }
 
@@ -1517,7 +1490,9 @@ const isSettledNoop = (rest: Rest, to: StateName): boolean =>
   rest.changes.length === 0 && rest.stepDef.kind === "script" && to === rest.state
 
 const approvedTrailer = (rest: Rest, approver: Option.Option<AuthorIdent>) =>
-  Option.isSome(approver) ? { approved: { step: rest.step.id, ...approver.value } } : {}
+  Option.isSome(approver) && isRecordableApproval({ step: rest.step.id, ...approver.value })
+    ? { approved: { step: rest.step.id, ...approver.value } }
+    : {}
 
 const landingTo = (
   rest: Rest,
@@ -1632,8 +1607,6 @@ const decideLanding = (
   // fallow-ignore-next-line complexity
   Effect.gen(function* () {
     if (rest.pin !== undefined) return pinLanding(rest, rest.pin, branch)
-    const unapproved = approvalRefusal(rest, approver)
-    if (unapproved !== undefined) return unapproved
     const early = cleanLanding(rest)
     if (early !== undefined) return early
     const unchanged = formattingOnly(rest) ? cleanLanding({ ...rest, changes: [] }) : undefined
@@ -1932,7 +1905,7 @@ export const snapshotFromRest = (
   Effect.gen(function* () {
     const git = yield* GitService
     const branch = yield* userBranch(git)
-    const approver = rest.stepDef.approve === true ? yield* git.authorIdent() : Option.none()
+    const approver = rest.actor === "human" ? yield* git.authorIdent() : Option.none()
     const request = rest.step.request
     if (rest.pin === undefined && request.kind === "commit") {
       return yield* shipSnapshot(rest, request.message, verdicts, branch, approver, turn)

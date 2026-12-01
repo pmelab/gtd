@@ -14,8 +14,7 @@ Feature: A step that deletes the steering file closes the review
 
       export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await agent("reviewing", "Write .gtd/REVIEW.md.", { file: REVIEW })
-        await human("await-review", "Review the change.", { file: REVIEW,
-          acceptClean: true, })
+        await human("await-review", "Review the change.", { file: REVIEW })
         await run("closing", removeScript([REVIEW]), { label: "Closing the review" })
         await human("done", "reviewed")
       })
