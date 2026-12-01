@@ -7,7 +7,7 @@ import {
   read,
   refuse,
   run,
-  settings,
+  params,
   type Change,
   type Changes,
   type JudgeAnswer,
@@ -195,7 +195,7 @@ export const judgeDiffShape = async (
 
   const minP =
     options.minP ??
-    (settings.judgeShapeMinP === undefined ? 0.7 : numeric(settings.judgeShapeMinP, Infinity))
+    (params.judgeShapeMinP === undefined ? 0.7 : numeric(params.judgeShapeMinP, Infinity))
   const judgment = await judge(name, {
     questions: [
       {

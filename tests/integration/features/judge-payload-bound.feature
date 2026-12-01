@@ -27,7 +27,7 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
           message: "hi",
         })
         await human("done", { message: "chore: done" })
-      }, { defaults })
+      }, { params: defaults })
       """
     When I run gtd next
     Then it succeeds
@@ -54,7 +54,7 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
           message: "hi",
         })
         await human("done", { message: "chore: done" })
-      }, { defaults })
+      }, { params: defaults })
       """
     When I run gtd next
     Then it succeeds
@@ -87,7 +87,7 @@ Feature: judgeBudgetBytes bounds a judge's evidence, and truncation is visible a
         })
         if (truncated.join(",") === "big") await human("big-cut", { message: "only big was cut" })
         else await human("other", { message: truncated.join(",") })
-      }, { defaults })
+      }, { params: defaults })
       """
     When I run gtd land
     Then it succeeds

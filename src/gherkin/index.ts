@@ -327,7 +327,7 @@ setWorldConstructor(TestkitWorld)
 const withNewline = (content: string): string => (content.endsWith("\n") ? content : `${content}\n`)
 
 // Space-separated; a word that opens with a quote runs to its closing quote,
-// spaces included, so `--var 'title=a b'` is two arguments.
+// spaces included, so `--param 'title=a b'` is two arguments.
 const args = (list: string): string[] =>
   [...list.matchAll(/(["'])(.*?)\1(?=\s|$)|\S+/g)].map(([word, quote, inner]) =>
     quote === undefined ? word : inner!,

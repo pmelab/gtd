@@ -4,7 +4,7 @@ import { GtdError, Narrator, NodeRuntime, nodeSyncIo } from "../platform/index.j
 import { replay, type TreeView } from "../replay/index.js"
 // The published facade: what a config's `@pmelab/gtd/flows` import is served.
 import * as flows from "../flows/index.js"
-import { configure, isFactoryWorkflow, markedOptions, type OptionIssue } from "../flows/internal.js"
+import { markedOptions } from "../flows/internal.js"
 import type { WorkflowDefinition } from "./Workflow.js"
 import type { Flow } from "../flows/index.js"
 import { Host, RepoFiles, type RepoFilesOps } from "../platform/index.js"
@@ -26,6 +26,8 @@ export interface ResolvedWorkflow {
   readonly name: string
   readonly def: WorkflowDefinition
   readonly vars: Record<string, string>
+  readonly required?: readonly string[]
+  readonly checks?: Readonly<Record<string, "number" | readonly string[]>>
   readonly env: Record<string, string>
 }
 
@@ -89,8 +91,8 @@ export const refuseLegacyRc: Effect.Effect<void, GtdError, Host | ConfigDiscover
           "gtd: config:",
           ...found.map((file) => `  - ${file}: no longer read — delete it`),
           "  gtd 23 removed the .gtdrc files; move each key they set:",
-          "    vars    → an option of the workflow factory in gtd.config.ts, or `workflow(flow, { defaults })`",
-          "    env     → an option of the workflow factory in gtd.config.ts, or `workflow(flow, { envDefaults })`",
+          "    vars    → an option of `workflow(flow, { params })`",
+          "    env     → an option of `workflow(flow, { envDefaults })`",
           "    judge   → ~/.config/gtd/judge.json, or GTD_JUDGE_PROVIDER / GTD_JUDGE_MODEL",
           "    ui → the `config` export of gtd.config.ts (`defineConfig`)",
           "    $schema → nothing; drop it",
@@ -176,7 +178,9 @@ export const load: Effect.Effect<
   const resolve = (name: string, entry: LoadedWorkflow): ResolvedWorkflow => ({
     name,
     def: define(entry),
-    vars: { ...entry.defaults },
+    vars: { ...entry.params },
+    required: entry.required,
+    checks: entry.checks,
     env: { ...entry.envDefaults },
   })
   const defaultWorkflow = resolve(loaded.default.name, loaded.default)
@@ -227,7 +231,9 @@ const readFromDisk = (path: string): string | undefined => {
 }
 
 interface Settings {
-  readonly defaults: Readonly<Record<string, string>>
+  readonly params: Readonly<Record<string, string>>
+  readonly required: readonly string[]
+  readonly checks: Readonly<Record<string, "number" | readonly string[]>>
   readonly envDefaults: Readonly<Record<string, string>>
 }
 
@@ -243,7 +249,7 @@ interface LoadedFile {
   readonly dependencyFiles: readonly string[]
 }
 
-/** A startable workflow, built from a factory or a `workflow()` call's options. */
+/** A startable workflow, built from a `workflow()` call's options. */
 interface LoadedWorkflow extends Settings, Pick<WorkflowDefinition, "summary"> {
   readonly flow: Flow
   readonly file: LoadedFile
@@ -345,7 +351,7 @@ const requiredOnUse = (
   })
 }
 
-/** `what` names the value in an error: `workflow "x"'s "defaults"`. */
+/** `what` names the value in an error: `workflow "x"'s "params"`. */
 const stringRecord = (value: unknown, what: string): Readonly<Record<string, string>> => {
   const record = value ?? {}
   if (
@@ -368,6 +374,7 @@ const optionalFunction = <T>(value: unknown, what: string): T | undefined => {
 // workflow it configured. Exporting one is a load error, never silently ignored.
 const RETIRED_EXPORTS: ReadonlySet<string> = new Set([
   "defaults",
+  "params",
   "envDefaults",
   "steering",
   "doors",
@@ -392,20 +399,20 @@ const retiredExports = (exports: Record<string, unknown>, origin: string): Diagn
         name === "steering"
           ? `the "steering" export is no longer read — a step's \`file\` is all gtd needs to know a steering file`
           : name === "doors"
-            ? `the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --var <name>=<value>\``
+            ? `the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --param <name>=<value>\``
             : name === "skills" || name === "access"
               ? `the "${name}" export was removed — see docs/adr/0025-gtd-enforces-no-access-control.md`
-              : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name} })\`, or the build a workflow factory returns`,
+              : `the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name === "defaults" ? "params" : name} })\``,
     }))
 
 /** The rules every declared setting meets. */
 const checkSettings = (
-  defaults: Readonly<Record<string, unknown>>,
+  params: Readonly<Record<string, unknown>>,
   envDefaults: Readonly<Record<string, unknown>>,
-  declares: (kind: "defaults" | "envDefaults") => string,
+  declares: (kind: "params" | "envDefaults") => string,
 ): void => {
   for (const [kind, record] of [
-    ["defaults", defaults],
+    ["params", params],
     ["envDefaults", envDefaults],
   ] as const) {
     for (const [name, setting] of Object.entries(record)) {
@@ -419,10 +426,10 @@ const checkSettings = (
       }
     }
   }
-  const both = Object.keys(defaults).filter((name) => Object.hasOwn(envDefaults, name))
+  const both = Object.keys(params).filter((name) => Object.hasOwn(envDefaults, name))
   if (both.length > 0) {
     throw new Error(
-      `${both.map((name) => `"${name}"`).join(", ")} declared in both "defaults" and "envDefaults" — a setting is a process setting or an environment setting, not both`,
+      `${both.map((name) => `"${name}"`).join(", ")} declared in both "params" and "envDefaults" — a setting is a process setting or an environment setting, not both`,
     )
   }
 }
@@ -432,7 +439,7 @@ const namespaceOf = (exported: unknown): Record<string, unknown> =>
 
 /**
  * Evaluate `gtd.config.ts`. Every export but the reserved names that went
- * through `workflow()` or is a factory workflow is a workflow named by its
+ * through `workflow()` is a workflow named by its
  * export.
  */
 const loadWorkflows = (origin: string, evaluated: Evaluated): Loaded => {
@@ -458,9 +465,8 @@ const loadWorkflows = (origin: string, evaluated: Evaluated): Loaded => {
   // Built once per exported value, so a default that is also a named export
   // stays the same workflow.
   const built = new Map<unknown, LoadedWorkflow | undefined>()
-  const rejections: Rejection[] = []
   for (const [name, entry] of [...exported, [defaultName, value] as const]) {
-    if (!built.has(entry)) built.set(entry, buildWorkflow(name, entry, file, rejections))
+    if (!built.has(entry)) built.set(entry, buildWorkflow(name, entry, file))
   }
   const catalogue = new Map(
     exported.flatMap(([name, entry]) => {
@@ -474,11 +480,7 @@ const loadWorkflows = (origin: string, evaluated: Evaluated): Loaded => {
     catalogue,
     default: defaultWorkflow && { ...defaultWorkflow, name: defaultName },
     config: compileConfig(exports["config"], origin),
-    diagnostics: [
-      ...retiredExports(exports, file.origin),
-      ...notWorkflows,
-      ...nameRejections(rejections),
-    ],
+    diagnostics: [...retiredExports(exports, file.origin), ...notWorkflows],
   }
 }
 
@@ -784,56 +786,43 @@ const requireRolldown = (): Rolldown =>
   NodeRuntime.createRequire(import.meta.url)("rolldown") as Rolldown
 
 const isWorkflow = (value: unknown): boolean =>
-  typeof value === "function" || markedOptions(value) !== undefined || isFactoryWorkflow(value)
+  typeof value === "function" || markedOptions(value) !== undefined
 
 const defaultExport = (exports: Record<string, unknown>): unknown => {
   const value = exports.default
   if (value === undefined) {
     throw new Error("no default export — export the workflow an ordinary start runs; write one")
   }
-  if (typeof value !== "function" && !isFactoryWorkflow(value)) {
+  if (typeof value !== "function") {
     throw new Error("the default export is not a function")
   }
   return value
 }
 
-/** One exported workflow: a factory validated and built, a `workflow()` call's options checked alike. */
-const buildWorkflow = (
-  name: string,
-  value: unknown,
-  file: LoadedFile,
-  rejections: Rejection[],
-): LoadedWorkflow | undefined => {
-  const result = configure(value)
-  if (result === undefined) {
-    // A plain function only gets here as the default export: a flow without options.
-    return checkedBuild(name, file, { ...markedOptions(value), flow: value as Flow })
-  }
-  if (!result.ok) {
-    for (const issue of result.issues) rejections.push(optionDiagnostic(name, issue, file))
-    return undefined
-  }
-  return checkedBuild(name, file, result.build)
-}
+/** One exported workflow: a plain function (a flow without options) or a `workflow()` call. */
+const buildWorkflow = (name: string, value: unknown, file: LoadedFile): LoadedWorkflow =>
+  checkedBuild(name, file, { ...markedOptions(value), flow: value as Flow })
 
 const BUILD_KEYS: ReadonlySet<string> = new Set([
   "flow",
-  "defaults",
+  "params",
+  "required",
+  "checks",
   "envDefaults",
   "base",
   "summary",
 ])
 
-/** A build — a factory's, or a `workflow()` call's options with its flow — held to one set of rules. */
+/** A `workflow()` call's options with its flow, held to one set of rules. */
 const checkedBuild = (
   name: string,
   file: LoadedFile,
-  build: flows.WorkflowBuild,
+  build: flows.WorkflowOptions & { readonly flow: Flow },
 ): LoadedWorkflow => {
   const what = (key: string): string => `workflow "${name}"'s "${key}"`
   if ("doors" in build) {
     throw new Error(
-      `workflow "${name}" passes "doors", which no longer exists — start the workflow by name and pass its settings with \`gtd start ${name} --var <key>=<value>\``,
+      `workflow "${name}" passes "doors", which no longer exists — start the workflow by name and pass its parameters with \`gtd start ${name} --param <key>=<value>\``,
     )
   }
   const unknown = Object.keys(build).filter((key) => !BUILD_KEYS.has(key))
@@ -843,45 +832,26 @@ const checkedBuild = (
     )
   }
   if (typeof build.flow !== "function") throw new Error(`${what("flow")} is not a function`)
-  const defaults = stringRecord(build.defaults, what("defaults"))
+  const params = stringRecord(build.params, what("params"))
   const envDefaults = stringRecord(build.envDefaults, what("envDefaults"))
-  checkSettings(defaults, envDefaults, (kind) => `workflow "${name}" declares ${kind}`)
+  checkSettings(params, envDefaults, (kind) => `workflow "${name}" declares ${kind}`)
+  const required = build.required ?? []
+  const checks = build.checks ?? {}
+  for (const declared of [...required, ...Object.keys(checks)]) {
+    if (!Object.hasOwn(params, declared)) {
+      throw new Error(`workflow "${name}" constrains "${declared}", which is not in its "params"`)
+    }
+  }
   return {
     flow: build.flow,
     file,
-    defaults,
+    params,
+    required,
+    checks,
     envDefaults,
     summary: optionalFunction<flows.Summary>(build.summary, what("summary")),
     base: optionalFunction<flows.WorkflowBase>(build.base, what("base")),
   }
-}
-
-/** A rejected factory option, reported at `gtd.config.ts`. */
-const optionDiagnostic = (workflow: string, issue: OptionIssue, file: LoadedFile): Rejection => ({
-  workflow,
-  severity: "error",
-  path: issue.path,
-  message: `${issue.path.length > 0 ? `option "${issue.path.join(".")}"` : "options"}: ${issue.message}`,
-  origin: file.origin,
-})
-
-/** One rejected option, before the workflows rejecting it alike are named together. */
-interface Rejection extends Diagnostic {
-  readonly workflow: string
-}
-
-const nameRejections = (rejections: readonly Rejection[]): Diagnostic[] => {
-  const grouped = new Map<string, { readonly first: Rejection; readonly workflows: string[] }>()
-  for (const rejection of rejections) {
-    const key = JSON.stringify([rejection.origin, rejection.path, rejection.message])
-    const group = grouped.get(key)
-    if (group === undefined) grouped.set(key, { first: rejection, workflows: [rejection.workflow] })
-    else group.workflows.push(rejection.workflow)
-  }
-  return [...grouped.values()].map(({ first: { workflow: _, ...diagnostic }, workflows }) => ({
-    ...diagnostic,
-    message: `${workflows.length > 1 ? "workflows" : "workflow"} ${workflows.map((w) => `"${w}"`).join(", ")} ${diagnostic.message}`,
-  }))
 }
 
 // The repository's HEAD, read lazily.

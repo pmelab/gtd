@@ -118,7 +118,6 @@ const npmAllowList = [
     packages: ["@effect/platform-node-shared"],
     units: ["^src/platform/NodeServices\\.ts$", ...compositionRoots],
   },
-  { packages: ["@standard-schema/spec"], units: ["^src/flows/"] },
   {
     packages: [
       "@types/mdast",
@@ -495,14 +494,6 @@ export default {
       },
     },
     ...npmRules,
-    {
-      name: "npm-standard-schemaspec-types-only",
-      comment:
-        "Unit map, npm dependencies: @standard-schema/spec is named for its types, never imported at runtime.",
-      severity: "error",
-      from: {},
-      to: { path: pkg("@standard-schema/spec"), dependencyTypesNot: ["type-only"] },
-    },
     {
       name: "npm-unlisted",
       comment:

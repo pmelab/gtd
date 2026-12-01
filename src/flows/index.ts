@@ -28,8 +28,8 @@ export {
   scope,
   sectionBodies,
   sections,
-  settings,
-  settingsOf,
+  params,
+  paramsOf,
   commit,
   ship,
   start,
@@ -103,10 +103,4 @@ export {
   writeScript,
   type CheckScriptOptions,
 } from "./scripts.js"
-export {
-  defineWorkflow,
-  type ConfiguredWorkflow,
-  type WorkflowBuild,
-  type WorkflowFactory,
-} from "./factory.js"
 export { defineConfig, type GtdConfig } from "./config.js"

@@ -68,74 +68,9 @@ const defaults = { qualityReviews: "" }
 const envDefaults = { testCommand: "npm test" }
 export default workflow(async () => {
   await human("idle", { message: "hi" })
-}, { defaults, envDefaults })
+}, { params: defaults, envDefaults })
 
 `
-
-// Workflow factories a config imports from a sibling module: string options
-// with defaults, an unknown or non-string option being an issue.
-const FACTORIES = `import { defineWorkflow, human } from "@pmelab/gtd/flows"
-
-const settings = (known) => ({
-  "~standard": {
-    version: 1,
-    vendor: "test",
-    validate: (value) => {
-      const issues = Object.entries(value).flatMap(([key, given]) =>
-        !Object.hasOwn(known, key)
-          ? [{ path: [key], message: \`is not an option — options: \${Object.keys(known).join(", ")}\` }]
-          : typeof given === "string"
-            ? []
-            : [{ path: [key], message: "must be a string" }],
-      )
-      return issues.length > 0 ? { issues } : { value: { ...known, ...value } }
-    },
-  },
-})
-
-export const feature = defineWorkflow(
-  settings({ qualityReviews: "", reviewNoteActionable: "0.7", testCommand: "npm test" }),
-  ({ testCommand, ...defaults }) => ({
-    flow: async () => {
-      await human("idle")
-    },
-    defaults,
-    envDefaults: { testCommand },
-  }),
-)
-
-export const review = defineWorkflow(settings({ reviewNoteActionable: "0.7" }), (defaults) => ({
-  flow: async () => {
-    await human("review-gate")
-  },
-  defaults: { ...defaults, reviewBase: "" },
-  base: (_workflow, vars) => vars.reviewBase || "",
-}))
-
-export const fix = defineWorkflow(settings({ judgeBudgetBytes: "65536" }), (defaults) => ({
-  flow: async () => {
-    await human("fix-precheck")
-  },
-  defaults,
-}))
-
-export const rollout = defineWorkflow(settings({ flagRegistry: "flags.ts" }), (defaults) => ({
-  flow: async () => {
-    await human("flipping")
-  },
-  defaults: { ...defaults, flag: "" },
-}))
-
-export const unwind = async () => {
-  await human("unwinding")
-}
-`
-
-/** Writes `config` as gtd.config.ts beside {@link FACTORIES} as `workflows.ts`. */
-const withFactories = (config: string): void => {
-  writeFileSync(join(projectDir, "workflows.ts"), FACTORIES)
-  writeFileSync(join(projectDir, "gtd.config.ts"), config)
-}
 
 beforeEach(() => {
   homeDir = mkdtempSync(join(tmpdir(), "gtd-config-"))
@@ -288,10 +223,10 @@ describe("ConfigService", () => {
   it("a workflow declaring a name in both defaults and envDefaults fails to load", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ defaults: { x: "1" }, envDefaults: { x: "2" } }`),
+      optionedWorkflow("first", `{ params: { x: "1" }, envDefaults: { x: "2" } }`),
     )
 
-    await expect(getConfig()).rejects.toThrow(`"x" declared in both "defaults" and "envDefaults"`)
+    await expect(getConfig()).rejects.toThrow(`"x" declared in both "params" and "envDefaults"`)
   })
 
   it("defineConfig throws on a removed key, failing the load at gtd.config.ts", async () => {
@@ -339,7 +274,7 @@ describe("ConfigService", () => {
       [
         optionedWorkflow(
           "first",
-          `{ defaults: { greeting: "hi" }, summary: () => "sum", base: () => undefined }`,
+          `{ params: { greeting: "hi" }, summary: () => "sum", base: () => undefined }`,
         ),
         `export const plain = async () => {}`,
         ``,
@@ -374,7 +309,7 @@ describe("ConfigService", () => {
       )
 
       await expect(getConfig()).rejects.toThrow(
-        `gtd.config.ts: ${name}: the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name} })\`, or the build a workflow factory returns`,
+        `gtd.config.ts: ${name}: the "${name}" export is no longer read — pass it to the workflow it configures: \`workflow(flow, { ${name === "defaults" ? "params" : name} })\``,
       )
     },
   )
@@ -390,14 +325,14 @@ describe("ConfigService", () => {
     )
   })
 
-  it("refuses a file-level doors export, naming `gtd start --var`", async () => {
+  it("refuses a file-level doors export, naming `gtd start --param`", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       `${minimalWorkflow("first")}export const doors = {}\n`,
     )
 
     await expect(getConfig()).rejects.toThrow(
-      `gtd.config.ts: doors: the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --var <name>=<value>\``,
+      `gtd.config.ts: doors: the "doors" export is no longer read — start a workflow with \`gtd start <workflow> --param <name>=<value>\``,
     )
   })
 
@@ -408,9 +343,10 @@ describe("ConfigService", () => {
     )
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      [`import { defaults } from "./steps.js"`, optionedWorkflow("first", "{ defaults }")].join(
-        "\n",
-      ),
+      [
+        `import { defaults } from "./steps.js"`,
+        optionedWorkflow("first", "{ params: defaults }"),
+      ].join("\n"),
     )
 
     const cfg = await getConfig()
@@ -453,7 +389,7 @@ describe("ConfigService", () => {
       join(projectDir, "gtd.config.ts"),
       [
         `import { file } from "./vendor/wf/index.js"`,
-        optionedWorkflow("first", "{ defaults: { probe: file } }"),
+        optionedWorkflow("first", "{ params: { probe: file } }"),
       ].join("\n"),
     )
 
@@ -470,7 +406,7 @@ describe("ConfigService", () => {
       [
         `const { file } = require("./steps.js")`,
         `const found = require("node:path").basename(require.resolve("./steps.ts"))`,
-        optionedWorkflow("first", "{ defaults: { probe: `${file}-${found}` } }"),
+        optionedWorkflow("first", "{ params: { probe: `${file}-${found}` } }"),
       ].join("\n"),
     )
 
@@ -484,12 +420,12 @@ describe("ConfigService", () => {
   })
 
   it.each([
-    [`{ defaults: { n: 1 } }`, `workflow "default"'s "defaults" is not a record of strings`],
+    [`{ params: { n: 1 } }`, `workflow "default"'s "params" is not a record of strings`],
     [`{ summary: "text" }`, `workflow "default"'s "summary" is not a function`],
     [`{ base: "main" }`, `workflow "default"'s "base" is not a function`],
     [`{ steering: {} }`, `workflow "default" has unknown option(s) "steering"`],
     [`{ doors: [] }`, `workflow "default" passes "doors", which no longer exists`],
-    [`{ defualts: {} }`, `workflow "default" has unknown option(s) "defualts" — known: defaults,`],
+    [`{ defualts: {} }`, `workflow "default" has unknown option(s) "defualts" — known: params,`],
   ])("rejects malformed workflow() options: %s", async (options, message) => {
     writeFileSync(join(projectDir, "gtd.config.ts"), optionedWorkflow("first", options))
 
@@ -498,7 +434,7 @@ describe("ConfigService", () => {
 
   const firstStepWorkflow = (body: string) =>
     [
-      `import { human, settings as vars, envSettings as env } from "@pmelab/gtd/flows"`,
+      `import { human, params as vars, envSettings as env } from "@pmelab/gtd/flows"`,
       `export default async () => {`,
       `  ${body}`,
       `}`,
@@ -542,10 +478,10 @@ describe("ConfigService", () => {
   it("refuses a workflow default whose name is not a valid setting name", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ defaults: { "a=b": "1" }, envDefaults: { "c d": "1" } }`),
+      optionedWorkflow("first", `{ params: { "a=b": "1" }, envDefaults: { "c d": "1" } }`),
     )
     await expect(getConfig()).rejects.toThrow(
-      'workflow "default" declares defaults "a=b", not a valid setting name — a setting name is a letter or "_", then letters, digits or "_"',
+      'workflow "default" declares params "a=b", not a valid setting name — a setting name is a letter or "_", then letters, digits or "_"',
     )
   })
 
@@ -610,7 +546,7 @@ describe("ConfigService", () => {
     expect(cfg.workflow.initial).toBe("child-idle")
   })
 
-  it("refuses a workflow that passes doors, naming --var as the replacement", async () => {
+  it("refuses a workflow that passes doors, naming --param as the replacement", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
       [
@@ -621,7 +557,7 @@ describe("ConfigService", () => {
       ].join("\n"),
     )
     await expect(getConfig()).rejects.toThrow(
-      /workflow "hotfix" passes "doors".*gtd start hotfix --var <key>=<value>/,
+      /workflow "hotfix" passes "doors".*gtd start hotfix --param <key>=<value>/,
     )
   })
 
@@ -659,7 +595,7 @@ describe("ConfigService", () => {
   it("never interpolates the workflow's own `defaults`", async () => {
     writeFileSync(
       join(projectDir, "gtd.config.ts"),
-      optionedWorkflow("first", `{ defaults: { greeting: "$LITERAL" } }`),
+      optionedWorkflow("first", `{ params: { greeting: "$LITERAL" } }`),
     )
 
     const cfg = await getConfig(undefined, { LITERAL: "should-never-appear" })
@@ -676,149 +612,30 @@ describe("ConfigService", () => {
   })
 })
 
-describe("ConfigService — workflow factory options", () => {
-  const configWith = (body: string) =>
-    withFactories([`import { feature, fix, review } from "./workflows"`, body, ``].join("\n"))
-
-  it("an option given in gtd.config.ts becomes the workflow's setting of its kind", async () => {
-    configWith(
-      `export default feature({ qualityReviews: "correctness", testCommand: "npm run ci" })`,
+describe("ConfigService — parameter rules", () => {
+  const rules = (options: string): void =>
+    writeFileSync(
+      join(projectDir, "gtd.config.ts"),
+      [
+        `import { human, workflow } from "@pmelab/gtd/flows"`,
+        `export default workflow(async () => { await human("idle") }, ${options})`,
+        ``,
+      ].join("\n"),
     )
 
+  it("carries required and checks to the resolved workflow", async () => {
+    rules(
+      `{ params: { ticket: "", mode: "fast" }, required: ["ticket"], checks: { mode: ["fast", "slow"] } }`,
+    )
     const cfg = await getConfig()
-
-    expect(cfg.defaultWorkflow.name).toBe("default")
-    expect(cfg.defaultWorkflow.vars["qualityReviews"]).toBe("correctness")
-    expect(cfg.defaultWorkflow.env["testCommand"]).toBe("npm run ci")
+    expect(cfg.defaultWorkflow.required).toEqual(["ticket"])
+    expect(cfg.defaultWorkflow.checks).toEqual({ mode: ["fast", "slow"] })
   })
 
-  it("an exported factory and its call are each a workflow, configured on their own", async () => {
-    configWith(
-      [
-        `export { feature as default, feature }`,
-        `export const strict = review({ reviewNoteActionable: "0.9" })`,
-      ].join("\n"),
-    )
-
-    const cfg = await getConfig()
-
-    expect(cfg.defaultWorkflow.name).toBe("feature")
-    expect(cfg.workflowNames).toEqual(["feature", "strict"])
-    expect(cfg.workflowNamed("strict")?.vars["reviewNoteActionable"]).toBe("0.9")
-    expect(cfg.workflowNamed("feature")?.vars["reviewNoteActionable"]).toBe("0.7")
-  })
-
-  it("an invalid option in gtd.config.ts names the workflow, the key path and the expectation", async () => {
-    configWith(`export default feature()\nexport const repair = fix({ judgeBudgetBytes: 65536 })`)
-
-    const error = await getConfig().catch((e: Error) => e.message)
-
-    expect(error).toContain(
-      `gtd.config.ts: judgeBudgetBytes: workflow "repair" option "judgeBudgetBytes"`,
-    )
-  })
-
-  it("a misspelled option fails the load, listing the options there are", async () => {
-    configWith(`export default feature({ testComand: "npm test" })`)
-
-    const error = await getConfig().catch((e: Error) => e.message)
-
-    expect(error).toMatch(/gtd\.config\.ts: testComand: workflow "default" option "testComand"/)
-  })
-
-  it("a rejected factory reports the option error", async () => {
-    configWith(`export default feature({ testComand: "x" } as never)`)
-
-    const error = await getConfig().catch((e: Error) => e.message)
-
-    expect(error).toContain(`option "testComand"`)
-  })
-})
-
-describe("ConfigService — a factory's built settings", () => {
-  it("are held to the setting-name rule, like workflow()'s", async () => {
-    writeFileSync(
-      join(projectDir, "gtd.config.ts"),
-      [
-        `import { defineWorkflow, human } from "@pmelab/gtd/flows"`,
-        `const any = { "~standard": { version: 1, vendor: "t", validate: (value) => ({ value }) } }`,
-        `export default defineWorkflow(any, () => ({`,
-        `  flow: async () => { await human("idle") },`,
-        `  defaults: { "x=y": "z" },`,
-        `}))`,
-        ``,
-      ].join("\n"),
-    )
-
+  it("refuses a rule for a name that is no parameter", async () => {
+    rules(`{ params: {}, required: ["ticket"] }`)
     await expect(getConfig()).rejects.toThrow(
-      /workflow "default" declares defaults "x=y", not a valid setting name/,
-    )
-  })
-
-  it("a build declaring one name as both a process and an environment setting is refused", async () => {
-    writeFileSync(
-      join(projectDir, "gtd.config.ts"),
-      [
-        `import { defineWorkflow, human } from "@pmelab/gtd/flows"`,
-        `const any = { "~standard": { version: 1, vendor: "t", validate: (value) => ({ value }) } }`,
-        `export default defineWorkflow(any, () => ({`,
-        `  flow: async () => { await human("idle") },`,
-        `  defaults: { x: "1" },`,
-        `  envDefaults: { x: "2" },`,
-        `}))`,
-        ``,
-      ].join("\n"),
-    )
-
-    await expect(getConfig()).rejects.toThrow(`"x" declared in both "defaults" and "envDefaults"`)
-  })
-
-  it("a build declaring a setting that is no string is refused", async () => {
-    writeFileSync(
-      join(projectDir, "gtd.config.ts"),
-      [
-        `import { defineWorkflow, human } from "@pmelab/gtd/flows"`,
-        `const any = { "~standard": { version: 1, vendor: "t", validate: (value) => ({ value }) } }`,
-        `export default defineWorkflow(any, () => ({`,
-        `  flow: async () => { await human("idle") },`,
-        `  defaults: { x: 1 },`,
-        `}))`,
-        ``,
-      ].join("\n"),
-    )
-
-    await expect(getConfig()).rejects.toThrow(
-      `workflow "default"'s "defaults" is not a record of strings`,
-    )
-  })
-})
-
-describe("ConfigService — what a factory's build carries", () => {
-  const factoryConfig = (build: string): void =>
-    writeFileSync(
-      join(projectDir, "gtd.config.ts"),
-      [
-        `import { defineWorkflow, human } from "@pmelab/gtd/flows"`,
-        `const any = { "~standard": { version: 1, vendor: "t", validate: (value) => ({ value }) } }`,
-        `export default defineWorkflow(any, () => ({`,
-        `  flow: async () => { await human("idle") },`,
-        build,
-        `}))`,
-        ``,
-      ].join("\n"),
-    )
-
-  it("summary reaches the workflow and is checked", async () => {
-    factoryConfig(`  summary: () => "built",`)
-    expect((await getConfig()).workflow.summary?.({} as never)).toBe("built")
-    factoryConfig(`  summary: "text",`)
-    await expect(getConfig()).rejects.toThrow(`workflow "default"'s "summary" is not a function`)
-  })
-
-  it.each(["skills", "access"])("refuses the removed %s option", async (option) => {
-    factoryConfig(`  ${option}: {},`)
-    await expect(getConfig()).rejects.toThrow(
-      `workflow "default" has unknown option(s) "${option}"`,
+      `workflow "default" constrains "ticket", which is not in its "params"`,
     )
   })
 })

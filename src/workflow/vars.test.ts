@@ -24,7 +24,7 @@ describe("resolveStartVars", () => {
     expect(resolveStartVars({ a: "1" }, { flag_x: "1" }, {}, {})).toEqual({ a: "1" })
   })
 
-  it("--var flag_x beats the flag", () => {
+  it("--param flag_x beats the flag", () => {
     expect(resolveStartVars({ flag_x: "0" }, { flag_x: "1" }, { flag_x: "0" }, {})).toEqual({
       flag_x: "0",
     })
@@ -41,7 +41,7 @@ describe("resolveStartVars", () => {
     ).toEqual({ flag_x: "0", a: "2" })
   })
 
-  it("pins a workflow's own flag from GTD_FLAG_<NAME>, below --var", () => {
+  it("pins a workflow's own flag from GTD_FLAG_<NAME>, below --param", () => {
     expect(resolveStartVars({ flag_own: "0" }, {}, {}, { GTD_FLAG_OWN: "true" })).toEqual({
       flag_own: "1",
     })

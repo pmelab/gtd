@@ -622,7 +622,7 @@ const pendingTree = (
  * The one resolver of both setting kinds. Process settings: the recorded
  * (pinned) value wins per name, anything unrecorded resolves live — the
  * fallback for a process started before pinning existed. Environment settings
- * are always live. `startOverrides` are `--var` values, passed only while a
+ * are always live. `startOverrides` are `--param` values, passed only while a
  * process is being started.
  */
 const settingsFor = (

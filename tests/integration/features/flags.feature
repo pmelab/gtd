@@ -12,11 +12,11 @@ Feature: GTD_FLAG_* variables belong to feature flags, not to settings
       export default workflow(async () => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
-      }, { defaults })
+      }, { params: defaults })
 
       export const working = workflow(async () => {
         await agent("working", "do the work")
-      }, { defaults })
+      }, { params: defaults })
       """
     And a file "NOTE.md" with:
       """

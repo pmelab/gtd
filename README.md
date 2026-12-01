@@ -293,12 +293,9 @@ on. See the
 `ui` settings.
 
 The workflow itself is a plain async TypeScript function, and the
-`gtd.config.ts` at the repository root names it. A workflow may be a factory —
-`feature({ testCommand: "npm run ci" })` — whose options gtd validates when it
-loads the config: a misspelled or mistyped one fails every command, naming the
-workflow, the key and what was expected. `gtd start` lists the workflows your
-config exports, and `gtd start <name> [--var <key>=<value>]` starts one by name,
-pinning the settings its `defaults` declare. See
+`gtd.config.ts` at the repository root names it. `gtd start` lists the workflows
+your config exports, and `gtd start <name> [--param <key>=<value>]` starts one
+by name, pinning the parameters its `params` declare. See
 [Configuration](https://github.com/pmelab/gtd/blob/main/docs/configuration.md) —
 and remember gtd evaluates that file on every command. A shared workflow package
 bundling its own `@pmelab/gtd` is checked against the running gtd and refused,
