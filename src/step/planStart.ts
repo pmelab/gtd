@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import { GtdUsageError, Narrator, GitService, Host, RepoFiles } from "../platform/index.js"
 import {
   ConfigDiscovery,
@@ -108,8 +108,7 @@ const checkParams = (
 /**
  * `gtd start <name>`: start a brand NEW process on a workflow, writing an
  * opening commit that names the workflow's first step and carries a
- * `Gtd-Workflow:` trailer, every parameter as a `Gtd-Param:` trailer, plus
- * and a `Gtd-Review-Base:` trailer when the workflow fixes the process's diff base.
+ * `Gtd-Workflow:` trailer and every parameter as a `Gtd-Param:` trailer.
  * All validation is a REFUSAL, not an Effect failure.
  */
 export const planStart = (
@@ -148,7 +147,6 @@ export const planStart = (
       Object.keys(workflow.env),
     )
 
-    const baseOf = workflow.def.base
     const flags = yield* StartFlags
     const hostEnv = (yield* Host).env
     const badFlag = ownFlagRefusal(workflow.vars, flags, hostEnv)
@@ -161,19 +159,11 @@ export const planStart = (
         `${commandLabel}: process setting "${multiline}" spans several lines — a process setting is pinned in a commit trailer and must be a single line`,
       )
     }
-    const template = yield* Effect.try({
-      try: () => baseOf?.(name, vars),
-      catch: (e) => new Error(`${commandLabel}: ${e instanceof Error ? e.message : String(e)}`),
-    })
-    const base = template === undefined ? undefined : yield* resolveBase(commandLabel, template)
-    if (typeof base === "object") return base
-
     const subject = formatSubject(actor, firstStep)
     const message = formatCommitMessage({
       actor,
       to: firstStep,
       workflow: name,
-      ...(base !== undefined ? { reviewBase: base } : {}),
       vars,
     })
     const onBranch = yield* startBranchFor(commandLabel)
@@ -186,31 +176,4 @@ export const planStart = (
       { kind: "outcome", outcome: { kind: "commit", subject } },
     ]
     return { kind: "start", workflow: name, subject, steps } as const
-  })
-
-/**
- * The workflow's diff base: `git merge-base <base> HEAD`, where a blank base
- * means the default branch. The merge-base is what gets pinned, so a base on
- * another branch reviews exactly this branch's own commits.
- */
-const resolveBase = (
-  commandLabel: string,
-  value: string,
-): Effect.Effect<string | Refused, Error, GitService> =>
-  Effect.gen(function* () {
-    const git = yield* GitService
-    const rendered = value.trim()
-    const target = rendered === "" ? yield* git.defaultBranch() : rendered
-    const resolvedBase = yield* Effect.result(git.resolveRef(target))
-    if (resolvedBase._tag === "Failure") {
-      return refusal(`${commandLabel}: "${target}" does not resolve to a commit`)
-    }
-    const mergeBase = yield* git.mergeBase(resolvedBase.success, "HEAD")
-    if (Option.isNone(mergeBase)) {
-      return refusal(`${commandLabel}: "${target}" shares no common ancestor with HEAD`)
-    }
-    if (mergeBase.value === (yield* git.resolveRef("HEAD"))) {
-      return refusal(`${commandLabel}: nothing to review: HEAD has no commits beyond ${target}`)
-    }
-    return mergeBase.value
   })

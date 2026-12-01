@@ -75,6 +75,7 @@ const recording = (reply?: unknown) => {
       requests.push(request)
       return reply
     },
+    changes: () => [],
     vars: { greeting: "hi" },
     env: { testCommand: "npm test" },
   } as unknown as FlowContext)
@@ -235,7 +236,6 @@ describe("workflow()", () => {
       params: { a: "1" },
       env: { b: "2" },
       steering: { ".gtd/A.md": "qa" },
-      base: () => undefined,
       summary: () => "s",
     })
     // @ts-expect-error -- the flow is the first argument
@@ -300,6 +300,7 @@ describe("derived step names", () => {
     const names: string[] = []
     installContext({
       head: () => "h1",
+      changes: () => [],
       step: async (request: StepRequest) => {
         if ("name" in request) names.push(request.name)
       },
@@ -336,7 +337,9 @@ describe("derived step names", () => {
 
   it("derives an agent's name from its enclosing function", async () => {
     const names = record()
-    const build = async (): Promise<void> => agent("write it")
+    const build = async (): Promise<void> => {
+      await agent("write it")
+    }
     await build()
     expect(names).toEqual(["build:agent"])
   })

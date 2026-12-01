@@ -356,7 +356,10 @@ const planLanding = (
   Effect.gen(function* () {
     yield* refuseHugeUntracked
     const rest = current ?? (yield* currentRest)
-    const snapshot = yield* snapshotFromRest(rest, opts.judge)
+    const snapshot = yield* snapshotFromRest(rest, opts.judge, {
+      ...(opts.cost !== undefined ? { cost: opts.cost } : {}),
+      ...(opts.duration !== undefined ? { seconds: opts.duration } : {}),
+    })
     const outcome = planStepPure(snapshot, opts)
 
     if (outcome.kind === "refusal") {

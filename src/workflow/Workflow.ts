@@ -1,4 +1,4 @@
-import type { WorkflowBase, Flow, Summary } from "../flows/index.js"
+import type { Flow, Summary } from "../flows/index.js"
 import type { Actor, ContentKind, StateName } from "../wire/index.js"
 
 export type { Actor, ContentKind, StateName }
@@ -42,13 +42,12 @@ export interface StepDef {
 
 /**
  * The loaded workflow module: its default export is the flow, and `summary`
- * and `base` are the optional named exports the engine reads. Every other
+ * is the optional named export the engine reads. Every other
  * export is the module's own business — helpers other workflows import.
  */
 export interface WorkflowDefinition {
   readonly flow: Flow
   readonly summary?: Summary | undefined
-  readonly base?: WorkflowBase | undefined
   /** The flow's first step on an ordinary start — where a finished episode waits. */
   readonly initial: StateName
 }

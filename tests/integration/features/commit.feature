@@ -4,7 +4,7 @@ Feature: commit() squashes the process onto the user's branch
   A `commit(name, message)` step lands like a check: its landing first commits
   the tree, with `.gtd/` as `<b>` has it, onto `<b>` as one commit carrying
   only the commit's message, and moves `<b>` there. HEAD stays on `gtd/<b>`. The step
-  resolves to the new commit's hash, or `undefined` when nothing was committed.
+  resolves to `{ shipped, landing }`: `shipped` is the new commit's hash, or `undefined` when nothing was committed.
 
   Background:
     Given a test project
@@ -13,7 +13,7 @@ Feature: commit() squashes the process onto the user's branch
       export default async ({ commit, human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-        const shipped = await commit("shipping", "feat: a thing")
+        const shipped = (await commit("shipping", "feat: a thing")).shipped
         await agent(shipped === undefined ? "unshipped" : "shipped", "report")
       })
 

@@ -171,7 +171,6 @@ export const load: Effect.Effect<
   const define = (entry: LoadedWorkflow): WorkflowDefinition => ({
     flow: entry.flow,
     summary: entry.summary,
-    base: (w, v) => entry.base?.(w, v),
     initial,
   })
   const names = [...loaded.catalogue.keys()].sort()
@@ -253,7 +252,6 @@ interface LoadedFile {
 interface LoadedWorkflow extends Settings, Pick<WorkflowDefinition, "summary"> {
   readonly flow: Flow
   readonly file: LoadedFile
-  readonly base?: flows.WorkflowBase | undefined
 }
 
 interface Loaded {
@@ -811,7 +809,6 @@ const BUILD_KEYS: ReadonlySet<string> = new Set([
   "required",
   "checks",
   "env",
-  "base",
   "summary",
 ])
 
@@ -852,7 +849,6 @@ const checkedBuild = (
     checks,
     env,
     summary: optionalFunction<flows.Summary>(build.summary, what("summary")),
-    base: optionalFunction<flows.WorkflowBase>(build.base, what("base")),
   }
 }
 
