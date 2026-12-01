@@ -1,6 +1,6 @@
 # Step names are derived
 
-Status: accepted, not yet implemented.
+Status: accepted.
 
 A step's name is derived from the enclosing function, the scope and the call
 order, not written as a literal. A `label` is the only display name and may

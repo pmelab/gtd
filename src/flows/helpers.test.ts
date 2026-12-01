@@ -29,11 +29,14 @@ describe("check()", () => {
     })
   })
 
-  it("refuses the removed options form, which an untyped config can still write", async () => {
-    recording()
-    const removed = check as unknown as (n: string, c: string, o: object) => Promise<boolean>
-    await expect(removed("suite", "npm test", { report: ".gtd/FEEDBACK.md" })).rejects.toThrow(
-      'gtd: check("suite"): the report path is the third argument — check(name, command, report, options?)',
-    )
+  it("derives the step's name from the calling function when none is given", async () => {
+    const requests = recording()
+    const suite = async () => check("npm test", ".gtd/FEEDBACK.md")
+    await suite()
+    await suite()
+    expect(requests.map((r) => ("name" in r ? r.name : ""))).toEqual([
+      "suite:check",
+      "suite:check-2",
+    ])
   })
 })

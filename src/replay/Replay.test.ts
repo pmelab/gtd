@@ -521,6 +521,29 @@ describe("replay", () => {
     expect(outcome.kind === "rest" && outcome.rest.memoryScope).toBe("build.health")
   })
 
+  it("keeps a derived agent step in its scope's conversation, whatever function calls it", async () => {
+    const write = async ({ agent }: Steps): Promise<void> => {
+      await agent("w")
+    }
+    const fix = async ({ agent }: Steps): Promise<void> => {
+      await agent("f")
+    }
+    const wf = ({ scope }: RootSteps) =>
+      scope("impl", async (steps) => {
+        await write(steps)
+        await fix(steps)
+      })
+    const first = await replayOf(wf, new History())
+    expect(restName(first)).toBe("impl.write:agent#1")
+    expect(first.kind === "rest" && first.rest.memoryScope).toBe("impl")
+    const next = await replayOf(
+      wf,
+      new History().land("agent", "impl.write:agent", 1, "impl.fix:agent"),
+    )
+    expect(restName(next)).toBe("impl.fix:agent#1")
+    expect(next.kind === "rest" && next.rest.memoryScope).toBe("impl")
+  })
+
   it("gives a scope's model to the agent steps inside, and a nested scope its own", async () => {
     const wf = ({ scope }: RootSteps) =>
       scope({ model: "smart" }, async ({ agent, scope }) => {
@@ -592,7 +615,7 @@ describe("replay", () => {
 
   it("fails a run step whose body is not a shell script", async () => {
     const wf = async ({ run }: RootSteps) => {
-      await run("check", (() => undefined) as unknown as string)
+      await run((() => undefined) as unknown as string)
     }
     const outcome = await replayOf(wf, new History())
     expect(outcome).toMatchObject({ kind: "failed" })

@@ -346,6 +346,42 @@ const ctx = (): FlowContext => {
   return context
 }
 
+// ── Derived step names ──────────────────────────────────────────────────────
+
+// A step called without a literal name is named for the function that calls it, its kind and the
+// call order: the n-th call of a kind inside one function and scope is `fn:kind`, `fn:kind-2`, …
+// File and line never enter, so an edit elsewhere in the file keeps every name.
+const FRAME = /^\s*at (?:async )?(?:new )?(?:(\S+) )?\(?([^()]*?)(?::\d+){2}\)?$/
+const scopeStack = new WeakMap<FlowContext, string[]>()
+const callCounts = new WeakMap<FlowContext, Map<string, number>>()
+
+// `from` is the public step being called: its frame and everything above it are cut, so the first
+// frame left is the caller, whatever file or bundle the runtime lives in.
+const enclosingFunction = (from: Function): string => {
+  const holder: { stack?: string } = {}
+  Error.captureStackTrace(holder, from)
+  const frames = (holder.stack ?? "").split("\n").slice(1)
+  for (const frame of frames) {
+    const match = FRAME.exec(frame)
+    if (match === null) continue
+    const fn = (match[1] ?? "").replace(/^.*\./, "")
+    return fn === "" || fn.startsWith("<") ? "step" : fn
+  }
+  return "step"
+}
+
+/** Engine-only. `:` joins function and kind: only `.` separates scopes, so a derived name keeps its scope's conversation. */
+export const deriveName = (kind: string, from: Function): string => {
+  const context = ctx()
+  const base = `${enclosingFunction(from)}:${kind}`
+  const key = `${(scopeStack.get(context) ?? []).join("/")}\u0000${base}`
+  const counts = callCounts.get(context) ?? new Map<string, number>()
+  callCounts.set(context, counts)
+  const n = (counts.get(key) ?? 0) + 1
+  counts.set(key, n)
+  return n === 1 ? base : `${base}-${n}`
+}
+
 // ── Steps ───────────────────────────────────────────────────────────────────
 
 // While a validator runs: its step's name, and the paths its own steps changed. Keyed by the
@@ -429,12 +465,32 @@ const addTurn = (total: TurnResult, later: TurnResult): TurnResult => {
   }
 }
 
+export interface Agent {
+  (prompt: string, options?: AgentOptions): Promise<TurnResult>
+  (name: string, prompt: string, options?: AgentOptions): Promise<TurnResult>
+}
+
+// `agent(prompt, options?)` derives its name; `agent(name, prompt, options?)` is the literal form.
+const agentArgs = (
+  first: string,
+  second: string | AgentOptions | undefined,
+  third: AgentOptions,
+): { name: string; prompt: string; options: AgentOptions } =>
+  typeof second === "string"
+    ? { name: first, prompt: second, options: third }
+    : {
+        name: deriveName("agent", agent),
+        prompt: first,
+        options: second ?? {},
+      }
+
 /** An agent turn: `prompt` is emitted, the driver lands the diff. */
-export const agent = async (
-  name: string,
-  prompt: string,
-  options: AgentOptions = {},
+export const agent: Agent = async (
+  first: string,
+  second?: string | AgentOptions,
+  third: AgentOptions = {},
 ): Promise<TurnResult> => {
+  const { name, prompt, options } = agentArgs(first, second, third)
   noValidatorStep("agent", name)
   refuseScopeOptions(name, options)
   const context = ctx()
@@ -513,14 +569,19 @@ export interface Human {
   /** `message` is what the person sees, so `options` take none. */
   (name: string, message: string, options?: OmitEach<HumanOptions, "message">): Promise<TurnResult>
   (name: string, options?: HumanOptions): Promise<TurnResult>
+  /** Derived name. */
+  (options?: HumanOptions): Promise<TurnResult>
 }
 
 /** A human gate: the process rests until a person lands a turn. */
 export const human: Human = (
-  name: string,
+  first?: string | HumanOptions,
   messageOrOptions?: string | HumanOptions,
   options?: OmitEach<HumanOptions, "message">,
 ): Promise<TurnResult> => {
+  const literal = typeof first === "string"
+  const name = literal ? first : deriveName("human", human)
+  if (!literal) messageOrOptions = first
   noValidatorStep("human", name)
   return ctx()
     .step({
@@ -534,18 +595,37 @@ export const human: Human = (
     .then(turnOf)
 }
 
+interface Wait {
+  (options: WaitOptions): Promise<Signal>
+  (name: string, options: WaitOptions): Promise<Signal>
+}
+
 /** A wait step: the process rests until a signal of one of `options.kinds` arrives, and resolves to it. */
-const wait = (name: string, options: WaitOptions): Promise<Signal & Landed> => {
+const wait: Wait = (
+  first: string | WaitOptions,
+  second?: WaitOptions,
+): Promise<Signal & Landed> => {
+  const name = typeof first === "string" ? first : deriveName("wait", wait)
+  const options = typeof first === "string" ? second! : first
   noValidatorStep("wait", name)
   return ctx().step({ kind: "wait", name, options }) as Promise<Signal & Landed>
 }
 
+export interface Run {
+  (body: string, options?: RunOptions): Promise<RunResult>
+  (name: string, body: string, options?: RunOptions): Promise<RunResult>
+}
+
 /** A check: `body` runs at the edge and its effect on the tree is committed. */
-export const run = async (
-  name: string,
-  body: string,
-  options: RunOptions = {},
+export const run: Run = async (
+  first: string,
+  second?: string | RunOptions,
+  third: RunOptions = {},
 ): Promise<RunResult> => {
+  const literal = typeof second === "string"
+  const name = literal ? first : deriveName("run", run)
+  const body = literal ? second : first
+  const options = literal ? third : (second ?? {})
   const result = (await ctx().step({
     kind: "run",
     name,
@@ -556,16 +636,25 @@ export const run = async (
   return result
 }
 
+interface Commit {
+  (message: string, options?: CommitOptions): Promise<CommitResult>
+  (name: string, message: string, options?: CommitOptions): Promise<CommitResult>
+}
+
 /**
  * Squashes HEAD's tree, with `.gtd/` as the user's branch has it, into one commit on the user's branch
  * with `message`, and moves that branch there; HEAD stays on `gtd/<b>`.
  * Resolves to the new commit's hash as `shipped` — `undefined` when nothing was committed — and its landing.
  */
-const commit = (
-  name: string,
-  message: string,
-  options: CommitOptions = {},
+const commit: Commit = (
+  first: string,
+  second?: string | CommitOptions,
+  third: CommitOptions = {},
 ): Promise<CommitResult> => {
+  const literal = typeof second === "string"
+  const name = literal ? first : deriveName("commit", commit)
+  const message = literal ? second : first
+  const options = literal ? third : (second ?? {})
   noValidatorStep("commit", name)
   return ctx().step({
     kind: "commit",
@@ -575,11 +664,23 @@ const commit = (
   }) as Promise<CommitResult>
 }
 
+export interface Judge {
+  <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(
+    spec: JudgeSpec<Q>,
+  ): Promise<Judgment<Q[number]["id"]>>
+  <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(
+    name: string,
+    spec: JudgeSpec<Q>,
+  ): Promise<Judgment<Q[number]["id"]>>
+}
+
 /** A judge gate: resolves to what the judge answered, for the flow to decide on. */
-export const judge = <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(
-  name: string,
-  spec: JudgeSpec<Q>,
-): Promise<Judgment<Q[number]["id"]>> => {
+export const judge: Judge = (
+  first: string | JudgeSpec<readonly JudgeQuestionInput[]>,
+  second?: JudgeSpec<readonly JudgeQuestionInput[]>,
+): Promise<Judgment<string>> => {
+  const name = typeof first === "string" ? first : deriveName("judge", judge)
+  const spec = typeof first === "string" ? second! : first
   const { questions, evidence, ...options } = spec
   // Normalized here, so the engine and every driver only ever see `noul`.
   const canonical = questions.map((q) =>
@@ -595,7 +696,7 @@ export const judge = <const Q extends readonly JudgeQuestionInput[] = readonly J
     })
     .then((judgment) => {
       noteValidatorPaths()
-      return judgment as Judgment<Q[number]["id"]>
+      return judgment as Judgment<string>
     })
 }
 
@@ -624,17 +725,21 @@ const inScope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T>): P
       )
     }
   }
+  const stack = scopeStack.get(context) ?? []
+  scopeStack.set(context, stack)
+  stack.push(typeof scope === "string" ? scope : (scope.name ?? ""))
   context.pushScope(typeof scope === "string" ? { name: scope } : scope)
   try {
     return await fn()
   } finally {
     context.popScope()
+    stack.pop()
   }
 }
 
 /** The steps of one conversation: reusable flow code takes these as an argument. */
 export interface Steps {
-  readonly agent: (name: string, prompt: string, options?: AgentOptions) => Promise<TurnResult>
+  readonly agent: Agent
   readonly human: Human
   readonly wait: typeof wait
   readonly run: typeof run
