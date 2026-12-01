@@ -29,7 +29,6 @@ Feature: Proceed and Retry from the dashboard
       """
       { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
       """
-
   Scenario: Proceed sends the HEAD commit the person saw to the running driver
     Given a driver that an earlier supervisor started runs in "portal/plan"
     When I start gtd workspace

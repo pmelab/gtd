@@ -9,12 +9,10 @@ Feature: gtd drive runs a real process against a claude on PATH
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         await agent("build", "Build it.")
-      }
+      })
       """
     And a file ".gtd/NEXT.md" with:
       """

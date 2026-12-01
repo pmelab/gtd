@@ -4,12 +4,10 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
 
@@ -194,7 +192,6 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
       """
       0.0.1 (dev)
       """
-
   @live
   Scenario: on a fresh clone of a squashed, merged and deleted branch, fetch then show prints the original trail
     Given a bare git remote "origin"

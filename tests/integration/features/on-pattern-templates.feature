@@ -11,18 +11,18 @@ Feature: flow branches read their paths from "vars"
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, refuse, settings, workflow } from "@pmelab/gtd/flows"
+      import { changes, refuse, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { outFile: "OUT.md" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added")) {
           refuse(`gtd land: no declared pattern matches — declared patterns: A ${settings.outFile}`)
         }
         await human("captured", { message: "done" })
-      }, { defaults })
+      }), { defaults })
       """
     And an environment variable "GTD_OUTFILE" set to "RENAMED.md"
     And a file "NOTE.md" with:
@@ -43,17 +43,17 @@ Feature: flow branches read their paths from "vars"
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { changes, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { outFile: "OUT.md" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         do {
           await agent("working", "do the work")
         } while (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added"))
         await human("captured", { message: "done" })
-      }, { defaults })
+      }), { defaults })
       """
     And a file "NOTE.md" with:
       """
@@ -74,17 +74,17 @@ Feature: flow branches read their paths from "vars"
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { changes, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { outFile: "OUT.md" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         do {
           await agent("working", "do the work")
         } while (!changes({ paths: settings.outFile ?? "" }).some((c) => c.status === "added"))
         await human("captured", { message: "done" })
-      }, { defaults })
+      }), { defaults })
       """
     And an environment variable "GTD_OUTFILE" set to "RENAMED.md"
     And a file "NOTE.md" with:

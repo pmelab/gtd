@@ -40,7 +40,6 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
         { "id": "any:shell", "label": "Open a shell", "status": "any", "fields": [] }
       ]
       """
-
   Scenario: the action picker offers only the actions for the worktree status
     Given the worktrees adapter reports these worktrees:
       | project | branch |

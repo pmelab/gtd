@@ -20,15 +20,12 @@ Feature: gtd next's three encodings (plain, --json, --json=<path>) describe the 
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
         await run("checking", "echo hi")
-      }
+      })
       """
-
   Scenario: a message rest — the initial gate before anything has happened
     When I run gtd with args "next"
     And I record stdout as "next-content"

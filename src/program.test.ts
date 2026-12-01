@@ -23,9 +23,8 @@ import { liveToolCommands } from "./program.js"
 import { InMemRepo, makeCapturingCliIo } from "./twins/index.js"
 import { EXIT_RUNTIME_ERROR } from "./wire/index.js"
 
-const CONFIG = `import { human } from "@pmelab/gtd/flows"
-
-export default async () => {
+const CONFIG = `
+export default async ({ human }) => {
   await human("idle", { message: "hi" })
 }
 `

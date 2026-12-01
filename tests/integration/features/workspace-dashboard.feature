@@ -20,7 +20,6 @@ Feature: the dashboard
       """
       { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
       """
-
   Scenario: a worktree resting on a human is flagged, one resting on the agent is not
     Given gtd next --json in "portal/build" prints:
       """

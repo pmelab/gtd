@@ -26,7 +26,6 @@ Feature: gtd workspace serves every worktree's gate page
       """
       Sketch the change.
       """
-
   Scenario: every listed worktree has a gate page
     When I start gtd workspace
     Then the Projects view links these gate pages:

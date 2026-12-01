@@ -11,12 +11,12 @@ Feature: a workflow factory's build carries a summary
   Scenario Outline: a build-carried <option> option is refused at load
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { defineWorkflow, human } from "@pmelab/gtd/flows"
+      import { defineWorkflow } from "@pmelab/gtd/flows"
 
       const any = { "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) } }
 
       export default defineWorkflow(any, () => ({
-        flow: async () => { await human("idle") },
+        flow: async ({ human }) => { await human("idle") },
         <option>: {},
       }))()
       """
@@ -32,15 +32,15 @@ Feature: a workflow factory's build carries a summary
   Scenario: a build-carried summary is what gtd summary prints
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, defineWorkflow, human } from "@pmelab/gtd/flows"
+      import { defineWorkflow } from "@pmelab/gtd/flows"
 
       const any = { "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) } }
 
       const feature = defineWorkflow(any, () => ({
-        flow: async () => {
+        flow: async ({ human, scope }) => scope({}, async ({ agent }) => {
           await human("idle", { message: "write NOTE.md to start a process" })
           await agent("building", "build it")
-        },
+        }),
         summary: (it) => `Built summary for ${it.entryCommit}.`,
       }))
 

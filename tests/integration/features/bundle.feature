@@ -14,15 +14,14 @@ Feature: gtd bundle — the pin of the current workflow
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, read } from "@pmelab/gtd/flows"
+      import { read } from "@pmelab/gtd/flows"
       import { message } from "./lib/message.js"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message })
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
-      }
+      })
       """
-
   @inmem
   Scenario: the pin carries the workflow and every module it imports
     When I run gtd bundle

@@ -8,9 +8,9 @@ Feature: kept tips — a keep step's turn is set aside off the branch
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, kept } from "@pmelab/gtd/flows"
+      import { kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         while (kept("naive")?.changes.get("src/naive.ts")?.after?.includes("redo")) {
@@ -22,7 +22,7 @@ Feature: kept tips — a keep step's turn is set aside off the branch
         if (kept("never-kept") === undefined) {
           await agent("none", "nothing was kept for never-kept")
         }
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

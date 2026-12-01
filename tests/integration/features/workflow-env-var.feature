@@ -5,20 +5,19 @@ Feature: "--var" pins process settings only
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const envDefaults = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle", { message: "start" })
       }, { defaults, envDefaults })
 
-      export const working = workflow(async () => {
+      export const working = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("working", "do the work")
-      }, { defaults, envDefaults })
+      }), { defaults, envDefaults })
       """
-
   Scenario: "--var" naming an environment setting is a usage error
     When I run gtd with args "start working --var checker=true"
     Then the exit code is 2

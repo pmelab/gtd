@@ -9,13 +9,13 @@ Feature: gtd drive runs a process in a worktree
   Background:
     Given a drive project with the workflow:
       """
-      import { agent, human, judge, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         await agent("build", "Build it.")
         await human("review", { message: "read the result", acceptClean: true })
-      })
+      }))
       """
     And the drive file ".gtd/NEXT.md" holds:
       """

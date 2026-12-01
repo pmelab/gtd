@@ -22,30 +22,29 @@ Feature: gtd start <name> — start a brand new process on a named workflow
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run, scope, start, workflow } from "@pmelab/gtd/flows"
+      import { start, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { reviewBase: "" }
       const base = (workflow, vars) =>
         workflow === "review" ? (vars.reviewBase ?? "") : undefined
 
-      export default workflow(async function feature() {
+      export default workflow(async function feature({ human, scope }) { return scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "develop the note")
-      }, { defaults, base })
+      }) }, { defaults, base })
 
-      export const review = workflow(async function review() {
+      export const review = workflow(async function review({ run, scope }) { return scope({}, async ({ agent }) => {
         await scope("review-gate", () => run("check", "true"))
-        await scope("build", async () => {
+        await scope("build", async ({ agent }) => {
           await scope("health", () => run("check", "true"))
           await scope("review", () => agent("reviewing", `Review everything since ${start()}.`))
         })
-      }, { defaults, base })
+      }) }, { defaults, base })
 
-      export const fix = workflow(async function fix() {
+      export const fix = workflow(async function fix({ run }) {
         await run("fix-precheck", "true")
       }, { defaults, base })
       """
-
   Scenario: happy path — a local branch started for review, gated then resting at build.review.reviewing
     And I mark the current commit as "base"
     And a commit "feat: add calculator" that adds "src/calc.ts" with:
@@ -86,16 +85,16 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: an unknown workflow name is a usage error pointing at the list
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("working", "do it")
-      }
-
-      export const hotfix = workflow(async () => {
-        await agent("patch", "Patch it.")
       })
+
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
+        await agent("patch", "Patch it.")
+      }))
       """
     And I record the commit count
     When I run gtd with args "start release"
@@ -180,20 +179,20 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: two exported functions plus a default — "gtd start hotfix" starts hotfix, an ordinary start runs the default, and every later command replays on the pinned workflow
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch the login.")
         await agent("verify", "Verify the patch.")
-      })
+      }))
 
-      export const release = workflow(async () => {
+      export const release = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("tag", "Tag it.")
-      })
+      }))
       """
     When I run gtd with args "start hotfix"
     Then it succeeds
@@ -220,13 +219,13 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: an ordinary start runs the default export, and status names it "default"
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ human }) => {
         await human("patching", { message: "patch" })
       })
       """
@@ -238,11 +237,9 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: a repo exporting only hotfix has no ordinary start — gtd says to export a default
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent } from "@pmelab/gtd/flows"
-
-      export const hotfix = async () => {
+      export const hotfix = async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
-      }
+      })
       """
     When I run gtd next
     Then it fails
@@ -252,15 +249,15 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: a workflow re-exported from another module is startable
     Given a gtd config file at "helpers.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export const feature = async () => {
+      export const feature = async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const unwind = workflow(async () => {
+      export const unwind = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("unwinding", "Unwind it.")
-      })
+      }))
       """
     And a gtd config file at "gtd.config.ts" with:
       """
@@ -273,23 +270,21 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: removing the pinned export mid-process is refused with the abandon advice
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
-      })
+      }))
       """
     And I run gtd with args "start hotfix"
     And I run the pin beat
     And "gtd.config.ts" is modified to:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """
@@ -301,29 +296,29 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: editing the default mid-process does not change the pinned workflow
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
-      })
+      }))
       """
     And I run gtd with args "start hotfix"
     And I run the pin beat
     And "gtd.config.ts" is modified to:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("something-else", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
-      })
+      }))
       """
     When I run gtd next with "--json=state"
     Then it succeeds
@@ -332,16 +327,16 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: an opening commit with no Gtd-Workflow trailer is a removed --entry process, refused with the abandon advice
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
         await agent("verify", "Verify it.")
-      })
+      }))
       """
     And a commit "gtd(human): patch" that adds "NOTE.md" with:
       """
@@ -372,17 +367,17 @@ Feature: gtd start <name> — start a brand new process on a named workflow
   Scenario: a named workflow cannot land on the default's first step — it would read back as finished
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
-      export const hotfix = workflow(async () => {
+      export const hotfix = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await agent("patch", "Patch it.")
         await human("idle", { message: "done?" })
         await agent("verify", "Verify it.")
-      })
+      }))
       """
     And I run gtd with args "start hotfix"
     And I run the pin beat

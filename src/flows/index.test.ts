@@ -8,14 +8,12 @@ describe("@pmelab/gtd/flows", () => {
         "FLOWS_PROTOCOL",
         "FlowsProtocolError",
         "annotations",
-        "agent",
         "answered",
         "applyScript",
         "changes",
         "changedRanges",
         "check",
         "checkScript",
-        "commit",
         "defineConfig",
         "defineWorkflow",
         "displayPath",
@@ -23,8 +21,6 @@ describe("@pmelab/gtd/flows", () => {
         "envSettingsOf",
         "glob",
         "head",
-        "human",
-        "judge",
         "judgeDiffShape",
         "kept",
         "mark",
@@ -41,26 +37,18 @@ describe("@pmelab/gtd/flows", () => {
         "restoreScript",
         "revertErrors",
         "revertScript",
-        "run",
-        "scope",
         "seamGate",
         "sectionBodies",
         "sections",
         "settings",
         "settingsOf",
-        "ship",
         "showScript",
         "start",
         "unanswered",
-        "wait",
         "widgets",
         "workflow",
         "writeScript",
       ].sort(),
     )
-  })
-
-  it("keeps ship as a deprecated alias of commit", () => {
-    expect(published.ship).toBe(published.commit)
   })
 })

@@ -21,15 +21,15 @@ interface Tier {
 
 const config = (imports: string): string =>
   [
-    'import { agent, human, workflow } from "@pmelab/gtd/flows"',
+    'import { workflow } from "@pmelab/gtd/flows"',
     imports,
-    "export default async () => {",
+    "export default async ({ human, scope }) => scope({}, async ({ agent }) => {",
     '  await human("idle", { message: "go" })',
     '  await agent("working", brief)',
-    "}",
-    "export const named = workflow(async () => {",
-    '  await agent("working", brief)',
     "})",
+    "export const named = workflow(async ({ scope }) => scope({}, async ({ agent }) => {",
+    '  await agent("working", brief)',
+    "}))",
     "",
   ].join("\n")
 
@@ -125,8 +125,8 @@ for (const make of [live, inMemory]) {
       t = make()
       const loaded = await t.load({
         "gtd.config.ts": [
-          'import { human } from "@pmelab/gtd/flows"',
-          "export default async () => {",
+          "",
+          "export default async ({ human }) => {",
           '  const { WIRE_SCHEMA } = await import("@pmelab/gtd/wire")',
           '  const { first } = await import("./first.js")',
           "  await human(`${first}-${WIRE_SCHEMA}`)",

@@ -1,6 +1,6 @@
 # Steps are injected by scope
 
-Status: accepted, not yet implemented.
+Status: accepted.
 
 The step functions (`agent`, `human`, `run`, `judge`, `wait`, `commit`) are no
 longer exports. A flow receives its root set of steps and `scope`, and

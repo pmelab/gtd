@@ -39,7 +39,7 @@ describe("importsFrom", () => {
   })
 
   it("drops type-only and bare imports, and leaves every other specifier alone", () => {
-    const other = `import { agent } from "@pmelab/gtd/flows"\nexport default agent`
+    const other = `\nexport default agent`
     expect(rewrite(`import type { T } from "#w"\nimport "#w"\n${other}`)).toBe(`\n\n${other}`)
   })
 

@@ -9,13 +9,11 @@ Feature: run(…, { onFail: "rest" }) rests on a failing script
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, run } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await run("shipping", "ship-it", { onFail: "rest" })
         await agent("after", "carry on")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
 

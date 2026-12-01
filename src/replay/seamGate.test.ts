@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { human, seamGate, type DiffShape, type DiffShapeResult, type Flow } from "../flows/index.js"
+import { seamGate, type DiffShape, type DiffShapeResult, type Flow } from "../flows/index.js"
 import { replay, treeFromRecord } from "./index.js"
 
 // Lives in replay, which drives a flow to its rest (flows tests may not import replay).
@@ -10,7 +10,7 @@ const shape = (
 ): DiffShapeResult => ({ choice, strays, unreadable, judgment: undefined })
 
 const restOf = async (result: DiffShapeResult) => {
-  const flow: Flow = async () => {
+  const flow: Flow = async ({ human }) => {
     await seamGate("seam", result)
     await human("next")
   }

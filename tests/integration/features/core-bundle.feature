@@ -10,14 +10,13 @@ Feature: the core bundle — the engine a pinned process runs
     And every live gtd call, and the gtd on PATH, runs this build's "dist/gtd.core.mjs"
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, read } from "@pmelab/gtd/flows"
+      import { read } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write .gtd/NEXT.md to start" })
         await agent("building", `Implement:\n${read(".gtd/NEXT.md") ?? ""}`)
-      }
+      })
       """
-
   Scenario: next and land drive a process
     Given a file ".gtd/NEXT.md" with:
       """

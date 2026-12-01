@@ -12,7 +12,7 @@ Feature: a workflow factory validates its options when the config loads
   Scenario: a factory of your own declares its settings, which a start records
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { defineWorkflow, human } from "@pmelab/gtd/flows"
+      import { defineWorkflow } from "@pmelab/gtd/flows"
 
       const schema = {
         "~standard": {
@@ -28,7 +28,7 @@ Feature: a workflow factory validates its options when the config loads
       }
 
       const greeting = defineWorkflow(schema, (options) => ({
-        flow: async () => {
+        flow: async ({ human }) => {
           await human("idle", { message: "hello" })
         },
         defaults: { greeting: options.greeting ?? "hi" },
@@ -44,7 +44,7 @@ Feature: a workflow factory validates its options when the config loads
   Scenario: a factory of your own rejects an option it does not declare
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { defineWorkflow, human } from "@pmelab/gtd/flows"
+      import { defineWorkflow } from "@pmelab/gtd/flows"
 
       const schema = {
         "~standard": {
@@ -58,7 +58,7 @@ Feature: a workflow factory validates its options when the config loads
       }
 
       const silent = defineWorkflow(schema, () => ({
-        flow: async () => {
+        flow: async ({ human }) => {
           await human("idle", { message: "hello" })
         },
       }))

@@ -1,3 +1,4 @@
+import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
 import {
   commitAll,
@@ -13,15 +14,11 @@ import {
   updateRef,
 } from "../emit/index.js"
 import {
-  agent,
   check,
   envSettings as env,
-  human,
-  judge,
   moveScript,
   read,
   removeScript,
-  run,
   showScript,
   settings as vars,
   workflow,
@@ -37,13 +34,14 @@ import {
   type TestRepo,
 } from "./TestRepo.js"
 
-const tiny = async (): Promise<void> => {
-  await agent("plan", "Write PLAN.md.")
-  await agent("build", `Build what PLAN.md says:\n${read("PLAN.md") ?? ""}`)
-  await run("check", "npm test > .gtd/FEEDBACK.md 2>&1 && rm .gtd/FEEDBACK.md")
-  if (read(".gtd/FEEDBACK.md") !== undefined) await agent("repair", "Make the suite pass.")
-  await human("sign-off")
-}
+const tiny = async ({ human, run, scope }: RootSteps): Promise<void> =>
+  scope({}, async ({ agent }: Steps) => {
+    await agent("plan", "Write PLAN.md.")
+    await agent("build", `Build what PLAN.md says:\n${read("PLAN.md") ?? ""}`)
+    await run("check", "npm test > .gtd/FEEDBACK.md 2>&1 && rm .gtd/FEEDBACK.md")
+    if (read(".gtd/FEEDBACK.md") !== undefined) await agent("repair", "Make the suite pass.")
+    await human("sign-off")
+  })
 
 describe("testRepo", () => {
   it("drives a workflow module defined in the test with scripted agents until it rests", async () => {
@@ -72,8 +70,8 @@ describe("testRepo", () => {
   it("runs a workflow given as gtd.config.ts source", async () => {
     const repo = testRepo({
       workflow: [
-        `import { agent, human, workflow } from "@pmelab/gtd/flows"`,
-        `export const chores = workflow(async () => { await agent("sweep", "Sweep."); await human("done") })`,
+        `import { workflow } from "@pmelab/gtd/flows"`,
+        `export const chores = workflow(async ({ human, scope }: RootSteps) => scope({}, async ({ agent }: Steps) => { await agent("sweep", "Sweep."); await human("done") }))`,
         `export default chores`,
       ].join("\n"),
     })
@@ -84,7 +82,7 @@ describe("testRepo", () => {
   })
 
   it("runs the file operations a step's script does", async () => {
-    const tidy = async (): Promise<void> => {
+    const tidy = async ({ human, run }: RootSteps): Promise<void> => {
       await run("archive", moveScript("NOTES.md", "archive/NOTES.md"))
       await run("sweep", removeScript(["scratch.txt"]))
       await human("done")
@@ -208,9 +206,10 @@ describe("testRepo", () => {
   })
 
   it("stops a process that never rests", async () => {
-    const loop = async (): Promise<void> => {
-      for (;;) await agent("spin", "Again.")
-    }
+    const loop = async ({ scope }: RootSteps): Promise<void> =>
+      scope({}, async ({ agent }: Steps) => {
+        for (;;) await agent("spin", "Again.")
+      })
     const repo = testRepo({ workflow: { default: loop } })
     repo.write("go", "\n")
     let n = 0
@@ -222,14 +221,15 @@ describe("testRepo", () => {
   })
 
   describe("judge verdicts", () => {
-    const judged = async (): Promise<void> => {
-      await agent("plan", "Plan.")
-      const { answers } = await judge("ready", {
-        questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
-        evidence: { plan: "p" },
+    const judged = async ({ human, judge, scope }: RootSteps): Promise<void> =>
+      scope({}, async ({ agent }: Steps) => {
+        await agent("plan", "Plan.")
+        const { answers } = await judge("ready", {
+          questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
+          evidence: { plan: "p" },
+        })
+        await human(answers.ready?.answer === "yes" ? "ship" : "rework")
       })
-      await human(answers.ready?.answer === "yes" ? "ship" : "rework")
-    }
     const plan: ScriptedActor = (_, r) => r.write("PLAN.md", "p\n")
     const template =
       'expected a JSON array, one entry per question — answer a boolean for a noul, a string for a choice, a number for a score; p between 0 and 1:\n[{ "id": "ready", "answer": true, "p": 0.9 }]'
@@ -264,7 +264,7 @@ describe("testRepo", () => {
   })
 
   describe("canned commands", () => {
-    const checked = async (): Promise<void> => {
+    const checked = async ({ human }: RootSteps): Promise<void> => {
       const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
       await human(green ? "sign-off" : "red")
     }
@@ -350,7 +350,7 @@ describe("testRepo", () => {
     })
 
     it("points a remote ref that a script reads by its short name", async () => {
-      const restore = async (): Promise<void> => {
+      const restore = async ({ human, run }: RootSteps): Promise<void> => {
         await run("restore", showScript("origin/main", "a.txt", "a.txt"))
         await human("done")
       }
@@ -378,7 +378,7 @@ describe("testRepo", () => {
           `import { workflow } from "@pmelab/gtd/flows"`,
           `import tidy, * as all from "#workflow"`,
           `export { chores } from "#workflow"`,
-          `export const both = all.tiny === tidy ? workflow(() => tidy()) : undefined`,
+          `export const both = all.tiny === tidy ? workflow((steps) => tidy(steps)) : undefined`,
           `export default tidy`,
         ].join("\n"),
         modules: { "#workflow": { ...shipped, default: tiny } },
@@ -390,11 +390,12 @@ describe("testRepo", () => {
   })
 
   describe("strict drives", () => {
-    const signOff = async (): Promise<void> => {
-      await agent("plan", "Plan.")
-      await human("sign-off")
-      await agent("ship", "Ship.")
-    }
+    const signOff = async ({ human, scope }: RootSteps): Promise<void> =>
+      scope({}, async ({ agent }: Steps) => {
+        await agent("plan", "Plan.")
+        await human("sign-off")
+        await agent("ship", "Ship.")
+      })
     const plan: ScriptedActor = (_, r) => r.write("PLAN.md", "p\n")
 
     it("fails on an actor whose step the drive never reached", async () => {
@@ -422,8 +423,9 @@ describe("testRepo", () => {
     })
 
     it("counts a step an earlier drive reached as reached", async () => {
-      const twice = async (): Promise<void> => {
-        await signOff()
+      const twice = async (steps: RootSteps): Promise<void> => {
+        const { human } = steps
+        await signOff(steps)
         await human("done")
       }
       const repo = testRepo({ workflow: { default: twice } })
@@ -453,7 +455,7 @@ describe("testRepo", () => {
     })
 
     it("fails on a check step without an actor, unless checks run themselves", async () => {
-      const checked = async (): Promise<void> => {
+      const checked = async ({ human }: RootSteps): Promise<void> => {
         const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
         await human(green ? "sign-off" : "red")
       }
@@ -473,14 +475,15 @@ describe("testRepo", () => {
   })
 
   describe("actor helpers", () => {
-    const judged = async (): Promise<void> => {
-      await agent("plan", "Plan.")
-      const { answers } = await judge("ready", {
-        questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
-        evidence: { plan: "p" },
+    const judged = async ({ human, judge, scope }: RootSteps): Promise<void> =>
+      scope({}, async ({ agent }: Steps) => {
+        await agent("plan", "Plan.")
+        const { answers } = await judge("ready", {
+          questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
+          evidence: { plan: "p" },
+        })
+        await human(answers.ready?.answer === "yes" ? "ship" : "rework")
       })
-      await human(answers.ready?.answer === "yes" ? "ship" : "rework")
-    }
     const plan: ScriptedActor = (_, r) => r.write("PLAN.md", "p\n")
 
     it("builds a verdict keyed by question id, p defaulting to 0.9", () => {
@@ -558,10 +561,11 @@ describe("testRepo", () => {
 
     const greeter = {
       default: workflow(
-        async (): Promise<void> => {
-          await agent("wake", "Wake up.")
-          await agent("greet", `Say ${env["greeting"]}, flag ${vars["flag_probe"]}.`)
-        },
+        async ({ scope }: RootSteps): Promise<void> =>
+          scope({}, async ({ agent }: Steps) => {
+            await agent("wake", "Wake up.")
+            await agent("greet", `Say ${env["greeting"]}, flag ${vars["flag_probe"]}.`)
+          }),
         { envDefaults: { greeting: "hi" }, defaults: { flag_probe: "0" } },
       ),
     }

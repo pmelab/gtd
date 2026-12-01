@@ -12,12 +12,12 @@ Feature: process settings are pinned at process start, environment settings are 
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const envDefaults = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (settings.route === "fast") {
@@ -25,13 +25,12 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }, { defaults, envDefaults })
+      }), { defaults, envDefaults })
       """
     And a file "NOTE.md" with:
       """
       a note
       """
-
   Scenario: the landing that starts an ordinary process carries every process setting as a Gtd-Var trailer
     When I run gtd land
     Then it succeeds
@@ -44,12 +43,12 @@ Feature: process settings are pinned at process start, environment settings are 
     And I run the pin beat
     And a file "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "slow" }
       const envDefaults = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (settings.route === "fast") {
@@ -57,7 +56,7 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }, { defaults, envDefaults })
+      }), { defaults, envDefaults })
       """
     And a file "work.txt" with:
       """
@@ -101,12 +100,12 @@ Feature: process settings are pinned at process start, environment settings are 
     And stdout contains "check with make check"
     Given a file "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
       const envDefaults = { checker: "just check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (settings.route === "fast") {
@@ -114,7 +113,7 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }, { defaults, envDefaults })
+      }), { defaults, envDefaults })
       """
     When I run gtd next
     Then it succeeds
@@ -136,12 +135,12 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a multi-line process setting refuses the first landing, naming the setting
     Given a file "gtd.config.ts" with:
       """
-      import { agent, envSettings, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast\nslow" }
       const envDefaults = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "start" })
         await agent("working", "do the work")
         if (settings.route === "fast") {
@@ -149,7 +148,7 @@ Feature: process settings are pinned at process start, environment settings are 
         } else {
           await agent("slow", `slow lane, check with ${envSettings.checker}`)
         }
-      }, { defaults, envDefaults })
+      }), { defaults, envDefaults })
       """
     When I run gtd land
     Then it fails
@@ -158,11 +157,11 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a first step that branches on a process setting fails to load, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, settings, workflow } from "@pmelab/gtd/flows"
+      import { settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { route: "fast" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human(settings.route === "fast" ? "fast-idle" : "slow-idle")
       }, { defaults })
       """
@@ -174,11 +173,11 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a first step that reads an environment setting fails to load, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { envSettings, human, workflow } from "@pmelab/gtd/flows"
+      import { envSettings, workflow } from "@pmelab/gtd/flows"
 
       const envDefaults = { checker: "make check" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle", { message: `check with ${envSettings.checker}` })
       }, { envDefaults })
       """
@@ -190,11 +189,11 @@ Feature: process settings are pinned at process start, environment settings are 
   Scenario: a workflow defaults key outside the setting-name rule is refused
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const defaults = { "a=b": "1" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human }) => {
         await human("idle")
       }, { defaults })
       """

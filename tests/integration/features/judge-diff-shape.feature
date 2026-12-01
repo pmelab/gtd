@@ -10,9 +10,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         const { choice, judgment } = await judgeDiffShape("shape", {
@@ -24,7 +24,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -47,9 +47,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         const { choice, judgment } = await judgeDiffShape("shape", {
@@ -61,7 +61,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -102,9 +102,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         const { choice, judgment } = await judgeDiffShape("shape", {
@@ -116,7 +116,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -145,11 +145,11 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept, workflow } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, kept, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { judgeShapeMinP: "0.95" }
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         const { choice, judgment } = await judgeDiffShape("shape", {
@@ -161,7 +161,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }, { defaults })
+      }), { defaults })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -192,9 +192,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         const { choice, judgment } = await judgeDiffShape("shape", {
@@ -206,7 +206,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -247,7 +247,6 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
       """
       ["Z.ts","tests/fixture.ts"]
       """
-
   @inmem
   Scenario: a modified stray shows its content before and after in the judge's state
     Given a test project
@@ -258,9 +257,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     And the working tree is committed as "chore: add old"
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, kept } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         const { choice, judgment } = await judgeDiffShape("shape", {
@@ -272,7 +271,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         } else if (choice === "land") await agent("landing", "land the naive pass")
         else if (choice === "refactor-first") await agent("refactoring", "refactor first")
         else await agent("rejecting", "discard and re-implement")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -309,9 +308,9 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape } from "@pmelab/gtd/flows"
+      import { judgeDiffShape } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version")
         const { choice, unreadable } = await judgeDiffShape("shape", {
@@ -321,7 +320,7 @@ Feature: judgeDiffShape — a naive pass's strays judged as land, refactor-first
         if (unreadable.length) await agent("human-look", "unreadable: " + unreadable.join(","))
         else if (choice === "land") await agent("landing", "land the naive pass")
         else await agent("refactoring", "refactor first")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

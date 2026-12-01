@@ -15,9 +15,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("added", { message: "added" })
@@ -43,9 +43,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("added", { message: "added" })
@@ -75,9 +75,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
           await human("added", { message: "added" })
@@ -104,9 +104,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: "NOTE.md" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * NOTE.md")
@@ -126,9 +126,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: ".gtd/*" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * .gtd/*")
@@ -149,9 +149,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: ".gtd/**" }).length === 0) {
           refuse("gtd land: no declared pattern matches — declared patterns: * .gtd/**")
@@ -171,9 +171,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human, refuse } from "@pmelab/gtd/flows"
+      import { changes, refuse } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         if (changes({ paths: "NOTE.md" }).length > 0) await human("first-match", { message: "matched first" })
         else if (changes({ paths: "NOTE.md" }).some((c) => c.status === "added"))
@@ -193,9 +193,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         // acceptClean: a landing that changes nothing completes the gate.
         await human("start", { message: "go", acceptClean: true })
         if (changes().length === 0) await human("settled", { message: "clean" })
@@ -209,13 +209,11 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         // No acceptClean: a clean landing leaves the gate waiting for a change.
         await human("start", { message: "go" })
         await agent("working", "...")
-      }
+      })
       """
     And I record the commit count
     When I run gtd land
@@ -230,9 +228,9 @@ Feature: Pattern-matching grammar — statuses, glob depth, declaration order, c
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { changes, human } from "@pmelab/gtd/flows"
+      import { changes } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("start", { message: "go" })
         const note = changes().get("NOTE.md")
         if (note?.before?.includes("draft") && note.after?.includes("final"))

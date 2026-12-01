@@ -10,14 +10,12 @@ Feature: commit() squashes the process onto the user's branch
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, commit } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ commit, human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         const shipped = await commit("shipping", "feat: a thing")
         await agent(shipped === undefined ? "unshipped" : "shipped", "report")
-      }
+      })
 
       export const config = { historyRemote: "origin" }
       """
@@ -97,7 +95,6 @@ Feature: commit() squashes the process onto the user's branch
       """
       tracked on main
       """
-
   Scenario: a tree <b> already has ships nothing and resolves to undefined
     Given a file ".gtd/NOTE.md" with:
       """
@@ -176,7 +173,6 @@ Feature: commit() squashes the process onto the user's branch
       """
       export const a = 1
       """
-
   Scenario: a path both changed ships once the working tree carries <b>'s change
     Given a file "NOTE.md" with:
       """
@@ -211,7 +207,6 @@ Feature: commit() squashes the process onto the user's branch
       from main
       from the process
       """
-
   Scenario: finishing switches back to <b>, leaving work after the last ship on gtd/<b>
     Given a file "NOTE.md" with:
       """
@@ -419,7 +414,6 @@ Feature: commit() squashes the process onto the user's branch
       """
       export const a = 2
       """
-
   Scenario: a process whose only change is an executable bit ships it
     Given a file "run.sh" with:
       """

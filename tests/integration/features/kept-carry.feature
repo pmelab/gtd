@@ -7,16 +7,16 @@ Feature: carried kept passes — a redo starts on top of the previous kept pass
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, kept } from "@pmelab/gtd/flows"
+      import { kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("naive", "write the naive version", { keep: true })
         await agent("checking", "check the naive version")
         await agent("naive", "redo the naive version", { keep: true, carry: kept("naive") })
         const paths = (kept("naive")?.changes ?? []).map((c) => c.path).join(", ")
         await agent("done", "kept paths: " + paths)
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -99,12 +99,12 @@ Feature: carried kept passes — a redo starts on top of the previous kept pass
   Scenario: a carry from the pass the same landing sets aside refuses the landing
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, kept } from "@pmelab/gtd/flows"
+      import { kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("a", "first", { keep: true })
         await agent("b", "second", { keep: true, carry: kept("a") })
-      }
+      })
       """
     And a file "src/a.ts" with:
       """
@@ -118,13 +118,13 @@ Feature: carried kept passes — a redo starts on top of the previous kept pass
   Scenario: a keep step entering a carried step checks the carry against HEAD, not its own turn
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, kept } from "@pmelab/gtd/flows"
+      import { kept } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("x", "first", { keep: true })
         await agent("y", "second", { keep: true })
         await agent("z", "third", { keep: true, carry: kept("x") })
-      }
+      })
       """
     And the working tree is committed as "chore: carry config"
     And a file "src/a.ts" with:

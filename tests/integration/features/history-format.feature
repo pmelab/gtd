@@ -15,14 +15,11 @@ Feature: History format — replay reads only the history formats it knows
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
+      })
       """
-
   Scenario: a landing writes the current format
     Given a file "NOTE.md" with:
       """
@@ -118,7 +115,6 @@ Feature: History format — replay reads only the history formats it knows
       """
       true
       """
-
   # The commit below would also diverge: only the format gate explains the refusal.
   Scenario: a history in an unsupported format is refused, never reported as divergence
     Given a file "NOTE.md" with:

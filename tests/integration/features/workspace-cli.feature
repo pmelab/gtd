@@ -13,7 +13,6 @@ Feature: Proceed and Retry from the command line
 
       export const workspace = defineWorkspace({})
       """
-
   @live
   Scenario: the socket is the owner's alone, and gone when the supervisor ends
     When I send SIGTERM to a spawned gtd workspace, first running "gtd workspace proceed nowhere 0000"
@@ -165,7 +164,6 @@ Feature: Proceed and Retry from the command line
       """
       gtd workspace retry: no worktree at
       """
-
   @inmem
   Scenario: with no supervisor running, the command exits 1
     Given the worktrees adapter reports these worktrees:
@@ -176,7 +174,6 @@ Feature: Proceed and Retry from the command line
       """
       gtd workspace proceed: supervisor not running
       """
-
   @inmem
   Scenario: a stopped supervisor is not running either
     Given the worktrees adapter reports these worktrees:
@@ -189,7 +186,6 @@ Feature: Proceed and Retry from the command line
       """
       gtd workspace retry: supervisor not running
       """
-
   @inmem
   Scenario: the worktree and the commit are both required
     When I run "gtd workspace proceed portal" in the workspace

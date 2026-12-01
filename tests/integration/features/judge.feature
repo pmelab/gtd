@@ -18,16 +18,14 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ judge, scope }) => scope({}, async ({ agent }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
           message: "hi",
         })
         await agent("working", "go")
-      }
+      })
       """
     And a commit "chore: add README.md" that adds "README.md" with:
       """
@@ -43,16 +41,14 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ judge, scope }) => scope({}, async ({ agent }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
           message: "hi",
         })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "judge --json"
     Then it succeeds
@@ -72,12 +68,10 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "judge"
     Then it fails
@@ -89,16 +83,14 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ judge, scope }) => scope({}, async ({ agent }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
           message: "hi",
         })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "judge answer" and stdin:
       """
@@ -111,16 +103,14 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ judge, scope }) => scope({}, async ({ agent }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
           message: "hi",
         })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "judge answer" and stdin:
       """
@@ -134,16 +124,14 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ judge, scope }) => scope({}, async ({ agent }) => {
         await judge("idle", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "idle" },
           message: "hi",
         })
         await agent("working", "go")
-      }
+      })
       """
     When I run gtd with args "judge answer" and stdin:
       """
@@ -156,9 +144,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, judge, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("working", "do the work described in NOTE.md")
         await judge("review", {
@@ -168,7 +154,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
             "run `gtd judge answer` and paste a verdict, or land with a clean tree to accept the conservative default",
         })
         await agent("conservative", "the conservative path")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -206,11 +192,11 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, judge, read, run } from "@pmelab/gtd/flows"
+      import { changes, read } from "@pmelab/gtd/flows"
 
       const wrote = (path: string): boolean => changes({ paths: path }).some((c) => c.status !== "deleted")
 
-      export default async () => {
+      export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
         await human("start", { message: "go" })
         let fixes = 0
         for (;;) {
@@ -246,7 +232,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
           await agent("fixing", "fix it")
         }
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -307,11 +293,11 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, changes, human, judge, read, run } from "@pmelab/gtd/flows"
+      import { changes, read } from "@pmelab/gtd/flows"
 
       const wrote = (path: string): boolean => changes({ paths: path }).some((c) => c.status !== "deleted")
 
-      export default async () => {
+      export default async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
         await human("start", { message: "go" })
         let fixes = 0
         for (;;) {
@@ -347,7 +333,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
           await agent("fixing", "fix it")
         }
         await human("done", { message: "done" })
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -412,9 +398,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, judge }) => {
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },
@@ -433,9 +417,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, judge }) => {
         await judge("criteria", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "criteria" },
@@ -453,9 +435,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, judge }) => {
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },
@@ -477,9 +457,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("done", { message: "chore: done", judgeFile: ".gtd/DONE.md" } as never)
       }
       """
@@ -492,9 +470,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, judge }) => {
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },
@@ -517,9 +493,7 @@ Feature: gtd judge / gtd judge answer — the judgment surface's CLI plumbing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, judge } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, judge }) => {
         await judge("verdict", {
           questions: [{ id: "q1", primitive: "noul", instructions: "i", criteria: "c" }],
           evidence: { note: "verdict" },

@@ -254,7 +254,6 @@ Feature: gtd workspace sends notifications
       """
       notifications: turn on push in the dashboard at
       """
-
   Scenario: the start line does not show once a device is subscribed
     When I start gtd workspace
     And I subscribe the device "https://push.example/phone" with kinds "needsYou,error"

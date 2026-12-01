@@ -11,14 +11,12 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("plan", "write the plan", { file: ".gtd/PLAN.md", widgets: ["single-select"] })
         await human("answer", { message: "answer the plan", file: ".gtd/PLAN.md" })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

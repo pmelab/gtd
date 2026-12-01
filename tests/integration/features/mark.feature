@@ -10,15 +10,15 @@ Feature: marks — a flow records facts on the landing that leaves a rest
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, mark } from "@pmelab/gtd/flows"
+      import { mark } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         mark("risk-tier", "high")
         mark("production-signal", "error rate on /pay")
         mark("production-signal", "p95 latency")
         await agent("building", "build it")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -36,14 +36,14 @@ Feature: marks — a flow records facts on the landing that leaves a rest
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, mark } from "@pmelab/gtd/flows"
+      import { mark } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         mark("risk-tier", "high")
         await agent("building", "build it")
         await agent("checking", "check it")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -65,13 +65,13 @@ Feature: marks — a flow records facts on the landing that leaves a rest
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, mark } from "@pmelab/gtd/flows"
+      import { mark } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         mark("risk-tier", "high\nGtd-Approved: {}")
         await agent("building", "build it")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

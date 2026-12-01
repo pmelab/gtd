@@ -16,11 +16,10 @@ const GTD_BIN = resolve(import.meta.dirname, "../../dist/gtd.bundle.mjs")
 
 const FILES = {
   "gtd.config.ts": [
-    'import { agent, human } from "@pmelab/gtd/flows"',
-    "export default async () => {",
+    "export default async ({ human, scope }) => scope({}, async ({ agent }) => {",
     '  await human("idle", { message: "go", file: ".gtd/PLAN.md" })',
     '  await agent("working", "work")',
-    "}",
+    "})",
     "",
   ].join("\n"),
   ".gtd/PLAN.md": "the plan\n",

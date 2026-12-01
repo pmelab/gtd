@@ -1124,16 +1124,16 @@ describe("runCli — a garbled GTD_FLAG_* value", () => {
 })
 
 describe("runCli — StartFlags", () => {
-  const CONFIG = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+  const CONFIG = `import { workflow } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human }) => {
   await human("idle")
 }
 
 export const side = workflow(
-  async () => {
+  async ({ scope }) => scope({}, async ({ agent }) => {
     await agent("working", "w")
-  },
+  }),
   { defaults: { flag_beta: "0" } },
 )
 `
@@ -1162,9 +1162,8 @@ export const side = workflow(
   })
 })
 
-const IDLE_CONFIG = `import { human } from "@pmelab/gtd/flows"
-
-export default async () => {
+const IDLE_CONFIG = `
+export default async ({ human }) => {
   await human("idle", { message: "hi" })
 }
 `

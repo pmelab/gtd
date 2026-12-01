@@ -17,13 +17,11 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
         await agent("reviewing", "review it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -47,12 +45,10 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -73,14 +69,12 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
         await agent("reviewing", "review it")
         await agent("polishing", "polish it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -114,12 +108,10 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -139,15 +131,15 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const summary = (it) => `feat: ship it\n\nTotal token cost: ${it.processCost}`
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
         await agent("finishing", "write DONE.md")
-      }, { summary })
+      }), { summary })
       """
     And a file "NOTE.md" with:
       """
@@ -202,13 +194,11 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
         await agent("reviewing", "review it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -232,12 +222,10 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -257,14 +245,12 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
         await agent("reviewing", "review it")
         await agent("polishing", "polish it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
@@ -297,7 +283,7 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       const summary = (it) =>
         [
@@ -307,11 +293,11 @@ Feature: Token-cost tracking — gtd land --cost/--model persists per-turn cost,
           ...it.processCostByModel.map((m) => `- ${m.model}: ${m.cost}`),
         ].join("\n")
 
-      export default workflow(async () => {
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "build it")
         await agent("finishing", "write DONE.md")
-      }, { summary })
+      }), { summary })
       """
     And a file "NOTE.md" with:
       """

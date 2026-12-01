@@ -9,9 +9,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "start" })
       }
       """
@@ -28,9 +26,9 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { defineConfig, human } from "@pmelab/gtd/flows"
+      import { defineConfig } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "start" })
       }
 
@@ -51,9 +49,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         ;(globalThis as Record<symbol, unknown>)[Symbol.for("@pmelab/gtd/flow-protocol")] = 3
         await human("idle", { message: "start" })
       }
@@ -67,9 +63,7 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => {
         await scope({ name: "build", access: { write: ["src/**"] } } as never, () =>
           human("idle", { message: "start" }),
         )
@@ -80,18 +74,33 @@ Feature: An invalid workflow config fails loudly at load time, naming where
     And stderr contains "`access` was removed"
     And stderr contains "docs/adr/0025-gtd-enforces-no-access-control.md"
 
-  Scenario: scope() refuses the removed skills option
+  Scenario: scope() refuses the removed access option
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human, scope } from "@pmelab/gtd/flows"
-
-      export default async () => {
-        await scope({ name: "build", skills: ["x"] } as never, () =>
+      export default async ({ human, scope }) => {
+        await scope({ name: "build", access: ["x"] } as never, () =>
           human("idle", { message: "start" }),
         )
       }
       """
     When I run gtd next
     Then the exit code is 1
-    And stderr contains "`skills` was removed"
+    And stderr contains "`access` was removed"
+
+  Scenario: agent is reachable only through a scope
+    Given a test project
+    And a gtd config file at "gtd.config.ts" with:
+      """
+      export default async (steps) => {
+        await steps.human("idle", { message: "start" })
+        await steps.agent("work", "do it")
+      }
+      """
+    And a file "NOTE.md" with:
+      """
+      go
+      """
+    When I run gtd land
+    Then it fails
+    And stderr contains "steps.agent is not a function"

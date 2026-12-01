@@ -16,22 +16,21 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
-      }
-
-      export const hotfix = workflow(async () => {
-        await agent("patching", "patch it")
       })
+
+      export const hotfix = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
+        await agent("patching", "patch it")
+      }))
       """
     And a file "NOTE.md" with:
       """
       Build a thing.
       """
-
   Scenario: the beat after an ordinary start is the pin, marked add
     When I run gtd land
     Then it succeeds
@@ -105,7 +104,6 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
       """
       true
       """
-
   Scenario: gtd abandon removes the pin with the rest of the process; gtd restore brings it back
     When I run gtd land
     And I run the pin beat
@@ -123,13 +121,11 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
   Scenario: a turn that deletes the pin mid-process is followed by a fresh pin beat
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", "build it")
         await agent("checking", "check it")
-      }
+      })
       """
     When I run gtd land
     And I run the pin beat
@@ -155,15 +151,12 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
       """
       true
       """
-
   Scenario: a workflow step may not take a name under gtd's own prefix
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ scope }) => scope({}, async ({ agent }) => {
         await agent("gtd:review", "go")
-      }
+      })
       """
     When I run gtd next
     Then the exit code is 1
@@ -172,13 +165,11 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
   Scenario: a workflow step may be named pin or unpin
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("pin", "pin it")
         await agent("unpin", "unpin it")
-      }
+      })
       """
     When I run gtd land
     And I run the pin beat

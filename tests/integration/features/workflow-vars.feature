@@ -11,29 +11,26 @@ Feature: "--var" persistence across a whole process, pinned against the environm
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, settings, workflow } from "@pmelab/gtd/flows"
+      import { settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { greeting: "hi" }
 
-      const announce = () => agent("announcing", `Greeting: ${settings.greeting}`)
+      const announce = ({ agent }) => agent("announcing", `Greeting: ${settings.greeting}`)
 
-      const work = async () => {
+      const work = ({ scope }) => scope({}, async ({ agent }) => {
         await agent("working", "do the work")
-        await announce()
-      }
+        await announce({ agent })
+      })
 
-      export default workflow(async () => {
-        await human("idle", { message: "start" })
-        await work()
+      export default workflow(async (steps) => {
+        await steps.human("idle", { message: "start" })
+        await work(steps)
       }, { defaults })
 
       export const working = workflow(work, { defaults })
 
-      export const announcing = workflow(async () => {
-        await announce()
-      }, { defaults })
+      export const announcing = workflow(({ scope }) => scope({}, announce), { defaults })
       """
-
   Scenario: a "--var" value supplied at start stays visible in a later turn's rendered prompt
     When I run gtd with args "start working --var greeting=hello"
     Then it succeeds

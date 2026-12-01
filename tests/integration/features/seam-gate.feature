@@ -9,9 +9,9 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, seamGate } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, seamGate } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         const first = await judgeDiffShape("shape", {
           changes: [
@@ -27,14 +27,13 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
         })
         await seamGate("gate", second)
         await agent("after", "carry on")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
       """
       Build a thing.
       """
-
   @inmem
   Scenario Outline: a <answer> judgment skips the gate
     Given gtd lands "gtd(human): idle → shape"
@@ -74,9 +73,9 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
   Scenario: an unreadable stray reaches the gate marked as unreadable
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, judgeDiffShape, seamGate } from "@pmelab/gtd/flows"
+      import { judgeDiffShape, seamGate } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         const shape = await judgeDiffShape("shape", {
           changes: [{ path: "vendor/big.bin", status: "modified", before: undefined, after: "x" }],
@@ -84,7 +83,7 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
         })
         await seamGate("gate", shape)
         await agent("after", "carry on")
-      }
+      })
       """
     And gtd lands "gtd(human): idle → gate"
     And I run the pin beat
@@ -158,7 +157,6 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       """
       gate
       """
-
   @inmem
   Scenario: an edit staged and then reverted is refused by gtd land, not by the script
     Given a file "src/edit.ts" with:
@@ -212,13 +210,11 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
   Scenario: approving a gate whose name contains a step-id separator lands clean and reads back
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await human("phase#1 review", { message: "sign off", approve: true })
         await agent("after", "carry on")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -236,7 +232,6 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       """
       phase#1 review#1
       """
-
   @inmem
   Scenario: gtd next lists the approval only after the gate is approved
     Given gtd lands "gtd(human): idle → shape"
@@ -295,14 +290,11 @@ Feature: seamGate — a refactor-first judgment rests at a human approval gate
       """
       gate#1
       """
-
   @inmem
   Scenario: approve combined with file is refused naming the step and the key
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("gate", { approve: true, file: ".gtd/REVIEW.md" })
       }
       """

@@ -5,3 +5,4 @@ export { installContext, protocolMismatch, type FlowContext, type StepRequest } 
 export { markedOptions } from "./runtime.js"
 export { configure, isFactoryWorkflow, type OptionIssue } from "./factory.js"
 export { configProblems } from "./config.js"
+export { rootSteps } from "./runtime.js"

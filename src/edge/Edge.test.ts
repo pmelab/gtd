@@ -129,25 +129,25 @@ const commit = (repo: InMemRepo, spec: CommitSpec, files: Files = {}): string =>
   return headOf(repo)
 }
 
-const LINEAR = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+const LINEAR = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { base: "", reviewer: "nobody" }
 const base = (workflow, vars) => (workflow === "review" ? (vars.base ?? "") : undefined)
 
-export default workflow(async () => {
+export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   await agent("building", "build-prompt")
   await agent("checking", "check-prompt")
-}, { defaults, base })
+}), { defaults, base })
 
-export const side = workflow(async () => {
+export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
   await agent("tidying", "tidy-prompt", { allowEmpty: true })
-}, { defaults, base })
+}), { defaults, base })
 
-export const review = workflow(async () => {
+export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
-}, { defaults, base })
+}), { defaults, base })
 
 `
 
@@ -238,18 +238,18 @@ describe("currentRun", () => {
   })
 
   it("a workflow starting at the default's initial step still opens its own episode, not the empty tree", async () => {
-    const STARTS_AT_INITIAL = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+    const STARTS_AT_INITIAL = `import { workflow } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   await agent("building", "build-prompt")
-}
+})
 
-export const again = workflow(async () => {
+export const again = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   await agent("fixing", "fix-prompt")
   await agent("tidying", "tidy-prompt", { allowEmpty: true })
-})
+}))
 `
     const repo = repoWith(STARTS_AT_INITIAL)
     const before = headOf(repo)
@@ -270,16 +270,16 @@ export const again = workflow(async () => {
   })
 
   it("a format 3 pin commit naming the default's initial step bounds nothing either", async () => {
-    const repo = repoWith(`import { agent, human, workflow } from "@pmelab/gtd/flows"
+    const repo = repoWith(`import { workflow } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human }) => {
   await human("idle", { message: "idle-message" })
 }
 
-export const again = workflow(async () => {
+export const again = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   await agent("fixing", "fix-prompt")
-})
+}))
 `)
     const before = headOf(repo)
     repo.seedCommit("gtd(human): idle\n\nGtd-Workflow: again\nGtd-Format: 3")
@@ -695,17 +695,17 @@ const withTipMessage = (
 }
 
 describe("summaryFor", () => {
-  const SUMMARISED_FLOW = `import { agent, human, mark, workflow } from "@pmelab/gtd/flows"
+  const SUMMARISED_FLOW = `import { mark, workflow } from "@pmelab/gtd/flows"
 
 const summary = (it) => JSON.stringify(it)
 
-export default workflow(async () => {
+export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   mark("risk-tier", "high")
   await agent("building", "build-prompt")
   await human("gate", { message: "gate-message" })
   await agent("checking", "check-prompt")
-}, { summary })
+}), { summary })
 
 `
   const landCost = async (repo: InMemRepo, files: Files, cost: number, model: string) => {
@@ -864,9 +864,8 @@ describe("restAt", () => {
   })
 
   it("refuses the removed mode option", async () => {
-    const repo = repoWith(`import { human } from "@pmelab/gtd/flows"
-
-export default async () => {
+    const repo = repoWith(`
+export default async ({ human }) => {
   await human("idle", { file: "docs/adr.md", mode: "adr" })
 }
 `)
@@ -877,11 +876,10 @@ export default async () => {
   })
 
   it("refuses a step option the step does not accept, naming a retired one's replacement", async () => {
-    const repo = repoWith(`import { agent } from "@pmelab/gtd/flows"
-
-export default async () => {
+    const repo = repoWith(`
+export default async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("work", "p", { memory: "plan" })
-}
+})
 `)
     const exit = await provideExit(currentRest, repo)
     expect(Exit.isFailure(exit) && String(exit.cause)).toContain(
@@ -891,23 +889,23 @@ export default async () => {
 })
 
 describe("reviewBaseFor", () => {
-  const LOOP = `import { agent, head, human, read, workflow } from "@pmelab/gtd/flows"
+  const LOOP = `import { head, read, workflow } from "@pmelab/gtd/flows"
 
 const defaults = { base: "" }
 const base = (workflow, vars) => (workflow === "review" ? (vars.base ?? "") : undefined)
 
-export default workflow(async () => {
+export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   while (read("DONE") === undefined) {
     const base = head()
     await human("checkpoint", { base })
     await agent("building", "build-prompt", { base })
   }
-}, { defaults, base })
+}), { defaults, base })
 
-export const review = workflow(async () => {
+export const review = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("fixing", "fix-prompt")
-}, { defaults, base })
+}), { defaults, base })
 
 `
 
@@ -943,14 +941,14 @@ export const review = workflow(async () => {
 })
 
 describe("memory", () => {
-  const SCOPED = `import { agent, human, read, scope } from "@pmelab/gtd/flows"
+  const SCOPED = `import { read } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   do await agent("build", "b")
   while (read("ROOT_DONE") === undefined)
   for (const round of [1, 2]) {
-    await scope("a", async () => {
+    await scope("a", async ({ agent }) => {
       await agent("work", "a")
       if (round === 2) {
         await scope("child", () => agent("work", "c"))
@@ -959,7 +957,7 @@ export default async () => {
     })
     if (round === 1) await scope("b", () => agent("work", "b"))
   }
-}
+})
 `
 
   const memoryAt = async (repo: InMemRepo) => {
@@ -1010,13 +1008,12 @@ export default async () => {
     })
   })
   it("never resumes a session only a child scope's turn created", async () => {
-    const repo = repoWith(`import { agent, human, scope } from "@pmelab/gtd/flows"
-
-export default async () => {
+    const repo = repoWith(`
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await scope("child", () => agent("work", "c"))
   await agent("build", "b")
-}
+})
 `)
     await land(repo, { "start.txt": "x\n" })
     await land(repo, { "child.txt": "x\n" })
@@ -1024,18 +1021,62 @@ export default async () => {
   })
 })
 
+describe("unnamed nested scope", () => {
+  const repoNested = () =>
+    repoWith(`
+export default async ({ human, scope }) => scope("build", async ({ agent, scope }) => {
+  await human("idle")
+  await agent("a", "a")
+  await scope({ model: "x" }, ({ agent }) => agent("b", "b"))
+  await agent("c", "c")
+})
+`)
+  const at = async (repo: InMemRepo) => {
+    const rest = await provide(currentRest, repo)
+    const rendered = await provide(renderRest(rest), repo)
+    return { state: rest.state, key: rest.memory, resumed: rendered.memoryResumed }
+  }
+
+  it("keeps the parent's conversation across it, and gives the child its own key", async () => {
+    const repo = repoNested()
+    await land(repo, { "s.txt": "x\n" })
+    const a = await at(repo)
+    expect(a).toMatchObject({ state: "build.a", resumed: false })
+    await land(repo, { "a.txt": "x\n" })
+    const b = await at(repo)
+    expect(b.state).toBe("build.b")
+    expect(b.key).not.toBe(a.key)
+    expect(b.resumed).toBe(false)
+    await land(repo, { "b.txt": "x\n" })
+    expect(await at(repo)).toMatchObject({ state: "build.c", key: a.key, resumed: true })
+  })
+
+  it("hands the scope's skills to the driver", async () => {
+    const repo = repoWith(`
+export default async ({ human, scope }) => {
+  await human("idle")
+  await scope({ skills: ["code-review"] }, ({ agent }) => agent("review", "r"))
+}
+`)
+    await land(repo, { "s.txt": "x\n" })
+    const rest = await provide(currentRest, repo)
+    const rendered = await provide(renderRest(rest), repo)
+    expect(rendered.skills).toEqual(["code-review"])
+  })
+})
+
 describe("vars", () => {
-  const VARS = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+  const VARS = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { deployTarget: "npm test", reviewer: "nobody" }
 
-export default workflow(async () => {
+export default workflow(async ({ human }) => {
   await human("idle")
 }, { defaults })
 
-export const side = workflow(async () => {
+export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("working", "w")
-}, { defaults })
+}), { defaults })
 
 `
   const seeded = () => repoWith(VARS)
@@ -1080,17 +1121,17 @@ export const side = workflow(async () => {
 })
 
 describe("StartFlags", () => {
-  const FLAGGED = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+  const FLAGGED = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { flag_risk_tier: "0", other: "x" }
 
-export default workflow(async () => {
+export default workflow(async ({ human }) => {
   await human("idle")
 }, { defaults })
 
-export const side = workflow(async () => {
+export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
   await agent("working", "w")
-}, { defaults })
+}), { defaults })
 
 `
   const withFlags = <A>(
@@ -1125,15 +1166,15 @@ export const side = workflow(async () => {
 })
 
 describe("environment settings", () => {
-  const ENVV = `import { agent, human, workflow } from "@pmelab/gtd/flows"
+  const ENVV = `import { workflow } from "@pmelab/gtd/flows"
 
 const defaults = { floor: "0.7" }
 const envDefaults = { testCommand: "npm test" }
 
-export default workflow(async () => {
+export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("working", "w")
-}, { defaults, envDefaults })
+}), { defaults, envDefaults })
 
 `
   const seeded = () => repoWith(ENVV)
@@ -1241,13 +1282,11 @@ describe("noProcessUnderway / restIsIdle", () => {
 })
 
 describe("judge rests", () => {
-  const JUDGED = (
-    budget: string,
-  ) => `import { human, judge, read, workflow } from "@pmelab/gtd/flows"
+  const JUDGED = (budget: string) => `import { read, workflow } from "@pmelab/gtd/flows"
 
 const defaults = { judgeBudgetBytes: ${JSON.stringify(budget)} }
 
-export default workflow(async () => {
+export default workflow(async ({ human, judge }) => {
     await human("idle")
     await judge("verdict", {
       questions: [{ id: "q", primitive: "noul", instructions: "i", criteria: "c" }],
@@ -1291,12 +1330,11 @@ export default workflow(async () => {
 })
 
 describe("snapshotFromRest", () => {
-  const STEERED = `import { agent, human } from "@pmelab/gtd/flows"
-
-export default async () => {
+  const STEERED = `
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("steered", "write-it", { file: ".gtd/AWAIT.md" })
-}
+})
 `
 
   it("names the resting step's steering file and decides the landing", async () => {
@@ -1413,13 +1451,13 @@ describe("finishing landings keep history", () => {
   })
 
   it("restart() is a finish too", async () => {
-    const repo = repoWith(`import { agent, human, restart } from "@pmelab/gtd/flows"
+    const repo = repoWith(`import { restart } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("building", "build-prompt")
   await restart()
-}
+})
 `)
     const building = await land(repo, { "a.txt": "a\n" })
     await toUnpin(repo, { "b.txt": "b\n" })
@@ -1461,16 +1499,16 @@ export default async () => {
   })
 
   it("a gtd start process's entry is its opening commit", async () => {
-    const repo = repoWith(`import { agent, human, workflow } from "@pmelab/gtd/flows"
+    const repo = repoWith(`import { workflow } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("building", "build-prompt")
-}
-
-export const side = workflow(async () => {
-  await agent("fixing", "fix-prompt")
 })
+
+export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) => {
+  await agent("fixing", "fix-prompt")
+}))
 `)
     const opening = await enter(repo, "side")
     await toUnpin(repo, { "a.txt": "a\n" })
@@ -1491,13 +1529,12 @@ export const side = workflow(async () => {
 })
 
 describe("keep steps", () => {
-  const KEEP = `import { agent, human } from "@pmelab/gtd/flows"
-
-export default async () => {
+  const KEEP = `
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("building", "build-prompt", { keep: true })
   await agent("checking", "check-prompt")
-}
+})
 `
 
   const snapshotOf = async (repo: InMemRepo) =>
@@ -1542,13 +1579,12 @@ export default async () => {
 })
 
 describe("kept episode commits", () => {
-  const KEEP = `import { agent, human } from "@pmelab/gtd/flows"
-
-export default async () => {
+  const KEEP = `
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("building", "build-prompt", { keep: true })
   await agent("checking", "check-prompt")
-}
+})
 `
 
   const keptRepo = async () => {
@@ -1624,13 +1660,13 @@ describe("historyTrail", () => {
   })
 
   it("a restart() ends the trail as restart", async () => {
-    const repo = repoWith(`import { agent, human, restart } from "@pmelab/gtd/flows"
+    const repo = repoWith(`import { restart } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle")
   await agent("building", "build-prompt")
   await restart()
-}
+})
 `)
     await land(repo, { "a.txt": "a\n" })
     const tip = await land(repo, { "b.txt": "b\n" })
@@ -1660,9 +1696,8 @@ export default async () => {
   })
 
   it("sets approval on the approval step only", async () => {
-    const repo = repoWith(`import { human } from "@pmelab/gtd/flows"
-
-export default async () => {
+    const repo = repoWith(`
+export default async ({ human }) => {
   await human("idle")
   await human("gate", { message: "seam report", approve: true })
   await human("after")
@@ -1792,9 +1827,8 @@ export default async () => {
 })
 
 describe("landing at an approve rest", () => {
-  const GATED = `import { human } from "@pmelab/gtd/flows"
-
-export default async () => {
+  const GATED = `
+export default async ({ human }) => {
   await human("idle")
   await human("gate", { message: "seam report", approve: true })
   await human("after")
@@ -1929,15 +1963,15 @@ export default async () => {
 })
 
 describe("marks on a landing", () => {
-  const MARKING = `import { agent, human, mark } from "@pmelab/gtd/flows"
+  const MARKING = `import { mark } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "idle-message" })
   mark("risk-tier", "high")
   mark("production-signal", "error rate")
   await agent("building", "build-prompt")
   await agent("checking", "check-prompt")
-}
+})
 `
 
   const landingOf = async (repo: InMemRepo) => {
@@ -1959,9 +1993,9 @@ export default async () => {
   })
 
   it("writes the marks of a flow that ends right after marking", async () => {
-    const repo = repoWith(`import { human, mark } from "@pmelab/gtd/flows"
+    const repo = repoWith(`import { mark } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human }) => {
   await human("idle", { message: "idle-message" })
   mark("done", "yes")
 }

@@ -40,7 +40,6 @@ Feature: gtd strays — files a range touched outside an allowlist
       """
       []
       """
-
   @inmem
   Scenario: committed files outside the globs are the sorted strays, exit 10
     Given a commit "add source" that adds "src/a.ts" with:
@@ -86,7 +85,6 @@ Feature: gtd strays — files a range touched outside an allowlist
       """
       ["README.md","new.txt","old.txt"]
       """
-
   @inmem
   Scenario: a file changed and then restored within the range is not reported
     Given a commit "change readme" that adds "README.md" with:
@@ -103,7 +101,6 @@ Feature: gtd strays — files a range touched outside an allowlist
       """
       []
       """
-
   @inmem
   Scenario: uncommitted working-tree changes outside the globs are ignored
     Given a file "stray.txt" with:
@@ -120,7 +117,6 @@ Feature: gtd strays — files a range touched outside an allowlist
       """
       []
       """
-
   @inmem
   Scenario: with no globs every touched file is a stray
     Given a commit "add source" that adds "src/a.ts" with:
@@ -133,7 +129,6 @@ Feature: gtd strays — files a range touched outside an allowlist
       """
       ["src/a.ts"]
       """
-
   @inmem
   Scenario: an empty range touches nothing
     When I run gtd with args "strays boundary..boundary"
@@ -170,7 +165,6 @@ Feature: gtd strays — files a range touched outside an allowlist
       """
       []
       """
-
   @inmem
   Scenario: it runs with no gtd.config.ts and no process underway
     Then "gtd.config.ts" does not exist

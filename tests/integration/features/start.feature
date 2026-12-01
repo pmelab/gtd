@@ -9,29 +9,28 @@ Feature: gtd start — start a workflow by name
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, refuse, settings, workflow } from "@pmelab/gtd/flows"
+      import { refuse, settings, workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "go" })
         await agent("building", "Build it.")
-      }
+      })
 
       export const hotfix = workflow(
-        async () => {
+        async ({ scope }) => scope({}, async ({ agent }) => {
           await agent("patch", "Patch it.")
-        },
+        }),
         { defaults: { ticket: "", depth: "shallow" } },
       )
 
       export const review = workflow(
-        async () => {
+        async ({ scope }) => scope({}, async ({ agent }) => {
           if (settings.prNumber === "") refuse("gtd start review: needs a PR number — pass --var prNumber=<number>")
           await agent("reviewing", "Review it.")
-        },
+        }),
         { defaults: { prNumber: "" } },
       )
       """
-
   Scenario: bare gtd start lists every workflow, writing nothing
     Given I record the commit count
     When I run gtd with args "start"
@@ -134,9 +133,7 @@ Feature: gtd start — start a workflow by name
   Scenario: a config with nothing to start by name says so on stderr
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """
@@ -148,16 +145,16 @@ Feature: gtd start — start a workflow by name
   Scenario: a workflow that still passes doors is refused when the config loads, naming --var
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
 
       export const hotfix = workflow(
-        async () => {
+        async ({ scope }) => scope({}, async ({ agent }) => {
           await agent("patch", "Patch it.")
-        },
+        }),
         { defaults: { ticket: "" }, doors: { patch: {} } },
       )
       """

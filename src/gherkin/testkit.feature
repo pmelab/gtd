@@ -7,9 +7,9 @@ Feature: testkit drives any workflow against the real engine
   Background:
     Given a gtd config with:
       """
-      import { agent, human, judge, read, refuse, run, workflow } from "@pmelab/gtd/flows"
+      import { read, refuse, workflow } from "@pmelab/gtd/flows"
 
-      export const tiny = workflow(async () => {
+      export const tiny = workflow(async ({ human, judge, run, scope }) => scope({}, async ({ agent }) => {
         await agent("plan", "Write PLAN.md.")
         await run("check", "npm test > .gtd/FEEDBACK.md 2>&1 && rm .gtd/FEEDBACK.md")
         if (read(".gtd/FEEDBACK.md") !== undefined) await agent("repair", "Make the suite pass.")
@@ -18,7 +18,7 @@ Feature: testkit drives any workflow against the real engine
           evidence: { plan: read("PLAN.md") ?? "" },
         })
         await human(answers.ready?.answer === "yes" ? "ship" : "rework")
-      })
+      }))
 
       export const picky = workflow(async () => {
         refuse("gtd: picky refuses every start")
@@ -26,7 +26,6 @@ Feature: testkit drives any workflow against the real engine
 
       export default tiny
       """
-
   Scenario: a green check goes straight to the judge, whose verdict picks the gate
     Given step "plan" writes "PLAN.md" with:
       """

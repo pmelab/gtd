@@ -11,9 +11,7 @@ Feature: a leftover .gtdrc fails loudly
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """
@@ -36,9 +34,7 @@ Feature: a leftover .gtdrc fails loudly
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """
@@ -55,9 +51,7 @@ Feature: a leftover .gtdrc fails loudly
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """
@@ -79,9 +73,7 @@ Feature: a leftover .gtdrc fails loudly
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle", { message: "go" })
       }
       """

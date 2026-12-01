@@ -115,13 +115,13 @@ const step = (actor, from, to, occurrence, files) => ({
 })
 
 /** A planning loop: the steps the episode replays. */
-const WORKFLOW = `import { agent, human, read, run, scope } from "@pmelab/gtd/flows"
+const WORKFLOW = `import { read } from "@pmelab/gtd/flows"
 
-export default async () => {
+export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
   await human("idle", { message: "write .gtd/TODO.md to start" })
   await run("unwind", "rm -f .gtd/TODO.md")
   await scope("start-gate", () => run("check", "true"))
-  await scope("design", async () => {
+  await scope("design", async ({ agent }) => {
     for (;;) {
       await agent("triage", "Write .gtd/REQUIREMENTS.md.")
       if (!(read(".gtd/REQUIREMENTS.md") ?? "").includes("## Open Questions")) break
@@ -129,7 +129,7 @@ export default async () => {
     }
   })
   await human("done")
-}
+})
 `
 
 /** \`WORKFLOW\`'s own step sequence, lazily — `appendEpisode` below takes exactly as many as `episodeLength` needs, so nothing past that is ever built. */

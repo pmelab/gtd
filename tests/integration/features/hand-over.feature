@@ -18,20 +18,18 @@ Feature: hand-over — a pinned process runs on its pin
       """
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-      import { brief } from "./brief.js"
+            import { brief } from "./brief.js"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("building", brief)
         await agent("checking", "check it")
-      }
+      })
       """
     And a file "NOTE.md" with:
       """
       Build a thing.
       """
-
   @inmem
   Scenario: a process without a pin runs on this gtd
     When I run gtd land
@@ -151,12 +149,10 @@ Feature: hand-over — a pinned process runs on its pin
       """
     And a file "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("elsewhere", "a workflow the process never ran")
-      }
+      })
       """
     And I run gtd land
     And a file "checked.txt" with:

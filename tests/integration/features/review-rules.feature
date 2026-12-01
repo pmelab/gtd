@@ -9,13 +9,11 @@ Feature: review rules live in the workflow kit, not in core
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("review", "write the review", { file: ".gtd/REVIEW.md", widgets: ["review-checklist"] })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -38,10 +36,10 @@ Feature: review rules live in the workflow kit, not in core
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, start } from "@pmelab/gtd/flows"
+      import { start } from "@pmelab/gtd/flows"
       import { reviewPointers } from "@pmelab/gtd/workflow-kit"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("review", "write the review", {
           file: ".gtd/REVIEW.md",
@@ -49,7 +47,7 @@ Feature: review rules live in the workflow kit, not in core
           validate: reviewPointers(".gtd/REVIEW.md", start()),
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -73,10 +71,10 @@ Feature: review rules live in the workflow kit, not in core
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human, start } from "@pmelab/gtd/flows"
+      import { start } from "@pmelab/gtd/flows"
       import { reviewCoverage, reviewPointers } from "@pmelab/gtd/workflow-kit"
 
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("review", "write the review", {
           file: ".gtd/REVIEW.md",
@@ -84,7 +82,7 @@ Feature: review rules live in the workflow kit, not in core
           validate: reviewCoverage(".gtd/REVIEW.md", start()),
         })
         await human("done", "finished")
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:
@@ -108,12 +106,10 @@ Feature: review rules live in the workflow kit, not in core
     Given a test project
     And a gtd config file at "gtd.config.ts" with:
       """
-      import { agent, human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
         await human("idle", { message: "write NOTE.md to start a process" })
         await agent("review", "write the review", { file: ".gtd/REVIEW.md", coverage: true } as never)
-      }
+      })
       """
     And the working tree is committed as "chore: gtd config"
     And a file "NOTE.md" with:

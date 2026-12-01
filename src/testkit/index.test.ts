@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { agent, read } from "../flows/index.js"
-import { installContext, type FlowContext, type StepRequest } from "./index.js"
+import { read } from "../flows/index.js"
+import { installContext, rootSteps, type FlowContext, type StepRequest } from "./index.js"
 
 afterEach(() => installContext(undefined))
 
@@ -9,12 +9,14 @@ describe("the flow-context harness", () => {
     const requests: StepRequest[] = []
     installContext({
       read: (path: string) => (path === "PLAN.md" ? "add a button" : undefined),
+      pushScope: () => undefined,
+      popScope: () => undefined,
       step: async (request: StepRequest) => {
         requests.push(request)
       },
     } as Partial<FlowContext> as FlowContext)
 
-    await agent("build", `Build: ${read("PLAN.md")}`)
+    await rootSteps.scope({}, ({ agent }) => agent("build", `Build: ${read("PLAN.md")}`))
 
     expect(requests).toEqual([
       { kind: "agent", name: "build", prompt: "Build: add a button", options: {} },

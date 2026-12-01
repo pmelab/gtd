@@ -56,16 +56,18 @@ naming the export: code a workflow reuses lives in imported modules. The names
 `default` and `config` are reserved.
 
 ```ts
-import { agent, human, run, workflow } from "@pmelab/gtd/flows"
+import { workflow } from "@pmelab/gtd/flows"
 
 export default workflow(
-  async function feature() {
+  async function feature({ human, run, scope }) {
     await human("idle", "Sketch the change in .gtd/TODO.md.", {
       file: ".gtd/TODO.md",
     })
-    await agent("plan", "Read the sketch in history and write .gtd/PLAN.md.", {
-      file: ".gtd/PLAN.md",
-    })
+    await scope({}, ({ agent }) =>
+      agent("plan", "Read the sketch in history and write .gtd/PLAN.md.", {
+        file: ".gtd/PLAN.md",
+      }),
+    )
     await run(
       "check",
       "npm test > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md",
@@ -77,7 +79,10 @@ export default workflow(
 
 A **flow** is an `async` function that awaits steps. Its first step on an
 ordinary start is where a finished process waits (`idle` in the example above).
-A flow takes no arguments; which workflow runs is decided by name.
+A flow receives its root steps — `human`, `wait`, `run`, `commit`, `judge` and
+`scope`, but not `agent` — and which workflow runs is decided by name. The step
+functions are not exports: reusable code takes the steps as an argument, typed
+`Steps` (inside a scope) or `RootSteps` (at the root).
 
 `workflow()` returns a new function that runs `flow`, leaving `flow` untouched,
 so one flow can back several workflows — `flow` may itself be a `workflow()`
@@ -128,8 +133,9 @@ number as `FLOWS_PROTOCOL`.
 
 ### Steps
 
-A step is one position a process can rest at. Each step function takes a
-**literal string name** first, and resolves once that step's turn has landed.
+A step is one position a process can rest at. Each step function a flow receives
+takes a **literal string name** first, and resolves once that step's turn has
+landed.
 
 | Step                           | Actor    | What the rest asks for                                                                                                                     |
 | ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -355,16 +361,18 @@ variables — a counter, the previous round's report, the commit a review round
 started at — since replay re-runs it over the same history every time.
 
 ```ts
-await agent("build", "Implement .gtd/PLAN.md.")
+await scope({}, ({ agent }) => agent("build", "Implement .gtd/PLAN.md."))
 while (true) {
   await run(
     "check",
     `${envSettings.testCommand} > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md`,
   )
   if (read(".gtd/FEEDBACK.md") === undefined) break
-  await agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
-    file: ".gtd/FEEDBACK.md",
-  })
+  await scope({}, ({ agent }) =>
+    agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
+      file: ".gtd/FEEDBACK.md",
+    }),
+  )
   if (
     changes({ paths: ".gtd/FEEDBACK.md" }).get(".gtd/FEEDBACK.md")?.status ===
     "deleted"
@@ -376,18 +384,19 @@ while (true) {
 
 ### Composition
 
-- `scope(name, fn)` — prefixes every step name reached inside `fn` with `name.`,
-  so `scope("build", () => agent("fix", …))` is the step `build.fix`. Scopes
-  nest. The prefix is also the step's **memory scope**: agent steps in one scope
-  share one agent conversation (`gtd drive` resumes it), and every agent step in
-  one conversation must run with the same `model` and `system` — a mismatch
-  fails the process. A fresh `scope()` call of the same name is a fresh
-  conversation, free to differ. Steps with no prefix share the `root` scope.
-  `scope({ name, model, system }, fn)` also gives every agent step inside `fn`
-  that `model`/`system` unless it sets its own; `name` is optional there.
-  `scope()` takes no other option, and neither does `agent()`: skills belong to
-  the environment, and gtd limits neither what a turn reads nor what it writes
-  (see [ADR 0025](./adr/0025-gtd-enforces-no-access-control.md)).
+- `scope(name, fn)` — hands `fn` the steps of one conversation, and prefixes
+  every step name reached inside with `name.`, so
+  `scope("build", ({ agent }) => agent("fix", …))` is the step `build.fix`.
+  Scopes nest, and a nested scope keeps its own conversation and prefix. The
+  prefix is also the step's **memory scope**. `agent` exists only inside a
+  scope: agent steps in one `scope()` call share one agent conversation
+  (`gtd drive` resumes it), and a fresh `scope()` call is a fresh conversation —
+  put the call outside a loop to keep one conversation across iterations.
+  `scope({ name, model, system, skills }, fn)` sets the model, system prompt and
+  skills of that conversation; `name` is optional there. `agent()` takes none of
+  them, so a conversation cannot change them mid-way. The environment provides
+  the skills a scope names; gtd limits neither what a turn reads nor what it
+  writes (see [ADR 0025](./adr/0025-gtd-enforces-no-access-control.md)).
 - `refuse(message)` — refuse the pending landing: nothing lands, `gtd land`
   exits 1 with `message`, and the process stays where it rests. Call it right
   after a step whose turn left something the flow does not accept.
@@ -473,13 +482,13 @@ be synchronous. The build function gets the validated options and returns the
 flow, plus the settings it declares:
 
 ```ts
-import { defineWorkflow, human } from "@pmelab/gtd/flows"
+import { defineWorkflow } from "@pmelab/gtd/flows"
 import { z } from "zod"
 
 export const greeter = defineWorkflow(
   z.strictObject({ greeting: z.string().optional() }),
   (options) => ({
-    flow: async () => {
+    flow: async ({ human }) => {
       await human("idle", { message: options.greeting ?? "hello" })
     },
   }),
@@ -503,7 +512,7 @@ const typed = settingsOf(defaults)
 
 export const greeter = defineWorkflow(schema, () => ({
   defaults,
-  flow: async () => {
+  flow: async ({ human }) => {
     await human("idle")
     await human("greet", typed.greeting)
   },

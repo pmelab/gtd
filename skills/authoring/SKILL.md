@@ -45,10 +45,12 @@ place. Otherwise start from the smallest flow that does the job — a single age
 step and a human gate — and grow it:
 
 ```ts
-import { agent, human, workflow } from "@pmelab/gtd/flows"
+import { workflow } from "@pmelab/gtd/flows"
 
-export default workflow(async () => {
-  await agent("build", "Implement what TASK.md asks for.")
+export default workflow(async ({ human, scope }) => {
+  await scope({}, ({ agent }) =>
+    agent("build", "Implement what TASK.md asks for."),
+  )
   await human("approve", "Review the change, then run `gtd land`.", {
     acceptClean: true,
   })
@@ -112,15 +114,17 @@ across steps — a counter, the previous report, a review round's base — lives
 local variables; replay rebuilds them.
 
 Composition: `scope(name, fn)` prefixes step names (`build.fix`) and sets their
-**memory scope** (one scope = one agent conversation = one model/system — mixing
-them inside a scope fails the process); `scope({ name?, model, system }, fn)`
-also sets defaults for agent steps inside. gtd limits neither a turn's skills
-nor its reads and writes: the environment provides skills, and a validator
-checks `changes()`. `refuse(message)` refuses the pending landing — call it
-right after the step whose turn you reject. `@pmelab/gtd/flows` exports
-`requireProgress(file)`, `requireAnswers(file)` and
-`requireRevert(edited, base)` among its ready-made guards, and
-`check(name, command, report)` runs a command as a `run` step.
+**memory scope** (one `scope()` call = one agent conversation); `fn` receives
+the steps of that conversation — `agent` exists only there, never at the root.
+`scope({ name?, model, system, skills }, fn)` sets the conversation's model,
+system prompt and skills; `agent()` takes none of them. Put the scope outside a
+loop to keep one conversation across iterations. Reusable code takes the steps
+as an argument, typed `Steps`. gtd limits neither a turn's skills nor its reads
+and writes: the environment provides skills, and a validator checks `changes()`.
+`refuse(message)` refuses the pending landing — call it right after the step
+whose turn you reject. `@pmelab/gtd/flows` exports `requireProgress(file)`,
+`requireAnswers(file)` and `requireRevert(edited, base)` among its ready-made
+guards, and `check(name, command, report)` runs a command as a `run` step.
 `@pmelab/gtd/workflow-kit` adds larger building blocks (`healthy`, `qualityLap`,
 `review`, `reviewPointers`, `reviewCoverage`, …; see its reference,
 `docs/workflow-kit.md`). A review step passes them to `validate:`; core only
@@ -166,9 +170,11 @@ await run(
   `${envSettings.testCommand} > .gtd/FEEDBACK.md 2>&1 && rm -f .gtd/FEEDBACK.md`,
 )
 if (read(".gtd/FEEDBACK.md") !== undefined) {
-  await agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
-    file: ".gtd/FEEDBACK.md",
-  })
+  await scope({}, ({ agent }) =>
+    agent("fix", "Fix what .gtd/FEEDBACK.md reports, then delete it.", {
+      file: ".gtd/FEEDBACK.md",
+    }),
+  )
 }
 ```
 
@@ -217,17 +223,19 @@ workflow.
 Given a flow that plans, then builds, add a human sign-off between the two:
 
 ```ts
-export default workflow(async () => {
-  await agent("plan", "Write the plan to .gtd/PLAN.md.", {
-    file: ".gtd/PLAN.md",
-  })
+export default workflow(async ({ human, scope }) => {
+  await scope({}, ({ agent }) =>
+    agent("plan", "Write the plan to .gtd/PLAN.md.", { file: ".gtd/PLAN.md" }),
+  )
   await human("approve-plan", {
     message:
       "`.gtd/PLAN.md` is ready. Edit it to adjust the plan, or change nothing — then run `gtd land` to start building.",
     label: "Approve the plan",
     acceptClean: true,
   })
-  await agent("build", "Implement .gtd/PLAN.md, then delete it.")
+  await scope({}, ({ agent }) =>
+    agent("build", "Implement .gtd/PLAN.md, then delete it."),
+  )
 })
 ```
 

@@ -32,6 +32,7 @@ export interface BeatStatus {
   readonly initial: boolean
   readonly model: string | undefined
   readonly system: string | undefined
+  readonly skills: readonly string[] | undefined
   readonly log: string
   readonly state: StateName
   readonly actor: Actor
@@ -75,6 +76,7 @@ export const statusOf = (input: {
     initial,
     model: rendered.model,
     system: rendered.system !== undefined && rendered.system !== "" ? rendered.system : undefined,
+    skills: rendered.skills,
     log,
     state: rendered.state,
     actor: rendered.actor,

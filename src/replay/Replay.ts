@@ -1,5 +1,6 @@
 import {
   installContext,
+  rootSteps,
   protocolMismatch,
   type FlowContext,
   type Change,
@@ -165,12 +166,22 @@ export const scopeRunStart = (trace: readonly ReachedStep[], scope: string): num
   return start
 }
 
-/** The innermost `scope()` call enclosing `scope` at `step` — a new call is a new conversation. */
-const scopeCallOf = (step: ReachedStep, scope: string): number | undefined => {
+/** The `scope()` call that owns `scope`'s run at `step` — a new call is a new conversation. */
+export const scopeCallOf = (step: ReachedStep, scope: string): number | undefined => {
   let call: number | undefined
-  for (const entry of step.scopeCalls) if (inScope(scope, entry.prefix)) call = entry.call
+  let depth = -1
+  // An unnamed child shares its parent's prefix; the outermost call of the deepest prefix owns the run.
+  for (const entry of step.scopeCalls)
+    if (inScope(scope, entry.prefix) && entry.prefix.length > depth) {
+      call = entry.call
+      depth = entry.prefix.length
+    }
   return call
 }
+
+/** The innermost `scope()` call of `step`, named or not. */
+export const innermostCallOf = (step: ReachedStep): number | undefined =>
+  step.scopeCalls[step.scopeCalls.length - 1]?.call
 
 class Stop extends Error {}
 
@@ -241,14 +252,6 @@ const budgeted = (
   return { evidence: bounded, truncated }
 }
 
-interface Identity {
-  readonly model: string | undefined
-  readonly system: string | undefined
-}
-
-const samePersona = (a: Identity, b: Identity): boolean =>
-  a.model === b.model && a.system === b.system
-
 interface Position {
   readonly hash: string
   readonly tree: TreeView
@@ -304,6 +307,7 @@ const KNOWN_OPTIONS: Readonly<Record<StepKind, ReadonlySet<string>>> = {
     ...STEERING_OPTIONS,
     "model",
     "system",
+    "skills",
     "allowEmpty",
     "keep",
     "carry",
@@ -468,7 +472,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   // Whether `expectedNext` is an anchor's, which a flow that ends contradicts.
   let anchorPending = false
   const occurrences = new Map<string, number>()
-  const personas = new Map<string, Identity>()
   const scopes: ScopeOptions[] = []
   // Numbers each scope() call in replay order, so two calls in a row are two conversations.
   const scopeCallIds: number[] = []
@@ -497,8 +500,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     const calls: { prefix: string; call: number }[] = []
     const names: string[] = []
     scopes.forEach((s, i) => {
-      if (s.name === undefined) return
-      names.push(s.name)
+      if (s.name !== undefined) names.push(s.name)
       calls.push({ prefix: names.join("."), call: scopeCallIds[i]! })
     })
     return calls
@@ -551,10 +553,11 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     request: Exclude<StepRequest, { kind: "restart" }>,
   ): Exclude<StepRequest, { kind: "restart" }> => {
     if (request.kind === "agent") {
-      const persona: { model?: string; system?: string } = {}
+      const persona: { model?: string; system?: string; skills?: readonly string[] } = {}
       for (const s of scopes) {
         if (s.model !== undefined) persona.model = s.model
         if (s.system !== undefined) persona.system = s.system
+        if (s.skills !== undefined) persona.skills = s.skills
       }
       return { ...request, options: { ...persona, ...request.options } }
     }
@@ -587,24 +590,6 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
     return reached
   }
 
-  const checkIdentity = (step: ReachedStep): string | undefined => {
-    if (step.request.kind !== "agent") return undefined
-    const identity: Identity = {
-      model: step.request.options.model,
-      system: step.request.options.system,
-    }
-    // Keyed like the memory key: a fresh scope() call is a fresh conversation, free to differ.
-    const conversation = `${step.memoryScope}#${scopeRunStart(trace, step.memoryScope)}`
-    const seen = personas.get(conversation)
-    if (seen === undefined) {
-      personas.set(conversation, identity)
-      return undefined
-    }
-    return samePersona(seen, identity)
-      ? undefined
-      : `gtd: "${step.name}" runs with a different model or system prompt than an earlier agent step in its conversation in memory scope "${step.memoryScope || "root"}" — a conversation has one identity`
-  }
-
   const DIVERGED = pinned
     ? "the workflow changed under this process; run `gtd repin` to continue under it from there, or `gtd abandon` to start over"
     : "the workflow changed under this process; run `gtd abandon` to start over"
@@ -633,8 +618,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       unknownOptions(step) ??
       onFailFault(step) ??
       approveConflict(step) ??
-      widgetOptionsFault(step) ??
-      checkIdentity(step)
+      widgetOptionsFault(step)
     return error === undefined ? undefined : { kind: "failed", message: error }
   }
 
@@ -888,7 +872,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   try {
     // A pre-upgrade flow destructuring `{ entry }` reads `undefined` (an
     // ordinary start) instead of crashing.
-    const flowDone = (input.flow as (a: object) => Promise<void>)({}).then(
+    const flowDone = input.flow(rootSteps).then(
       () => {
         if (outcome === undefined && trace.length === 0) {
           outcome = { kind: "failed", message: "gtd: the flow returned without reaching any step" }

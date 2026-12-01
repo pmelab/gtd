@@ -1,14 +1,16 @@
+import type { RootSteps, Steps } from "../flows/index.js"
 import { describe, expect, it } from "vitest"
 import { drive, type DriveArgs } from "../drive/index.js"
-import { agent, human, judge, workflow } from "../flows/index.js"
+import { workflow } from "../flows/index.js"
 import { testRepo } from "./index.js"
 import { driveTwin, type DriveTwin, type DriveTwinOptions } from "./driveTwin.js"
 
-const gate = async (): Promise<void> => {
-  await human("idle", { message: "write .gtd/NEXT.md to start" })
-  await agent("build", "Build it.")
-  await human("review", { message: "read the result", acceptClean: true })
-}
+const gate = async ({ human, scope }: RootSteps): Promise<void> =>
+  scope({}, async ({ agent }: Steps) => {
+    await human("idle", { message: "write .gtd/NEXT.md to start" })
+    await agent("build", "Build it.")
+    await human("review", { message: "read the result", acceptClean: true })
+  })
 
 const setup = (options: DriveTwinOptions = {}) => {
   const repo = testRepo({ workflow: { default: workflow(gate) } })
@@ -100,7 +102,7 @@ describe("driveTwin: gtd drive in memory", () => {
       expect(repo.hashes().at(-1)).not.toBe(commit)
     })
     it("e opens the steering file", async () => {
-      const steered = async (): Promise<void> => {
+      const steered = async ({ human }: RootSteps): Promise<void> => {
         await human("idle", { message: "start" })
         await human("review", { file: "REVIEW.md", message: "read it" })
       }
@@ -223,7 +225,7 @@ describe("driveTwin: gtd drive in memory", () => {
   })
 
   it("asks the judge in-process at a judge gate and acts on the verdict", async () => {
-    const judged = async (): Promise<void> => {
+    const judged = async ({ human, judge }: RootSteps): Promise<void> => {
       await human("idle", { message: "start" })
       const { answers } = await judge("ready", {
         questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],
@@ -242,7 +244,7 @@ describe("driveTwin: gtd drive in memory", () => {
   })
 
   it("waits at the judge gate when the judge fails, even with --proceed at HEAD", async () => {
-    const judged = async (): Promise<void> => {
+    const judged = async ({ human, judge }: RootSteps): Promise<void> => {
       await human("idle", { message: "start" })
       await judge("ready", {
         questions: [{ id: "ready", primitive: "noul", instructions: "Ready?", criteria: "" }],

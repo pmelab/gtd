@@ -27,13 +27,18 @@ TypeScript as is):
 
 ```ts
 // workflow.ts
-import { agent, check, human, read } from "@pmelab/gtd/flows"
+import { check, read, type RootSteps } from "@pmelab/gtd/flows"
 
-export const calculator = async (): Promise<void> => {
-  await agent("plan", "Write PLAN.md.")
-  await agent("build", `Build what PLAN.md says:\n${read("PLAN.md") ?? ""}`)
-  const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
-  if (!green) await agent("repair", "Make the suite pass.")
+export const calculator = async ({
+  human,
+  scope,
+}: RootSteps): Promise<void> => {
+  await scope({}, async ({ agent }) => {
+    await agent("plan", "Write PLAN.md.")
+    await agent("build", `Build what PLAN.md says:\n${read("PLAN.md") ?? ""}`)
+    const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
+    if (!green) await agent("repair", "Make the suite pass.")
+  })
   await human("sign-off")
 }
 
@@ -304,9 +309,10 @@ removes it. A `FlowContext` answers the reads (`read`, `glob`, `changes`,
 ```ts
 import assert from "node:assert/strict"
 import { afterEach, test } from "node:test"
-import { agent, read } from "@pmelab/gtd/flows"
+import { read } from "@pmelab/gtd/flows"
 import {
   installContext,
+  rootSteps,
   type FlowContext,
   type StepRequest,
 } from "@pmelab/gtd/testkit"
@@ -317,12 +323,16 @@ test("the build prompt quotes the plan", async () => {
   const requests: StepRequest[] = []
   installContext({
     read: (path: string) => (path === "PLAN.md" ? "add a button" : undefined),
+    pushScope: () => {},
+    popScope: () => {},
     step: async (request: StepRequest) => {
       requests.push(request)
     },
   } as Partial<FlowContext> as FlowContext)
 
-  await agent("build", `Build: ${read("PLAN.md")}`)
+  await rootSteps.scope({}, ({ agent }) =>
+    agent("build", `Build: ${read("PLAN.md")}`),
+  )
 
   assert.deepEqual(requests, [
     {

@@ -4,23 +4,22 @@ Feature: steps for checks, stalls, beat fields, commit bodies and the environmen
   Background:
     Given a gtd config with:
       """
-      import { agent, check, envSettings, human, scope, settings, workflow } from "@pmelab/gtd/flows"
+      import { check, envSettings, settings, workflow } from "@pmelab/gtd/flows"
 
       const defaults = { title: "untitled" }
       const envDefaults = { greeting: "hi" }
 
-      export const tested = workflow(async () => {
-        await scope({ name: "build", model: "smart" }, async () => {
-          await agent("plan", "Plan.", { model: "smart" })
+      export const tested = workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
+        await scope({ name: "build", model: "smart" }, async ({ agent }) => {
+          await agent("plan", "Plan.")
         })
         const green = await check("test", "npm test", ".gtd/FEEDBACK.md")
         await agent(green ? "ship" : "repair", `Say ${envSettings.greeting} to ${settings.title}.`)
         await human("done")
-      }, { defaults, envDefaults })
+      }), { defaults, envDefaults })
 
       export default tested
       """
-
   Scenario: the resting step's fields are read by name
     When gtd starts workflow "tested"
     And the process is driven

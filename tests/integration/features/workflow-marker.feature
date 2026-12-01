@@ -14,13 +14,11 @@ Feature: workflow() makes an exported function a workflow
   Scenario: a plain exported function is a startable workflow
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export const x = async () => {
+      export const x = async ({ human }) => {
         await human("helping")
       }
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle")
       }
       """
@@ -33,9 +31,7 @@ Feature: workflow() makes an exported function a workflow
   Scenario: an export that is not a function fails the load, naming it
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle")
       }
 
@@ -48,16 +44,16 @@ Feature: workflow() makes an exported function a workflow
   Scenario: workflow() carries the settings a factory build declares
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, settings, workflow } from "@pmelab/gtd/flows"
+      import { settings, workflow } from "@pmelab/gtd/flows"
 
       export const hotfix = workflow(
-        async () => {
+        async ({ human }) => {
           await human("fixing", `ticket ${settings.ticket}`)
         },
         { defaults: { ticket: "none" } },
       )
 
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle")
       }
       """
@@ -71,10 +67,10 @@ Feature: workflow() makes an exported function a workflow
   Scenario: workflow() options are checked like a factory build's
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human, workflow } from "@pmelab/gtd/flows"
+      import { workflow } from "@pmelab/gtd/flows"
 
       export default workflow(
-        async () => {
+        async ({ human }) => {
           await human("idle")
         },
         { defualts: {} },
@@ -87,9 +83,7 @@ Feature: workflow() makes an exported function a workflow
   Scenario: a file-level steering export fails the load: a step's file is enough
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle")
       }
 
@@ -102,9 +96,7 @@ Feature: workflow() makes an exported function a workflow
   Scenario Outline: a file-level <name> export fails the load, naming its replacement
     Given a gtd config file at "gtd.config.ts" with:
       """
-      import { human } from "@pmelab/gtd/flows"
-
-      export default async () => {
+      export default async ({ human }) => {
         await human("idle")
       }
 
