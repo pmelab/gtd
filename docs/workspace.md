@@ -393,13 +393,16 @@ order.
 
 ## Inbox
 
-The Inbox view lists the items of each feed's last good poll that no worktree
-claims, in rank order: the feeds by name, each feed's items in the order its
-poll returned them. It also names each failing feed, and shows the drives in
-use, out of `limits.maxDrives` when it is set. A drive is a worktree where a
-driver runs, or where an item is starting. An item that has not started shows
-why, when there is a reason. There is nothing to press: gtd starts the items by
-itself, and a feed that stops returning an item takes it out of the Inbox.
+The Inbox view is one list across all projects. It lists the items of each
+feed's last good poll that no worktree claims, in rank order. The first
+[`priority`](#workspace) rule that an item matches sets its rank. Items that
+match the same rule keep the order of their source, then the order of their
+feed. Items that match no rule come after all items that match one. It also
+names each failing feed, and shows the drives in use, out of `limits.maxDrives`
+when it is set. A drive is a worktree where a driver runs, or where an item is
+starting. An item that has not started shows why, when there is a reason. There
+is nothing to press: gtd starts the items by itself, and a feed that stops
+returning an item takes it out of the Inbox.
 
 A worktree **claims** an item: gtd writes the claim `<feed>/<key>` on the
 worktree's branch before it runs the start command. An item is claimed while a
