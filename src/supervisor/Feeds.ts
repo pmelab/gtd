@@ -3,51 +3,31 @@ import {
   type ExecResult,
   type Feed,
   type FeedContext,
-  type FeedMode,
+  type FeedItem,
   type FeedSignal,
   type InboxItem,
   type WorktreesAdapter,
 } from "../workspace/index.js"
-import {
-  applyPoll,
-  dismiss,
-  dropGoneFeeds,
-  emptyInbox,
-  idOf,
-  inboxItems,
-  isJob,
-  runPoll,
-  type PollOutcome,
-  type Entry,
-  type Inbox,
-} from "../workspace/internal.js"
-import type { Store } from "./Store.js"
+import { idOf, isJob, runPoll, type PollOutcome } from "../workspace/internal.js"
 
 export interface FeedView {
   readonly feed: string
   readonly project: string
-  readonly mode: FeedMode
   readonly every: string
   /** Why the last poll failed (`feedFailing`); absent once a poll succeeds. */
   readonly failing?: string
 }
 
 export interface FeedRunner {
+  /** The items of each feed's last good poll that no worktree claims, feeds in config order, each in the order it returned. */
   readonly items: () => readonly InboxItem[]
   readonly feeds: () => readonly FeedView[]
-  /** `false` when no such item is proposed. */
-  readonly dismiss: (feed: string, key: string) => boolean
   /** Polls each feed now, then once per its `every`. */
   readonly start: () => void
   readonly stop: () => void
-  /** Polls these feeds from now on, each at once, keeping the inbox. */
+  /** Polls these feeds from now on, each at once, keeping the last good polls of feeds that stay. */
   readonly replace: (feeds: ReadonlyMap<string, Feed>) => void
-  readonly inbox: () => Inbox
-  /** Changes the inbox; what a person decided is saved. */
-  readonly change: (next: (inbox: Inbox) => Inbox) => void
-  /** Why the item's feed holds it (its `canStart`, or the feed is gone); `undefined` when it may start. */
-  readonly canStart: (item: InboxItem) => Promise<string | undefined>
-  /** Every feed has polled once since it was added: a blocker of another feed is in the inbox. */
+  /** Every feed has polled once since it was added: dispatch waits for that at startup. */
   readonly ready: () => boolean
 }
 
@@ -57,14 +37,12 @@ export interface FeedDeps {
   readonly worktrees: WorktreesAdapter
   readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
   readonly fetch: typeof globalThis.fetch
-  readonly now: () => number
   readonly every: (ms: number, task: () => Promise<void>) => () => void
-  readonly store: Store
+  /** The ids (`<feed>/<key>`) of the items a worktree claims or that are starting now. */
+  readonly claimed: () => ReadonlySet<string>
   /** Why a pause holds this job; `undefined` when it may run. */
   readonly holds?: (project: string, feed: string) => string | undefined
   readonly log: (line: string) => void
-  /** Drops the items that ended, before a poll applies, so the poll can file their keys anew. */
-  readonly ended?: (inbox: Inbox) => Inbox
   /** Runs with the signals a poll returned, before the poll ends. */
   readonly signaled?: (
     feed: string,
@@ -79,31 +57,16 @@ export interface FeedDeps {
   readonly afterPoll?: (feed: string) => void
 }
 
-const keptJson = (inbox: Inbox): string =>
-  JSON.stringify([...inbox.entries.values()].filter((entry) => entry.dispatch !== undefined))
-
-/** Polls every feed on its own schedule and keeps the inbox from the results. */
+/** Polls every feed on its own schedule and keeps each one's last good poll in memory. */
 export const feedRunner = (deps: FeedDeps): FeedRunner => {
-  let inbox: Inbox = emptyInbox(deps.store.dismissed(), deps.store.items())
-  let saved = keptJson(inbox)
   let feeds = deps.feeds
   const failing = new Map<string, string>()
+  // A failed poll leaves the last good one.
+  const good = new Map<string, readonly FeedItem[]>()
   // By name and feed: a reload's new feed polls while the old one's poll runs
   // out, and one feed exported under two names polls under each.
   const polling = new Map<string, Feed>()
   const polled = new Set<string>()
-
-  const setInbox = (next: Inbox): void => {
-    const changed =
-      next.dismissed.size !== inbox.dismissed.size ||
-      [...next.dismissed].some((id) => !inbox.dismissed.has(id))
-    inbox = next
-    if (changed) deps.store.saveDismissed(inbox.dismissed)
-    const kept = keptJson(inbox)
-    if (kept !== saved) deps.store.saveItems(JSON.parse(kept) as Entry[])
-    saved = kept
-  }
-  setInbox(dropGoneFeeds(inbox, new Set(feeds.keys())))
 
   // The project's main checkout, where a feed's commands run by default.
   const projectPath = async (project: string): Promise<string> => {
@@ -132,8 +95,7 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       failing.set(name, outcome.failure)
       return
     }
-    const source = { feed: name, project: feed.project, mode: feed.mode }
-    setInbox(applyPoll(deps.ended?.(inbox) ?? inbox, source, outcome.items, deps.now()))
+    good.set(name, outcome.items)
     failing.delete(name)
     await deps.signaled?.(name, feed.project, outcome.signals)
     await deps.polled?.()
@@ -176,47 +138,36 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
   }
 
   return {
-    items: () => inboxItems(inbox),
+    items: () => {
+      const claimed = deps.claimed()
+      return [...feeds].flatMap(([name, feed]) =>
+        (good.get(name) ?? [])
+          .filter((item) => !claimed.has(idOf(name, item.key)))
+          .map((item): InboxItem => ({ ...item, feed: name, project: feed.project })),
+      )
+    },
     feeds: () =>
       [...feeds].map(([name, feed]) => {
         const failure = failing.get(name)
         return {
           feed: name,
           project: feed.project,
-          mode: feed.mode,
           every: feed.every,
           ...(failure !== undefined ? { failing: failure } : {}),
         }
       }),
-    dismiss: (feed, key) => {
-      const next = dismiss(inbox, feed, key)
-      if (next === undefined) return false
-      setInbox(next)
-      return true
-    },
     start,
     stop,
-    inbox: () => inbox,
-    change: (next) => setInbox(next(inbox)),
-    canStart: async (item) => {
-      const feed = feeds.get(item.feed)
-      if (feed === undefined) return `its feed ${item.feed} is not in the config`
-      const filed = inbox.entries.get(idOf(item.feed, item.key))?.item
-      if (feed.canStart === undefined || filed === undefined) return undefined
-      try {
-        if (await feed.canStart(filed, await contextOf(item.feed, feed))) return undefined
-        return "its feed's canStart holds it"
-      } catch (error) {
-        return `its feed's canStart failed: ${error instanceof Error ? error.message : String(error)}`
-      }
-    },
     ready: () => [...feeds.keys()].every((name) => polled.has(name)),
     replace: (next) => {
       const started = cancels !== undefined
       stop()
       feeds = next
-      setInbox(dropGoneFeeds(inbox, new Set(feeds.keys())))
-      for (const name of failing.keys()) if (!feeds.has(name)) failing.delete(name)
+      for (const name of [...good.keys(), ...failing.keys()]) {
+        if (feeds.has(name)) continue
+        good.delete(name)
+        failing.delete(name)
+      }
       if (started) start()
     },
   }

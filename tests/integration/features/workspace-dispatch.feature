@@ -1,16 +1,16 @@
 @inmem
-Feature: Start and Retry dispatch an inbox item
+Feature: gtd starts the workflow of each unclaimed item
 
-  Start on a proposed item, and Retry on a failed one, dispatch it: gtd
-  creates the item's worktree, or uses the free existing worktree of the
-  item's `branch`, starts its services, runs the item's start action in a
-  pane of its own, and starts the driver when the action exits 0. The action
-  and the driver get the item as `GTD_WORKSPACE_ITEM`. An item without a
-  `branch` starts on the branch `<feed>/<key>`. A worktree is free when its
-  process has ended, no driver runs and the tree is clean; otherwise the item
-  waits, and gtd tries again after the next poll. Scenarios run the
-  supervisor in-process with the worktrees, services, actions and terminal
-  twins; the actions twin's argv is the action id.
+  For an unclaimed item gtd makes the item's worktree, or adopts the clean,
+  idle worktree on the item's `branch`; writes the claim `<feed>/<key>` on the
+  branch; starts the worktree's services; and runs `gtd start <workflow>
+  --param name=value` in a pane. When the command exits 0 the driver starts.
+  An item without a `branch` is named once through `nameWorktree`, else it
+  starts on the branch `<feed>/<key>`. A worktree holds the claim: while one
+  exists on the branch, the item does not start again. A failure after the
+  worktree exists leaves an error worktree. A failure before it only keeps
+  the item in the Inbox with the reason. Scenarios run the supervisor
+  in-process with the twins.
 
   Background:
     Given a workspace file "gtd.workspace.ts" with:
@@ -22,100 +22,102 @@ Feature: Start and Retry dispatch an inbox item
       export const board = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
-      """
-    And the actions adapter offers these actions:
-      """
-      [{ "id": "start:feature", "label": "Start a feature", "status": "idle", "fields": [] }]
       """
     And the worktrees adapter reports these worktrees:
       | project | branch |
       | portal  | main   |
       | portal  | login  |
 
-  Scenario: Start creates the item's worktree, runs its start action, then the driver
+  Scenario: an unclaimed item starts its workflow with its params in a new worktree
     Given the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "url": "https://example.com/7", "action": "start:feature", "priority": 1, "data": { "ship": "pr" } }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": { "issue": "7", "mode": "fast" } }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
     Then gtd made these adapter calls:
-      | call             | worktree      |
+      | call             | worktree       |
       | worktrees.create | portal/board/7 |
       | services.up      | portal/board/7 |
     And the worktree "portal/board/7" was created with the description "Add signup"
+    And the worktree "portal/board/7" holds the claim "board/7"
     And gtd opened these action panes:
-      | worktree       | argv              |
-      | portal/board/7 | ["start:feature"] |
-    And the action in "portal/board/7" got GTD_WORKSPACE_ITEM:
-      """
-      { "key": "7", "title": "Add signup", "url": "https://example.com/7", "action": "start:feature", "priority": 1, "blockedBy": [], "data": { "ship": "pr" }, "feed": "board", "project": "portal" }
-      """
+      | worktree       | argv                                                                  |
+      | portal/board/7 | ["gtd","start","feature","--param","issue=7","--param","mode=fast"] |
     And the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | starting |
-    When I remove "portal/board/7" and confirm
-    Then gtd refuses the worktree change with:
-      """
-      gtd keeps portal/board/7: a pane runs a command, an item is starting in it
-      """
+      | feed | key | title | workflow |
     When the action in "portal/board/7" exits 0
     Then gtd opened these driver panes:
-      | worktree       | argv  |
+      | worktree       | argv                       |
       | portal/board/7 | gtd drive --proceed <HEAD> |
-    And the driver in "portal/board/7" got GTD_WORKSPACE_ITEM:
-      """
-      { "key": "7", "title": "Add signup", "url": "https://example.com/7", "action": "start:feature", "priority": 1, "blockedBy": [], "data": { "ship": "pr" }, "feed": "board", "project": "portal" }
-      """
-    And the Inbox lists:
-      | feed | key | title | state |
-    And the audit log reads:
-      | time                     | identity          | endpoint        | project | worktree | action    | outcome  |
-      | 2026-01-01T00:00:00.000Z | owner@example.com | /trpc/startItem | portal  | board/7  | startItem | accepted |
 
-  Scenario: a started item ends when its worktree is removed
+  Scenario: a claimed item does not start
     Given the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    And the worktree "portal/login" is claimed by "board/7"
+    When I start gtd workspace
+    Then gtd made no adapter calls
+    And gtd opened these action panes:
+      | worktree | argv |
+    And the Inbox lists:
+      | feed | key | title | workflow |
+
+  Scenario: after the worktree is removed the item starts again
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
     And the action in "portal/board/7" exits 0
-    And the clock advances "5m"
-    Then the Inbox lists:
-      | feed | key | title | state |
-    When the driver in "portal/board/7" exits 0
+    And the driver in "portal/board/7" exits 0
     And I remove "portal/board/7" and confirm
     And the clock advances "5m"
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | proposed |
-    And the Projects view lists:
-      | project | worktree | status | label |
-      | portal  | main     | idle   | Idle  |
-      | portal  | login    | idle   | Idle  |
+    Then gtd opened these action panes:
+      | worktree       | argv                             |
+      | portal/board/7 | ["gtd","start","feature"]        |
+      | portal/board/7 | ["gtd","start","feature"]        |
 
-  Scenario: an item with a branch starts in that free worktree
+  Scenario: a failed start leaves an error worktree that holds the claim
     Given the command "gh issue list" prints:
       """
-      [{ "key": "pr-12", "title": "Review login", "action": "start:feature", "priority": 0, "branch": "login" }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I start "board/pr-12" in the Inbox
-    Then gtd made these adapter calls:
-      | call        | worktree     |
-      | services.up | portal/login |
+    And the action in "portal/board/7" exits 1
+    And the clock advances "5m"
+    Then the Projects view lists:
+      | project | worktree       | status       | label                       |
+      | portal  | main           | idle         | Idle                        |
+      | portal  | board/7        | error (note) | Idle — gtd start exited 1   |
+      | portal  | login          | idle         | Idle                        |
+    And the worktree "portal/board/7" holds the claim "board/7"
+    And the Inbox lists:
+      | feed | key | title | workflow |
     And gtd opened these action panes:
-      | worktree     | argv              |
-      | portal/login | ["start:feature"] |
+      | worktree       | argv                      |
+      | portal/board/7 | ["gtd","start","feature"] |
+
+  Scenario: an item with a branch starts in the free worktree on that branch
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "pr-12", "title": "Review login", "workflow": "review", "params": { "pr": "12" }, "branch": "login" }]
+      """
+    When I start gtd workspace
+    Then gtd made these adapter calls:
+      | call              | worktree     |
+      | services.up       | portal/login |
+    And the worktree "portal/login" holds the claim "board/pr-12"
+    And gtd opened these action panes:
+      | worktree     | argv                                              |
+      | portal/login | ["gtd","start","review","--param","pr=12"]        |
 
   Scenario: an item whose branch worktree is busy waits until it is free
     Given the command "gh issue list" prints:
       """
-      [{ "key": "pr-12", "title": "Review login", "action": "start:feature", "priority": 0, "branch": "login" }]
+      [{ "key": "pr-12", "title": "Review login", "workflow": "review", "params": {}, "branch": "login" }]
       """
     And gtd next --json in "portal/login" prints:
       """
@@ -124,10 +126,9 @@ Feature: Start and Retry dispatch an inbox item
     And a driver that an earlier supervisor started runs in "portal/login"
     And "portal/login" has uncommitted changes
     When I start gtd workspace
-    And I start "board/pr-12" in the Inbox
     Then the Inbox lists:
-      | feed  | key   | title        | state  | message                                                                                          |
-      | board | pr-12 | Review login | queued | portal/login is not free: its process has not ended, its driver runs, the tree has uncommitted changes |
+      | feed  | key   | title        | message                                                                                                 |
+      | board | pr-12 | Review login | portal/login is not free: its process has not ended, its driver runs, the tree has uncommitted changes |
     And gtd made no adapter calls
     Given gtd next --json in "portal/login" prints:
       """
@@ -136,386 +137,49 @@ Feature: Start and Retry dispatch an inbox item
     And the driver in "portal/login" exits 0
     And "portal/login" has no uncommitted changes
     When the clock advances "5m"
-    Then gtd opened these action panes:
-      | worktree     | argv              |
-      | portal/login | ["start:feature"] |
+    Then the worktree "portal/login" holds the claim "board/pr-12"
     And the Inbox lists:
-      | feed  | key   | title        | state    |
-      | board | pr-12 | Review login | starting |
+      | feed | key | title | workflow |
 
-  Scenario: a failed item stays until Retry, which starts it again in its worktree
-    Given the command "gh issue list" prints:
+  Scenario: an item without a branch is named once through nameWorktree
+    Given a workspace file "gtd.workspace.ts" with:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      let named = 0
+      export const workspace = defineWorkspace({
+        nameWorktree: async (text) => ({ branch: `named-${++named}`, description: text }),
+      })
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
       """
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    And the worktrees adapter adds the worktree "portal/named-1"
+    And "portal/named-1" has a commit that is on no remote
+    And the worktree "portal/named-1" is gone but its branch stays
     When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the action in "portal/board/7" exits 2
     Then the Inbox lists:
-      | feed  | key | title      | state  | message                   |
-      | board | 7   | Add signup | failed | start:feature exited 2 (worktree {root}/portal.wt/board/7) |
-    And gtd opened these driver panes:
-      | worktree | argv |
-    Given the command "gh issue list" prints:
-      """
-      []
-      """
+      | feed  | key | title      | message                                  |
+      | board | 7   | Add signup | a branch named named-1 exists |
     When the clock advances "5m"
-    And I stop gtd workspace
-    And I start gtd workspace
     Then the Inbox lists:
-      | feed  | key | title      | state  |
-      | board | 7   | Add signup | failed |
-    When I retry "board/7" in the Inbox
-    Then gtd opened these action panes:
-      | worktree       | argv              |
-      | portal/board/7 | ["start:feature"] |
-      | portal/board/7 | ["start:feature"] |
-    When the action in "portal/board/7" exits 0
-    Then gtd opened these driver panes:
-      | worktree       | argv  |
-      | portal/board/7 | gtd drive --proceed <HEAD> |
+      | feed  | key | title      | message                                  |
+      | board | 7   | Add signup | a branch named named-1 exists |
 
-  Scenario: Retry reuses the worktree of a failed item, though its start action moved it to another branch
+  Scenario: a failure before the worktree exists only keeps the item in the Inbox
     Given the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {}, "branch": "two words" }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the worktree "portal/board/7" moves to the branch "pr-12"
-    And the action in "portal/pr-12" exits 2
-    And I retry "board/7" in the Inbox
-    Then gtd made these adapter calls:
-      | call             | worktree       |
-      | worktrees.create | portal/board/7 |
-      | services.up      | portal/board/7 |
-      | services.up      | portal/pr-12   |
-    And gtd opened these action panes:
-      | worktree     | argv              |
-      | portal/pr-12 | ["start:feature"] |
-      | portal/pr-12 | ["start:feature"] |
-
-  Scenario: Retry that waits for a limit runs the start action in the moved worktree
-    Given a workspace file "gtd.workspace.ts" with:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({ limits: { wip: 1 } })
-
-      export const board = feed({
-        project: "portal",
-        every: "5m",
-        mode: "propose",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
-      })
-      """
-    And the command "gh issue list" prints:
-      """
-      [
-        { "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 },
-        { "key": "8", "title": "Add footer", "action": "start:feature", "priority": 0 }
-      ]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the worktree "portal/board/7" moves to the branch "pr-12"
-    And the action in "portal/pr-12" exits 2
-    And I start "board/8" in the Inbox
-    And I retry "board/7" in the Inbox
-    And the action in "portal/board/8" exits 2
-    And the clock advances "5m"
-    Then gtd opened these action panes:
-      | worktree       | argv              |
-      | portal/pr-12   | ["start:feature"] |
-      | portal/board/8 | ["start:feature"] |
-      | portal/pr-12   | ["start:feature"] |
-
-  Scenario: a reload that removes the feed turns a waiting Retry back into a failed item that only Dismiss takes
-    Given a workspace file "gtd.workspace.ts" with:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({ limits: { wip: 1 } })
-
-      export const board = feed({
-        project: "portal",
-        every: "5m",
-        mode: "propose",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
-      })
-      """
-    And the command "gh issue list" prints:
-      """
-      [
-        { "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 },
-        { "key": "8", "title": "Add footer", "action": "start:feature", "priority": 0 }
-      ]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the action in "portal/board/7" exits 2
-    And I start "board/8" in the Inbox
-    And I retry "board/7" in the Inbox
-    And the workspace file "gtd.workspace.ts" changes to:
-      """
-      export const workspace = {}
-      """
     Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | failed   |
-      | board | 8   | Add footer | starting |
-    When I retry "board/7" in the Inbox, which answers 404
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | failed   |
-      | board | 8   | Add footer | starting |
-    When I dismiss "board/7" in the Inbox
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 8   | Add footer | starting |
-
-  Scenario: Retry creates a new worktree when the adapter has no unpushed
-    Given the worktrees adapter has no unpushed
-    And the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the worktree "portal/board/7" moves to the branch "pr-12"
-    And the action in "portal/pr-12" exits 2
-    And I retry "board/7" in the Inbox
-    Then gtd made these adapter calls:
-      | call             | worktree       |
-      | worktrees.create | portal/board/7 |
-      | services.up      | portal/board/7 |
-      | worktrees.create | portal/board/7 |
-      | services.up      | portal/board/7 |
-
-  Scenario: Retry after a restart reuses the worktree the failed dispatch used
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the worktree "portal/board/7" moves to the branch "pr-12"
-    And the action in "portal/pr-12" exits 2
-    And I stop gtd workspace
-    And I start gtd workspace
-    And I retry "board/7" in the Inbox
-    Then gtd made these adapter calls:
-      | call             | worktree       |
-      | worktrees.create | portal/board/7 |
-      | services.up      | portal/board/7 |
-      | services.up      | portal/pr-12   |
-
-  Scenario: Retry creates a worktree on the leftover branch
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the action in "portal/board/7" exits 2
-    And the worktree "portal/board/7" is gone but its branch stays
-    And I retry "board/7" in the Inbox
-    Then gtd made these adapter calls:
-      | call             | worktree       |
-      | worktrees.create | portal/board/7 |
-      | services.up      | portal/board/7 |
-      | worktrees.switch | portal/board/7 |
-      | services.up      | portal/board/7 |
-
-  Scenario Outline: Retry refuses a leftover worktree that holds work
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the action in "portal/board/7" exits 2
-    And <work>
-    And I retry "board/7" in the Inbox
-    Then the Inbox lists:
-      | feed  | key | title      | state  | message   |
-      | board | 7   | Add signup | failed | <message> |
-    And gtd opened these action panes:
-      | worktree       | argv              |
-      | portal/board/7 | ["start:feature"] |
-
-    Examples:
-      | work                                                   | message                                                                                               |
-      | the tree of "portal/board/7" has uncommitted changes   | Retry refused, {root}/portal.wt/board/7 is not free: the tree has uncommitted changes |
-      | "portal/board/7" has a commit that is on no remote     | Retry refused, {root}/portal.wt/board/7 is not free: it has commits outside the remotes |
-
-  Scenario: Retry refuses a leftover branch that holds commits
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the action in "portal/board/7" exits 2
-    And "portal/board/7" has a commit that is on no remote
-    And the worktree "portal/board/7" is gone but its branch stays
-    And I retry "board/7" in the Inbox
-    Then the Inbox lists:
-      | feed  | key | title      | state  | message                                                               |
-      | board | 7   | Add signup | failed | Retry refused, branch board/7 is not free: it has commits outside the remotes |
-
-  Scenario: a restarted supervisor follows the start action the last one left running
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And I stop gtd workspace
-    And I start gtd workspace
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | starting |
-    When I remove "portal/board/7" and confirm
-    Then gtd refuses the worktree change with:
-      """
-      gtd keeps portal/board/7: a pane runs a command, an item is starting in it
-      """
-    When the action in "portal/board/7" exits 0
-    Then gtd opened these driver panes:
-      | worktree       | argv  |
-      | portal/board/7 | gtd drive --proceed <HEAD> |
-    And the driver in "portal/board/7" got GTD_WORKSPACE_ITEM:
-      """
-      { "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0, "blockedBy": [], "data": null, "feed": "board", "project": "portal" }
-      """
-    And the Inbox lists:
-      | feed | key | title | state |
-
-  Scenario: an item whose start action is gone after a restart fails
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And I stop gtd workspace
-    And the action pane of "portal/board/7" is gone
-    And I start gtd workspace
-    Then the Inbox lists:
-      | feed  | key | title      | state  | message                            |
-      | board | 7   | Add signup | failed | gtd stopped while the item started (worktree {root}/portal.wt/board/7) |
-
-  Scenario: a start action gtd cannot run fails the item
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:bugfix", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    Then the Inbox lists:
-      | feed  | key | title      | state  | message                                        |
-      | board | 7   | Add signup | failed | start:bugfix is not offered while the worktree is idle (worktree {root}/portal.wt/board/7) |
-
-  Scenario: a reload that removes the feed keeps its starting and failed items
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }, { "key": "8", "title": "Fix footer", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/8" in the Inbox
-    And the action in "portal/board/8" exits 2
-    And I start "board/7" in the Inbox
-    And the workspace file "gtd.workspace.ts" changes to:
-      """
-      export const workspace = {}
-      """
-    Then the Inbox lists:
-      | feed  | key | title      | state    | message                                                    |
-      | board | 7   | Add signup | starting |                                                            |
-      | board | 8   | Fix footer | failed   | start:feature exited 2 (worktree {root}/portal.wt/board/8) |
-
-  Scenario: a restart drops the waiting items and dismissals of a feed the file no longer exports
-    Given a workspace file "gtd.workspace.ts" with:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({})
-
-      export const board = feed({
-        project: "portal",
-        every: "5m",
-        mode: "propose",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
-        canStart: async (item, ctx) => (await ctx.exec(["ready"])).status === 0,
-      })
-      """
-    And the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }, { "key": "8", "title": "Fix footer", "action": "start:feature", "priority": 0 }]
-      """
-    And the command "ready" exits 1
-    When I start gtd workspace
-    And I dismiss "board/7" in the Inbox
-    And I start "board/8" in the Inbox
-    Then the Inbox lists:
-      | feed  | key | title      | state  |
-      | board | 8   | Fix footer | queued |
-    When I stop gtd workspace
-    And the workspace file "gtd.workspace.ts" changes to:
-      """
-      export const workspace = {}
-      """
-    And I start gtd workspace
-    Then the Inbox lists:
-      | feed | key | title | state |
-    When I stop gtd workspace
-    And the workspace file "gtd.workspace.ts" changes to:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({})
-
-      export const board = feed({
-        project: "portal",
-        every: "5m",
-        mode: "propose",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
-        canStart: async (item, ctx) => (await ctx.exec(["ready"])).status === 0,
-      })
-      """
-    And I start gtd workspace
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | proposed |
-      | board | 8   | Fix footer | proposed |
-
-  Scenario: a failed item can be dismissed
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "action": "start:bugfix", "priority": 0 }]
-      """
-    When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And I dismiss "board/7" in the Inbox
-    Then the Inbox lists:
-      | feed | key | title | state |
-
-  Scenario: Start answers once its item is dispatched, while the other waiting items still dispatch
-    Given the command "gh issue list" prints:
-      """
-      [
-        { "key": "7", "title": "Add signup", "action": "start:feature", "priority": 1 },
-        { "key": "8", "title": "Fix login", "action": "start:feature", "priority": 0, "branch": "login" }
-      ]
-      """
-    And a driver that an earlier supervisor started runs in "portal/login"
-    When I start gtd workspace
-    And I start "board/8" in the Inbox
-    And gtd next in "portal/login" holds its answer
-    And I start "board/7" in the Inbox
-    Then gtd opened these action panes:
-      | worktree       | argv              |
-      | portal/board/7 | ["start:feature"] |
-    When gtd next in "portal/login" gives its answer
+      | feed  | key | title      | message                                           |
+      | board | 7   | Add signup | a branch name has no spaces or control characters |
+    And gtd made no adapter calls

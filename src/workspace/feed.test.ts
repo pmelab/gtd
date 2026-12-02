@@ -7,18 +7,17 @@ describe("feed", () => {
       feed({
         project: "",
         every: "0s",
-        mode: "auto",
         poll: async () => [],
         filter: true,
       } as never),
     ).toThrow(
-      'feed.filter: is not a known key; feed.project: must be a non-empty string; feed.every: must be a positive duration like "30s", "5m" or "1h"; feed.mode: must be "propose" or "queue"',
+      'feed.filter: is not a known key; feed.project: must be a non-empty string; feed.every: must be a positive duration like "30s", "5m" or "1h"',
     )
   })
 
-  it("requires project, every, mode and poll", () => {
+  it("requires project, every and poll", () => {
     expect(() => feed({} as never)).toThrow(
-      "feed.project: is required; feed.every: is required; feed.mode: is required; feed.poll: is required",
+      "feed.project: is required; feed.every: is required; feed.poll: is required",
     )
   })
 })

@@ -49,14 +49,7 @@ const withFixture =
     }
   }
 
-const ALL: readonly DeviceKind[] = [
-  "needsYou",
-  "error",
-  "proposed",
-  "feedFailing",
-  "configError",
-  "mainStale",
-]
+const ALL: readonly DeviceKind[] = ["needsYou", "error", "feedFailing", "configError", "mainStale"]
 
 const device = (
   endpoint: string,
@@ -131,9 +124,9 @@ export const notificationsContract = (harness: NotificationsHarness): readonly C
     run: withFixture(harness, async (fixture) => {
       const endpoint = "https://push.example/a"
       await fixture.adapter.subscribe(device(endpoint, ["error"]))
-      await fixture.adapter.subscribe(device(endpoint, ["needsYou", "proposed"]))
+      await fixture.adapter.subscribe(device(endpoint, ["needsYou", "feedFailing"]))
       const known = await fixture.adapter.device(endpoint)
-      if (JSON.stringify(known?.kinds) !== JSON.stringify(["needsYou", "proposed"])) {
+      if (JSON.stringify(known?.kinds) !== JSON.stringify(["needsYou", "feedFailing"])) {
         fail(`device() answered ${JSON.stringify(known)}, expected the new kinds`)
       }
       await fixture.adapter.publish(notification({}))

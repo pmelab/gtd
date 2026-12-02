@@ -11,7 +11,7 @@ export interface AuditEntry {
   readonly endpoint: string
   readonly project?: string
   readonly worktree?: string
-  /** The action id: `proceed`, `retry`, `dismiss`, … */
+  /** The action id: `proceed`, `retry`, … */
   readonly action: string
   readonly outcome: string
 }

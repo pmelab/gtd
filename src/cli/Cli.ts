@@ -630,7 +630,7 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
     arity: { name: "project", second: "feed", bare: true },
     group: "Inspect",
     summary: "Pause dispatch",
-    details: `Pause dispatch in the workspace, in the project <project>, or for its feed <feed>, as the dashboard's Inbox does: no item in that scope starts until \`gtd workspace resume\` with the same words. An item a pause holds waits, queued. Drivers that run go on; with --wait the command returns once no driver runs in that scope, for example before a deploy. The pause stays when the supervisor restarts.
+    details: `Pause dispatch in the workspace, in the project <project>, or for its feed <feed>, as the dashboard's Inbox does: no item in that scope starts until \`gtd workspace resume\` with the same words. An item a pause holds stays in the Inbox. Drivers that run go on; with --wait the command returns once no driver runs in that scope, for example before a deploy. The pause stays when the supervisor restarts.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. An unknown project or feed exits 1; so does a supervisor that is not running.`,
   },

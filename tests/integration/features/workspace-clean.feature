@@ -8,7 +8,7 @@ Feature: auto-clean removes integrated worktrees
   integrated (`true`, never unknown) and that nothing protects: a dirty tree,
   a process that has not ended, a running driver, a busy pane, a starting
   item, an error note or the main checkout. A removal stops the services,
-  closes the idle panes, removes the worktree, ends its item, writes the
+  closes the idle panes, removes the worktree, which releases its item, writes the
   audit log and delivers a `cleaned` change to the reactions. A project with
   `clean: false` is left alone. Scenarios run the supervisor in-process with
   the twins.
@@ -147,20 +147,14 @@ Feature: auto-clean removes integrated worktrees
       export const board = feed({
         project: "portal",
         every: "1h",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
-    And the actions adapter offers these actions:
-      """
-      [{ "id": "start:feature", "label": "Start a feature", "status": "idle", "fields": [] }]
-      """
     And the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
     And the worktrees adapter reports "portal/board/7" as integrated: true
     And the clock advances "30m"
     Then gtd made these adapter calls:
@@ -169,10 +163,9 @@ Feature: auto-clean removes integrated worktrees
       | services.up       | portal/board/7 |
       | worktrees.refresh | portal         |
     And the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | starting |
+      | feed | key | title |
 
-  Scenario: a cleaned worktree ends its item
+  Scenario: a cleaned worktree no longer claims its item, so the item starts again
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
@@ -182,20 +175,14 @@ Feature: auto-clean removes integrated worktrees
       export const board = feed({
         project: "portal",
         every: "1h",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
-    And the actions adapter offers these actions:
-      """
-      [{ "id": "start:feature", "label": "Start a feature", "status": "idle", "fields": [] }]
-      """
     And the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
     And the action in "portal/board/7" exits 0
     And the driver in "portal/board/7" exits 0
     And the worktrees adapter reports "portal/board/7" as integrated: true
@@ -205,9 +192,10 @@ Feature: auto-clean removes integrated worktrees
       | portal  | main     | idle   | Idle  |
       | portal  | login    | idle   | Idle  |
     When the clock advances "30m"
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | proposed |
+    Then gtd opened these action panes:
+      | worktree       | argv                      |
+      | portal/board/7 | ["gtd","start","feature"] |
+      | portal/board/7 | ["gtd","start","feature"] |
 
   Scenario: a project with clean: false is left alone
     Given a workspace file "gtd.workspace.ts" with:

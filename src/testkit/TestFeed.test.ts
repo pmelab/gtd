@@ -5,7 +5,6 @@ import { testFeed } from "./TestFeed.js"
 const issues = feed({
   project: "portal",
   every: "5m",
-  mode: "queue",
   poll: async (ctx) => {
     const out = await ctx.exec(["gh", "issue", "list"])
     ctx.log(`found ${out.stdout.trim()}`)
@@ -16,90 +15,36 @@ const issues = feed({
       .map((n) => ({
         key: n,
         title: `Issue ${n}`,
-        action: "start:feature",
-        priority: Number(n),
-        ...(n === "3" ? { blockedBy: ["1"] } : {}),
+        workflow: "feature",
+        params: { issue: n },
       }))
   },
-  canStart: async (item, ctx) => (await ctx.exec(["ready", item.key])).status === 0,
 })
 
 describe("testFeed", () => {
-  it("shows the inbox a poll leaves, with what gtd adds to each item", async () => {
-    const run = testFeed(issues, {
-      exec: () => ({ status: 0, stdout: "1,3\n", stderr: "" }),
-      clock: () => new Date("2026-03-01T10:00:00Z"),
-    })
+  it("shows the items a poll returns, in the order the feed ranks them", async () => {
+    const run = testFeed(issues, { exec: () => ({ status: 0, stdout: "3,1\n", stderr: "" }) })
 
     const { items, failure, logs } = await run.poll()
 
     expect(failure).toBeUndefined()
-    expect(logs).toEqual(["found 1,3"])
+    expect(logs).toEqual(["found 3,1"])
     expect(items).toEqual([
-      {
-        feed: "feed",
-        project: "portal",
-        key: "3",
-        title: "Issue 3",
-        action: "start:feature",
-        priority: 3,
-        blockedBy: ["1"],
-        data: null,
-        state: "blocked",
-        firstSeen: "2026-03-01T10:00:00.000Z",
-      },
-      {
-        feed: "feed",
-        project: "portal",
-        key: "1",
-        title: "Issue 1",
-        action: "start:feature",
-        priority: 1,
-        blockedBy: [],
-        data: null,
-        state: "queued",
-        firstSeen: "2026-03-01T10:00:00.000Z",
-      },
+      { key: "3", title: "Issue 3", workflow: "feature", params: { issue: "3" } },
+      { key: "1", title: "Issue 1", workflow: "feature", params: { issue: "1" } },
     ])
   })
 
-  it("drops a waiting item the next poll no longer returns and keeps when a key was first seen", async () => {
+  it("replaces the items with those of the next good poll", async () => {
     let stdout = "1,2"
-    let now = new Date("2026-03-01T10:00:00Z")
-    const run = testFeed(issues, {
-      exec: () => ({ status: 0, stdout, stderr: "" }),
-      clock: () => now,
-    })
+    const run = testFeed(issues, { exec: () => ({ status: 0, stdout, stderr: "" }) })
     await run.poll()
     stdout = "2,4"
-    now = new Date("2026-03-01T10:05:00Z")
 
-    const { items } = await run.poll()
-
-    expect(items.map((i) => [i.key, i.firstSeen])).toEqual([
-      ["4", "2026-03-01T10:05:00.000Z"],
-      ["2", "2026-03-01T10:00:00.000Z"],
-    ])
+    expect((await run.poll()).items.map((i) => i.key)).toEqual(["2", "4"])
   })
 
-  it("keeps a dismissed item hidden while the feed returns it", async () => {
-    const proposals = feed({ ...issues, mode: "propose" })
-    const run = testFeed(proposals, { exec: () => ({ status: 0, stdout: "1,2", stderr: "" }) })
-    await run.poll()
-
-    run.dismiss("1")
-
-    expect((await run.poll()).items.map((i) => i.key)).toEqual(["2"])
-  })
-
-  it("dismisses only proposed items", async () => {
-    const run = testFeed(issues, { exec: () => ({ status: 0, stdout: "1", stderr: "" }) })
-    await run.poll()
-
-    expect(() => run.dismiss("1")).toThrow("testFeed: no proposed item 1")
-  })
-
-  it("reports a throwing poll as the feed failing and leaves the inbox as it was", async () => {
+  it("reports a throwing poll as the feed failing and keeps the last good poll", async () => {
     let fail = false
     const run = testFeed(issues, {
       exec: () => {
@@ -120,8 +65,7 @@ describe("testFeed", () => {
     const broken = feed({
       project: "portal",
       every: "1m",
-      mode: "propose",
-      poll: () => [{ key: "1", title: "", action: "start:x", priority: 0 }],
+      poll: () => [{ key: "1", title: "", workflow: "x", params: {} }],
     })
 
     expect((await testFeed(broken).poll()).failure).toBe(
@@ -129,14 +73,16 @@ describe("testFeed", () => {
     )
   })
 
-  it("runs canStart with the same ctx", async () => {
-    const run = testFeed(issues, {
-      exec: (argv) => ({ status: argv[1] === "1" ? 0 : 1, stdout: "", stderr: "" }),
+  it("reports params that are not strings as the feed failing", async () => {
+    const broken = feed({
+      project: "portal",
+      every: "1m",
+      poll: () => [{ key: "1", title: "One", workflow: "x", params: { n: 1 } } as never],
     })
-    const item = { key: "1", title: "Issue 1", action: "start:feature", priority: 1 }
 
-    expect(await run.canStart(item)).toBe(true)
-    expect(await run.canStart({ ...item, key: "2" })).toBe(false)
+    expect((await testFeed(broken).poll()).failure).toBe(
+      "item 0: params: must be an object of strings",
+    )
   })
 
   it("fails a poll that runs a command the test did not script", async () => {
@@ -145,15 +91,14 @@ describe("testFeed", () => {
     )
   })
 
-  it("returns the signals of a poll beside its items, and files none of them in the inbox", async () => {
+  it("returns the signals of a poll beside its items", async () => {
     const run = testFeed(
       feed({
         project: "portal",
         every: "5m",
-        mode: "queue",
         poll: () => [
           { kind: "review", branch: "feat", fingerprint: "r1", data: { pr: 7 } },
-          { key: "1", title: "One", action: "start:feature", priority: 1 },
+          { key: "1", title: "One", workflow: "feature", params: {} },
         ],
       }),
     )
@@ -170,7 +115,6 @@ describe("testFeed", () => {
       feed({
         project: "portal",
         every: "5m",
-        mode: "queue",
         poll: () => [{ kind: "review", branch: "feat" } as never],
       }),
     )

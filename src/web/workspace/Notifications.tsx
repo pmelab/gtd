@@ -10,7 +10,6 @@ import { workspaceTrpc } from "./api.js"
 const KINDS = [
   ["needsYou", "Needs you"],
   ["error", "Error"],
-  ["proposed", "Proposed"],
   ["feedFailing", "Feed failing"],
   ["configError", "Config error"],
   ["mainStale", "Main checkout stale"],

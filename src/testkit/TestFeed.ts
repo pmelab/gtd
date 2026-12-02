@@ -1,12 +1,5 @@
-import type {
-  ExecResult,
-  Feed,
-  FeedContext,
-  FeedItem,
-  FeedSignal,
-  InboxItem,
-} from "../workspace/index.js"
-import { applyPoll, dismiss, emptyInbox, inboxItems, runPoll } from "../workspace/internal.js"
+import type { ExecResult, Feed, FeedContext, FeedItem, FeedSignal } from "../workspace/index.js"
+import { runPoll } from "../workspace/internal.js"
 
 export interface TestFeedOptions {
   /** Answers `ctx.exec`; without it, any exec fails the poll. */
@@ -25,33 +18,27 @@ export interface TestFeedOptions {
 }
 
 export interface FeedPollResult {
-  /** The inbox after this poll, in start order. */
-  readonly items: readonly InboxItem[]
+  /** The items of the last good poll, in the order the feed returned them. */
+  readonly items: readonly FeedItem[]
   /** The signals this poll returned, as the supervisor would deliver them. */
   readonly signals: readonly FeedSignal[]
-  /** Why the poll failed; the inbox then stays as it was. */
+  /** Why the poll failed; `items` then stay those of the last good poll. */
   readonly failure?: string
   /** What the poll passed to `ctx.log`. */
   readonly logs: readonly string[]
 }
 
 export interface TestFeed {
-  /** Polls once and applies the result to the inbox, as the supervisor does. */
+  /** Polls once and keeps the result as the supervisor does: a failed poll keeps the last good one. */
   readonly poll: () => Promise<FeedPollResult>
-  /** Dismisses a proposed item, as the dashboard does. */
-  readonly dismiss: (key: string) => void
-  /** The feed's `canStart`; `true` when it has none. */
-  readonly canStart: (item: FeedItem) => Promise<boolean>
 }
 
 const urlOf = (input: string | URL | Request): string =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url
 
-/** Runs a feed against scripted `exec`, `fetch` and clock, and an inbox of its own. */
+/** Runs a feed against scripted `exec`, `fetch` and clock, and a last good poll of its own. */
 export const testFeed = (feed: Feed, options: TestFeedOptions = {}): TestFeed => {
-  const name = options.name ?? "feed"
-  const clock = options.clock ?? (() => new Date(0))
-  let inbox = emptyInbox()
+  let good: readonly FeedItem[] = []
   let logs: string[] = []
   const ctx: FeedContext = {
     exec: async (argv, execOptions) => {
@@ -71,17 +58,9 @@ export const testFeed = (feed: Feed, options: TestFeedOptions = {}): TestFeed =>
     poll: async () => {
       logs = []
       const outcome = await runPoll(feed, ctx)
-      if ("failure" in outcome)
-        return { items: inboxItems(inbox), signals: [], failure: outcome.failure, logs }
-      const source = { feed: name, project: feed.project, mode: feed.mode }
-      inbox = applyPoll(inbox, source, outcome.items, clock().getTime())
-      return { items: inboxItems(inbox), signals: outcome.signals, logs }
+      if ("failure" in outcome) return { items: good, signals: [], failure: outcome.failure, logs }
+      good = outcome.items
+      return { items: good, signals: outcome.signals, logs }
     },
-    dismiss: (key) => {
-      const next = dismiss(inbox, name, key)
-      if (next === undefined) throw new Error(`testFeed: no proposed item ${key}`)
-      inbox = next
-    },
-    canStart: async (item) => (feed.canStart === undefined ? true : feed.canStart(item, ctx)),
   }
 }

@@ -147,39 +147,28 @@ export const fullWorkspace: readonly ProjectView[] = [
   { id: "empty", name: "empty", worktrees: [] },
 ]
 
-const feedItem = (
-  project: string,
-  key: string,
-  state: InboxItem["state"],
-  over: Partial<InboxItem> = {},
-): InboxItem => ({
+const feedItem = (project: string, key: string, over: Partial<InboxItem> = {}): InboxItem => ({
   feed: `${project}Feed`,
   project,
   key,
-  title: `${state} item ${key}`,
-  action: "start:work",
-  priority: 0,
-  blockedBy: [],
-  data: null,
-  state,
-  firstSeen: "2026-01-01T00:00:00.000Z",
+  title: `item ${key}`,
+  workflow: "work",
+  params: {},
   ...over,
 })
 
 export const fullInbox = {
   items: [
-    feedItem("shop", "1", "proposed"),
-    feedItem("shop", "2", "queued", { message: "2 of 2 drives in use (limits.maxDrives)" }),
-    feedItem("blog", "3", "blocked", { blockedBy: ["blog#1"] }),
-    feedItem("blog", "4", "starting"),
-    feedItem("docs", "5", "started"),
-    feedItem("docs", "6", "failed", { message: "start:work exited 1" }),
+    feedItem("shop", "1", { message: "2 of 2 drives in use (limits.maxDrives)" }),
+    feedItem("shop", "2", { tags: ["bug"] }),
+    feedItem("blog", "3"),
+    feedItem("docs", "4", { message: "docs/main is not free: its driver runs" }),
   ],
   drives: { inUse: 2, max: 2 },
   paused: [],
   feeds: [
-    { feed: "shopFeed", project: "shop", mode: "propose", every: "5m" },
-    { feed: "blogFeed", project: "blog", mode: "propose", every: "5m" },
-    { feed: "docsFeed", project: "docs", mode: "propose", every: "5m" },
+    { feed: "shopFeed", project: "shop", every: "5m" },
+    { feed: "blogFeed", project: "blog", every: "5m" },
+    { feed: "docsFeed", project: "docs", every: "5m" },
   ],
 }

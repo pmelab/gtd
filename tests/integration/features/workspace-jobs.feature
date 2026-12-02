@@ -50,8 +50,8 @@ Feature: jobs run scheduled work that starts nothing
       """
     When I start gtd workspace
     Then the Inbox reports these feeds:
-      | feed    | project | mode    | failing            |
-      | deploys | portal  | propose | deploy: unreachable |
+      | feed    | project | failing             |
+      | deploys | portal  | deploy: unreachable |
 
   Scenario: a pause of the project holds the job until resume
     Given a workspace file "gtd.workspace.ts" with:

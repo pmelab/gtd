@@ -55,7 +55,7 @@ The dashboard has three views:
   into one line each, under "N working".
 - **Projects**: every worktree, grouped by project, with its status, its label
   and the reason of a refused press. The worktree detail shows its services.
-- **Inbox**: the items that wait (see [Inbox](#inbox)).
+- **Inbox**: the items no worktree claims yet (see [Inbox](#inbox)).
 
 Banners above each view show problems with the workspace itself.
 
@@ -125,9 +125,8 @@ The supervisor reloads the file each time you save it. A reload with a bad file
 keeps the last good config, and a banner above the projects shows the findings
 until a reload succeeds. A reload changes `limits`, `projects`, `notify`,
 `clean`, the feeds and the reactions, and polls each feed at once. A poll that
-was running drops its result. The waiting items of a feed the file no longer
-exports stay queued and do not start. `adapters`, `pollEvery` and `ui` change
-only when the supervisor starts again.
+was running drops its result. A feed the file no longer exports offers no item.
+`adapters`, `pollEvery` and `ui` change only when the supervisor starts again.
 
 ### `workspace`
 
@@ -147,8 +146,8 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `notify` (as below, for this project) and `clean: false` (no auto-clean in
   this project). An id that no project has shows a banner.
 - **`notify`**: switches each notification kind on (`true`, the default) or off
-  (`false`): `needsYou`, `error`, `proposed`, `feedFailing`, `configError`,
-  `mainStale`. See [Notifications](#notifications).
+  (`false`): `needsYou`, `error`, `feedFailing`, `configError`, `mainStale`. See
+  [Notifications](#notifications).
 - **`clean`**: `{ every: "<duration>" }` turns on [auto-clean](#auto-clean),
   with a pass each `every`. Without it, nothing is cleaned.
 - **`ui`**: `port`, `host`, `cert`, `key` (paths to an existing certificate and
@@ -166,7 +165,6 @@ import { feed } from "@pmelab/gtd/workspace"
 export const boardReady = feed({
   project: "portal",
   every: "5m",
-  mode: "propose",
   poll: async (ctx) => {
     const out = await ctx.exec([
       "gh",
@@ -182,8 +180,8 @@ export const boardReady = feed({
         key: String(i.number),
         title: i.title,
         url: i.url,
-        action: "start:feature",
-        priority: 0,
+        workflow: "feature",
+        params: { issue: String(i.number) },
       }),
     )
   },
@@ -193,14 +191,9 @@ export const boardReady = feed({
 - **`project`**: the project id.
 - **`every`** (duration): how often `poll` runs. The first poll runs when the
   supervisor starts.
-- **`mode`**: `"propose"` (a person starts or dismisses each item) or `"queue"`
-  (items start without a person).
-- **`poll(ctx)`**: returns every item that matches now. gtd adds new keys,
-  updates known ones, and removes waiting items that the poll no longer returns.
-  It may also return [signals](#signals).
-- **`canStart(item, ctx)`** (optional): return `false` to hold an item at
-  dispatch. gtd runs it each time it tries to dispatch the item. An item it
-  holds, or holds by a throw, waits with the reason.
+- **`poll(ctx)`**: returns every item that matches now, most important first.
+  Leave out work that is blocked: gtd knows no blockers. It may also return
+  [signals](#signals).
 
 `ctx` has `exec(argv, { cwd })`, `fetch`, `log(message)` and `waiting`. `exec`
 runs argv without a shell, in the project's main checkout unless `cwd` is given,
@@ -209,24 +202,31 @@ writes to the supervisor's output.
 
 An item has these fields:
 
-- **`key`**: unique for the feed;
+- **`key`**: unique for the feed. The identity of an item is `<feed>/<key>`;
 - **`title`**;
 - **`url`** (optional);
-- **`action`**: the start action that begins the work, for example
-  `start:feature`;
-- **`priority`**: a number; a higher number starts first;
-- **`blockedBy`** (optional): keys of the blockers that hold the item. A key
-  blocks the item for as long as the feed lists it, whether or not the blocker
-  is in the inbox or has started. The feed drops a blocker when it is done; list
-  only open blockers;
-- **`branch`** (optional): start the work in the existing worktree of this
-  branch;
-- **`data`** (optional): any JSON. gtd passes it on and never reads it.
+- **`workflow`**: the workflow that `gtd start` begins, for example `feature`;
+- **`params`**: flat strings, passed as `--param name=value` to
+  `gtd start <workflow>`. Use `{}` for none;
+- **`branch`** (optional): the branch the work happens on. gtd adopts the
+  existing worktree on it when that worktree is clean and idle;
+- **`tags`** (optional): a list of strings, shown with the item.
 
 gtd adds `feed` and `project` to each item. A poll that throws, or that returns
 something other than a list of such items with unique keys and no other fields,
-fails the feed (`feedFailing`): its items stay as they were, and the other feeds
-keep polling.
+fails the feed (`feedFailing`): gtd keeps the items of its last good poll, and
+the other feeds keep polling.
+
+gtd keeps no item on disk. It keeps each feed's last good poll in memory, and a
+restart polls again. When it starts, dispatch waits until every feed has polled
+once.
+
+**Migrate a feed.** Remove `mode`, `canStart`, and each item's `action`,
+`priority`, `blockedBy` and `data`. Return the items in the order they should
+start, and leave out the items that a blocker holds. Give each item a `workflow`
+(the name that `gtd start` takes, where `action: "start:x"` named a start
+action) and `params` (what the start action read from `data` or from
+`GTD_WORKSPACE_ITEM`).
 
 ### Signals
 
@@ -298,10 +298,9 @@ const run = testFeed(boardReady, {
 const { items, failure, logs } = await run.poll()
 ```
 
-`poll()` returns the inbox after the poll, as the supervisor keeps it: each item
-with `feed`, `project`, `state` and `firstSeen`, in start order. `failure` is
-set when the feed fails. `dismiss(key)` dismisses a proposed item, and
-`canStart(item)` runs the feed's `canStart`.
+`poll()` returns the items of the last good poll, in the order the feed returned
+them. `failure` is set when the feed fails, and `items` then stay those of the
+last good poll.
 
 ### Reactions
 
@@ -388,75 +387,53 @@ order.
 
 ## Inbox
 
-The Inbox view lists the items that feeds filed and that have not started, in
-start order: priority, then the order the poll returned them, then the time gtd
-first saw them. It also names each failing feed, and shows the drives in use,
-out of `limits.maxDrives` when it is set. A drive is a worktree where a driver
-runs, or where an item is starting.
+The Inbox view lists the items of each feed's last good poll that no worktree
+claims, in rank order: the feeds by name, each feed's items in the order its
+poll returned them. It also names each failing feed, and shows the drives in
+use, out of `limits.maxDrives` when it is set. A drive is a worktree where a
+driver runs, or where an item is starting. An item that has not started shows
+why, when there is a reason. There is nothing to press: gtd starts the items by
+itself, and a feed that stops returning an item takes it out of the Inbox.
 
-| State    | When                                                                                    |
-| -------- | --------------------------------------------------------------------------------------- |
-| proposed | A `propose` feed filed it; it waits for a person.                                       |
-| queued   | A `queue` feed filed it, or a person started it, and it waits to start.                 |
-| blocked  | It is queued, and its `blockedBy` is not empty.                                         |
-| starting | gtd dispatches it: its worktree, services and start action are on their way.            |
-| failed   | Its dispatch failed. It stays, with the reason, until a person retries or dismisses it. |
+A worktree **claims** an item: gtd writes the claim `<feed>/<key>` on the
+worktree's branch before it runs the start command. An item is claimed while a
+worktree exists on a branch with its claim. When the worktree is removed, the
+claim is gone with it, and the item, if its feed still returns it, starts again.
+A worktrees adapter that writes no claims cannot start items: they wait in the
+Inbox.
 
-gtd dispatches each queued item by itself: the items of a `queue` feed, and the
-items a person started. **Start** starts a proposed item; **Retry** starts a
-failed one again. gtd tries the queued items in start order after each poll of a
-feed, and after each Start or Retry. It does not dispatch until every feed has
-polled once since the supervisor started, so that a blocker of another feed is
-in the inbox. An item waits, queued, with the reason, when:
+gtd dispatches the unclaimed items in rank order after each poll of a feed. It
+does not dispatch until every feed has polled once since the supervisor started.
+An item waits in the Inbox, with the reason, when:
 
-- its `blockedBy` is not empty (it shows as blocked). It starts after the first
-  poll that returns an empty `blockedBy`,
-- `limits.maxDrives` drives are in use in the workspace (a signal start waits
-  the same way; a press never does),
+- `limits.maxDrives` drives are in use in the workspace,
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
 - dispatch is paused for it (see below),
-- its feed's `canStart` returns `false` or throws.
+- the worktree on its `branch` is not free,
+- the dispatch failed before a worktree existed. The next dispatch tries again.
 
 To dispatch an item, gtd:
 
-1. picks the worktree: the item's `branch`, else the branch `<feed>/<key>`, with
-   each run of characters other than letters, digits, `.`, `_` and `-` in the
-   key written as one `-`. When a worktree is on that branch, gtd uses it only
-   when it is free: its process has ended, no driver runs in it, its tree is
-   clean and no other item is starting in it. Otherwise the item waits, queued,
-   with the reason. When no worktree is on the branch, gtd creates one.
-   **Retry** looks first for the worktree the failed dispatch used, on whatever
-   branch it is on now, because a start action can move it. When that worktree
-   is free and has no commits outside the remotes, gtd runs the start action
-   there and creates nothing. When it is not free, or the item's branch has
-   commits outside the remotes, Retry changes nothing: the item stays failed,
-   and its message gives the reason and the worktree (or the branch). When the
-   worktree is gone but the branch exists with no such commits, Retry creates a
-   worktree on that branch. A worktrees adapter without `switch` and `unpushed`
-   keeps the first behaviour: Retry looks only at the item's branch.
-2. starts the worktree's services,
-3. runs the item's start action in a pane of its own, with `GTD_WORKSPACE_ITEM`:
-   the item as JSON (`key`, `title`, `url`, `action`, `priority`, `blockedBy`,
-   `branch`, `data`, `feed`, `project`),
-4. when the action exits 0, starts `gtd drive --proceed <commit>` with the same
-   `GTD_WORKSPACE_ITEM`, in a pane, for the commit the action left at HEAD.
+1. makes the worktree, or adopts one. The branch is the item's `branch`. An item
+   without a `branch` is named once by the workspace's `nameWorktree` hook, with
+   the item's title; with no hook, its branch is `<feed>/<key>`, with each run
+   of characters other than letters, digits, `.`, `_` and `-` in the key written
+   as one `-`. When a worktree is on that branch, gtd adopts it only when it is
+   free: it holds no claim, its process has ended, no driver runs in it, its
+   tree is clean and no item is starting in it. Otherwise the item waits. When
+   no worktree is on the branch, gtd creates one,
+2. writes the claim on the branch,
+3. starts the worktree's services,
+4. runs `gtd start <workflow> --param name=value …` in a pane of its own, with
+   the item's `params`,
+5. when the command exits 0, starts `gtd drive --proceed <commit>` in a pane,
+   for the commit the command left at HEAD.
 
-The item is then started and leaves the Inbox. A feed that still returns its key
-does not file it again until its worktree is removed. A step that fails makes
-the item failed; a failed item stays when its feed stops returning it. An item
-that was starting when the supervisor stopped is still starting when it starts
-again, while the pane of its start action is there; otherwise it is failed.
-
-**Dismiss** hides a proposed or failed item until its feed stops returning it. A
-later poll that returns the key again files it anew.
-
-When gtd.workspace.ts no longer exports a feed, at startup and at each reload
-that succeeds, the proposed, queued and blocked items of that feed leave the
-Inbox without a poll, also those a person started, and its dismissals are
-forgotten. Starting items finish, and failed items stay, but only Dismiss takes
-them: Retry needs the feed. A feed you add back files its items anew as
-proposed. A renamed feed counts as removed.
+A failure after step 1 leaves the worktree in error, with the reason as an error
+note, and the worktree keeps the claim: the item does not start again. Remove
+the worktree to start the item again. A failure before the worktree exists only
+shows in the Inbox, and gtd tries again at the next dispatch.
 
 ### Pause
 
@@ -473,18 +450,18 @@ gtd workspace resume portal          # take the pause of portal off
 gtd workspace paused                 # list every pause
 ```
 
-An item that a pause holds waits, queued, with the reason. Feeds go on polling,
-and drivers that run go on. `resume` takes off the pause of exactly that scope
-and starts the items that can start now; a pause of a wider scope still holds
-them. With `--wait`, `pause` returns once no driver runs in that scope and no
-item is starting in it; for a feed, that is the worktrees of its items. A ship
-script can then deploy, and resume after. The pauses stay when the supervisor
-restarts. The query `inbox` gives them as `paused: [{ project?, feed? }]`.
-`gtd workspace paused` lists every pause, one line each: `workspace`,
-`<project>` or `<project> <feed>`; nothing paused prints nothing. `--json`
-prints a bare array of `{ project?, feed? }`, `{}` for the workspace. An unknown
-project or feed, or a supervisor that is not running, exits 1 (also for
-`paused`).
+An item that a pause holds stays in the Inbox, with the reason. Feeds go on
+polling, and drivers that run go on. `resume` takes off the pause of exactly
+that scope and starts the items that can start now; a pause of a wider scope
+still holds them. With `--wait`, `pause` returns once no driver runs in that
+scope and no item is starting in it; for a feed, that is the worktrees of its
+items. A ship script can then deploy, and resume after. The pauses stay when the
+supervisor restarts. The query `inbox` gives them as
+`paused: [{ project?, feed? }]`. `gtd workspace paused` lists every pause, one
+line each: `workspace`, `<project>` or `<project> <feed>`; nothing paused prints
+nothing. `--json` prints a bare array of `{ project?, feed? }`, `{}` for the
+workspace. An unknown project or feed, or a supervisor that is not running,
+exits 1 (also for `paused`).
 
 ## Worktree status
 
@@ -663,7 +640,6 @@ The supervisor sends a notification through the notifications adapter when:
 | ------------- | --------------------------------------------------- | --------------------- | -------- |
 | `needsYou`    | a worktree needs you                                | the worktree's detail | high     |
 | `error`       | a worktree is in error                              | the worktree's detail | high     |
-| `proposed`    | a feed proposes an item                             | the dashboard         | default  |
 | `feedFailing` | a feed's poll fails                                 | the dashboard         | low      |
 | `configError` | `gtd.workspace.ts` does not reload                  | the dashboard         | default  |
 | `mainStale`   | auto-clean cannot refresh a main checkout           | the dashboard         | default  |
@@ -711,9 +687,9 @@ Each notification has a key, and no key is sent twice, also after a restart:
   `error:<project>/<worktree>:<commit>`, where `<commit>` is the worktree's HEAD
   commit. When the driver reports the status (what it waits for, an error, a
   crash), its label follows the commit.
-- `proposed:<feed>/<key>`, `feedFailing:<feed>`, `configError:<findings>` and
-  `mainStale:<project>`. A feed that recovers, a config that reloads, or a main
-  checkout that refreshes, can notify again the next time it fails.
+- `feedFailing:<feed>`, `configError:<findings>` and `mainStale:<project>`. A
+  feed that recovers, a config that reloads, or a main checkout that refreshes,
+  can notify again the next time it fails.
 
 A kind that is off sends nothing, and turning it on later sends nothing for what
 happened while it was off. A notification that cannot be published is printed
@@ -769,12 +745,13 @@ has it.
 - **`projects()`**: every project, as `{ id, path }`. Project settings are keyed
   by the id.
 - **`list(project)`**: the project's worktrees, as
-  `{ path, branch, head, main, integrated, dirty, description }`. `description`
-  is the branch's description, and absent when it has none. `integrated` is
-  `true` when the branch has commits of its own and all of them are on the
-  default branch (squash merges count), and `undefined` when the adapter cannot
-  tell. `dirty` is `true` when the tree has uncommitted changes (untracked files
-  count), and `undefined` or absent when the adapter cannot tell.
+  `{ path, branch, head, main, integrated, dirty, description, claim }`.
+  `description` is the branch's description, and absent when it has none.
+  `integrated` is `true` when the branch has commits of its own and all of them
+  are on the default branch (squash merges count), and `undefined` when the
+  adapter cannot tell. `dirty` is `true` when the tree has uncommitted changes
+  (untracked files count), and `undefined` or absent when the adapter cannot
+  tell.
 - **`create(project, branch, base, { description })`** (optional): a new
   worktree on the new branch `branch`, made from `base` (default: the default
   branch). Returns the worktree's path. `description` is the branch's
@@ -782,11 +759,16 @@ has it.
   refused.
 - **`switch(project, branch, { description })`** (optional): a new worktree on
   the existing branch. Returns its path. `description` is written as the
-  branch's description only when the branch has none. Retry uses it on a
-  leftover branch.
+  branch's description only when the branch has none. Dispatch uses it on a
+  leftover branch that holds no work of its own.
 - **`unpushed(project, branch)`** (optional): whether the branch has commits on
-  no remote; `undefined` for no such branch. Retry uses it to refuse a leftover
-  that holds work.
+  no remote; `undefined` for no such branch. Dispatch uses it to tell a leftover
+  branch that holds work.
+- **`claim(project, branch, claim)`** (optional): writes the claim
+  `<feed>/<key>` on the branch. It stays with the branch. `list` reports it as
+  `claim` on the worktree. Without it, gtd starts no item.
+- **`claims(project)`** (optional): the claims of the project's worktrees. A
+  branch with a claim and no worktree claims nothing.
 - **`remove(project, worktree, { force })`** (optional): removes the worktree at
   the path `worktree` and deletes its branch, and returns when the removal is
   complete. Without `force` it fails on a dirty tree and keeps a branch that is
@@ -861,8 +843,9 @@ default, and URLs stay as pitchfork reports them.
 - **`list(worktree)`**: the worktree's actions, as
   `{ id, label, status, fields }`. `status` is the worktree status the action is
   offered in: `idle`, `needsYou`, `error`, or `any`. An action for `idle` is a
-  start action. Each field is `{ name, type, required, choices, help }`, and
-  `type` is `flag`, `select` (one of `choices`) or `text`.
+  start action of the dashboard. Each field is
+  `{ name, type, required, choices, help }`, and `type` is `flag`, `select` (one
+  of `choices`) or `text`.
 - **`argv(worktree, id, values)`**: the action's command line. `values` has a
   value for each field that was filled in: `true` for a flag that is on, a
   string otherwise. Each value must reach the action unchanged. The adapter may
@@ -899,10 +882,10 @@ Every operation is required.
 - **`device(endpoint)`**: `{ kinds }`, or `undefined` when the adapter does not
   know the endpoint.
 - **`publish({ key, kind, title, body, url, priority })`**: delivers one
-  notification. `kind` is `needsYou`, `error`, `proposed`, `feedFailing`,
-  `configError`, `mainStale`, `note` or `reaction`. `url` is where a tap leads,
-  or `undefined`. `priority` is `high`, `default` or `low`. The supervisor sends
-  each key once; the adapter may ignore `key`. Fails with an adapter error.
+  notification. `kind` is `needsYou`, `error`, `feedFailing`, `configError`,
+  `mainStale`, `note` or `reaction`. `url` is where a tap leads, or `undefined`.
+  `priority` is `high`, `default` or `low`. The supervisor sends each key once;
+  the adapter may ignore `key`. Fails with an adapter error.
 
 The supervisor serves the routes for the public key, subscribe, unsubscribe and
 device behind the tailnet check, and adds one `audit.log` line for each
@@ -941,15 +924,14 @@ its directory 0700. These file permissions are the authentication.
 The supervisor keeps its state in a directory of its own for each workspace,
 below `~/.local/state/gtd/workspace/` (`$XDG_STATE_HOME/gtd/workspace/` when
 that is set). The directory's name is a hash of the workspace root. Nothing goes
-into your repositories. Deleting that state loses the dismissals, the notes, the
-pauses, the sent notification keys (the next start is a silent baseline), the
-VAPID keys, the subscribed devices and what gtd knows of started and failed
-items; the next polls file every waiting item again.
+into your repositories. Deleting that state loses the notes, the pauses, the
+sent notification keys (the next start is a silent baseline), the VAPID keys and
+the subscribed devices. gtd keeps no item there: the claims are on the
+worktrees' branches, and the next polls offer every item again.
 
-These state changes add one JSON line: Proceed, Retry, Dismiss, New worktree,
-Remove, Start and Retry of an item, Note, Pause and Resume, and each auto-clean
-removal. A run of an action adds none. The lines go to `audit.log` in that
-directory, with `time`, `identity` (the tailnet login, `-` when unknown),
-`endpoint`, `project`, `worktree`, `action` and `outcome`. It never holds the
-values of fields. When the log reaches 1 MiB, it moves to `audit.log.1`,
-replacing the older one.
+These state changes add one JSON line: Proceed, Retry, New worktree, Remove,
+Note, Pause and Resume, and each auto-clean removal. A run of an action adds
+none. The lines go to `audit.log` in that directory, with `time`, `identity`
+(the tailnet login, `-` when unknown), `endpoint`, `project`, `worktree`,
+`action` and `outcome`. It never holds the values of fields. When the log
+reaches 1 MiB, it moves to `audit.log.1`, replacing the older one.

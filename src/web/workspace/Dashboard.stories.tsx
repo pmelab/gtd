@@ -14,25 +14,18 @@ const inbox = {
       project: "portal",
       key: "1",
       title: "Add login",
-      action: "start:work",
-      priority: 0,
-      blockedBy: [],
-      data: null,
-      state: "proposed",
-      firstSeen: "2026-01-01T00:00:00.000Z",
+      workflow: "feature",
+      params: { issue: "1" },
+      tags: ["auth"],
     },
     {
       feed: "boardReady",
       project: "portal",
       key: "2",
       title: "Fix logout",
-      action: "start:work",
-      priority: 0,
-      blockedBy: [],
-      data: null,
-      state: "failed",
-      message: "start:work exited 1",
-      firstSeen: "2026-01-01T00:00:00.000Z",
+      workflow: "bugfix",
+      params: {},
+      message: "gtd start exited 1",
     },
     {
       feed: "reviews",
@@ -40,23 +33,18 @@ const inbox = {
       key: "pr-7",
       title: "Review #7",
       url: "https://github.com/acme/api/pull/7",
-      action: "start:review",
-      priority: 0,
-      blockedBy: [],
-      data: null,
-      state: "queued",
-      firstSeen: "2026-01-01T00:00:00.000Z",
+      workflow: "review",
+      params: { pr: "7" },
       message: "2 of 2 drives in use (limits.maxDrives)",
     },
   ],
   drives: { inUse: 2, max: 2 },
   paused: [{ project: "api" }],
   feeds: [
-    { feed: "boardReady", project: "portal", mode: "propose", every: "5m" },
+    { feed: "boardReady", project: "portal", every: "5m" },
     {
       feed: "reviews",
       project: "api",
-      mode: "propose",
       every: "5m",
       failing: "gh: not logged in",
     },
@@ -86,15 +74,6 @@ const meta: Meta<typeof Dashboard> = {
             },
           ],
           inbox: () => inbox,
-          dismiss: (input) => {
-            pressed.push(["dismiss", input])
-          },
-          startItem: (input) => {
-            pressed.push(["startItem", input])
-          },
-          retryItem: (input) => {
-            pressed.push(["retryItem", input])
-          },
           pause: (input) => {
             pressed.push(["pause", input])
           },
@@ -130,7 +109,7 @@ export const OpensOnNow: Story = {
       "true",
     )
     await expect(canvas.getAllByTestId("now-card")).toHaveLength(2)
-    await expect(await canvas.findByRole("button", { name: "Inbox (2)" })).toBeInTheDocument()
+    await expect(await canvas.findByRole("button", { name: "Inbox" })).toBeInTheDocument()
     await expect(canvas.getByTestId("banner")).toHaveTextContent("Workspace settings not reloaded")
     await expect(canvas.getByTestId("banner-detail").textContent).toBe(
       "gtd.workspace.ts not reloaded: workspace.x: unknown key",
@@ -339,59 +318,21 @@ export const ViewsHaveAddresses: Story = {
   },
 }
 
-/** The Inbox lists what waits and reports failing feeds; Start, Retry and Dismiss reach the supervisor. */
-export const InboxPressesAnItem: Story = {
+/** The Inbox lists what no worktree claims, each with its workflow, and reports failing feeds. */
+export const InboxListsUnclaimedItems: Story = {
   play: async ({ canvasElement }) => {
-    pressed.length = 0
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole("button", { name: /^Inbox/ }))
-    const [proposed, failed] = await itemsTitled(canvas, "Add login", "Fix logout")
-    await expect(within(proposed!).getByTestId("inbox-state").textContent).toBe("proposed")
-    await expect(proposed!.closest("section")).toHaveAccessibleName("portal")
-    await expect(within(failed!).getByTestId("inbox-reason").textContent).toBe("Start failed")
-    await expect(within(failed!).getByTestId("inbox-message").textContent).toBe(
-      "start:work exited 1",
+    const [first, second] = await itemsTitled(canvas, "Add login", "Fix logout")
+    await expect(within(first!).getByTestId("inbox-workflow").textContent).toBe("feature")
+    await expect(first!.closest("section")).toHaveAccessibleName("portal")
+    await expect(within(second!).getByTestId("inbox-message").textContent).toBe(
+      "gtd start exited 1",
     )
+    await expect(within(first!).queryByRole("button")).not.toBeInTheDocument()
     const feedFailing = canvas.getByTestId("feed-failing")
     await expect(feedFailing.textContent).toBe("gh: not logged in")
     await expect(feedFailing.parentElement).toHaveTextContent("Feed check failed")
-    await userEvent.click(within(proposed!).getByRole("button", { name: "Start" }))
-    await userEvent.click(within(failed!).getByRole("button", { name: "Retry" }))
-    await userEvent.click(within(failed!).getByRole("button", { name: "Dismiss" }))
-    await waitFor(() =>
-      expect(pressed).toEqual([
-        ["startItem", { feed: "boardReady", key: "1" }],
-        ["retryItem", { feed: "boardReady", key: "2" }],
-        ["dismiss", { feed: "boardReady", key: "2" }],
-      ]),
-    )
-  },
-}
-
-/** A failed item of a feed that left the config offers Dismiss, not Retry. */
-export const InboxOffersNoRetryOfARemovedFeed: Story = {
-  decorators: [
-    (Story) => (
-      <WorkspaceTrpcTestProvider
-        resolvers={{
-          projects: () => workspace,
-          banners: () => [],
-          inbox: () => ({
-            ...inbox,
-            feeds: inbox.feeds.filter((f) => f.feed !== "boardReady"),
-          }),
-        }}
-      >
-        <Story />
-      </WorkspaceTrpcTestProvider>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole("button", { name: /^Inbox/ }))
-    const [failed] = await itemsTitled(canvas, "Fix logout")
-    await expect(within(failed!).getByRole("button", { name: "Dismiss" })).toBeInTheDocument()
-    await expect(within(failed!).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
   },
 }
 
@@ -474,8 +415,8 @@ export const InboxThatCannotBeRead: Story = {
   },
 }
 
-/** A Start or Pause the supervisor turns down shows why beside the control that sent it. */
-export const InboxShowsFailedPresses: Story = {
+/** A Pause the supervisor turns down shows why beside the control that sent it. */
+export const InboxShowsFailedPause: Story = {
   decorators: [
     (Story) => (
       <WorkspaceTrpcTestProvider
@@ -483,9 +424,6 @@ export const InboxShowsFailedPresses: Story = {
           projects: () => workspace,
           banners: () => [],
           inbox: () => inbox,
-          startItem: () => {
-            throw new Error("no proposed item boardReady/1")
-          },
           pause: () => {
             throw new Error("no feed boardReady in portal")
           },
@@ -498,12 +436,6 @@ export const InboxShowsFailedPresses: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole("button", { name: /^Inbox/ }))
-    const [proposed, failed] = await itemsTitled(canvas, "Add login", "Fix logout")
-    await userEvent.click(within(proposed!).getByRole("button", { name: "Start" }))
-    await expect((await within(proposed!).findByTestId("press-error")).textContent).toBe(
-      "no proposed item boardReady/1",
-    )
-    await expect(within(failed!).queryByTestId("press-error")).not.toBeInTheDocument()
     const scopes = canvas.getAllByTestId("pause-scope")
     await userEvent.click(within(scopes[4]!).getByRole("button", { name: "Pause" }))
     await expect((await canvas.findByTestId("pause-error")).textContent).toBe(
@@ -537,7 +469,7 @@ export const InboxPausesDispatch: Story = {
   },
 }
 
-export const InboxListsEveryItemState: Story = {
+export const InboxGroupsItemsByProject: Story = {
   decorators: [
     (Story) => (
       <WorkspaceTrpcTestProvider
@@ -555,15 +487,7 @@ export const InboxListsEveryItemState: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole("button", { name: /^Inbox/ }))
     const items = await canvas.findAllByTestId("inbox-item")
-    await expect(items).toHaveLength(6)
-    await expect(items.map((i) => within(i).getByTestId("inbox-state").textContent)).toEqual([
-      "blocked",
-      "starting",
-      "started",
-      "failed",
-      "proposed",
-      "queued",
-    ])
+    await expect(items).toHaveLength(4)
     for (const project of ["shop", "blog", "docs"]) {
       await expect(canvas.getByRole("region", { name: project })).toBeInTheDocument()
     }

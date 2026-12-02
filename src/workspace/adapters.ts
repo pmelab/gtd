@@ -268,7 +268,6 @@ export type NotificationPriority = "high" | "default" | "low"
 export type NotificationKind =
   | "needsYou"
   | "error"
-  | "proposed"
   | "feedFailing"
   | "configError"
   | "mainStale"

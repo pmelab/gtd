@@ -164,16 +164,6 @@ const refusals = async <A>(body: () => Promise<A>): Promise<A> => {
   }
 }
 
-const itemRef = (input: unknown): { feed: string; key: string } => {
-  const { feed, key } = (input ?? {}) as Record<string, unknown>
-  if (typeof feed !== "string" || typeof key !== "string")
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "expected { feed, key }",
-    })
-  return { feed, key }
-}
-
 const pressInput = (input: unknown): { worktree: string; commit: string } => {
   const { worktree, commit } = (input ?? {}) as Record<string, unknown>
   if (typeof worktree !== "string" || typeof commit !== "string")
@@ -719,34 +709,11 @@ export const workspaceRouter = t.router({
       ),
     ),
   inbox: t.procedure.query(({ ctx }) => ({
-    items: ctx.feeds.items(),
+    items: ctx.dispatch.items(),
     feeds: ctx.feeds.feeds(),
     drives: ctx.dispatch.drives(),
     paused: ctx.pauses.list(),
   })),
-  dismiss: t.procedure.input(itemRef).mutation(({ ctx, input }) => {
-    if (!ctx.feeds.dismiss(input.feed, input.key))
-      throw new TRPCError({
-        code: "NOT_FOUND",
-        message: `no proposed or failed item ${input.feed}/${input.key}`,
-      })
-  }),
-  /** Start: dispatches a proposed item; the `inbox` query shows how far it got. */
-  startItem: t.procedure.input(itemRef).mutation(async ({ ctx, input }) => {
-    if (!(await ctx.dispatch.press("start", input.feed, input.key, ctx.caller)))
-      throw new TRPCError({
-        code: "NOT_FOUND",
-        message: `no proposed item ${input.feed}/${input.key}`,
-      })
-  }),
-  /** Retry: dispatches a failed item again. */
-  retryItem: t.procedure.input(itemRef).mutation(async ({ ctx, input }) => {
-    if (!(await ctx.dispatch.press("retry", input.feed, input.key, ctx.caller)))
-      throw new TRPCError({
-        code: "NOT_FOUND",
-        message: `no failed item ${input.feed}/${input.key} of a feed in the config`,
-      })
-  }),
   /** Pauses dispatch in the workspace (`{}`), a project, or a feed of a project. */
   pause: t.procedure.input(pauseInput).mutation(({ ctx, input }) => setPause(ctx, input, true)),
   /** Takes off the pause of exactly that scope, and starts what can start now. */

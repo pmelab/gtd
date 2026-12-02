@@ -204,28 +204,21 @@ Feature: the dashboard creates and removes worktrees
       export const board = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
-    And the actions adapter offers these actions:
-      """
-      [{ "id": "start:feature", "label": "Start a feature", "status": "idle", "fields": [] }]
-      """
     And the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And the action in "portal/board/7" exits 0
-    And "portal/board/7" holds the claim "board/7"
-    And the driver in "portal/board/7" exits 0
+    And the action in "portal/board/7" exits 1
     And I restart "portal/board/7" and confirm
     And the clock advances "5m"
-    Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 7   | Add signup | proposed |
+    Then gtd opened these action panes:
+      | worktree       | argv                      |
+      | portal/board/7 | ["gtd","start","feature"] |
+      | portal/board/7 | ["gtd","start","feature"] |
 
   Scenario: Restart keeps a worktree where an item is starting
     Given a workspace file "gtd.workspace.ts" with:
@@ -237,21 +230,14 @@ Feature: the dashboard creates and removes worktrees
       export const board = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
-    And the actions adapter offers these actions:
-      """
-      [{ "id": "start:feature", "label": "Start a feature", "status": "idle", "fields": [] }]
-      """
     And the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I start "board/7" in the Inbox
-    And "portal/board/7" holds the claim "board/7"
     And I restart "portal/board/7" and confirm
     Then gtd refuses the worktree change with:
       """

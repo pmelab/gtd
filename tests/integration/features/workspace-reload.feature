@@ -10,6 +10,7 @@ Feature: gtd workspace reloads gtd.workspace.ts
     Given the worktrees adapter reports these worktrees:
       | project | branch |
       | portal  | main   |
+    And the worktrees adapter writes no claims
 
   Scenario: a bad reload keeps the last good config under a banner, and a good one clears it
     Given a workspace file "gtd.workspace.ts" with:
@@ -72,21 +73,20 @@ Feature: gtd workspace reloads gtd.workspace.ts
       export const issues = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => {
           const out = await ctx.exec(["gh", "issue", "list"])
           return JSON.parse(out.stdout).map((i: { number: number; title: string }) => ({
             key: String(i.number),
             title: i.title,
-            action: "start:feature",
-            priority: 0,
+            workflow: "feature",
+            params: {},
           }))
         },
       })
       """
     Then the Inbox lists:
-      | feed   | key | title     | state    |
-      | issues | 1   | Add login | proposed |
+      | feed   | key | title     |
+      | issues | 1   | Add login |
 
   Scenario: a poll that a reload overtakes files nothing, and the new feed polls at once
     Given a workspace file "gtd.workspace.ts" with:
@@ -98,17 +98,16 @@ Feature: gtd workspace reloads gtd.workspace.ts
       export const board = feed({
         project: "portal",
         every: "5m",
-        mode: "queue",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
     And the command "gh issue list" prints:
       """
-      [{ "key": "7", "title": "Add signup", "action": "start:feature", "priority": 0 }]
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     And the command "gh issue list --label ready" prints:
       """
-      [{ "key": "8", "title": "Add search", "action": "start:feature", "priority": 0 }]
+      [{ "key": "8", "title": "Add search", "workflow": "feature", "params": {} }]
       """
     And the command "gh issue list" holds its answer
     When I start gtd workspace
@@ -121,15 +120,14 @@ Feature: gtd workspace reloads gtd.workspace.ts
       export const board = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) =>
           JSON.parse((await ctx.exec(["gh", "issue", "list", "--label", "ready"])).stdout),
       })
       """
     And the command "gh issue list" gives its answer
     Then the Inbox lists:
-      | feed  | key | title      | state    |
-      | board | 8   | Add search | proposed |
+      | feed  | key | title      |
+      | board | 8   | Add search |
 
   Scenario: a project setting that names no project shows a banner
     Given a workspace file "gtd.workspace.ts" with:
@@ -147,7 +145,7 @@ Feature: gtd workspace reloads gtd.workspace.ts
       | project | worktree | status | label |
       | portal  | main     | idle   | Idle  |
 
-  Scenario: a reload that removes a feed drops its waiting items and its dismissals
+  Scenario: a reload that removes a feed drops its items
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { feed } from "@pmelab/gtd/workspace"
@@ -155,22 +153,20 @@ Feature: gtd workspace reloads gtd.workspace.ts
       export const issues = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
     And the command "gh issue list" prints:
       """
-      [{ "key": "1", "title": "Add login", "action": "start:feature", "priority": 0 }, { "key": "2", "title": "Fix footer", "action": "start:feature", "priority": 0 }]
+      [{ "key": "1", "title": "Add login", "workflow": "feature", "params": {} }, { "key": "2", "title": "Fix footer", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    And I dismiss "issues/1" in the Inbox
     And the workspace file "gtd.workspace.ts" changes to:
       """
       export const workspace = {}
       """
     Then the Inbox lists:
-      | feed | key | title | state |
+      | feed | key | title |
     When the workspace file "gtd.workspace.ts" changes to:
       """
       import { feed } from "@pmelab/gtd/workspace"
@@ -178,68 +174,10 @@ Feature: gtd workspace reloads gtd.workspace.ts
       export const issues = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
       })
       """
     Then the Inbox lists:
-      | feed   | key | title      | state    |
-      | issues | 1   | Add login  | proposed |
-      | issues | 2   | Fix footer | proposed |
-
-  Scenario: a reload that removes the feed of a blocker keeps the item that it blocked blocked
-    Given the actions adapter offers these actions:
-      """
-      [{ "id": "start:feature", "label": "Start a feature", "status": "idle", "fields": [] }]
-      """
-    And a workspace file "gtd.workspace.ts" with:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({})
-
-      export const deploys = feed({
-        project: "portal",
-        every: "5m",
-        mode: "queue",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
-      })
-
-      export const board = feed({
-        project: "portal",
-        every: "5m",
-        mode: "propose",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
-      })
-      """
-    And the command "gh pr list" prints:
-      """
-      [{ "key": "d1", "title": "Deploy", "action": "start:feature", "priority": 0, "blockedBy": ["board/7"] }]
-      """
-    And the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Fix login", "action": "start:feature", "priority": 0 }]
-      """
-    When I start gtd workspace
-    Then the Inbox lists:
-      | feed    | key | title     | state    |
-      | board   | 7   | Fix login | proposed |
-      | deploys | d1  | Deploy    | blocked  |
-    When the workspace file "gtd.workspace.ts" changes to:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({})
-
-      export const deploys = feed({
-        project: "portal",
-        every: "5m",
-        mode: "queue",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
-      })
-      """
-    Then the Inbox lists:
-      | feed    | key | title  | state   |
-      | deploys | d1  | Deploy | blocked |
-    And gtd opened these action panes:
-      | worktree | argv |
+      | feed   | key | title      |
+      | issues | 1   | Add login  |
+      | issues | 2   | Fix footer |

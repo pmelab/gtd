@@ -7,6 +7,7 @@ import {
   statSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -100,6 +101,18 @@ class ManualClock {
     while (this.running.size > 0) await Promise.allSettled(this.running)
   }
 
+  /** Runs the tasks that fall due within `ms`, and does not wait for them. */
+  fire(ms: number): void {
+    const end = this.now + ms
+    for (const entry of this.tasks) {
+      if (entry.due > end) continue
+      this.now = entry.due
+      entry.due += entry.ms
+      this.run(entry.task)
+    }
+    this.now = end
+  }
+
   async advance(ms: number): Promise<void> {
     const end = this.now + ms
     for (;;) {
@@ -140,6 +153,8 @@ export class WorkspaceBench {
   watching = true
   /** Whether the default worktrees adapter offers `unpushed`. */
   unpushedOffered = true
+  /** Whether the default worktrees adapter offers `claim`. */
+  claimOffered = true
   readonly services = inMemoryServices()
   readonly notifications = inMemoryNotifications()
   /** The changing calls the supervisor made to the worktrees, services and terminal adapters, in order. */
@@ -423,9 +438,10 @@ export class WorkspaceBench {
     const host = Layer.succeed(SupervisorHost, {
       next: (path) => this.runNext(path),
       defaultWorktrees: () => {
-        const { watch, unpushed, ...adapter } = this.loggedWorktrees()
+        const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees()
         return {
           ...adapter,
+          ...(this.claimOffered ? { claim: claim! } : {}),
           ...(this.watching ? { watch: watch! } : {}),
           ...(this.unpushedOffered ? { unpushed: unpushed! } : {}),
         }
@@ -625,6 +641,11 @@ export class WorkspaceBench {
     })
   }
 
+  /** Moves the feeds' clock on by `ms`, and does not wait for the polls it starts. */
+  fire(ms: number): void {
+    this.feedClock.fire(ms)
+  }
+
   /** Moves both supervisor clocks on by `ms`. */
   async advance(ms: number): Promise<void> {
     await this.feedClock.advance(ms)
@@ -711,6 +732,16 @@ export class WorkspaceBench {
       result: { data: readonly { kind: string; message: string }[] }
     }
     return body.result.data
+  }
+
+  /** The top-level keys of the supervisor's `state.json`. */
+  stateKeys(): string[] {
+    try {
+      const file = join(stateDirectory(this.stateHome, this.root), "state.json")
+      return Object.keys(JSON.parse(readFileSync(file, "utf8")) as object)
+    } catch {
+      return []
+    }
   }
 
   lockExists(): boolean {

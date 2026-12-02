@@ -1,5 +1,4 @@
-import { CircleX, Gauge, Inbox as InboxIcon, Play, RotateCcw, X } from "lucide-react"
-import { Button } from "../Button.js"
+import { CircleX, Gauge, Inbox as InboxIcon } from "lucide-react"
 import { Badge } from "../ui/badge.js"
 import { feedsByProject, isPaused, PauseControl, type OnPause } from "./Pauses.js"
 import {
@@ -9,72 +8,6 @@ import {
   type InboxItem,
   type PauseScope,
 } from "./view.js"
-
-type ItemPress = "start" | "retry" | "dismiss"
-
-type OnPress = (press: ItemPress, item: InboxItem) => void
-
-/** Why the supervisor turned down the last Start, Retry or Dismiss of an item. */
-export interface PressFailure {
-  readonly feed: string
-  readonly key: string
-  readonly message: string
-}
-
-const PRESS = {
-  start: { label: "Start", Icon: Play, variant: "secondary" },
-  retry: { label: "Retry", Icon: RotateCcw, variant: "secondary" },
-  dismiss: { label: "Dismiss", Icon: X, variant: "ghost" },
-} as const
-
-// Start on a proposed item, Retry on a failed one; both can be dismissed.
-const PRESSES: Partial<Record<InboxItem["state"], readonly ItemPress[]>> = {
-  proposed: ["start", "dismiss"],
-  failed: ["retry", "dismiss"],
-}
-
-const STATE_VARIANT: Readonly<Record<InboxItem["state"], "outline" | "muted" | "destructive">> = {
-  proposed: "outline",
-  queued: "muted",
-  blocked: "muted",
-  starting: "muted",
-  started: "muted",
-  failed: "destructive",
-}
-
-// The supervisor turns down a Retry of an item whose feed left the config.
-const Presses = ({
-  item,
-  known,
-  onPress,
-}: {
-  readonly item: InboxItem
-  readonly known: boolean
-  readonly onPress: OnPress
-}) => {
-  const presses = PRESSES[item.state]?.filter((press) => known || press !== "retry")
-  if (presses === undefined) return null
-  return (
-    <div className="flex shrink-0 gap-2">
-      {presses.map((press) => {
-        const { label, Icon, variant } = PRESS[press]
-        return (
-          <Button
-            key={press}
-            variant={variant}
-            size="sm"
-            onClick={() => {
-              onPress(press, item)
-            }}
-          >
-            <Icon aria-hidden="true" />
-            {label}
-          </Button>
-        )
-      })}
-    </div>
-  )
-}
 
 const Title = ({ item }: { readonly item: InboxItem }) =>
   item.url === undefined ? (
@@ -90,10 +23,10 @@ const Title = ({ item }: { readonly item: InboxItem }) =>
     </a>
   )
 
-/** A plain title for why an item failed or waits, with the raw reason under it. */
+/** A plain title for why an item waits, with the raw reason under it. */
 const Message = ({ item }: { readonly item: InboxItem }) => {
   if (item.message === undefined) return null
-  const title = item.state === "failed" ? "Start failed" : waitText(item.message)
+  const title = waitText(item.message)
   if (title === undefined) {
     return (
       <span className="text-sm text-muted-foreground" data-testid="inbox-message">
@@ -103,10 +36,7 @@ const Message = ({ item }: { readonly item: InboxItem }) => {
   }
   return (
     <span className="flex flex-col gap-0.5">
-      <span
-        className={`text-sm ${item.state === "failed" ? "text-destructive" : "text-foreground"}`}
-        data-testid="inbox-reason"
-      >
+      <span className="text-sm text-foreground" data-testid="inbox-reason">
         {title}
       </span>
       <span
@@ -133,34 +63,22 @@ const Failure = ({
     </p>
   )
 
-const Item = ({
-  item,
-  known,
-  onPress,
-  failure,
-}: {
-  readonly item: InboxItem
-  readonly known: boolean
-  readonly onPress: OnPress
-  readonly failure?: string | undefined
-}) => (
-  <li className="flex flex-col gap-2 border-t border-border px-4 py-3" data-testid="inbox-item">
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="font-medium">
-          <Title item={item} />
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          <Badge variant={STATE_VARIANT[item.state]} data-testid="inbox-state">
-            {item.state}
-          </Badge>
-          {item.blockedBy.length > 0 && <span>blocked by {item.blockedBy.join(", ")}</span>}
-        </span>
-        <Message item={item} />
-      </div>
-      <Presses item={item} known={known} onPress={onPress} />
-    </div>
-    <Failure message={failure} testId="press-error" />
+const Item = ({ item }: { readonly item: InboxItem }) => (
+  <li className="flex flex-col gap-1 border-t border-border px-4 py-3" data-testid="inbox-item">
+    <span className="font-medium">
+      <Title item={item} />
+    </span>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <Badge variant="outline" data-testid="inbox-workflow">
+        {item.workflow}
+      </Badge>
+      {item.tags?.map((tag) => (
+        <Badge key={tag} variant="muted" data-testid="inbox-tag">
+          {tag}
+        </Badge>
+      ))}
+    </span>
+    <Message item={item} />
   </li>
 )
 
@@ -229,15 +147,7 @@ const Feed = ({
       {items.length > 0 && (
         <ul>
           {items.map((item) => (
-            <Item
-              key={`${item.feed}/${item.key}`}
-              item={item}
-              known={known}
-              onPress={view.onPress}
-              failure={
-                view.pressFailures?.find((f) => f.feed === item.feed && f.key === item.key)?.message
-              }
-            />
+            <Item key={`${item.feed}/${item.key}`} item={item} />
           ))}
         </ul>
       )}
@@ -250,13 +160,11 @@ interface InboxProps {
   readonly feeds: readonly FeedView[]
   readonly drives: DrivesView
   readonly paused: readonly PauseScope[]
-  readonly onPress: OnPress
   readonly onPause: OnPause
-  readonly pressFailures?: readonly PressFailure[]
   readonly pauseFailure?: string | undefined
 }
 
-/** What waits in the inbox, by project and feed, with the drives in use and the pauses. */
+/** What no worktree claims yet, by project and feed, with the drives in use and the pauses. */
 export const Inbox = (view: InboxProps) => (
   <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-border bg-card py-1 pr-2 pl-4 shadow-[0_1px_2px_rgb(21_26_29/0.05)]">

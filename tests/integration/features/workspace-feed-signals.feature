@@ -12,13 +12,12 @@ Feature: a feed's poll sees the processes waiting for a signal
       export const reviews = feed({
         project: "portal",
         every: "5m",
-        mode: "propose",
         poll: async (ctx) =>
           ctx.waiting.map((w) => ({
             key: w.branch,
             title: `${w.kinds.join("+")} ${w.timeout ?? "none"}`,
-            action: "start:feature",
-            priority: 0,
+            workflow: "feature",
+            params: {},
           })),
       })
       """
@@ -29,6 +28,7 @@ Feature: a feed's poll sees the processes waiting for a signal
       | portal  | build  |
       | other   | main   |
       | other   | review |
+    And the worktrees adapter writes no claims
     And the command "git log -1 --format=%ct" prints:
       """
       0
@@ -57,5 +57,5 @@ Feature: a feed's poll sees the processes waiting for a signal
   Scenario: the waiting list holds the project's processes at a wait, with their kinds and timeout
     When I start gtd workspace
     Then the Inbox lists:
-      | feed    | key    | title           |
+      | feed    | key    | title            |
       | reviews | review | review+merged 1h |

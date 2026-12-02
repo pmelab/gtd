@@ -6,16 +6,13 @@ export interface FeedItem {
   readonly key: string
   readonly title: string
   readonly url?: string
-  /** The `start:*` action that begins the work. */
-  readonly action: string
-  /** A higher number starts first. */
-  readonly priority: number
-  /** Keys of items that must finish first; `<feed>/<key>` names another feed's item. */
-  readonly blockedBy?: readonly string[]
-  /** Start the work in the existing worktree of this branch. */
+  /** The workflow `gtd start` begins. */
+  readonly workflow: string
+  /** Flat strings, passed as `--param name=value` to `gtd start <workflow>`. */
+  readonly params: Readonly<Record<string, string>>
+  /** The branch the work happens on; an existing clean, idle worktree on it is adopted. */
   readonly branch?: string
-  /** Any JSON; gtd passes it on and never reads it. */
-  readonly data?: unknown
+  readonly tags?: readonly string[]
 }
 
 /**
@@ -63,21 +60,15 @@ export interface FeedContext {
   readonly log: (message: string) => void
 }
 
-export type FeedMode = "propose" | "queue"
-
 export interface FeedSpec {
   /** The project id. */
   readonly project: string
   /** How often `poll` runs. */
   readonly every: Duration
-  /** `propose`: a person starts or dismisses each item; `queue`: items start without one. */
-  readonly mode: FeedMode
-  /** Every item that matches now. */
+  /** Every item that matches now, most important first; leave out work that is blocked. */
   readonly poll: (
     ctx: FeedContext,
   ) => Promise<readonly (FeedItem | FeedSignal)[]> | readonly (FeedItem | FeedSignal)[]
-  /** Return `false` to hold an item at dispatch. */
-  readonly canStart?: (item: FeedItem, ctx: FeedContext) => Promise<boolean> | boolean
 }
 
 // A registered symbol: the config module may load its own copy of this file.
@@ -97,9 +88,7 @@ const SPEC_CHECKS: Readonly<Record<string, readonly [(v: unknown) => boolean, st
     'must be a positive duration like "30s", "5m" or "1h"',
     true,
   ],
-  mode: [(v) => v === "propose" || v === "queue", 'must be "propose" or "queue"', true],
   poll: [(v) => typeof v === "function", "must be a function", true],
-  canStart: [(v) => typeof v === "function", "must be a function", false],
 }
 
 const checkFields = (
@@ -120,7 +109,7 @@ const checkFields = (
   ),
 ]
 
-/** A named `feed()` export of `gtd.workspace.ts` files items into the inbox. */
+/** A named `feed()` export of `gtd.workspace.ts` offers items for gtd to start. */
 export const feed = (spec: FeedSpec): Feed => {
   const problems = isRecord(spec) ? checkFields(spec, SPEC_CHECKS) : ["must be an object"]
   if (problems.length > 0) throw new Error(problems.map((p) => `feed.${p}`).join("; "))
@@ -152,7 +141,6 @@ export const job = (spec: JobSpec): Feed => {
   return {
     project: spec.project,
     every: spec.every,
-    mode: "propose",
     poll: async (ctx) => {
       await spec.run(ctx)
       return []
@@ -173,11 +161,14 @@ const ITEM_CHECKS: Readonly<Record<string, readonly [(v: unknown) => boolean, st
   key: [isText, "must be a non-empty string", true],
   title: [isText, "must be a non-empty string", true],
   url: [(v) => typeof v === "string", "must be a string", false],
-  action: [isText, "must be a non-empty string", true],
-  priority: [(v) => typeof v === "number" && Number.isFinite(v), "must be a number", true],
-  blockedBy: [(v) => Array.isArray(v) && v.every(isText), "must be an array of item keys", false],
+  workflow: [isText, "must be a non-empty string", true],
+  params: [
+    (v) => isRecord(v) && Object.values(v).every((x) => typeof x === "string"),
+    "must be an object of strings",
+    true,
+  ],
   branch: [isText, "must be a non-empty string", false],
-  data: [() => true, "", false],
+  tags: [(v) => Array.isArray(v) && v.every(isText), "must be an array of strings", false],
 }
 
 const SIGNAL_CHECKS: Readonly<Record<string, readonly [(v: unknown) => boolean, string, boolean]>> =
