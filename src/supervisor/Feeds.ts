@@ -93,6 +93,8 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       if (failing.get(name) !== outcome.failure)
         deps.log(`feed ${name} failing: ${outcome.failure}\n`)
       failing.set(name, outcome.failure)
+      // The last feed's first poll may be this one: the other feeds' items still start.
+      await deps.polled?.()
       return
     }
     good.set(name, outcome.items)
@@ -163,10 +165,11 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       const started = cancels !== undefined
       stop()
       feeds = next
-      for (const name of [...good.keys(), ...failing.keys()]) {
+      for (const name of [...good.keys(), ...failing.keys(), ...polled]) {
         if (feeds.has(name)) continue
         good.delete(name)
         failing.delete(name)
+        polled.delete(name)
       }
       if (started) start()
     },

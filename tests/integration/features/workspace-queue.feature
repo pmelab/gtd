@@ -263,3 +263,111 @@ Feature: gtd starts unclaimed items in rank order within the limits
       """
     Then the Inbox lists:
       | feed | key | title |
+
+  Scenario: a failed first poll of the last feed still lets the other feeds' items start
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const alpha = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          return JSON.parse((await ctx.exec(["gh", "issue", "list", "alpha"])).stdout)
+        },
+      })
+
+      export const beta = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "beta"])).stdout),
+      })
+      """
+    And the command "gh issue list alpha" exits 1
+    And the command "gh issue list beta" prints:
+      """
+      [{ "key": "2", "title": "Ranks second", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    Then gtd opened these action panes:
+      | worktree      | argv                      |
+      | portal/beta/2 | ["gtd","start","feature"] |
+
+  Scenario: a feed that a reload removes and adds back is waited for again
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const alpha = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          return JSON.parse((await ctx.exec(["gh", "issue", "list", "alpha"])).stdout)
+        },
+      })
+
+      export const beta = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "beta"])).stdout),
+      })
+      """
+    And the command "gh issue list alpha" prints:
+      """
+      []
+      """
+    And the command "gh issue list beta" prints:
+      """
+      []
+      """
+    When I start gtd workspace
+    And the workspace file "gtd.workspace.ts" changes to:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const beta = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "beta"])).stdout),
+      })
+      """
+    And the command "gh issue list alpha" prints:
+      """
+      [{ "key": "1", "title": "Ranks first", "workflow": "feature", "params": {} }]
+      """
+    And the command "gh issue list beta" prints:
+      """
+      [{ "key": "2", "title": "Ranks second", "workflow": "feature", "params": {} }]
+      """
+    And the workspace file "gtd.workspace.ts" changes to:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const alpha = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          return JSON.parse((await ctx.exec(["gh", "issue", "list", "alpha"])).stdout)
+        },
+      })
+
+      export const beta = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "beta"])).stdout),
+      })
+      """
+    Then gtd opened these action panes:
+      | worktree       | argv                      |
+      | portal/alpha/1 | ["gtd","start","feature"] |

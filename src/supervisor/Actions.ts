@@ -68,6 +68,12 @@ export interface ActionRuns {
     argv: readonly string[],
     ended: (run: ActionRun) => void,
   ) => Promise<void>
+  /** Follows the worktree's `start` pane when it still runs, as `launch` does; whether it does. */
+  readonly resume: (
+    project: string,
+    worktree: string,
+    ended: (run: ActionRun) => void,
+  ) => Promise<boolean>
   readonly last: (worktree: string) => ActionRun | undefined
   /** Stops waiting for the panes of running actions. */
   readonly stop: () => void
@@ -269,6 +275,18 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
       deps.panes.add(path, { handle, action })
       runs.set(path, { id: action.id, label: action.label, exit: null })
       void follow(project, path, action, handle, {}, ended)
+    },
+    resume: async (project, path, ended) => {
+      let followed = false
+      for (const pane of deps.panes.of(path)) {
+        if (pane.action?.id !== "start") continue
+        if ((await deps.terminal.status(pane.handle).catch(() => undefined))?.exit !== null)
+          continue
+        runs.set(path, { id: pane.action.id, label: pane.action.label, exit: null })
+        void follow(project, path, pane.action, pane.handle, {}, ended)
+        followed = true
+      }
+      return followed
     },
     last: (path) => runs.get(path),
     stop: () => {

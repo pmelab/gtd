@@ -52,6 +52,8 @@ export interface InMemoryWorktrees {
   readonly watched: () => number
   /** `list(project)` fails with `message`; `undefined` makes it answer again. */
   readonly failList: (project: string, message: string | undefined) => void
+  /** `claim(project, …)` fails with `message`; `undefined` makes it write again. */
+  readonly failClaim: (project: string, message: string | undefined) => void
   /** The branch's `integrated` is `value` from now on, whatever its commits say. */
   /** The branch's worktree holds the claim `<feed>/<key>` from now on. */
   readonly holdClaim: (project: string, branch: string, claim: string) => void
@@ -71,6 +73,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
   const projects = new Map<string, ProjectState>()
   const failing = new Map<string, string>()
   const stale = new Map<string, string>()
+  const failingClaim = new Map<string, string>()
   // By `<project>/<branch>`.
   const integration = new Map<string, boolean | undefined>()
   const claims = new Map<string, string>()
@@ -193,6 +196,8 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
     },
     claim: async (id, branch, claim) => {
       const found = projectOf(id, "claim").branches.get(branch)
+      const refused = failingClaim.get(id)
+      if (refused !== undefined) throw failure("claim", refused)
       if (found === undefined) throw failure("claim", `no branch named ${branch}`)
       found.claim = claim
       hint(id)
@@ -281,6 +286,10 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
       for (const stream of streams) end(stream)
     },
     watched: () => subscriptions,
+    failClaim: (id, message) => {
+      if (message === undefined) failingClaim.delete(id)
+      else failingClaim.set(id, message)
+    },
     failList: (id, message) => {
       if (message === undefined) failing.delete(id)
       else failing.set(id, message)
