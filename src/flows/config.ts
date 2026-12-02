@@ -1,19 +1,9 @@
-import type { AgentAdapter } from "./adapter.js"
-
-/** The repository settings a `gtd.config.ts` exports as `config`. */
-export interface GtdConfig {
-  /** A remote name: every finished or abandoned process force-pushes its history ref there. */
-  readonly historyRemote?: string
-  /** The agent adapter `gtd drive` runs turns with. Absent: `claude()`. */
-  readonly agent?: AgentAdapter
-}
+import type { GtdConfig } from "./api.js"
 
 export interface ConfigProblem {
   readonly path: readonly string[]
   readonly message: string
 }
-
-const CONFIG_KEYS = ["historyRemote", "agent"] as const
 
 /** Keys that once meant something, and what replaced them. */
 const REMOVED: Readonly<Record<string, string>> = {
@@ -39,29 +29,24 @@ const unknownKeys = (
       message: REMOVED[[...path, key].join(".")] ?? "is not a known key",
     }))
 
+const CONFIG_CHECKS = {
+  historyRemote: (v) =>
+    typeof v === "string" && v.trim() !== "" ? undefined : "must be a non-empty remote name",
+  agent: (v) =>
+    isRecord(v) && typeof v.run === "function"
+      ? undefined
+      : "must be an agent adapter: an object with a run() method",
+} satisfies Record<keyof GtdConfig, (v: unknown) => string | undefined>
+
 /** Every way `value` is not a `GtdConfig`; an unknown key is one, so a removed key fails loudly. */
 export const configProblems = (value: unknown): readonly ConfigProblem[] => {
   if (!isRecord(value)) return [{ path: [], message: "must be an object" }]
   return [
-    ...unknownKeys(value, CONFIG_KEYS, []),
-    ...(value.historyRemote === undefined ||
-    (typeof value.historyRemote === "string" && value.historyRemote.trim() !== "")
-      ? []
-      : [
-          {
-            path: ["historyRemote"],
-            message: "must be a non-empty remote name",
-          },
-        ]),
-    ...(value.agent === undefined ||
-    (isRecord(value.agent) && typeof value.agent.run === "function")
-      ? []
-      : [
-          {
-            path: ["agent"],
-            message: "must be an agent adapter: an object with a run() method",
-          },
-        ]),
+    ...unknownKeys(value, Object.keys(CONFIG_CHECKS), []),
+    ...Object.entries(CONFIG_CHECKS).flatMap(([key, check]) => {
+      const message = value[key] === undefined ? undefined : check(value[key])
+      return message === undefined ? [] : [{ path: [key], message }]
+    }),
   ]
 }
 

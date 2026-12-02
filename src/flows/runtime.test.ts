@@ -15,13 +15,15 @@ import {
   paramsOf,
   workflow,
   type FlowContext,
-  type AgentOptions,
-  type HumanOptions,
-  type Judgment,
-  type RunOptions,
-  type Settings,
-  type StepRequest,
 } from "./runtime.js"
+import type {
+  AgentOptions,
+  HumanOptions,
+  Judgment,
+  RunOptions,
+  Settings,
+  StepRequest,
+} from "./api.js"
 
 afterEach(() => installContext(undefined))
 

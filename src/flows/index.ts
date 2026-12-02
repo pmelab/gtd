@@ -1,13 +1,8 @@
-// `@pmelab/gtd/flows`: the authoring surface, listed name by name. gtd's own
-// code imports `./internal.js`, which adds what the engine needs.
+// `@pmelab/gtd/flows`: the types of `./api.ts` and the runtime functions
+// below. gtd's own code imports `./internal.js`, which adds what the engine
+// needs.
 
-export type {
-  AgentAdapter,
-  AgentResult,
-  AgentSession,
-  AgentTurn,
-  ClaudeOptions,
-} from "./adapter.js"
+export type * from "./api.js"
 
 export {
   changes,
@@ -22,41 +17,6 @@ export {
   paramsOf,
   start,
   workflow,
-  type AgentOptions,
-  type RootSteps,
-  type Steps,
-  type Change,
-  type ChangedRange,
-  type Changes,
-  type Flow,
-  type Human,
-  type HumanOptions,
-  type JudgeAnswer,
-  type JudgePrimitive,
-  type JudgeQuestion,
-  type JudgeQuestionInput,
-  type JudgeSpec,
-  type ValidateResult,
-  type ValidateTurn,
-  type Judgment,
-  type Landed,
-  type Landing,
-  type TurnResult,
-  type CommitResult,
-  type RunOptions,
-  type RunResult,
-  type ScopeOptions,
-  type Settings,
-  type CommitOptions,
-  type Signal,
-  type SteeringOptions,
-  type WaitOptions,
-  type Widget,
-  type WidgetChoice,
-  type WidgetCustomAnswer,
-  type WidgetHunk,
-  type WidgetKind,
-  type WorkflowOptions,
 } from "./runtime.js"
 export {
   bool,
@@ -66,9 +26,5 @@ export {
   section,
   singleSelect,
   steeringFile,
-  type Part,
-  type Schema,
-  type SectionSpec,
-  type SteeringDocument,
 } from "./schema.js"
-export { defineConfig, type GtdConfig } from "./config.js"
+export { defineConfig } from "./config.js"
