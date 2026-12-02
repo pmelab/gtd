@@ -329,6 +329,7 @@ export const runWorkspaceCommand = (
         now: clock.now,
         every: clock.every,
         store,
+        holds: (project, feed) => paused.holds({ project, feed }),
         log,
         afterPoll: (feed) => notify.polled(feed, feeds.items(), feeds.feeds()),
         ended: (inbox) => dispatch.endStarted(inbox),

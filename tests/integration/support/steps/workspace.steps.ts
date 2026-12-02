@@ -149,6 +149,10 @@ Given("the command {string} prints:", (world: GtdWorld, argv: string, stdout: st
   bench(world).commands.set(argv, { status: 0, stdout, stderr: "" })
 })
 
+Then("the command {string} ran {int} time(s)", (world: GtdWorld, argv: string, n: number) => {
+  assert.strictEqual(bench(world).executed.filter((a) => a === argv).length, n)
+})
+
 When("the clock advances {string}", async (world: GtdWorld, duration: string) => {
   await bench(world).advance(durationMs(duration as Duration))
 })
