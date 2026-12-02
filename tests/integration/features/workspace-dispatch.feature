@@ -183,3 +183,80 @@ Feature: gtd starts the workflow of each unclaimed item
       | feed  | key | title      | message                                           |
       | board | 7   | Add signup | a branch name has no spaces or control characters |
     And gtd made no adapter calls
+
+  Scenario: a failed claim write is a failure before the worktree exists
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "pr-12", "title": "Review login", "workflow": "review", "params": {}, "branch": "login" }]
+      """
+    And the worktrees adapter fails to claim in "portal" with:
+      """
+      disk full
+      """
+    When I start gtd workspace
+    And the clock advances "5m"
+    Then the Inbox lists:
+      | feed  | key   | title        | message   |
+      | board | pr-12 | Review login | disk full |
+    And the Projects view lists:
+      | project | worktree | status | label |
+      | portal  | main     | idle   | Idle  |
+      | portal  | login    | idle   | Idle  |
+    And gtd opened these action panes:
+      | worktree | argv |
+
+  Scenario: an item never adopts the main checkout
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "pr-12", "title": "Review main", "workflow": "review", "params": {}, "branch": "main" }]
+      """
+    When I start gtd workspace
+    Then the Inbox lists:
+      | feed  | key   | title       | message                                   |
+      | board | pr-12 | Review main | portal/main is the project's main checkout |
+    And gtd opened these action panes:
+      | worktree | argv |
+
+  Scenario: after a restart a start that still runs counts as a drive
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [
+        { "key": "7", "title": "Add signup", "workflow": "feature", "params": {} },
+        { "key": "8", "title": "Add footer", "workflow": "feature", "params": {} }
+      ]
+      """
+    When I start gtd workspace
+    And I stop gtd workspace
+    And I start gtd workspace
+    Then gtd opened these action panes:
+      | worktree      | argv                      |
+      | portal/board/7 | ["gtd","start","feature"] |
+    And the Inbox counts "1 of 1" drives in use
+
+  Scenario: after a restart a failed start still leaves an error note
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    And I stop gtd workspace
+    And I start gtd workspace
+    And the action in "portal/board/7" exits 1
+    And the clock advances "5m"
+    Then the Projects view lists:
+      | project | worktree | status       | label                     |
+      | portal  | main     | idle         | Idle                      |
+      | portal  | board/7  | error (note) | Idle — gtd start exited 1 |
+      | portal  | login    | idle         | Idle                      |

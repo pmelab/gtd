@@ -279,10 +279,9 @@ job whose `run` still goes on is not started a second time.
 
 ### Testing feeds
 
-`testFeed(feed, { exec, fetch, clock, name, waiting })` from
-`@pmelab/gtd/testkit` runs a feed without the network, under any test runner.
-`exec` and `fetch` answer the feed's `ctx`; `clock` returns the time of each
-poll.
+`testFeed(feed, { exec, fetch, clock, waiting })` from `@pmelab/gtd/testkit`
+runs a feed without the network, under any test runner. `exec` and `fetch`
+answer the feed's `ctx`; `clock` returns the time of each poll.
 
 ```ts
 import { testFeed } from "@pmelab/gtd/testkit"
@@ -421,19 +420,24 @@ To dispatch an item, gtd:
    of characters other than letters, digits, `.`, `_` and `-` in the key written
    as one `-`. When a worktree is on that branch, gtd adopts it only when it is
    free: it holds no claim, its process has ended, no driver runs in it, its
-   tree is clean and no item is starting in it. Otherwise the item waits. When
-   no worktree is on the branch, gtd creates one,
-2. writes the claim on the branch,
+   tree is clean and no item is starting in it. Otherwise the item waits. gtd
+   never adopts the project's main checkout, also when the item's `branch` is
+   the main branch: the item waits. When no worktree is on the branch, gtd
+   creates one,
+2. writes the claim on the branch. When that fails, the item waits like after a
+   failure before the worktree exists,
 3. starts the worktree's services,
 4. runs `gtd start <workflow> --param name=value …` in a pane of its own, with
    the item's `params`,
 5. when the command exits 0, starts `gtd drive --proceed <commit>` in a pane,
    for the commit the command left at HEAD.
 
-A failure after step 1 leaves the worktree in error, with the reason as an error
-note, and the worktree keeps the claim: the item does not start again. Remove
-the worktree to start the item again. A failure before the worktree exists only
-shows in the Inbox, and gtd tries again at the next dispatch.
+A failure after step 2 leaves the worktree in error, with the reason as an error
+note, and the worktree keeps the claim: the item does not start again. This
+holds after a supervisor restart too: gtd follows each claimed worktree's
+running start command again. Remove the worktree to start the item again. A
+failure before the worktree exists only shows in the Inbox, and gtd tries again
+at the next dispatch.
 
 ### Pause
 

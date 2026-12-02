@@ -66,6 +66,8 @@ export interface Dispatcher {
   readonly drivesIn: (scope: PauseScope) => Promise<number>
   /** An item is starting in the worktree. */
   readonly starting: (worktree: string) => boolean
+  /** After a restart: follows the open `start` pane of each claimed worktree. */
+  readonly resume: () => Promise<void>
 }
 
 const messageOf = (error: unknown): string =>
@@ -252,6 +254,14 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     starts.set(id, { project: item.project, worktree: path })
     try {
       await deps.worktrees.claim!(item.project, branch, id)
+    } catch (error) {
+      // No claim, no error note: the worktree stays free, and the next pass tries again.
+      starts.delete(id)
+      hold(item, messageOf(error))
+      deps.log(`dispatch ${id}: ${messageOf(error)}\n`)
+      return
+    }
+    try {
       await deps.refresh(item.project)
       await deps.services.up(item.project, path)
       await deps.actions.launch(item.project, path, startArgv(item), ended(id, path))
@@ -260,6 +270,14 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       await deps.refresh(item.project).catch(() => {})
       deps.note(path, messageOf(error))
     }
+  }
+
+  const notFreeReasons = async (found: Worktree | undefined): Promise<string[]> => {
+    if (found === undefined) return []
+    return [
+      ...(found.claim !== undefined ? [`it holds ${found.claim}`] : []),
+      ...(await busy(found)),
+    ]
   }
 
   // The worktree to start in: the one on the branch when it is free, else a new one.
@@ -271,13 +289,11 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       return undefined
     }
     const found = (await deps.worktrees.list(item.project)).find((w) => w.branch === branch)
-    const reasons =
-      found === undefined
-        ? []
-        : [
-            ...(found.claim !== undefined ? [`it holds ${found.claim}`] : []),
-            ...(await busy(found)),
-          ]
+    if (found?.main === true) {
+      hold(item, `${item.project}/${branch} is the project's main checkout`)
+      return undefined
+    }
+    const reasons = await notFreeReasons(found)
     if (reasons.length > 0) {
       hold(item, `${item.project}/${branch} is not free: ${reasons.join(", ")}`)
       return undefined
@@ -374,5 +390,16 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       return worktrees.filter((worktree) => ofFeed.has(worktree)).length
     },
     starting,
+    resume: async () => {
+      for (const project of deps.projects())
+        for (const w of project.worktrees)
+          if (w.claim !== undefined) {
+            const claim = w.claim
+            // Counted as a start before the pane's exit can delete it.
+            starts.set(claim, { project: project.id, worktree: w.path })
+            const followed = await deps.actions.resume(project.id, w.path, ended(claim, w.path))
+            if (!followed) starts.delete(claim)
+          }
+    },
   }
 }

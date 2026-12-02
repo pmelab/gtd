@@ -607,6 +607,7 @@ export const runWorkspaceCommand = (
       out.write(yield* Effect.promise(() => push.startLine(url)))
       out.write(spoolRefusals.map((refusal) => `spool ${refusal}\n`).join(""))
       out.flush()
+      yield* Effect.promise(() => dispatch.resume())
       feeds.start()
       const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, () => signalRunner.timeouts())
       clean.schedule()

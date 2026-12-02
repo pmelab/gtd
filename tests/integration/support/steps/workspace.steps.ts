@@ -396,6 +396,13 @@ When(
   },
 )
 
+Given(
+  "the worktrees adapter fails to claim in {string} with:",
+  (world: GtdWorld, project: string, message: string) => {
+    bench(world).worktrees.failClaim(project, message.trim())
+  },
+)
+
 When("the worktrees adapter answers again", async (world: GtdWorld) => {
   const { worktrees } = bench(world)
   for (const { id } of await worktrees.adapter.projects()) worktrees.failList(id, undefined)
