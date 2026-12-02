@@ -8,7 +8,7 @@ import {
   type InboxItem,
   type WorktreesAdapter,
 } from "../workspace/index.js"
-import { idOf, runPoll, type PollOutcome } from "../workspace/internal.js"
+import { idOf, isJob, runPoll, type PollOutcome } from "../workspace/internal.js"
 
 export interface FeedView {
   readonly feed: string
@@ -40,6 +40,8 @@ export interface FeedDeps {
   readonly every: (ms: number, task: () => Promise<void>) => () => void
   /** The ids (`<feed>/<key>`) of the items a worktree claims or that are starting now. */
   readonly claimed: () => ReadonlySet<string>
+  /** Why a pause holds this job; `undefined` when it may run. */
+  readonly holds?: (project: string, feed: string) => string | undefined
   readonly log: (line: string) => void
   /** Runs with the signals a poll returned, before the poll ends. */
   readonly signaled?: (
@@ -49,6 +51,8 @@ export interface FeedDeps {
   ) => Promise<void>
   /** Runs after each successful poll; the poll ends when it returns. */
   readonly polled?: () => Promise<void>
+  /** The project's processes resting at a wait step, for a poll's `ctx.waiting`. */
+  readonly waiting?: (project: string) => FeedContext["waiting"]
   /** Runs after each poll, also one that failed. */
   readonly afterPoll?: (feed: string) => void
 }
@@ -79,6 +83,7 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       exec: (argv, options) => deps.exec(argv, options?.cwd ?? cwd),
       fetch: deps.fetch,
       log: (message) => deps.log(`feed ${name}: ${message}\n`),
+      waiting: deps.waiting?.(feed.project) ?? [],
     }
   }
 
@@ -96,9 +101,20 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
     await deps.polled?.()
   }
 
-  const poll = async (name: string, feed: Feed): Promise<void> => {
+  // Whether this poll must not start; a held job still counts as polled.
+  const skipPoll = (name: string, feed: Feed): boolean => {
     // A slow poll is not stacked on itself.
-    if (polling.get(name) === feed) return
+    if (polling.get(name) === feed) return true
+    if (!isJob(feed)) return false
+    // A reload makes new feed objects: a job still running must not start twice.
+    if (polling.has(name)) return true
+    if (deps.holds?.(feed.project, name) === undefined) return false
+    polled.add(name)
+    return true
+  }
+
+  const poll = async (name: string, feed: Feed): Promise<void> => {
+    if (skipPoll(name, feed)) return
     polling.set(name, feed)
     try {
       const outcome = await runPoll(feed, await contextOf(name, feed))

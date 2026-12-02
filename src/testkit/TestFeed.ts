@@ -9,6 +9,12 @@ export interface TestFeedOptions {
   ) => ExecResult | Promise<ExecResult>
   /** Answers `ctx.fetch`; without it, any fetch fails the poll. */
   readonly fetch?: typeof globalThis.fetch
+  /** The time of each poll, which an item's `firstSeen` records. Default: the epoch. */
+  readonly clock?: () => Date
+  /** The feed's export name, which each item carries as `feed`. Default: `"feed"`. */
+  readonly name?: string
+  /** The waiting processes `ctx.waiting` lists. Default: none. */
+  readonly waiting?: FeedContext["waiting"]
 }
 
 export interface FeedPollResult {
@@ -46,6 +52,7 @@ export const testFeed = (feed: Feed, options: TestFeedOptions = {}): TestFeed =>
       return options.fetch(input, init)
     },
     log: (message) => void logs.push(message),
+    waiting: options.waiting ?? [],
   }
   return {
     poll: async () => {

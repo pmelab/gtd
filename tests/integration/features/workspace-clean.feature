@@ -124,6 +124,19 @@ Feature: auto-clean removes integrated worktrees
       | call              | worktree |
       | worktrees.refresh | portal   |
 
+  Scenario: an integrated worktree in error stays
+    Given a commit lands on "portal/login"
+    And "portal/login" is merged into main
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "stalled", "actor": "human", "idle": true, "label": "Tests", "content": "the check failed 3 times" }
+      """
+    When I start gtd workspace
+    And the clock advances "30m"
+    Then gtd made these adapter calls:
+      | call              | worktree |
+      | worktrees.refresh | portal   |
+
   Scenario: a worktree where an item is starting stays
     Given a workspace file "gtd.workspace.ts" with:
       """

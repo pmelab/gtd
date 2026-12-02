@@ -49,7 +49,7 @@ import {
 } from "../wire/index.js"
 import {
   currentRest,
-  lastSignalFingerprint,
+  signalLanded,
   refuseHugeUntracked,
   repinAnchor,
   startRefusal,
@@ -994,7 +994,7 @@ const runSignalCommand = (
     const data = yield* readSignalData(command.data)
     const fingerprint =
       command.fingerprint ?? fingerprintOf(`${command.signalKind}\n${JSON.stringify(data)}`)
-    if (lastSignalFingerprint(rest) === fingerprint) {
+    if (signalLanded(rest, fingerprint)) {
       out.write(`gtd signal: ${command.signalKind} was delivered to "${rest.state}" already\n`)
       return
     }

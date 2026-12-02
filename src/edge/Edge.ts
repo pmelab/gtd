@@ -1438,15 +1438,15 @@ const humanWidgetRefusal = (rest: Rest): Landing | undefined => {
   }
 }
 
-/** The fingerprint of the signal last landed at this rest's wait step, read from history. */
-export const lastSignalFingerprint = (rest: Rest): string | undefined => {
-  for (const { hash, message } of [...rest.run.episode.commits].reverse()) {
-    const parsed = parseCommitMessage(message).parsed
-    if (parsed?.actor !== "signal" || (parsed.from ?? parsed.to) !== rest.state) continue
-    return parseSignal(rest.setup.repoFiles.readCommittedSync(SIGNAL_PATH, hash))?.fingerprint
-  }
-  return undefined
-}
+/** Whether a signal with this fingerprint landed at any wait of this process, read from history. */
+export const signalLanded = (rest: Rest, fingerprint: string): boolean =>
+  rest.run.episode.commits.some(({ hash, message }) => {
+    if (parseCommitMessage(message).parsed?.actor !== "signal") return false
+    return (
+      parseSignal(rest.setup.repoFiles.readCommittedSync(SIGNAL_PATH, hash))?.fingerprint ===
+      fingerprint
+    )
+  })
 
 /** A wait step lands only a delivered signal of a kind it accepts. */
 const signalRefusal = (rest: Rest): Landing | undefined => {

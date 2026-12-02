@@ -41,9 +41,12 @@ export {
 } from "./adapters.js"
 export {
   feed,
+  job,
+  type JobSpec,
   type ExecResult,
   type Feed,
   type FeedContext,
+  type WaitingProcess,
   type FeedItem,
   type FeedSignal,
   type FeedSpec,

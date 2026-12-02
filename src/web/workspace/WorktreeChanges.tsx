@@ -185,3 +185,64 @@ export const RemoveButton = ({
     </section>
   )
 }
+
+/** Restart: one confirmation, then the worktree and its changes are gone and the item may start again. */
+export const RestartButton = ({
+  project,
+  worktree,
+  onRestarted,
+}: {
+  readonly project: string
+  readonly worktree: WorktreeView
+  readonly onRestarted: () => void
+}) => {
+  const [confirm, setConfirm] = useState<readonly string[] | undefined>(undefined)
+  const utils = workspaceTrpc.useUtils()
+  const restart = workspaceTrpc.restartWorktree.useMutation({
+    onSuccess: (answer) => {
+      if ("confirm" in answer) return setConfirm(answer.confirm)
+      onRestarted()
+    },
+    onSettled: () => utils.projects.invalidate(),
+  })
+  if (worktree.claim === undefined) return null
+  const send = (confirmed: boolean): void =>
+    restart.mutate({ project, worktree: worktree.path, confirmed })
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-card p-4"
+      data-testid="restart-zone"
+    >
+      <p className="max-w-prose text-sm text-muted-foreground">
+        Deletes the worktree and its changes. The item starts again if its feed still lists it.
+      </p>
+      {confirm !== undefined && (
+        <ul className="list-disc pl-5 text-sm" role="alert" data-testid="restart-confirm">
+          {confirm.map((loss) => (
+            <li key={loss}>{loss}</li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="danger"
+          className={confirm === undefined ? "self-start" : DESTRUCTIVE}
+          disabled={restart.isPending}
+          onClick={() => send(confirm !== undefined)}
+        >
+          {confirm === undefined ? "Restart" : "Restart anyway"}
+        </Button>
+        {confirm !== undefined && (
+          <Button variant="ghost" onClick={() => setConfirm(undefined)}>
+            Keep
+          </Button>
+        )}
+      </div>
+      {restart.error !== null && (
+        <span className="text-sm text-destructive" data-testid="restart-error">
+          {restart.error.message}
+        </span>
+      )}
+    </section>
+  )
+}

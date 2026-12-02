@@ -700,6 +700,14 @@ export const workspaceRouter = t.router({
         ctx.worktreeChanges.remove(input.project, input.worktree, input.confirmed, ctx.caller),
       ),
     ),
+  /** Restart: `{ confirm }` asks once; `{ removed: true }` once the worktree is gone and its item may start again. */
+  restartWorktree: t.procedure
+    .input(removeWorktreeInput)
+    .mutation(({ ctx, input }) =>
+      refusals(() =>
+        ctx.worktreeChanges.restart(input.project, input.worktree, input.confirmed, ctx.caller),
+      ),
+    ),
   inbox: t.procedure.query(({ ctx }) => ({
     items: ctx.dispatch.items(),
     feeds: ctx.feeds.feeds(),

@@ -18,7 +18,7 @@ export interface FeedItem {
 /**
  * What a feed's poll returns for news about a branch: delivered to the process
  * resting at a wait step that accepts the kind. Return it on every poll while
- * it holds; gtd drops one whose fingerprint it delivered to that wait already.
+ * it holds; gtd drops one whose fingerprint the process landed already, at any wait.
  */
 export interface FeedSignal {
   /** The signal kind, as a wait step's `kinds` names it. */
@@ -37,7 +37,20 @@ export interface ExecResult {
   readonly stderr: string
 }
 
+/** A process resting at a wait step of the feed's project; a signal feed asks its source about these. */
+export interface WaitingProcess {
+  /** The branch, as `FeedSignal.branch` names it. */
+  readonly branch: string
+  readonly worktree: string
+  /** The signal kinds the wait accepts. */
+  readonly kinds: readonly string[]
+  /** The wait's `timeout`, when it has one. */
+  readonly timeout?: string
+}
+
 export interface FeedContext {
+  /** The project's processes now resting at a wait step. */
+  readonly waiting: readonly WaitingProcess[]
   /** Runs argv without a shell, in the project's main checkout unless `cwd` says otherwise. A non-zero exit does not throw. */
   readonly exec: (
     argv: readonly string[],
@@ -102,6 +115,44 @@ export const feed = (spec: FeedSpec): Feed => {
   if (problems.length > 0) throw new Error(problems.map((p) => `feed.${p}`).join("; "))
   return { ...spec, [FEED]: true }
 }
+
+export interface JobSpec {
+  /** The project id. */
+  readonly project: string
+  /** How often `run` runs. */
+  readonly every: Duration
+  /** Work that starts nothing; a throw fails the job like a failing feed. */
+  readonly run: (ctx: FeedContext) => unknown
+}
+
+const JOB_CHECKS: Readonly<Record<string, readonly [(v: unknown) => boolean, string, boolean]>> = {
+  project: SPEC_CHECKS["project"]!,
+  every: SPEC_CHECKS["every"]!,
+  run: [(v) => typeof v === "function", "must be a function", true],
+}
+
+// A job is a feed that returns nothing, so it never reaches the inbox or dispatch.
+const JOB = Symbol.for("@pmelab/gtd/workspace/job")
+
+/** A named `job()` export of `gtd.workspace.ts` runs scheduled work that starts nothing. */
+export const job = (spec: JobSpec): Feed => {
+  const problems = isRecord(spec) ? checkFields(spec, JOB_CHECKS) : ["must be an object"]
+  if (problems.length > 0) throw new Error(problems.map((p) => `job.${p}`).join("; "))
+  return {
+    project: spec.project,
+    every: spec.every,
+    poll: async (ctx) => {
+      await spec.run(ctx)
+      return []
+    },
+    [FEED]: true,
+    [JOB]: true,
+  } as Feed
+}
+
+/** A pause of the job's project holds it. */
+export const isJob = (value: Feed): boolean =>
+  (value as unknown as Record<symbol, unknown>)[JOB] === true
 
 export const isFeed = (value: unknown): value is Feed =>
   isRecord(value) && (value as Partial<Feed>)[FEED] === true

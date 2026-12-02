@@ -165,3 +165,81 @@ Feature: the dashboard creates and removes worktrees
       | services.down            | portal/login |
       | worktrees.remove (force) | portal/login |
     And the Projects view does not list "portal/login"
+
+  Scenario: Restart refuses a worktree that holds no claim
+    When I start gtd workspace
+    And I restart "portal/login" and confirm
+    Then gtd refuses the worktree change with:
+      """
+      portal/login holds no item to restart
+      """
+    And gtd made no adapter calls
+
+  Scenario: Restart asks once, then removes the worktree whatever it holds
+    Given "portal/login" holds the claim "board/7"
+    And "portal/login" has uncommitted changes
+    When I start gtd workspace
+    And I restart "portal/login"
+    Then gtd asks to confirm:
+      """
+      the worktree and its changes are lost
+      """
+    And gtd made no adapter calls
+    When I restart "portal/login" and confirm
+    Then gtd made these adapter calls:
+      | call                     | worktree     |
+      | services.down            | portal/login |
+      | worktrees.remove (force) | portal/login |
+    And the audit log reads:
+      | time                     | identity          | endpoint              | project | worktree | action          | outcome  |
+      | 2026-01-01T00:00:00.000Z | owner@example.com | /trpc/restartWorktree | portal  | login    | restartWorktree | accepted |
+
+  Scenario: Restart takes a worktree in error, and the item starts again
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    And the action in "portal/board/7" exits 1
+    And I restart "portal/board/7" and confirm
+    And the clock advances "5m"
+    Then gtd opened these action panes:
+      | worktree       | argv                      |
+      | portal/board/7 | ["gtd","start","feature"] |
+      | portal/board/7 | ["gtd","start","feature"] |
+
+  Scenario: Restart keeps a worktree where an item is starting
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    And I restart "portal/board/7" and confirm
+    Then gtd refuses the worktree change with:
+      """
+      gtd keeps portal/board/7: an item is starting in it
+      """

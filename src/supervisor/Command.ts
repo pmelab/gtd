@@ -33,7 +33,7 @@ import { feedRunner } from "./Feeds.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
-import { signals } from "./Signals.js"
+import { branchOf, signals } from "./Signals.js"
 import { workspaceRouter } from "./Router.js"
 import type { ProjectView } from "./Scan.js"
 import { liveSnapshot, type Banner } from "./Snapshot.js"
@@ -328,9 +328,24 @@ export const runWorkspaceCommand = (
         fetch: tools.fetch,
         every: clock.every,
         claimed: () => dispatch.claimed(),
+        holds: (project, feed) => paused.holds({ project, feed }),
         log,
         afterPoll: (feed) => notify.polled(feed, feeds.feeds()),
         polled: () => dispatch.pass(),
+        waiting: (project) =>
+          (projects().find((p) => p.id === project)?.worktrees ?? []).flatMap((w) => {
+            const branch = branchOf(w)
+            return branch === undefined || w.status !== "waiting" || w.signal === undefined
+              ? []
+              : [
+                  {
+                    branch,
+                    worktree: w.path,
+                    kinds: w.signal.kinds,
+                    ...(w.signal.timeout === undefined ? {} : { timeout: w.signal.timeout }),
+                  },
+                ]
+          }),
         signaled: (feed, project, news) => signalRunner.fromFeed(feed, project, news),
       })
       const dispatch = dispatcher({

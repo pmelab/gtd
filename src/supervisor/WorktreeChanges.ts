@@ -11,7 +11,7 @@ import type { AuditLog } from "./Audit.js"
 import { branchProblem } from "./Branch.js"
 import type { Drivers } from "./Drivers.js"
 import type { OpenedPanes } from "./Panes.js"
-import { processEnded } from "./Status.js"
+import { processEnded, worktreeStatus } from "./Status.js"
 
 export type WorktreeRefusalReason = "invalid" | "notFound" | "protected" | "unsupported"
 
@@ -35,6 +35,8 @@ export interface RemovalFacts {
   readonly paneBusy: boolean
   readonly starting: boolean
   readonly errorNote: boolean
+  /** The worktree's status is error: a stalled process or a driver that failed. */
+  readonly errored: boolean
 }
 
 /** Why gtd keeps the worktree, whoever asks; none when it may go. A dirty tree only asks. */
@@ -89,6 +91,8 @@ export interface Caller {
   readonly endpoint: string
 }
 
+export type RestartResult = RemoveResult
+
 export type RemoveResult = { readonly removed: true } | { readonly confirm: readonly string[] }
 
 /** A worktree auto-clean tried to remove, and why that failed. */
@@ -112,6 +116,16 @@ export interface WorktreeChanges {
     confirmed: boolean,
     caller: Caller,
   ) => Promise<RemoveResult>
+  /**
+   * Restart: removes a worktree that holds a claim, forced. `{ confirm }` asks
+   * once; the next dispatch starts the item again if its feed still lists it.
+   */
+  readonly restart: (
+    project: string,
+    worktree: string,
+    confirmed: boolean,
+    caller: Caller,
+  ) => Promise<RestartResult>
   /**
    * Removes each worktree of the project that the adapter reports as
    * integrated, with a clean tree, that nothing protects.
@@ -192,6 +206,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       paneBusy: panes.some(({ pane, quiet }) => pane.busy || (!quiet && pane.alive)),
       starting: deps.starting?.(worktree.path) ?? false,
       errorNote: deps.errorNote?.(worktree.path) ?? false,
+      errored: worktreeStatus(outcome, driver).status === "error",
     }
   }
 
@@ -268,13 +283,37 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       return { removed: true }
     },
 
+    restart: async (project, path, confirmed, caller) => {
+      const remove =
+        deps.worktrees.remove ?? refuse("unsupported", "the worktrees adapter removes no worktrees")
+      const worktree =
+        (await listed(project)).find((w) => w.path === path) ??
+        refuse("notFound", `no worktree ${path} in ${project}`)
+      if (worktree.claim === undefined) {
+        refuse("invalid", `${project}/${nameOf(worktree)} holds no item to restart`)
+      }
+      const kept = [
+        worktree.main && "it is the main checkout",
+        deps.starting?.(worktree.path) === true && "an item is starting in it",
+      ].filter((reason): reason is string => reason !== false)
+      if (kept.length > 0) {
+        refuse("protected", `gtd keeps ${project}/${nameOf(worktree)}: ${kept.join(", ")}`)
+      }
+      if (!confirmed) return { confirm: ["the worktree and its changes are lost"] }
+      await removeNow(remove, project, worktree, true)
+      audited(caller, project, nameOf(worktree), "restartWorktree")
+      await deps.refresh(project)
+      return { removed: true }
+    },
+
     clean: async (project) => {
       const remove = deps.worktrees.remove
       if (remove === undefined) return []
       const failures: CleanFailure[] = []
       let removed = false
       for (const worktree of (await deps.worktrees.list(project)).filter(cleanable)) {
-        if (protections(await factsOf(worktree)).length > 0) continue
+        const facts = await factsOf(worktree)
+        if (facts.errored || protections(facts).length > 0) continue
         try {
           await removeNow(remove, project, worktree, false)
         } catch (error) {

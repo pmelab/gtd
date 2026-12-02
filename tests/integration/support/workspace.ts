@@ -184,6 +184,8 @@ export class WorkspaceBench {
   terminalStopped = false
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
   readonly commands = new Map<string, ExecResult>()
+  /** Every `ctx.exec` call, by argv joined with spaces. */
+  readonly executed: string[] = []
   /** Commands whose runs wait for `answerCommand`, with what releases each waiting run. */
   private readonly heldCommands = new Map<string, (() => void)[]>()
   /** The feeds' clock. */
@@ -462,6 +464,7 @@ export class WorkspaceBench {
     })
     const tools = Layer.succeed(UserlandTools, {
       exec: async (argv) => {
+        this.executed.push(argv.join(" "))
         const waiting = this.heldCommands.get(argv.join(" "))
         if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
         const answer = this.commands.get(argv.join(" "))
