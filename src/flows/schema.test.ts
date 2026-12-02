@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Widget } from "./runtime.js"
+import type { Widget } from "./api.js"
 import {
   describeSchema,
   documentOf,

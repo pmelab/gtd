@@ -121,7 +121,9 @@ workflow — you sketch, an agent builds, you approve, gtd commits:
 
 ```ts
 // gtd.config.ts
-export default async ({ human, commit, scope }) => {
+import { workflow } from "@pmelab/gtd/flows"
+
+export default workflow(async ({ human, commit, scope }) => {
   await human("idle", "Sketch the change in .gtd/TODO.md.", {
     file: ".gtd/TODO.md",
   })
@@ -130,7 +132,7 @@ export default async ({ human, commit, scope }) => {
   )
   await human("approve", "Review the build. Land a clean tree to approve it.")
   await commit("commit", "feat: build the sketch")
-}
+})
 ```
 
 Any git repository will do once this file is committed on a branch, here `main`.
@@ -391,19 +393,20 @@ gtd is one package, `@pmelab/gtd`, and every entrypoint shares its version and
 
 | Import                                   | What it is                                                                                                                                                                                                                                                             |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pmelab/gtd/flows`                      | The flow API a workflow is written in: the steps (`agent`, `human`, `run`, …), `scope`, `workflow()`, workflow factories, `defineConfig` and `FLOWS_PROTOCOL`.                                                                                                         |
+| `@pmelab/gtd/flows`                      | The flow API a workflow is written in. Its exports are in [`src/flows/api.ts`](https://github.com/pmelab/gtd/blob/main/src/flows/api.ts).                                                                                                                              |
 | `@pmelab/gtd/agent`                      | The bundled agent adapter `claude({ models, env })`, its in-memory twin and the contract test an agent adapter passes. `gtd drive` runs agent turns through the adapter set as `agent` in the `config` export.                                                         |
 | `@pmelab/gtd/wire`                       | The wire types: `WIRE_SCHEMA`, the exit codes and the types of every `--json` document.                                                                                                                                                                                |
 | `@pmelab/gtd/steering`                   | The [steering-file](https://github.com/pmelab/gtd/blob/main/docs/steering.md) format as plain functions: `parseWidgets`, `serialize` and the answer rules.                                                                                                             |
 | `@pmelab/gtd/testkit`                    | Runs any workflow against the real engine in an in-memory repository, under any test runner, plus a flow-context harness for rendering prompts. See [Testing a workflow](https://github.com/pmelab/gtd/blob/main/docs/testing.md). Also `testFeed` and `testReaction`. |
 | `@pmelab/gtd/testkit/gherkin`            | The testkit as quickpickle steps for vitest. Needs `vitest` and `quickpickle`, optional peer dependencies.                                                                                                                                                             |
-| `@pmelab/gtd/workspace`                  | `defineWorkspace`, `feed`, `reaction` and the adapter interfaces of a `gtd.workspace.ts`. See [Workspace](https://github.com/pmelab/gtd/blob/main/docs/workspace.md).                                                                                                  |
+| `@pmelab/gtd/workspace`                  | The API of a `gtd.workspace.ts`. Its exports are in [`src/workspace/api.ts`](https://github.com/pmelab/gtd/blob/main/src/workspace/api.ts). See [Workspace](https://github.com/pmelab/gtd/blob/main/docs/workspace.md).                                                |
 | `@pmelab/gtd/workspace/adapters`         | The bundled adapter factories, such as `worktrunk()`.                                                                                                                                                                                                                  |
 | `@pmelab/gtd/workspace/adapters/testkit` | The adapter contract-test kits, such as `worktreesContract`, one per adapter, under any test runner.                                                                                                                                                                   |
 
-Types come from the TypeScript sources the package ships. Configs never need an
-install for any of these but the testkit's: gtd resolves a `gtd.config.ts`'s
-`@pmelab/gtd/*` imports to its own copy.
+Types come from the TypeScript sources the package ships. For editor typing, add
+`@pmelab/gtd` as a devDependency, pinned to the CLI's exact version. Configs
+never need an install for any of these but the testkit's: gtd resolves a
+`gtd.config.ts`'s `@pmelab/gtd/*` imports to its own copy.
 
 The `gtd` bin's commands — `next`, `drive`, `land`, `start`, `abandon`,
 `restore`, `repin`, `signal`, `check`, `bundle`, `base`, `version`, `help`,

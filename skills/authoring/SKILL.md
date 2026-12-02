@@ -84,24 +84,27 @@ workflow that fails to load breaks every gtd command in the repository.
   dirty tree at a human step), `message`, `script`, `prompt`, `stalled`. Every
   step you add must fit one of them; there is no sixth.
 
-Options (all optional): `label`, `file` (a `.gtd/` path or a
-`steeringFile(path, { sections })` schema), `mode` (needs `file`; `qa`,
-`review`, `findings`, or a `config.modes` name), `message` (human/judge),
-`model`, `system` (agent), `validate` (agent, human), `base` (the commit the
-step reviews since — what `gtd base` prints). The types reject the combinations
-replay refuses.
+Options (all optional): `label`, `noHooks`, `file` (agent, human: a `.gtd/` path
+or a `steeringFile(path, { sections })` schema), `validate` (agent, human) and
+`correction` (agent), `kinds` and `timeout` (wait). A human step takes its
+message as the positional argument after its name. `model`, `system` and
+`skills` belong to `scope()`. The types are in
+[`src/flows/api.ts`](https://github.com/pmelab/gtd/blob/main/src/flows/api.ts);
+they reject the combinations replay refuses.
+
+For editor typing, add `@pmelab/gtd` as a devDependency, pinned to the CLI's
+exact version.
 
 Helpers — pure reads of the commit replay stands on (the tree the last step
 left, never the live working tree): `read(path)`, `glob(pattern)`,
-`changes(glob?)` (what the last step changed: `{ path, status, before, after }`
-per path, `status` one of `"added"`/`"modified"`/`"deleted"`, plus `paths` and
-`get(path)`), `read(schema)` (a steering file as a typed document),
-`openQuestions(text)` (a `qa` document's unanswered questions), `params`
-(parameters, pinned at process start — safe to branch on), `paramsOf(params)`
-types them by the declared names — `head()` (the commit the flow stands on) and
-`start()` (the process's diff base). State a flow needs across steps — a
-counter, the previous report, a review round's base — lives in local variables;
-replay rebuilds them.
+`changes({ since?, to?, paths? })` (what the last step changed:
+`{ path, status, before, after }` per path, `status` one of
+`"added"`/`"modified"`/`"deleted"`, plus `paths` and `get(path)`),
+`read(schema)` (a steering file as a typed document), `params` (parameters,
+pinned at process start — safe to branch on), `paramsOf(params)` types them by
+the declared names — `head()` (the commit the flow stands on) and `start()` (the
+process's diff base). State a flow needs across steps — a counter, the previous
+report, a review round's base — lives in local variables; replay rebuilds them.
 
 Composition: `scope(name, fn)` prefixes step names (`build.fix`) and sets their
 **memory scope** (one `scope()` call = one agent conversation); `fn` receives
@@ -113,8 +116,7 @@ as an argument, typed `Steps`. gtd limits neither a turn's skills nor its reads
 and writes: the environment provides skills, and a validator checks `changes()`.
 To reject a turn, give the step a `validate` that returns errors. Core only
 checks the 🔍 format, and `changedRanges(changes)` gives the changed line
-ranges. `sections`, `threads` and `openQuestions` throw outside a replay;
-`@pmelab/gtd/steering` exports pure copies under the same names.
+ranges. The reads throw outside a replay.
 
 ## Names, commits and history
 
@@ -212,11 +214,11 @@ export default workflow(async ({ human, scope }) => {
   await scope({}, ({ agent }) =>
     agent("plan", "Write the plan to .gtd/PLAN.md.", { file: ".gtd/PLAN.md" }),
   )
-  await human("approve-plan", {
-    message:
-      "`.gtd/PLAN.md` is ready. Edit it to adjust the plan, or change nothing — then run `gtd land` to start building.",
-    label: "Approve the plan",
-  })
+  await human(
+    "approve-plan",
+    "`.gtd/PLAN.md` is ready. Edit it to adjust the plan, or change nothing — then run `gtd land` to start building.",
+    { label: "Approve the plan" },
+  )
   await scope({}, ({ agent }) =>
     agent("build", "Implement .gtd/PLAN.md, then delete it."),
   )

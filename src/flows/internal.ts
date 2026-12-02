@@ -1,7 +1,7 @@
 // gtd's own imports of the flows facade: everything public, plus what only the
 // engine uses.
 export * from "./index.js"
-export { installContext, protocolMismatch, type FlowContext, type StepRequest } from "./runtime.js"
+export { installContext, protocolMismatch, type FlowContext } from "./runtime.js"
 export { markedOptions } from "./runtime.js"
 export { configProblems } from "./config.js"
 export { rootSteps } from "./runtime.js"
