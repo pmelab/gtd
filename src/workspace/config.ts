@@ -93,11 +93,9 @@ const settings = object({
       name: text,
       wip: positiveInt,
       notify,
-      clean: rule((v) => v === false, "must be false (auto-clean is on for every project)"),
     }),
   ),
   notify,
-  clean: object({ every: duration }, ["every"]),
   nameWorktree: rule((v) => typeof v === "function", "must be a function"),
   ui: object({
     port: rule(Number.isInteger, "must be an integer"),

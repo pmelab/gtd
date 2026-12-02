@@ -178,8 +178,8 @@ the wait accepts that kind too. A `person` signal comes from Continue on the
 dashboard.
 
 While a process waits, `gtd drive` exits and nothing runs; the process has not
-ended, so auto-clean keeps its worktree. The flow ends itself, for example when
-a `merged` signal arrives. A feed delivers signals ([Feeds](workspace.md)); a
+ended, so gtd keeps its worktree. The flow ends itself, for example when a
+`merged` signal arrives. A feed delivers signals ([Feeds](workspace.md)); a
 person or a script delivers one with `gtd signal <worktree> <kind>`.
 
 Flow code decides; a `run` body only carries the decision out. Render it from

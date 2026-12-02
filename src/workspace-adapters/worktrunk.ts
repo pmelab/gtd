@@ -166,6 +166,28 @@ const descriptionsOf = async (path: string): Promise<ReadonlyMap<string, string>
   return found
 }
 
+// The mark is git config on the branch, so `gtd/<b>` and `<b>` share it.
+const OWNED_KEY = (branch: string): string => `branch.${branch}.gtd-owned`
+
+const ownedOf = async (path: string): Promise<ReadonlySet<string>> => {
+  const got = await read("git", ["config", "-z", "--get-regexp", "^branch\\..*\\.gtd-owned$"], path)
+  const found = new Set<string>()
+  if (got.status !== 0) return found
+  for (const entry of got.stdout.split("\0")) {
+    const match = /^branch\.(.+)\.gtd-owned\ntrue$/s.exec(entry)
+    if (match !== null) found.add(match[1]!)
+  }
+  return found
+}
+
+const pairOf = (branch: string): string[] => [
+  branch.startsWith("gtd/") ? branch.slice(4) : `gtd/${branch}`,
+]
+
+const isOwned = (owned: ReadonlySet<string>, branch: string | undefined): boolean =>
+  branch !== undefined &&
+  (owned.has(branch) || owned.has(branch.startsWith("gtd/") ? branch.slice(4) : `gtd/${branch}`))
+
 const headsOf = async (path: string): Promise<ReadonlySet<string>> => {
   const got = await read("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads"], path)
   return new Set(got.status === 0 ? got.stdout.split("\n").filter((l) => l !== "") : [])
@@ -206,6 +228,7 @@ const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
   const items = parsed.items.filter((item) => typeof item.worktree?.path === "string")
   const descriptions = await descriptionsOf(project.path)
   const heads = await headsOf(project.path)
+  const owned = await ownedOf(project.path)
   return Promise.all(
     items.map(async (item) => {
       const branch = typeof item.branch === "string" ? item.branch : undefined
@@ -218,13 +241,23 @@ const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
         main: item.worktree!.main === true,
         integrated: await integratedOf(item, item.worktree!.path!),
         dirty: dirtyOf(item),
-        ...(item.vars?.[CLAIM_VAR] ? { claim: item.vars[CLAIM_VAR] } : {}),
-        ...(shown !== undefined ? { foreground: shown } : {}),
-        ...(description !== undefined ? { description } : {}),
+        ...optionalFields(item, isOwned(owned, branch), shown, description),
       }
     }),
   )
 }
+
+const optionalFields = (
+  item: ListItem,
+  owned: boolean,
+  foreground: string | undefined,
+  description: string | undefined,
+) => ({
+  ...(item.vars?.[CLAIM_VAR] ? { claim: item.vars[CLAIM_VAR] } : {}),
+  ...(owned ? { owned: true as const } : {}),
+  ...(foreground !== undefined ? { foreground } : {}),
+  ...(description !== undefined ? { description } : {}),
+})
 
 const allDirectories = (dir: string): readonly string[] => {
   try {
@@ -408,6 +441,12 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
       if (set.status !== 0)
         throw failure("claim", `wt vars set failed for ${branch}`, set.stderr.trim())
     },
+    own: async (id, branch) => {
+      const project = await projectOf(id, "own")
+      const set = await run("git", ["config", OWNED_KEY(branch), "true"], project.path)
+      if (set.status !== 0)
+        throw failure("own", `git config failed for ${branch}`, set.stderr.trim())
+    },
     claims: async (id) =>
       (await worktreesOf(await projectOf(id, "claims"))).flatMap((w) =>
         w.claim === undefined ? [] : [w.claim],
@@ -475,19 +514,27 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
       if (count.status !== 0) throw failure("unpushed", `git rev-list failed for ${branch}`)
       return Number(count.stdout.trim()) > 0
     },
-    remove: async (id, path, { force }) => {
+    remove: async (id, path, { force, keepBranch }) => {
       const project = await projectOf(id, "remove")
+      const branch = (await worktreesOf(project)).find((w) => w.path === path)?.branch
       const removed = await run("wt", [
         "-C",
         project.path,
         "remove",
         "--yes",
         "--foreground",
-        ...(force ? ["--force", "--force-delete"] : []),
+        ...(keepBranch === true ? ["--no-delete-branch"] : []),
+        ...(force ? ["--force", ...(keepBranch === true ? [] : ["--force-delete"])] : []),
         path,
       ])
       if (removed.status !== 0) {
         throw failure("remove", `wt remove ${path} failed`, removed.stderr.trim())
+      }
+      // The mark is on the branch, which may stay: a later `wt switch` is a person's worktree.
+      if (branch !== undefined) {
+        for (const name of new Set([branch, ...pairOf(branch)])) {
+          await run("git", ["config", "--unset-all", OWNED_KEY(name)], project.path)
+        }
       }
     },
   }

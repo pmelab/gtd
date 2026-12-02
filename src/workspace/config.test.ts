@@ -22,7 +22,7 @@ describe("workspaceProblems", () => {
         limits: { maxDrives: 3, wip: 2 },
         pollEvery: "30s",
         projects: {
-          portal: { name: "Portal", wip: 4, notify: { error: false }, clean: false },
+          portal: { name: "Portal", wip: 4, notify: { error: false } },
         },
         notify: {
           needsYou: true,
@@ -31,7 +31,6 @@ describe("workspaceProblems", () => {
           configError: true,
           mainStale: true,
         },
-        clean: { every: "30m" },
         ui: { port: 8443, host: "127.0.0.1", cert: "c", key: "k", users: ["me@example.com"] },
       }),
     ).toEqual([])
@@ -52,13 +51,12 @@ describe("workspaceProblems", () => {
     expect(
       workspaceProblems({
         pollEvery: "soon",
-        clean: {},
         adapters: {
           worktrees: { projects: async () => [] },
           terminal: { run: async () => "h" },
           actions: { list: async () => [] },
         },
-        projects: { portal: { clean: true, wip: 0 } },
+        projects: { portal: { wip: 0 } },
       }),
     ).toEqual([
       { path: ["adapters", "worktrees", "list"], message: "must be a function" },
@@ -67,11 +65,6 @@ describe("workspaceProblems", () => {
       { path: ["adapters", "actions", "argv"], message: "must be a function" },
       { path: ["pollEvery"], message: 'must be a duration like "30s", "5m" or "1h"' },
       { path: ["projects", "portal", "wip"], message: "must be a positive integer" },
-      {
-        path: ["projects", "portal", "clean"],
-        message: "must be false (auto-clean is on for every project)",
-      },
-      { path: ["clean", "every"], message: "is required" },
     ])
   })
 

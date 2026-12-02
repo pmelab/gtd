@@ -562,6 +562,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
                 : {}),
               ...(w.description !== undefined ? { description: w.description } : {}),
               ...(w.claim !== undefined ? { claim: w.claim } : {}),
+              ...(w.owned === true ? { owned: true } : {}),
               head: w.head,
               main: w.main,
               gate: gatePath(id, w),

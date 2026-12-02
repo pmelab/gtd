@@ -22,7 +22,6 @@ import {
 } from "../ui/index.js"
 import { actionRuns } from "./Actions.js"
 import { auditLog } from "./Audit.js"
-import { cleaner } from "./Clean.js"
 import { findWorkspaceModule, loadWorkspace, reloadWorkspace } from "./Config.js"
 import { controls, type Controls } from "./Controls.js"
 import { dispatcher, type Dispatcher } from "./Dispatch.js"
@@ -108,7 +107,10 @@ const pauseRequest = async (
   { command, wait, ...scope }: PauseRequest,
   endpoint: string,
 ): Promise<ControlReply> => {
-  const refusal = pauses.set(scope, command === "pause", { identity: "-", endpoint })
+  const refusal = pauses.set(scope, command === "pause", {
+    identity: "-",
+    endpoint,
+  })
   if (refusal !== undefined) return reply(refusal)
   if (command === "resume") await dispatch.pass()
   if (wait === true) await whenNoDrive(() => dispatch.drivesIn(scope), after)
@@ -159,6 +161,12 @@ const gitIn = (cwd: string, args: readonly string[]): Promise<string> =>
       },
     )
   })
+
+/** A process is underway: it works, waits, or needs you mid-run (not at a human rest). */
+const runsProcess = (w: { readonly status: string; readonly humanRest?: boolean }): boolean =>
+  w.status === "working" ||
+  w.status === "waiting" ||
+  (w.status === "needsYou" && w.humanRest !== true)
 
 export const runWorkspaceCommand = (
   command: WorkspaceCommand,
@@ -283,6 +291,21 @@ export const runWorkspaceCommand = (
         now: clock.now,
         log,
       })
+      // `changes` is built after the snapshot, which may report a change while it starts.
+      let endProcess: (project: string, worktree: string) => Promise<void> = async () => {}
+      const ending = new Set<string>()
+      const underway = new Set<string>()
+      const ended = async (project: string, path: string): Promise<void> => {
+        if (ending.has(path)) return
+        ending.add(path)
+        try {
+          await endProcess(project, path)
+        } catch (error) {
+          log(`end ${project}: ${error instanceof Error ? error.message : String(error)}\n`)
+        } finally {
+          ending.delete(path)
+        }
+      }
       const snapshot = liveSnapshot({
         worktrees,
         next,
@@ -303,6 +326,18 @@ export const runWorkspaceCommand = (
           // Notes notify only when sent with --notify: the raw statuses, without them.
           notify.worktrees(snapshot.projects())
           reactions.worktrees(noted.withNotes(snapshot.projects()))
+          // The end of a process: an owned worktree that ran one and no longer does.
+          // `end` checks that the process is over; a worktree no process ever ran in stays.
+          const listed = new Set<string>()
+          for (const project of snapshot.projects()) {
+            for (const w of project.worktrees) {
+              listed.add(w.path)
+              if (w.owned !== true) continue
+              if (runsProcess(w)) underway.add(w.path)
+              else if (underway.has(w.path)) void ended(project.id, w.path)
+            }
+          }
+          for (const path of underway) if (!listed.has(path)) underway.delete(path)
         },
       })
       closeSnapshot = snapshot.close
@@ -318,8 +353,7 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
-      const projects = () =>
-        clean.withStale(noted.withNotes(control.withRefusals(snapshot.projects())))
+      const projects = () => noted.withNotes(control.withRefusals(snapshot.projects()))
       const feeds = feedRunner({
         feeds: loaded.feeds,
         root,
@@ -422,6 +456,10 @@ export const runWorkspaceCommand = (
         starting: dispatch.starting,
         refresh: snapshot.refresh,
         errorNote: noted.errorNote,
+        noteError: (path, message) => {
+          noted.note(path, { message, error: true }, "end")
+          reactions.worktrees(noted.withNotes(snapshot.projects()))
+        },
         nameWorktree: () => current.nameWorktree,
         cleaned: (project, worktree) => {
           const view = noted
@@ -433,15 +471,7 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
-      const clean = cleaner({
-        settings: config,
-        worktrees,
-        projects: () => snapshot.projects().map((project) => project.id),
-        changes,
-        refreshed: notify.mainStale,
-        after: host.after,
-        log,
-      })
+      endProcess = changes.end
       const handleControl = controlHandler({
         noted,
         control,
@@ -479,7 +509,6 @@ export const runWorkspaceCommand = (
           current = next.settings
           feeds.replace(next.feeds)
           reactions.replace(next.reactions)
-          clean.schedule()
         },
         reloaded: (failure) => notify.reloaded(basename(file), failure),
       })
@@ -496,7 +525,6 @@ export const runWorkspaceCommand = (
               ]
             : []),
           ...snapshot.banners(),
-          ...clean.banners(),
           ...reactions.banners(),
         ]
       }
@@ -574,7 +602,9 @@ export const runWorkspaceCommand = (
           })
         }
         const html = (body: string): Response =>
-          new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } })
+          new Response(body, {
+            headers: { "content-type": "text/html; charset=utf-8" },
+          })
         if (path === MANIFEST_PATH) {
           return new Response(dashboardManifest(basename(root)), {
             headers: { "content-type": "application/manifest+json" },
@@ -582,7 +612,10 @@ export const runWorkspaceCommand = (
         }
         if (path === SERVICE_WORKER_PATH) {
           return new Response(dashboardServiceWorker(command.version), {
-            headers: { "content-type": "text/javascript", "service-worker-allowed": "/" },
+            headers: {
+              "content-type": "text/javascript",
+              "service-worker-allowed": "/",
+            },
           })
         }
         if (path !== "/") return gatePage(request, afterResponse, peer, identity)
@@ -611,11 +644,9 @@ export const runWorkspaceCommand = (
       yield* Effect.promise(() => dispatch.resume())
       feeds.start()
       const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, () => signalRunner.timeouts())
-      clean.schedule()
       yield* Effect.never.pipe(
         Effect.ensuring(Effect.sync(feeds.stop)),
         Effect.ensuring(Effect.sync(stopTimeouts)),
-        Effect.ensuring(Effect.sync(clean.stop)),
         Effect.ensuring(Effect.sync(() => actions.stop())),
         Effect.ensuring(close),
       )

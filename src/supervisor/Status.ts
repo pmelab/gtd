@@ -37,6 +37,7 @@ export type DriverState =
 interface NextFields {
   readonly kind?: unknown
   readonly idle?: unknown
+  readonly initial?: unknown
   readonly actor?: unknown
   readonly file?: unknown
   readonly label?: unknown
@@ -180,8 +181,8 @@ export const isOrphan = (outcome: SpawnOutcome, driver: DriverState): boolean =>
   )
 }
 
-/** The worktree has no process mid-flow: `gtd next` answered, and with `idle`. */
+/** The worktree has no process mid-flow: `gtd next` answered `idle`, or `initial` (a dirty tree is not idle). */
 export const processEnded = (outcome: SpawnOutcome): boolean => {
   const next = parseNext(outcome)
-  return next.ok && next.idle === true
+  return next.ok && (next.idle === true || next.initial === true)
 }

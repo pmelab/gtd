@@ -424,5 +424,11 @@ such as a deploy after a merge. _Avoid_: cron, task, feed
 example to try a fix when it turns to error. _Avoid_: hook, handler, listener
 
 **Integrated**: Said of a worktree whose branch has commits of its own, all of
-them already on the default branch. Only an integrated worktree is cleaned up
-automatically. _Avoid_: merged, done
+them already on the default branch. _Avoid_: merged, done
+
+**Cleanup**: When a process ends, gtd removes the worktree it owns for that
+process and closes the tabs it opened for it. Branches stay. A worktree with
+unsaved work is kept and gets an error note. _Avoid_: sweep, clean
+
+**Owned worktree**: A worktree that gtd made, or that its caller marked as gtd's
+when it made it. Only an owned worktree is removed by cleanup. _Avoid_: managed

@@ -29,8 +29,6 @@ export interface ProjectSettings {
   readonly wip?: number
   /** Which conditions of this project send a notification. */
   readonly notify?: NotifySettings
-  /** `false` keeps auto-clean off for this project. */
-  readonly clean?: false
 }
 
 /** How the dashboard is served. */
@@ -90,11 +88,6 @@ export interface WorkspaceSettings {
   readonly projects?: Readonly<Record<string, ProjectSettings>>
   /** Which conditions send a notification, for every project. */
   readonly notify?: NotifySettings
-  /** Auto-clean of integrated worktrees. */
-  readonly clean?: {
-    /** How often to look for worktrees to clean. */
-    readonly every: Duration
-  }
   /** How the dashboard is served. */
   readonly ui?: WorkspaceUiSettings
   /** Names a worktree from a person's description; the New worktree form then asks for one. */
@@ -387,6 +380,8 @@ export interface Worktree {
   readonly description?: string | undefined
   /** The `<feed>/<key>` of the item this worktree holds; absent when its branch carries no claim. */
   readonly claim?: string | undefined
+  /** gtd owns this worktree: gtd made it, or its caller marked it. Only an owned worktree is removed when its process ends. */
+  readonly owned?: boolean | undefined
 }
 
 /**
@@ -438,10 +433,12 @@ export interface WorktreesAdapter {
   readonly unpushed?: (project: string, branch: string) => Promise<boolean | undefined>
   /** Writes the claim `<feed>/<key>` on `branch`; it stays with the branch. Without it, gtd writes no claims. */
   readonly claim?: (project: string, branch: string, claim: string) => Promise<void>
+  /** Marks the worktree on `branch` as owned by gtd; it stays with the branch. Without it, gtd marks no worktree. */
+  readonly own?: (project: string, branch: string) => Promise<void>
   /** The claims of the project's worktrees: a branch with a claim and no worktree claims nothing. */
   readonly claims?: (project: string) => Promise<readonly string[]>
   /**
-   * Removes the worktree at `worktree` (its path) and deletes its branch, and
+   * Removes the worktree at `worktree` (its path) and, unless `keepBranch`, deletes its branch, and
    * returns when the removal is complete. Without `force`, it fails on a
    * dirty tree and keeps a branch that is not merged. Without it, the
    * dashboard removes no worktree.
@@ -449,7 +446,7 @@ export interface WorktreesAdapter {
   readonly remove?: (
     project: string,
     worktree: string,
-    options: { readonly force: boolean },
+    options: { readonly force: boolean; readonly keepBranch?: boolean },
   ) => Promise<void>
   /**
    * Brings the project's main checkout up to date with its upstream, so that
