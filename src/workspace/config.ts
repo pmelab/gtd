@@ -43,11 +43,21 @@ export interface WorkspaceAdapters {
   readonly notifications?: NotificationsAdapter
 }
 
+/** Matches an item by every key it sets; `feed` is a glob (`*`, `?`). */
+export interface PriorityRule {
+  readonly project?: string
+  readonly feed?: string
+  /** One of the item's `tags`. */
+  readonly tag?: string
+}
+
 /** What `gtd.workspace.ts` exports as `workspace`. */
 export interface WorkspaceSettings {
   readonly adapters?: WorkspaceAdapters
   readonly limits?: { readonly maxDrives?: number; readonly wip?: number }
   readonly pollEvery?: Duration
+  /** Ranks the Inbox: the first rule an item matches sets its rank; items that match none come last. */
+  readonly priority?: readonly PriorityRule[]
   /** Settings per project id. */
   readonly projects?: Readonly<Record<string, ProjectSettings>>
   readonly notify?: NotifySettings
@@ -147,6 +157,12 @@ const settings = object({
   }),
   limits: object({ maxDrives: positiveInt, wip: positiveInt }),
   pollEvery: duration,
+  priority: (value, path) =>
+    Array.isArray(value)
+      ? value.flatMap((rule, i) =>
+          object({ project: text, feed: text, tag: text })(rule, [...path, String(i)]),
+        )
+      : [{ path, message: "must be an array of rules" }],
   projects: recordOf(
     object({
       name: text,

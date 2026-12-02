@@ -328,6 +328,7 @@ export const runWorkspaceCommand = (
         fetch: tools.fetch,
         every: clock.every,
         claimed: () => dispatch.claimed(),
+        priority: () => current.priority ?? [],
         holds: (project, feed) => paused.holds({ project, feed }),
         log,
         afterPoll: (feed) => notify.polled(feed, feeds.feeds()),

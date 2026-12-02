@@ -17,7 +17,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | portal  | login  |
       | api     | main   |
 
-  Scenario: items start in rank order: feed name, then poll order
+  Scenario: items start in rank order: poll order, then feed order
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
@@ -51,8 +51,8 @@ Feature: gtd starts unclaimed items in rank order within the limits
     Then gtd opened these action panes:
       | worktree         | argv                      |
       | portal/bugs/b2   | ["gtd","start","bugfix"]  |
-      | portal/bugs/b1   | ["gtd","start","bugfix"]  |
       | portal/chores/c1 | ["gtd","start","chore"]   |
+      | portal/bugs/b1   | ["gtd","start","bugfix"]  |
 
   Scenario: at startup dispatch waits until every feed has polled once
     Given a workspace file "gtd.workspace.ts" with:
@@ -211,8 +211,8 @@ Feature: gtd starts unclaimed items in rank order within the limits
     Then gtd opened these action panes:
       | worktree      | argv                      |
       | api/backend/1 | ["gtd","start","feature"] |
-      | api/backend/2 | ["gtd","start","feature"] |
       | portal/web/1  | ["gtd","start","feature"] |
+      | api/backend/2 | ["gtd","start","feature"] |
     And the Inbox lists:
       | feed | key | title      | message                                   |
       | web  | 2   | Add footer | portal: 1 of 1 drives in use (limits.wip) |

@@ -5,6 +5,7 @@ export {
   workspaceProblems,
   type Duration,
   type NotifySettings,
+  type PriorityRule,
   type ProjectSettings,
   type WorkspaceAdapters,
   type WorkspaceProblem,

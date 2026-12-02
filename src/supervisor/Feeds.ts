@@ -6,6 +6,7 @@ import {
   type FeedItem,
   type FeedSignal,
   type InboxItem,
+  type PriorityRule,
   type WorktreesAdapter,
 } from "../workspace/index.js"
 import { idOf, isJob, runPoll, type PollOutcome } from "../workspace/internal.js"
@@ -19,7 +20,7 @@ export interface FeedView {
 }
 
 export interface FeedRunner {
-  /** The items of each feed's last good poll that no worktree claims, feeds in config order, each in the order it returned. */
+  /** The items of each feed's last good poll that no worktree claims, ranked by the priority rules, then each feed's poll order, then feed order. */
   readonly items: () => readonly InboxItem[]
   readonly feeds: () => readonly FeedView[]
   /** Polls each feed now, then once per its `every`. */
@@ -53,8 +54,43 @@ export interface FeedDeps {
   readonly polled?: () => Promise<void>
   /** The project's processes resting at a wait step, for a poll's `ctx.waiting`. */
   readonly waiting?: (project: string) => FeedContext["waiting"]
+  /** The workspace's priority rules now; the Inbox ranks by them. */
+  readonly priority?: () => readonly PriorityRule[]
   /** Runs after each poll, also one that failed. */
   readonly afterPoll?: (feed: string) => void
+}
+
+const globMatches = (glob: string, text: string): boolean =>
+  new RegExp(
+    `^${glob
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*")
+      .replace(/\?/g, ".")}$`,
+  ).test(text)
+
+const matches = (rule: PriorityRule, item: InboxItem): boolean =>
+  (rule.project === undefined || rule.project === item.project) &&
+  (rule.feed === undefined || globMatches(rule.feed, item.feed)) &&
+  (rule.tag === undefined || (item.tags ?? []).includes(rule.tag))
+
+interface Placed {
+  readonly item: InboxItem
+  /** The item's place in its feed's poll result. */
+  readonly poll: number
+  /** The feed's place in the config. */
+  readonly feed: number
+}
+
+/** Sorts by the first matching rule's index (unmatched last), then poll place, then feed order. */
+const rank = (items: readonly Placed[], rules: readonly PriorityRule[]): InboxItem[] => {
+  const rankOf = (item: InboxItem): number => {
+    const at = rules.findIndex((rule) => matches(rule, item))
+    return at < 0 ? rules.length : at
+  }
+  return items
+    .map((placed) => ({ ...placed, rank: rankOf(placed.item) }))
+    .sort((a, b) => a.rank - b.rank || a.poll - b.poll || a.feed - b.feed)
+    .map((entry) => entry.item)
 }
 
 /** Polls every feed on its own schedule and keeps each one's last good poll in memory. */
@@ -142,10 +178,21 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
   return {
     items: () => {
       const claimed = deps.claimed()
-      return [...feeds].flatMap(([name, feed]) =>
-        (good.get(name) ?? [])
-          .filter((item) => !claimed.has(idOf(name, item.key)))
-          .map((item): InboxItem => ({ ...item, feed: name, project: feed.project })),
+      return rank(
+        [...feeds].flatMap(([name, feed], feedAt) =>
+          (good.get(name) ?? []).flatMap((item, poll): Placed[] =>
+            claimed.has(idOf(name, item.key))
+              ? []
+              : [
+                  {
+                    item: { ...item, feed: name, project: feed.project },
+                    poll,
+                    feed: feedAt,
+                  },
+                ],
+          ),
+        ),
+        deps.priority?.() ?? [],
       )
     },
     feeds: () =>
