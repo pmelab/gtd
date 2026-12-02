@@ -124,9 +124,10 @@ code 1.
 The supervisor reloads the file each time you save it. A reload with a bad file
 keeps the last good config, and a banner above the projects shows the findings
 until a reload succeeds. A reload changes `limits`, `projects`, `notify`,
-`clean`, the feeds and the reactions, and polls each feed at once. A poll that
-was running drops its result. A feed the file no longer exports offers no item.
-`adapters`, `pollEvery` and `ui` change only when the supervisor starts again.
+`clean`, `priority`, the feeds and the reactions, and polls each feed at once. A
+poll that was running drops its result. A feed the file no longer exports offers
+no item. `adapters`, `pollEvery` and `ui` change only when the supervisor starts
+again.
 
 ### `workspace`
 
@@ -145,6 +146,12 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
   `notify` (as below, for this project) and `clean: false` (no auto-clean in
   this project). An id that no project has shows a banner.
+- **`priority`**: an ordered list of rules that rank the Inbox, such as
+  `[{ feed: "*Reviews" }, { tag: "bug" }, { project: "portal" }]`. A rule sets
+  `project`, `feed` (a glob) and/or `tag` (one of the item's `tags`), and
+  matches an item that fits every key it sets. The first matching rule sets the
+  item's rank; items that match no rule come last. In a rank, items keep their
+  place in the feed's poll, then the feed's order in the config.
 - **`notify`**: switches each notification kind on (`true`, the default) or off
   (`false`): `needsYou`, `error`, `feedFailing`, `configError`, `mainStale`. See
   [Notifications](#notifications).

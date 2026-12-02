@@ -72,6 +72,9 @@ const Item = ({ item }: { readonly item: InboxItem }) => (
       <Badge variant="outline" data-testid="inbox-workflow">
         {item.workflow}
       </Badge>
+      <span data-testid="inbox-source">
+        {item.project}/{item.feed}
+      </span>
       {item.tags?.map((tag) => (
         <Badge key={tag} variant="muted" data-testid="inbox-tag">
           {tag}
@@ -116,7 +119,6 @@ const Feed = ({
   readonly view: InboxProps
 }) => {
   const failing = view.feeds.find((f) => f.project === project && f.feed === feed)?.failing
-  const items = view.items.filter((i) => i.project === project && i.feed === feed)
   const scope = { project, feed }
   return (
     <div className="border-t border-border">
@@ -144,13 +146,6 @@ const Feed = ({
           </div>
         </div>
       )}
-      {items.length > 0 && (
-        <ul>
-          {items.map((item) => (
-            <Item key={`${item.feed}/${item.key}`} item={item} />
-          ))}
-        </ul>
-      )}
     </div>
   )
 }
@@ -164,7 +159,7 @@ interface InboxProps {
   readonly pauseFailure?: string | undefined
 }
 
-/** What no worktree claims yet, by project and feed, with the drives in use and the pauses. */
+/** What no worktree claims yet, in rank order, then the projects and feeds with their pauses, with the drives in use and the pauses. */
 export const Inbox = (view: InboxProps) => (
   <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-border bg-card py-1 pr-2 pl-4 shadow-[0_1px_2px_rgb(21_26_29/0.05)]">
@@ -184,6 +179,13 @@ export const Inbox = (view: InboxProps) => (
         <InboxIcon aria-hidden="true" className="size-6" />
         <p>The inbox is empty.</p>
       </div>
+    )}
+    {view.items.length > 0 && (
+      <ul className="overflow-hidden rounded-lg border border-border bg-card shadow-[0_1px_2px_rgb(21_26_29/0.05)]">
+        {view.items.map((item) => (
+          <Item key={`${item.project}/${item.feed}/${item.key}`} item={item} />
+        ))}
+      </ul>
     )}
     {groupsOf(view).map(([project, feeds]) => (
       <section

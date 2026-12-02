@@ -325,7 +325,7 @@ export const InboxListsUnclaimedItems: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: /^Inbox/ }))
     const [first, second] = await itemsTitled(canvas, "Add login", "Fix logout")
     await expect(within(first!).getByTestId("inbox-workflow").textContent).toBe("feature")
-    await expect(first!.closest("section")).toHaveAccessibleName("portal")
+    await expect(within(first!).getByTestId("inbox-source").textContent).toMatch(/^portal\//)
     await expect(within(second!).getByTestId("inbox-message").textContent).toBe(
       "gtd start exited 1",
     )
