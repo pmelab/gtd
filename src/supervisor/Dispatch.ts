@@ -223,9 +223,11 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       switchTo !== undefined &&
       unpushed !== undefined &&
       (await unpushed.call(deps.worktrees, item.project, branch)) === false
-    return leftover
-      ? switchTo.call(deps.worktrees, item.project, branch, { description })
-      : deps.worktrees.create(item.project, branch, undefined, { description })
+    const path = leftover
+      ? await switchTo.call(deps.worktrees, item.project, branch, { description })
+      : await deps.worktrees.create(item.project, branch, undefined, { description })
+    await deps.worktrees.own?.(item.project, branch)
+    return path
   }
 
   // The start command's exit settles the item: a failure leaves the worktree in error.

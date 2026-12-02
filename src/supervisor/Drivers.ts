@@ -4,31 +4,44 @@ import type { TerminalAdapter } from "../workspace/index.js"
 import { driverRuns, type DriverState } from "./Status.js"
 
 /**
- * The pane handle of each worktree's driver, by worktree path, in the state
- * directory: a pane outlives the supervisor, so the next one must find it.
+ * The pane handles of each worktree's driver runs, by worktree path, in the
+ * state directory: a pane outlives the supervisor, so the next one must find
+ * it. Each run keeps its own pane until the process ends.
  */
 export interface DriverPanes {
+  /** The newest run's handle. */
   readonly get: (worktree: string) => string | undefined
+  /** Every run's handle, oldest first. */
+  readonly all: (worktree: string) => readonly string[]
   readonly set: (worktree: string, handle: string) => void
   readonly delete: (worktree: string) => void
 }
 
 export const driverPanes = (stateDirectory: string): DriverPanes => {
   const file = join(stateDirectory, "drivers.json")
-  const read = (): Record<string, string> => {
+  const read = (): Record<string, readonly string[]> => {
     try {
-      return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>
+      const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, string | string[]>
+      return Object.fromEntries(
+        Object.entries(raw).map(([path, handles]) => [path, [handles].flat()]),
+      )
     } catch {
       return {}
     }
   }
-  const write = (handles: Record<string, string>): void => {
+  const write = (handles: Record<string, readonly string[]>): void => {
     mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
-    writeFileSync(file, `${JSON.stringify(handles, null, 2)}\n`, { mode: 0o600 })
+    writeFileSync(file, `${JSON.stringify(handles, null, 2)}\n`, {
+      mode: 0o600,
+    })
   }
   return {
-    get: (worktree) => read()[worktree],
-    set: (worktree, handle) => write({ ...read(), [worktree]: handle }),
+    get: (worktree) => read()[worktree]?.at(-1),
+    all: (worktree) => read()[worktree] ?? [],
+    set: (worktree, handle) => {
+      const handles = read()
+      write({ ...handles, [worktree]: [...(handles[worktree] ?? []), handle] })
+    },
     delete: (worktree) => {
       const { [worktree]: _gone, ...rest } = read()
       write(rest)
@@ -48,8 +61,10 @@ export interface Drivers {
     args: readonly string[],
     env?: Readonly<Record<string, string>>,
   ) => Promise<boolean>
-  /** The handle of the worktree's driver pane, while gtd keeps one. */
+  /** The handle of the worktree's newest driver pane, while gtd keeps one. */
   readonly pane: (worktree: string) => string | undefined
+  /** The handles of every driver pane gtd opened in the worktree. */
+  readonly panes: (worktree: string) => readonly string[]
   /** Lets go of the worktree's driver pane, once the worktree is gone. */
   readonly forget: (worktree: string) => void
   /** The terminal's hints, each a pane handle whose status may have changed. */
@@ -89,6 +104,7 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
       return started
     },
     pane: panes.get,
+    panes: panes.all,
     forget: panes.delete,
     ...(terminal.watch !== undefined ? { watch: terminal.watch.bind(terminal) } : {}),
   }

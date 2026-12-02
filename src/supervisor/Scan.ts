@@ -18,6 +18,8 @@ export interface WorktreeView extends WorktreeStatus {
   readonly description?: string
   /** The `<feed>/<key>` of the item this worktree holds. */
   readonly claim?: string
+  /** gtd owns the worktree: its process's end removes it. */
+  readonly owned?: boolean
   readonly head: string
   readonly main: boolean
   /** The worktree's services, once the services adapter has listed them. */

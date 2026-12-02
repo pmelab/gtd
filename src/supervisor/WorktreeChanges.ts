@@ -69,9 +69,11 @@ export interface WorktreeChangesDeps {
   readonly starting?: (worktree: string) => boolean
   /** The worktree has an error note. */
   readonly errorNote?: (worktree: string) => boolean
+  /** Puts an error note on the worktree. */
+  readonly noteError?: (worktree: string, message: string) => void
   /** Reads the project again, so the Projects view shows the change at once. */
   readonly refresh: (project: string) => Promise<void>
-  /** Auto-clean removed the worktree; called before the project is read again. */
+  /** The end of a process removed the worktree; called before the project is read again. */
   readonly cleaned?: (project: string, worktree: Worktree) => void
   /** `nameWorktree` from the config as last loaded. */
   readonly nameWorktree?: () =>
@@ -94,12 +96,6 @@ export interface Caller {
 export type RestartResult = RemoveResult
 
 export type RemoveResult = { readonly removed: true } | { readonly confirm: readonly string[] }
-
-/** A worktree auto-clean tried to remove, and why that failed. */
-export interface CleanFailure {
-  readonly worktree: string
-  readonly message: string
-}
 
 export interface WorktreeChanges {
   /** The new worktree's path, and why its services did not start. */
@@ -127,17 +123,14 @@ export interface WorktreeChanges {
     caller: Caller,
   ) => Promise<RestartResult>
   /**
-   * Removes each worktree of the project that the adapter reports as
-   * integrated, with a clean tree, that nothing protects.
+   * The end of a process: removes the worktree if gtd owns it, and closes every
+   * pane gtd opened in it. Branches stay. Unsaved work keeps the worktree and
+   * its panes and puts an error note on it. Does nothing while the process runs.
    */
-  readonly clean: (project: string) => Promise<readonly CleanFailure[]>
+  readonly end: (project: string, worktree: string) => Promise<void>
 }
 
-const CLEAN: Caller = { identity: "-", endpoint: "clean" }
-
-// Only `true` is integrated and only `false` is clean: what the adapter cannot tell stays.
-const cleanable = (worktree: Worktree): boolean =>
-  worktree.integrated === true && worktree.dirty === false && !worktree.main
+const ENDED: Caller = { identity: "-", endpoint: "end" }
 
 const refuse = (reason: WorktreeRefusalReason, message: string): never => {
   throw new WorktreeRefusal(reason, message)
@@ -179,17 +172,20 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
   }
 
   const paneStates = async (path: string) => {
-    const driver = deps.drivers.pane(path)
+    const driver = deps.drivers.panes(path)
     const opened = deps.panes.of(path)
-    const handles = [...(driver === undefined ? [] : [driver]), ...opened.map((p) => p.handle)]
+    const handles = [...driver, ...opened.map((p) => p.handle)]
     const states = await Promise.all(
-      handles.map(async (handle) => ({ handle, pane: await deps.terminal.status(handle) })),
+      handles.map(async (handle) => ({
+        handle,
+        pane: await deps.terminal.status(handle),
+      })),
     )
     // A shell keeps the worktree only while it runs a command; an action while it runs.
     const shell = (handle: string): boolean =>
       opened.some((p) => p.handle === handle && p.action === undefined)
     return states.flatMap(({ handle, pane }) =>
-      pane === undefined ? [] : [{ handle, pane, quiet: handle === driver || shell(handle) }],
+      pane === undefined ? [] : [{ handle, pane, quiet: driver.includes(handle) || shell(handle) }],
     )
   }
 
@@ -210,6 +206,23 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     }
   }
 
+  // Both the process branch and its `<b>` hold work; only `true` is unpushed.
+  const unpushed = async (project: string, worktree: Worktree): Promise<boolean> => {
+    const check = deps.worktrees.unpushed
+    if (check === undefined) return false
+    const branches = [worktree.branch, worktree.foreground].filter((b) => b !== undefined)
+    for (const branch of branches) {
+      if ((await check.call(deps.worktrees, project, branch)) === true) return true
+    }
+    return false
+  }
+
+  const unsavedWork = async (project: string, worktree: Worktree): Promise<string[]> =>
+    [
+      worktree.dirty !== false && "the tree has uncommitted changes",
+      (await unpushed(project, worktree)) && "commits are not pushed",
+    ].filter((reason): reason is string => reason !== false)
+
   const audited = (caller: Caller, project: string, worktree: string, action: string): void =>
     deps.audit.write({
       time: new Date(deps.now()).toISOString(),
@@ -225,12 +238,16 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     project: string,
     worktree: Worktree,
     force: boolean,
+    keepBranch = false,
   ): Promise<void> => {
     await deps.services.down(project, worktree.path)
     for (const { handle } of await paneStates(worktree.path)) await deps.terminal.close(handle)
     deps.drivers.forget(worktree.path)
     deps.panes.forget(worktree.path)
-    await remove.call(deps.worktrees, project, worktree.path, { force })
+    await remove.call(deps.worktrees, project, worktree.path, {
+      force,
+      keepBranch,
+    })
   }
 
   return {
@@ -254,6 +271,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
         base,
         described === undefined ? undefined : { description: described },
       )
+      await deps.worktrees.own?.(project, branch)
       audited(caller, project, branch, "createWorktree")
       let failure: string | undefined
       try {
@@ -306,26 +324,23 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       return { removed: true }
     },
 
-    clean: async (project) => {
+    end: async (project, path) => {
       const remove = deps.worktrees.remove
-      if (remove === undefined) return []
-      const failures: CleanFailure[] = []
-      let removed = false
-      for (const worktree of (await deps.worktrees.list(project)).filter(cleanable)) {
-        const facts = await factsOf(worktree)
-        if (facts.errored || protections(facts).length > 0) continue
-        try {
-          await removeNow(remove, project, worktree, false)
-        } catch (error) {
-          failures.push({ worktree: nameOf(worktree), message: messageOf(error) })
-          continue
-        }
-        removed = true
-        audited(CLEAN, project, nameOf(worktree), "clean")
-        deps.cleaned?.(project, worktree)
+      const worktree = (await deps.worktrees.list(project)).find((w) => w.path === path)
+      if (remove === undefined || worktree?.owned !== true || worktree.main) return
+      if (protections(await factsOf(worktree)).length > 0) return
+      const unsaved = await unsavedWork(project, worktree)
+      if (unsaved.length > 0) {
+        deps.noteError?.(
+          path,
+          `gtd keeps ${nameOf(worktree)} after its process ended: ${unsaved.join(", ")}`,
+        )
+        return
       }
-      if (removed) await deps.refresh(project)
-      return failures
+      await removeNow(remove, project, worktree, false, true)
+      audited(ENDED, project, nameOf(worktree), "end")
+      deps.cleaned?.(project, worktree)
+      await deps.refresh(project)
     },
   }
 }

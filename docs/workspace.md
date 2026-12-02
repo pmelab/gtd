@@ -124,9 +124,9 @@ code 1.
 The supervisor reloads the file each time you save it. A reload with a bad file
 keeps the last good config, and a banner above the projects shows the findings
 until a reload succeeds. A reload changes `limits`, `projects`, `notify`,
-`clean`, `priority`, the feeds and the reactions, and polls each feed at once. A
-poll that was running drops its result. A feed the file no longer exports offers
-no item. `adapters`, `pollEvery` and `ui` change only when the supervisor starts
+`priority`, the feeds and the reactions, and polls each feed at once. A poll
+that was running drops its result. A feed the file no longer exports offers no
+item. `adapters`, `pollEvery` and `ui` change only when the supervisor starts
 again.
 
 ### `workspace`
@@ -144,8 +144,8 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
 - **`projects`**: settings per project id, as the worktrees adapter names the
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
-  `notify` (as below, for this project) and `clean: false` (no auto-clean in
-  this project). An id that no project has shows a banner.
+  `notify` (as below, for this project). An id that no project has shows a
+  banner.
 - **`priority`**: an ordered list of rules that rank the Inbox, such as
   `[{ feed: "*Reviews" }, { tag: "bug" }, { project: "portal" }]`. A rule sets
   `project`, `feed` (a glob) and/or `tag` (one of the item's `tags`), and
@@ -155,8 +155,6 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
 - **`notify`**: switches each notification kind on (`true`, the default) or off
   (`false`): `needsYou`, `error`, `feedFailing`, `configError`, `mainStale`. See
   [Notifications](#notifications).
-- **`clean`**: `{ every: "<duration>" }` turns on [auto-clean](#auto-clean),
-  with a pass each `every`. Without it, nothing is cleaned.
 - **`ui`**: `port`, `host`, `cert`, `key` (paths to an existing certificate and
   private key) and `users` (the tailnet logins that may use the dashboard;
   default: the owner of this node).
@@ -590,28 +588,35 @@ files count) or when the branch is not integrated: without `confirmed: true`, it
 answers `{ confirm }`, the list of what would be lost, and removes nothing. A
 confirmed Remove throws away those changes and commits.
 
-## Auto-clean
+## Cleanup
 
-With `clean: { every }`, the supervisor runs a clean pass each `every`, the
-first one `every` after it starts. A project with `clean: false` in `projects`
-is left out.
+When a process ends, at its unpin beat or at `gtd abandon`, gtd removes the
+worktree it owns and closes the tabs it opened for it, in every workflow. The
+branches `<b>` and `gtd/<b>` stay. There is no schedule and no setting.
 
-A pass first refreshes the project's main checkout with the worktrees adapter's
-`refresh`, so that `integrated` is told against a current default branch. A
-refresh never resets or rebases. A main checkout that it cannot bring up to date
-is stale: a banner and the project's heading in the Projects view show the
-reason until a pass refreshes it, and a `mainStale` notification is sent.
+gtd owns a worktree that the workspace made (New worktree, or an item the Inbox
+started), and one that a caller marked when it made the worktree. A caller marks
+the branch with
 
-Then the pass removes each worktree that the adapter reports as integrated
-(`true`; `undefined` never counts) and whose tree is clean (`dirty: false`),
-unless Remove would keep it (see
-[New worktree and Remove](#new-worktree-and-remove)). A removal is a Remove
-without force: it stops the services, closes the panes, removes the worktree and
-its branch, and writes an audit line with the endpoint `clean` and the action
-`clean`. The item started in the worktree ends: the next poll of its feed files
-it anew, or drops it. Each reaction whose `on` matches gets a change
-`to: "cleaned"`. A removal that fails is printed
-(`clean <project>/<worktree>: …`) and tried again on the next pass.
+```sh
+git config branch.<b>.gtd-owned true
+```
+
+(or the worktrees adapter's `own(project, branch)`). The mark covers `<b>` and
+`gtd/<b>`. A worktree without the mark is never removed: a person made it, for
+example with `wt switch`.
+
+gtd closes every pane it opened for the process: the pane of each driver run
+(each run keeps its own tab until the process ends, also when the driver
+crashed) and the action and shell panes. A pane that gtd did not open is never
+closed, whatever its directory or label.
+
+The removal stops the services and runs worktrunk's `pre-remove` hooks
+(`wt remove --no-delete-branch`). It waits while a driver or a command runs, an
+item is starting, or the worktree has an error note. A worktree with uncommitted
+changes or unpushed commits stays, with its tabs, and gets an error note (status
+`error`). The removal is an audit line with the endpoint `end` and the action
+`end`. Each reaction whose `on` matches gets a change `to: "cleaned"`.
 
 ## Notes
 
@@ -656,7 +661,6 @@ The supervisor sends a notification through the notifications adapter when:
 | `error`       | a worktree is in error                              | the worktree's detail | high     |
 | `feedFailing` | a feed's poll fails                                 | the dashboard         | low      |
 | `configError` | `gtd.workspace.ts` does not reload                  | the dashboard         | default  |
-| `mainStale`   | auto-clean cannot refresh a main checkout           | the dashboard         | default  |
 | note          | `gtd workspace note --notify` (high with `--error`) | the worktree's detail | default  |
 | reaction      | a reaction's `ctx.notify`                           | the worktree's detail | default  |
 
@@ -783,14 +787,13 @@ has it.
   `claim` on the worktree. Without it, gtd starts no item.
 - **`claims(project)`** (optional): the claims of the project's worktrees. A
   branch with a claim and no worktree claims nothing.
-- **`remove(project, worktree, { force })`** (optional): removes the worktree at
-  the path `worktree` and deletes its branch, and returns when the removal is
-  complete. Without `force` it fails on a dirty tree and keeps a branch that is
-  not merged. Without it, Remove is refused.
+- **`remove(project, worktree, { force, keepBranch })`** (optional): removes the
+  worktree at the path `worktree` and, unless `keepBranch`, deletes its branch,
+  and returns when the removal is complete. Without `force` it fails on a dirty
+  tree and keeps a branch that is not merged. Without it, Remove is refused.
 - **`refresh(project)`** (optional): brings the project's main checkout up to
   date, never by a reset or rebase, and answers `{ state: "ok" }` or
-  `{ state: "stale", reason }`. Auto-clean calls it before each pass; a throw
-  counts as stale. Without it, auto-clean uses the main checkout as it is.
+  `{ state: "stale", reason }`.
 - **`watch()`** (optional): an async iterable of hints, `{ project }` or `{}`
   when any project may have changed. A hint carries no data: the supervisor
   reads `list(project)` again. When the stream ends or throws, the supervisor
@@ -944,8 +947,8 @@ the subscribed devices. gtd keeps no item there: the claims are on the
 worktrees' branches, and the next polls offer every item again.
 
 These state changes add one JSON line: Proceed, Retry, New worktree, Remove,
-Note, Pause and Resume, and each auto-clean removal. A run of an action adds
-none. The lines go to `audit.log` in that directory, with `time`, `identity`
-(the tailnet login, `-` when unknown), `endpoint`, `project`, `worktree`,
-`action` and `outcome`. It never holds the values of fields. When the log
-reaches 1 MiB, it moves to `audit.log.1`, replacing the older one.
+Note, Pause and Resume, and each removal at the end of a process. A run of an
+action adds none. The lines go to `audit.log` in that directory, with `time`,
+`identity` (the tailnet login, `-` when unknown), `endpoint`, `project`,
+`worktree`, `action` and `outcome`. It never holds the values of fields. When
+the log reaches 1 MiB, it moves to `audit.log.1`, replacing the older one.

@@ -45,7 +45,7 @@ export interface ReactionRunner {
   readonly worktrees: (projects: readonly ProjectView[]) => void
   /** Runs these reactions from now on. */
   readonly replace: (reactions: ReadonlyMap<string, Reaction>) => void
-  /** Auto-clean removed the worktree: a `cleaned` change, from its last status. */
+  /** The end of a process removed the worktree: a `cleaned` change, from its last status. */
   readonly cleaned: (project: string, worktree: WorktreeView) => void
   /** Each reaction whose last run failed. */
   readonly banners: () => readonly Banner[]

@@ -22,8 +22,6 @@ export interface ProjectSettings {
   readonly name?: string
   readonly wip?: number
   readonly notify?: NotifySettings
-  /** `false` keeps auto-clean off for this project. */
-  readonly clean?: false
 }
 
 export interface WorkspaceUiSettings {
@@ -61,7 +59,6 @@ export interface WorkspaceSettings {
   /** Settings per project id. */
   readonly projects?: Readonly<Record<string, ProjectSettings>>
   readonly notify?: NotifySettings
-  readonly clean?: { readonly every: Duration }
   readonly ui?: WorkspaceUiSettings
   /** Names a worktree from a person's description; the New worktree form then asks for one. */
   readonly nameWorktree?: (
@@ -168,11 +165,9 @@ const settings = object({
       name: text,
       wip: positiveInt,
       notify,
-      clean: rule((v) => v === false, "must be false (auto-clean is on for every project)"),
     }),
   ),
   notify,
-  clean: object({ every: duration }, ["every"]),
   nameWorktree: rule((v) => typeof v === "function", "must be a function"),
   ui: object({
     port: rule(Number.isInteger, "must be an integer"),

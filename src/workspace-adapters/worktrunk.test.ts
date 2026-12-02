@@ -405,3 +405,57 @@ describe("worktrunk claims", () => {
     })
   }, 30_000)
 })
+
+describe("worktrunk ownership and removal", () => {
+  it("marks a branch owned, shares the mark with its gtd/ partner, and removes with the branch kept", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-own-")))
+    const oldPath = process.env["PATH"]
+    try {
+      const bin = join(root, "bin")
+      mkdirSync(bin)
+      const items = JSON.stringify({
+        schema: 2,
+        items: [
+          {
+            branch: "gtd/work",
+            head: { sha: "a" },
+            worktree: { path: `${root}/w` },
+          },
+          {
+            branch: "other",
+            head: { sha: "b" },
+            worktree: { path: `${root}/o` },
+          },
+        ],
+      })
+      writeFileSync(
+        join(bin, "wt"),
+        `#!/bin/sh\necho "$@" >> "${root}/calls"\n[ "$3" = list ] && echo '${items}'\nexit 0\n`,
+        { mode: 0o755 },
+      )
+      execFileSync("git", ["init", "-q", "-b", "main", join(root, "demo")], {
+        env,
+      })
+      process.env["PATH"] = `${bin}:${oldPath}`
+      const adapter = worktrunk({ roots: [join(root, "*")] })
+      await adapter.own!("demo", "work")
+      const listed = await adapter.list("demo")
+      expect(listed.find((w) => w.branch === "gtd/work")?.owned).toBe(true)
+      expect(listed.find((w) => w.branch === "other")?.owned).toBeUndefined()
+      await adapter.remove!("demo", `${root}/w`, {
+        force: false,
+        keepBranch: true,
+      })
+      expect(readFileSync(join(root, "calls"), "utf8")).toMatch(
+        /remove --yes --foreground --no-delete-branch .*\/w/,
+      )
+      // The mark does not outlive the worktree: a later `wt switch` is a person's.
+      expect(
+        (await adapter.list("demo")).find((w) => w.branch === "gtd/work")?.owned,
+      ).toBeUndefined()
+    } finally {
+      process.env["PATH"] = oldPath
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
