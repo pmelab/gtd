@@ -1,31 +1,17 @@
 // A step's steering schema: plain data, so it travels with the step request.
 // Validation, the prompt text and the typed read live here; the facade in
 // `runtime.ts` supplies the widgets and the changed ranges.
-import type { ChangedRange, Widget } from "./runtime.js"
+import type {
+  ChangedRange,
+  Part,
+  Schema,
+  SectionSpec,
+  SteeringDocument,
+  Widget,
+  WidgetKind,
+} from "./api.js"
 
-type InputKind = Exclude<Widget["kind"], "static">
-
-/** One widget part of a section: a single widget, or `many` of them. */
-export interface Part {
-  readonly kind: InputKind
-  readonly many: boolean
-  /** Review checklists only: the commit whose change the pointers must stay inside. */
-  readonly since?: string
-  /** Review checklists only: every changed range since `since` must be listed. */
-  readonly coverage?: boolean
-  /** Review checklists only: `false` skips the pointer check, for a `since` outside this run. */
-  readonly pointers?: false
-}
-
-export interface SectionSpec {
-  readonly heading: string
-  readonly parts: readonly Part[]
-}
-
-export interface Schema {
-  readonly steeringFile: string
-  readonly sections: readonly SectionSpec[]
-}
+type InputKind = Exclude<WidgetKind, "static">
 
 const one = (kind: InputKind): Part => ({ kind, many: false })
 
@@ -94,15 +80,6 @@ export const describeSchema = (schema: Schema): string =>
       ...s.parts.map((part) => `  - ${partText(part)}`),
     ]),
   ].join("\n")
-
-/** The typed document: the widgets of each declared section, by heading. */
-export interface SteeringDocument {
-  readonly sections: Readonly<Record<string, readonly Widget[]>>
-  readonly widgets: readonly Widget[]
-  /** Whether the person left an annotation marker anywhere. */
-  readonly annotated: boolean
-  readonly unanswered: readonly Widget[]
-}
 
 const headingsOf = (markdown: string): string[] =>
   markdown.split(/\r?\n/).flatMap((line) => {

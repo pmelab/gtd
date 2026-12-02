@@ -105,15 +105,18 @@ gtd: config:
   - /repo/gtd.config.ts: defaults: the "defaults" export is no longer read — pass it to the workflow it configures: `workflow(flow, { params })`
 ```
 
-`@pmelab/gtd/flows` types the options: `WorkflowOptions` as a whole, and
-`Steering`, `SkillsExport` and `AccessExport` one by one.
+Every type a workflow can name, receive or return — `WorkflowOptions`, `Steps`,
+`Agent`, `Judge`, `ChangesOptions`, `StepRequest` and the rest — is in
+[`src/flows/api.ts`](https://github.com/pmelab/gtd/blob/main/src/flows/api.ts),
+with its documentation. `@pmelab/gtd/flows` re-exports all of it, next to the
+runtime functions.
 
 gtd resolves every `@pmelab/gtd/*` subpath but the testkit's (see
 [Entrypoints](https://github.com/pmelab/gtd/blob/main/README.md#entrypoints)),
 to its own copy, so a repository — JavaScript or not (Python, Rust, notes) —
 needs no `package.json`, `node_modules` or install: a root `gtd.config.ts` is
-all it takes. Add `@pmelab/gtd` as a dev dependency only if you want editor
-type-checking for it.
+all it takes. For editor typing, add `@pmelab/gtd` as a devDependency pinned to
+the CLI's exact version.
 
 A direct `@pmelab/gtd/flows` import in `gtd.config.ts` always gets the engine's
 own copy, so it cannot mismatch; a dev-dependency pin only feeds editor

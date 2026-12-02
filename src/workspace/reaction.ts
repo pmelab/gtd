@@ -1,81 +1,15 @@
-import type { ActionValues, NotificationPriority } from "./adapters.js"
-import type { ExecResult } from "./feed.js"
-
-export type ReactionStatus = "needsYou" | "working" | "error" | "idle" | "waiting"
-
-export type ReactionErrorKind = "stalled" | "crashed" | "driver" | "note"
-
-/** A worktree status change, as a reaction gets it. */
-export interface WorktreeChange {
-  /** The project id. */
-  readonly project: string
-  /** The worktree's path. */
-  readonly worktree: string
-  readonly branch?: string
-  /** The status before; absent for a worktree gtd had not seen. */
-  readonly from?: ReactionStatus
-  /** `cleaned` when auto-clean removed the worktree. */
-  readonly to: ReactionStatus | "cleaned"
-  readonly errorKind?: ReactionErrorKind
-  /** What the driver waits for when it needs you: `permission`, `question`, `auth`. */
-  readonly kind?: string
-  readonly label: string
-  readonly message?: string
-  /** The worktree's HEAD commit at the change. */
-  readonly commit: string
-  /** The change happened while no supervisor ran, and was found at startup. */
-  readonly atStartup: boolean
-}
+import type {
+  Reaction,
+  ReactionContext,
+  ReactionFilter,
+  ReactionSpec,
+  WorktreeChange,
+} from "./api.js"
 
 type OneOrMore<T> = T | readonly T[]
 
-/** Each key given must match; an array matches any of its values. */
-export interface ReactionFilter {
-  readonly project?: OneOrMore<string>
-  readonly from?: OneOrMore<ReactionStatus>
-  readonly to?: OneOrMore<ReactionStatus | "cleaned">
-  readonly errorKind?: OneOrMore<ReactionErrorKind>
-  readonly kind?: OneOrMore<string>
-}
-
-/** How gtd answered a reaction's action, Proceed or Retry, as it answers a person. */
-export type ReactionOutcome =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly message: string }
-
-export interface ReactionNotification {
-  readonly title: string
-  readonly body?: string
-  readonly priority?: NotificationPriority
-}
-
-export interface ReactionContext {
-  /** Runs the worktree's action in a pane of its own, as the action picker does. */
-  readonly action: (id: string, values?: ActionValues) => Promise<ReactionOutcome>
-  /** Proceed from the rest at `commit`, as the dashboard does. */
-  readonly proceed: (commit: string) => Promise<ReactionOutcome>
-  /** Retry the rest at `commit`, as the dashboard does. */
-  readonly retry: (commit: string) => Promise<ReactionOutcome>
-  /** Sends a notification that links to the worktree's detail. */
-  readonly notify: (notification: ReactionNotification) => Promise<void>
-  /** Runs argv without a shell, in the worktree unless `cwd` says otherwise. A non-zero exit does not throw. */
-  readonly exec: (
-    argv: readonly string[],
-    options?: { readonly cwd?: string },
-  ) => Promise<ExecResult>
-  readonly fetch: typeof globalThis.fetch
-  readonly log: (message: string) => void
-}
-
-export interface ReactionSpec {
-  readonly on: ReactionFilter
-  readonly run: (change: WorktreeChange, ctx: ReactionContext) => Promise<void> | void
-}
-
 // A registered symbol: the config module may load its own copy of this file.
 const REACTION = Symbol.for("@pmelab/gtd/workspace/reaction")
-
-export type Reaction = ReactionSpec & { readonly [REACTION]: true }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
@@ -120,11 +54,11 @@ const specProblems = (spec: unknown): string[] => {
 export const reaction = (spec: ReactionSpec): Reaction => {
   const problems = specProblems(spec)
   if (problems.length > 0) throw new Error(problems.map((p) => `reaction.${p}`).join("; "))
-  return { ...spec, [REACTION]: true }
+  return { ...spec, [REACTION]: true } as unknown as Reaction
 }
 
 export const isReaction = (value: unknown): value is Reaction =>
-  isRecord(value) && (value as Partial<Reaction>)[REACTION] === true
+  isRecord(value) && (value as Record<symbol, unknown>)[REACTION] === true
 
 const allows = (wanted: OneOrMore<string> | undefined, value: string | undefined): boolean =>
   wanted === undefined ||

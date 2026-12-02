@@ -1,67 +1,10 @@
-export {
-  defineWorkspace,
-  durationMs,
-  formatWorkspaceProblem,
-  workspaceProblems,
-  type Duration,
-  type NotifySettings,
-  type PriorityRule,
-  type ProjectSettings,
-  type WorkspaceAdapters,
-  type WorkspaceProblem,
-  type WorkspaceSettings,
-  type WorkspaceUiSettings,
-} from "./config.js"
-export {
-  AdapterError,
-  type Action,
-  type ActionField,
-  type ActionsAdapter,
-  type ActionStatus,
-  type ActionValues,
-  isAdapterFailure,
-  type AdapterFailure,
-  type Notification,
-  type NotificationKind,
-  type DeviceKind,
-  type DeviceState,
-  type DeviceSubscription,
-  type PushSubscription,
-  type NotificationPriority,
-  type NotificationsAdapter,
-  type PaneStatus,
-  type StatusRecord,
-  type TerminalAdapter,
-  type Project,
-  type RefreshResult,
-  type WatchHint,
-  type Service,
-  type ServicesAdapter,
-  type Worktree,
-  type WorktreesAdapter,
-} from "./adapters.js"
-export {
-  feed,
-  job,
-  type JobSpec,
-  type ExecResult,
-  type Feed,
-  type FeedContext,
-  type WaitingProcess,
-  type FeedItem,
-  type FeedSignal,
-  type FeedSpec,
-} from "./feed.js"
-export type { InboxItem } from "./inbox.js"
-export {
-  reaction,
-  type Reaction,
-  type ReactionContext,
-  type ReactionErrorKind,
-  type ReactionFilter,
-  type ReactionNotification,
-  type ReactionOutcome,
-  type ReactionSpec,
-  type ReactionStatus,
-  type WorktreeChange,
-} from "./reaction.js"
+// `@pmelab/gtd/workspace`: the types of `./api.ts` and the runtime functions
+// below. gtd's own code imports `./internal.js`, which adds what the
+// supervisor needs.
+
+export type * from "./api.js"
+
+export { defineWorkspace, durationMs, formatWorkspaceProblem, workspaceProblems } from "./config.js"
+export { AdapterError, isAdapterFailure } from "./adapters.js"
+export { feed, job } from "./feed.js"
+export { reaction } from "./reaction.js"

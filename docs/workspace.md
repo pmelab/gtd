@@ -117,6 +117,12 @@ export const workspace = defineWorkspace({
 })
 ```
 
+Every type the file, a feed, a reaction or an adapter can name is in
+[`src/workspace/api.ts`](https://github.com/pmelab/gtd/blob/main/src/workspace/api.ts),
+with its documentation; `@pmelab/gtd/workspace` re-exports all of it, next to
+`defineWorkspace`, `feed`, `job` and `reaction`. For editor typing, add
+`@pmelab/gtd` as a devDependency pinned to the CLI's exact version.
+
 Each finding in the file is reported in the `gtd: config:` format, and unknown
 keys are refused at every depth. A bad file stops the supervisor with exit
 code 1.

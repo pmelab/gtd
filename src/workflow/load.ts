@@ -798,7 +798,15 @@ const defaultExport = (exports: Record<string, unknown>): unknown => {
 const buildWorkflow = (name: string, value: unknown, file: LoadedFile): LoadedWorkflow =>
   checkedBuild(name, file, { ...markedOptions(value), flow: value as Flow })
 
-const BUILD_KEYS: ReadonlySet<string> = new Set(["flow", "params", "required", "checks", "env"])
+const BUILD_KEYS: ReadonlySet<string> = new Set(
+  Object.keys({
+    flow: true,
+    params: true,
+    required: true,
+    checks: true,
+    env: true,
+  } satisfies Record<keyof flows.WorkflowOptions | "flow", true>),
+)
 
 /** A `workflow()` call's options with its flow, held to one set of rules. */
 const checkedBuild = (

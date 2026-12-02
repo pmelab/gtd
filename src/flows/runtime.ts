@@ -4,44 +4,48 @@
 // a user's `gtd.config.ts` brings along and the copy bundled into the
 // gtd binary drive the same replay.
 
-import {
-  documentOf,
-  isSchema,
-  schemaFindings,
-  type Schema,
-  type SteeringDocument,
-} from "./schema.js"
-
-interface SteeringCommon {
-  /** Display name for drivers and viewers. */
-  readonly label?: string | undefined
-  /** Land this step with no git hooks: its commit runs with `--no-verify`. */
-  readonly noHooks?: boolean | undefined
-}
-
-/** A step's steering file, read as widgets. */
-type SteeringFile = {
-  /** The steering file: a `steeringFile(path, …)` schema gtd validates every turn against, or a repository path under `.gtd/`. */
-  readonly file?: Schema | string | undefined
-}
-
-/** A steering-file declaration shared by the steps that rest on one. */
-export type SteeringOptions = SteeringCommon & SteeringFile
-
-/** What a validator is told about the work so far. */
-export interface ValidateTurn {
-  /** Every change since before the first try, minus the files the validator's own steps wrote. */
-  readonly changes: Changes
-  /** 1 for the first turn, 2 for the retry at `<step>#2`, and so on. */
-  readonly attempt: number
-  /** A steering step's own findings for this turn (its file and its one-file rule); empty otherwise. They retry unless the validator returns `stop`. */
-  readonly steering: readonly string[]
-}
-
-/** A validator's verdict that no retry will help: the step resolves with these errors. */
-export interface Stop {
-  readonly stop: readonly string[]
-}
+import type {
+  Agent,
+  AgentOptions,
+  Change,
+  ChangedRange,
+  Changes,
+  ChangesOptions,
+  Commit,
+  CommitOptions,
+  CommitResult,
+  Flow,
+  HumanOptions,
+  Human,
+  Judge,
+  Judgment,
+  JudgeQuestion,
+  JudgeQuestionInput,
+  JudgeSpec,
+  Landed,
+  Resolved,
+  RootSteps,
+  Run,
+  RunOptions,
+  RunResult,
+  ScopeOptions,
+  Schema,
+  Settings,
+  Signal,
+  Steps,
+  SteeringDocument,
+  Stop,
+  StepRequest,
+  TurnResult,
+  Validate,
+  ValidateResult,
+  ValidateTurn,
+  Wait,
+  WaitOptions,
+  Widget,
+  WorkflowOptions,
+} from "./api.js"
+import { documentOf, isSchema, schemaFindings } from "./schema.js"
 
 /** Resolve the step with `errors` instead of retrying it. */
 export const stop = (errors: string | readonly string[]): Stop => ({
@@ -51,214 +55,12 @@ export const stop = (errors: string | readonly string[]): Stop => ({
 const isStop = (result: ValidateResult): result is Stop =>
   typeof result === "object" && result !== null && "stop" in result
 
-export type ValidateResult = string | readonly string[] | Stop | undefined
-
-/** Runs after each landed turn; errors it returns become the retry at `<step>#<n>`, `stop(errors)` resolves the step. Only `check`, `run` and `judge` may run inside. */
-type Validate = (turn: ValidateTurn) => Promise<ValidateResult>
-
-interface AgentCommon {
-  readonly validate?: Validate | undefined
-  /** The retry's `content`, instead of the default lead-in plus the errors. */
-  readonly correction?: ((errors: readonly string[]) => string) | undefined
-}
-
-export type AgentOptions = SteeringOptions & AgentCommon
-
-export type HumanOptions = SteeringOptions & {
-  /** Runs after each landed turn; errors it returns rest at `<step>#<n>`, shown as the message. */
-  readonly validate?: Validate | undefined
-}
-
-/** A step that rests on no steering file. */
-type NoSteeringFile = { readonly file?: undefined }
-
-export type RunOptions = SteeringCommon & NoSteeringFile
-
-/** What a step's landing recorded. `cost` and `seconds` are absent when unknown, never zero. */
-export interface Landing {
-  /** The landing commit; empty while the turn is still pending. */
-  readonly commit: string
-  /** The actor the landing is attributed to. */
-  readonly author: string
-  /** Summed from the landing's `Gtd-Cost:` trailers. */
-  readonly cost?: number
-  /** The driver's recorded duration of the turn. */
-  readonly seconds?: number
-}
-
-/** Every step's result carries its landing. */
-export interface Landed {
-  readonly landing: Landing
-}
-
-/** What a run step resolves to: the body's exit status and its stdout and stderr, merged in order, colour codes stripped. */
-export interface RunResult extends Landed {
-  readonly exit: number
-  readonly output: string
-}
-
-/** What an agent or human step resolves to: the changes the turn made. */
-export interface TurnResult extends Landed {
-  readonly changes: Changes
-  /** Set when the validator stopped the step: the errors it gave. */
-  readonly errors?: readonly string[]
-}
-
-/** What a commit step resolves to: the commit it put on the user's branch, `undefined` when nothing was committed. */
-export interface CommitResult extends Landed {
-  readonly shipped: string | undefined
-}
-
-/** News a feed delivered to a process resting at a wait step. */
-export interface Signal {
-  readonly kind: string
-  readonly fingerprint: string
-  /** When the feed saw it, as an ISO timestamp. */
-  readonly at: string
-  /** The feed's and the workflow's own; gtd never reads it. */
-  readonly data: unknown
-}
-
-export type WaitOptions = SteeringCommon &
-  NoSteeringFile & {
-    /** The signal kinds this wait accepts. */
-    readonly kinds: readonly string[]
-    /** gtd itself delivers a `timeout` signal once the wait has rested this long, like `"30s"`, `"5m"`, `"1h"` or `"2d"`. */
-    readonly timeout?: string | undefined
-  }
-
-/** A commit step rests on no steering file. */
-export type CommitOptions = SteeringCommon & NoSteeringFile
-
-export type JudgePrimitive = "noul" | "choice" | "score"
-
-export interface JudgeQuestion {
-  readonly id: string
-  readonly primitive: JudgePrimitive
-  readonly instructions: string
-  readonly criteria: string
-}
-
-/** A question as `judge()` takes it: `"yesno"` is another name for `"noul"`. */
-export interface JudgeQuestionInput<Id extends string = string> extends Omit<
-  JudgeQuestion,
-  "id" | "primitive"
-> {
-  readonly id: Id
-  readonly primitive: JudgePrimitive | "yesno"
-}
-
-export type JudgeSpec<Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]> =
-  SteeringCommon &
-    NoSteeringFile & {
-      readonly questions: Q
-      /** What the judge sees. The `judgeBudgetBytes` budget is split evenly across the keys; a value over its share keeps its end. */
-      readonly evidence: Readonly<Record<string, string>>
-    }
-
-/** One recorded answer. A `noul`'s boolean reads as `"yes"`/`"no"`, a `score` as its decimal string. */
-export interface JudgeAnswer {
-  readonly answer: string
-  readonly p: number
-}
-
-export interface Judgment<Id extends string = string> extends Landed {
-  /**
-   * Every question's answer, `undefined` when the turn landed without a verdict for it.
-   * Keyed by the question ids: literal ids allow only themselves, a computed id reads as any string.
-   */
-  readonly answers: Readonly<Record<Id, JudgeAnswer | undefined>>
-  /** The evidence keys the budget cut. */
-  readonly truncated: readonly string[]
-}
-
-/** One path the last step changed. */
-export interface Change {
-  readonly path: string
-  readonly status: "added" | "modified" | "deleted"
-  /** The content before the step, `undefined` when the step added the path or it could not be read. */
-  readonly before: string | undefined
-  /** The content the step left, `undefined` when the step deleted the path or it could not be read. */
-  readonly after: string | undefined
-}
-
-export interface Changes extends ReadonlyArray<Change> {
-  readonly paths: readonly string[]
-  readonly get: (path: string) => Change | undefined
-}
-
-/** Settings as flow code reads them; `K` narrows to the names a workflow declares. */
-export type Settings<K extends string = string> = Readonly<Record<K, string>>
-
-export interface ScopeOptions {
-  /** Prefixes every step name inside, and so names their memory scope. */
-  readonly name?: string | undefined
-  /** The model every agent step inside runs with. */
-  readonly model?: string | undefined
-  /** The system prompt every agent step inside runs with. */
-  readonly system?: string | undefined
-  /** The skills every agent step inside runs with; the environment provides them. */
-  readonly skills?: readonly string[] | undefined
-}
-
-/** What the engine hands an agent step: its own options plus its scope's conversation identity. */
-export type AgentRequestOptions = Resolved<AgentOptions> &
-  Pick<ScopeOptions, "model" | "system" | "skills">
-
-/** A step's options as the engine receives them: `file` is the path, the schema (if any) beside it. */
-type Resolved<O> = O extends unknown
-  ? Omit<O, "file"> & {
-      readonly file?: string | undefined
-      readonly schema?: Schema | undefined
-    }
-  : never
-
 const resolved = <O extends { readonly file?: Schema | string | undefined }>(
   options: O,
 ): Resolved<O> =>
   (isSchema(options.file)
     ? { ...options, file: options.file.steeringFile, schema: options.file }
     : options) as unknown as Resolved<O>
-
-export type StepRequest =
-  | {
-      readonly kind: "agent"
-      readonly name: string
-      readonly prompt: string
-      readonly options: AgentRequestOptions
-      /** On a validator retry: the step's original prompt (`prompt` is then the correction). */
-      readonly original?: string
-    }
-  | {
-      readonly kind: "human"
-      readonly name: string
-      readonly message?: string
-      readonly options: Resolved<HumanOptions>
-    }
-  | {
-      readonly kind: "run"
-      readonly name: string
-      readonly body: string
-      readonly options: RunOptions
-    }
-  | {
-      readonly kind: "wait"
-      readonly name: string
-      readonly options: WaitOptions
-    }
-  | {
-      readonly kind: "commit"
-      readonly name: string
-      readonly message: string
-      readonly options: CommitOptions
-    }
-  | {
-      readonly kind: "judge"
-      readonly name: string
-      readonly questions: readonly JudgeQuestion[]
-      readonly evidence: Readonly<Record<string, string>>
-      readonly options: SteeringCommon & NoSteeringFile
-    }
 
 /** The engine side of the facade — see `installContext`. */
 export interface FlowContext {
@@ -509,11 +311,6 @@ const addTurn = (total: TurnResult, later: TurnResult): TurnResult => {
   }
 }
 
-export interface Agent {
-  (prompt: string, options?: AgentOptions): Promise<TurnResult>
-  (name: string, prompt: string, options?: AgentOptions): Promise<TurnResult>
-}
-
 // `agent(prompt, options?)` derives its name; `agent(name, prompt, options?)` is the literal form.
 const agentArgs = (
   first: string,
@@ -611,14 +408,6 @@ const settle = async (
   }
 }
 
-export interface Human {
-  /** `message` is what the person sees; it is positional only. */
-  (name: string, message: string, options?: HumanOptions): Promise<TurnResult>
-  (name: string, options?: HumanOptions): Promise<TurnResult>
-  /** Derived name. */
-  (options?: HumanOptions): Promise<TurnResult>
-}
-
 /** A human gate: the process rests until a person lands a turn. */
 export const human: Human = async (
   first?: string | HumanOptions,
@@ -656,11 +445,6 @@ export const human: Human = async (
   )
 }
 
-interface Wait {
-  (options: WaitOptions): Promise<Signal>
-  (name: string, options: WaitOptions): Promise<Signal>
-}
-
 /** A wait step: the process rests until a signal of one of `options.kinds` arrives, and resolves to it. */
 const wait: Wait = (
   first: string | WaitOptions,
@@ -670,11 +454,6 @@ const wait: Wait = (
   const options = typeof first === "string" ? second! : first
   noValidatorStep("wait", name)
   return ctx().step({ kind: "wait", name, options }) as Promise<Signal & Landed>
-}
-
-interface Run {
-  (body: string, options?: RunOptions): Promise<RunResult>
-  (name: string, body: string, options?: RunOptions): Promise<RunResult>
 }
 
 /** A check: `body` runs at the edge and its effect on the tree is committed. */
@@ -695,11 +474,6 @@ const run: Run = async (
   })) as RunResult
   noteValidatorPaths()
   return result
-}
-
-interface Commit {
-  (message: string, options?: CommitOptions): Promise<CommitResult>
-  (name: string, message: string, options?: CommitOptions): Promise<CommitResult>
 }
 
 /**
@@ -723,16 +497,6 @@ const commit: Commit = (
     message,
     options,
   }) as Promise<CommitResult>
-}
-
-export interface Judge {
-  <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(
-    spec: JudgeSpec<Q>,
-  ): Promise<Judgment<Q[number]["id"]>>
-  <const Q extends readonly JudgeQuestionInput[] = readonly JudgeQuestion[]>(
-    name: string,
-    spec: JudgeSpec<Q>,
-  ): Promise<Judgment<Q[number]["id"]>>
 }
 
 /** A judge gate: resolves to what the judge answered, for the flow to decide on. */
@@ -789,26 +553,6 @@ const inScope = async <T>(scope: string | ScopeOptions, fn: () => Promise<T>): P
   }
 }
 
-/** The steps of one conversation: reusable flow code takes these as an argument. */
-export interface Steps {
-  readonly agent: Agent
-  readonly human: Human
-  readonly wait: typeof wait
-  readonly run: typeof run
-  readonly commit: typeof commit
-  readonly judge: typeof judge
-  /**
-   * Run `fn` in a conversation of its own: `scope("build", fn)` prefixes every step name
-   * with `build.` (also their memory scope); an object may add the model, system prompt and
-   * skills its agent steps run with. One call is one conversation — put it outside a loop
-   * to keep a conversation across iterations.
-   */
-  readonly scope: <T>(scope: string | ScopeOptions, fn: (steps: Steps) => Promise<T>) => Promise<T>
-}
-
-/** What a flow receives: the steps of the root conversation, which has no `agent`. */
-export type RootSteps = Omit<Steps, "agent">
-
 const steps: Steps = {
   agent,
   human,
@@ -844,16 +588,6 @@ const toChanges = (list: readonly Change[]): Changes =>
     }),
   )
 
-/** What `changes()` reads: from `since` to `to`, only the paths matching `paths`. */
-export interface ChangesOptions {
-  /** Defaults to the commit the last landed step started from; any ancestor of the episode base. */
-  readonly since?: string
-  /** Defaults to the current commit; must be on the branch. */
-  readonly to?: string
-  /** One glob or a list; a path matching any is kept. */
-  readonly paths?: string | readonly string[]
-}
-
 /** What changed between `since` and `to` — by default, what the last step changed. */
 export const changes = (options: ChangesOptions = {}): Changes => {
   const context = ctx()
@@ -865,13 +599,6 @@ export const changes = (options: ChangesOptions = {}): Changes => {
   return toChanges(
     globs === undefined ? all : all.filter((c) => globs.some((g) => context.matches(c.path, g))),
   )
-}
-
-/** One changed line range of a path: post-image lines, 1-based and inclusive. */
-export interface ChangedRange {
-  readonly path: string
-  readonly start: number
-  readonly end: number
 }
 
 /**
@@ -929,83 +656,10 @@ export const paramsOf = <D extends Readonly<Record<string, string>>>(
   _declared: D,
 ): Settings<keyof D & string> => params as Settings<keyof D & string>
 
-export type WidgetKind =
-  | "review-checklist"
-  | "single-select"
-  | "multi-select"
-  | "boolean"
-  | "static"
-
-interface WidgetBase {
-  readonly title: string
-  /** The 1-based line the widget starts on. */
-  readonly line: number
-  /** Labels of the annotations whose markers sit in the widget. */
-  readonly annotations: readonly string[]
-  /** `false` only for a single select with no answer and a review checklist with an unticked hunk. */
-  readonly answered: boolean
-}
-
-interface InputWidgetBase extends WidgetBase {
-  /** The markdown between the widget's heading and its checkboxes. */
-  readonly description: string
-}
-
-export interface WidgetChoice {
-  readonly label: string
-  readonly checked: boolean
-}
-
-export interface WidgetCustomAnswer {
-  readonly text: string
-  readonly checked: boolean
-}
-
-export interface WidgetHunk {
-  readonly pointer: string
-  readonly path: string
-  readonly start: number
-  readonly end: number
-  readonly note: string
-  readonly checked: boolean
-}
-
-export type Widget =
-  | (InputWidgetBase & {
-      readonly kind: "single-select" | "multi-select"
-      readonly options: readonly WidgetChoice[]
-      readonly custom?: WidgetCustomAnswer
-    })
-  | (InputWidgetBase & {
-      readonly kind: "boolean"
-      readonly label: string
-      readonly checked: boolean
-    })
-  | (InputWidgetBase & {
-      readonly kind: "review-checklist"
-      readonly hunks: readonly WidgetHunk[]
-    })
-  | (WidgetBase & { readonly kind: "static"; readonly markdown: string })
-
 // ── The workflow ────────────────────────────────────────────────────────────
-
-/** A workflow's one flow. */
-export type Flow = (steps: RootSteps) => Promise<unknown>
 
 // Registered, like the replay context: any copy of this file marks for the engine's.
 const MARKED = Symbol.for("@pmelab/gtd/workflow")
-
-/** What `workflow(flow, options)` takes. */
-export interface WorkflowOptions {
-  /** Parameters this workflow declares: each a string a `gtd start` may override with `--param`. */
-  readonly params?: Readonly<Record<string, string>> | undefined
-  /** Parameters that `gtd start` refuses to leave empty. */
-  readonly required?: readonly string[] | undefined
-  /** Per-parameter check at `gtd start`: the allowed values, or `"number"`. */
-  readonly checks?: Readonly<Record<string, "number" | readonly string[]>> | undefined
-  /** Environment variables this workflow names, with defaults: scripts read `GTD_<NAME>`, prompts say `{{env.<name>}}`. */
-  readonly env?: Readonly<Record<string, string>> | undefined
-}
 
 /**
  * Make `flow` a workflow: exported from `gtd.config.ts`, it is startable by its
