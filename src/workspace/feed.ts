@@ -21,7 +21,7 @@ export interface FeedItem {
 /**
  * What a feed's poll returns for news about a branch: delivered to the process
  * resting at a wait step that accepts the kind. Return it on every poll while
- * it holds; gtd drops one whose fingerprint it delivered to that wait already.
+ * it holds; gtd drops one whose fingerprint the process landed already, at any wait.
  */
 export interface FeedSignal {
   /** The signal kind, as a wait step's `kinds` names it. */
@@ -40,7 +40,20 @@ export interface ExecResult {
   readonly stderr: string
 }
 
+/** A process resting at a wait step of the feed's project; a signal feed asks its source about these. */
+export interface WaitingProcess {
+  /** The branch, as `FeedSignal.branch` names it. */
+  readonly branch: string
+  readonly worktree: string
+  /** The signal kinds the wait accepts. */
+  readonly kinds: readonly string[]
+  /** The wait's `timeout`, when it has one. */
+  readonly timeout?: string
+}
+
 export interface FeedContext {
+  /** The project's processes now resting at a wait step. */
+  readonly waiting: readonly WaitingProcess[]
   /** Runs argv without a shell, in the project's main checkout unless `cwd` says otherwise. A non-zero exit does not throw. */
   readonly exec: (
     argv: readonly string[],

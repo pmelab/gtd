@@ -70,6 +70,8 @@ export interface FeedDeps {
   ) => Promise<void>
   /** Runs after each successful poll; the poll ends when it returns. */
   readonly polled?: () => Promise<void>
+  /** The project's processes resting at a wait step, for a poll's `ctx.waiting`. */
+  readonly waiting?: (project: string) => FeedContext["waiting"]
   /** Runs after each poll, also one that failed. */
   readonly afterPoll?: (feed: string) => void
 }
@@ -115,6 +117,7 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       exec: (argv, options) => deps.exec(argv, options?.cwd ?? cwd),
       fetch: deps.fetch,
       log: (message) => deps.log(`feed ${name}: ${message}\n`),
+      waiting: deps.waiting?.(feed.project) ?? [],
     }
   }
 
