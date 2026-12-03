@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -323,9 +324,10 @@ describe("RepoFiles [Live] worktreeSync", () => {
         ),
       ),
     )
-  /** The tree `git add -A` would commit, read back through git itself. */
+  /** The tree a landing would commit, read back through git itself. */
   const stagedTree = async (): Promise<ReadonlyMap<string, string>> => {
     git("add", "-A")
+    if (existsSync(join(root, ".gtd"))) git("add", "-A", "-f", "--", ".gtd")
     const tree = git("write-tree")
     git("reset", "-q")
     return (await ops()).treeSync(tree)
@@ -375,6 +377,17 @@ describe("RepoFiles [Live] worktreeSync", () => {
     writeFileSync(join(sub, "s.txt"), "s2\n")
     gitExecIn(sub, "-c", "user.email=t@t", "-c", "user.name=T", "commit", "-q", "-am", "s2")
     const actual = (await ops()).worktreeSync()
+    expect(actual).toEqual(await stagedTree())
+  })
+
+  it("holds gtd's own files that the project's .gitignore covers, as a landing commits them", async () => {
+    seed()
+    write(".gitignore", "*.log\n")
+    write(".gtd/run/step#1.log", "1f9b405")
+    write("debug.log", "not gtd's\n")
+    const actual = (await ops()).worktreeSync()
+    expect(actual.has(".gtd/run/step#1.log")).toBe(true)
+    expect(actual.has("debug.log")).toBe(false)
     expect(actual).toEqual(await stagedTree())
   })
 
