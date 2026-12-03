@@ -16,6 +16,7 @@ export {
   pinScript,
   recordExitScript,
   RUN_LOG_DIR,
+  STAGE_ALL,
   repinScript,
   unpinScript,
   CHANGED_SINCE_LAND,

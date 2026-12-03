@@ -5,6 +5,7 @@
 
 import {
   commitAll,
+  STAGE_ALL,
   commitAsIs,
   commitClean,
   commitPath,
@@ -173,7 +174,7 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
   // quoted argument.
   const conditionLine = conditionStatement(block)
 
-  if (block.startsWith("git add -A -- ")) {
+  if (block.startsWith("git add -A -f -- ")) {
     const [path, message] = extractQuotedTokens(block)
     if (path === undefined || message === undefined || commitPath(path, message) !== block) {
       return undefined
@@ -184,7 +185,7 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
       : { kind: "failed", error: failure, status: 1 }
   }
 
-  if (block.startsWith("git add -A || exit 1\ngtd_message=")) {
+  if (block.startsWith(`${STAGE_ALL}\ngtd_message=`)) {
     const [message] = extractQuotedTokens(block)
     if (
       message === undefined ||
@@ -197,7 +198,7 @@ const recognizeGitBuilders = (repo: InMemRepo, block: string): BlockOutcome | un
       : { kind: "failed", error: failure, status: 1 }
   }
 
-  if (block.startsWith("git add -A || exit 1\n")) {
+  if (block.startsWith(`${STAGE_ALL}\n`)) {
     const [message] = extractQuotedTokens(conditionLine)
     if (
       message !== undefined &&
