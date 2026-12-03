@@ -220,7 +220,10 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
   const unsavedWork = async (project: string, worktree: Worktree): Promise<string[]> =>
     [
       worktree.dirty !== false && "the tree has uncommitted changes",
-      (await unpushed(project, worktree)) && "commits are not pushed",
+      // A squash merge deletes the remote branch, so its commits look unpushed.
+      worktree.integrated !== true &&
+        (await unpushed(project, worktree)) &&
+        "commits are not pushed",
     ].filter((reason): reason is string => reason !== false)
 
   const audited = (caller: Caller, project: string, worktree: string, action: string): void =>

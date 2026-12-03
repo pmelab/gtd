@@ -134,6 +134,13 @@ describe("the end of a process", () => {
     expect(log).toEqual([])
   })
 
+  it("removes an integrated worktree whose commits are on no remote, as after a squash merge", async () => {
+    const { log, notes, changes } = setup({ integrated: true }, true)
+    await changes.end("p", "/w")
+    expect(notes).toEqual([])
+    expect(log).toContain("remove /w keepBranch=true")
+  })
+
   it.each([
     [{ dirty: true }, false, "the tree has uncommitted changes"],
     [{}, true, "commits are not pushed"],
