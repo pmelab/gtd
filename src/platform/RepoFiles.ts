@@ -504,6 +504,12 @@ const makeRepoFilesOps = (
 
   const gitSync = (args: readonly string[]): string => io.git(root, args)
 
+  // A landing force-adds `.gtd/`, so its ignored files belong in the tree too.
+  const ignoredGtdFiles = (): string[] =>
+    gitSync(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ".gtd"])
+      .split("\0")
+      .filter((path) => path !== "")
+
   // A path git status reports is re-hashed the way `git add` would store it;
   // every other path keeps HEAD's blob id, so an untouched file is never
   // read, and never compared by working-tree bytes that eol or smudge
@@ -532,6 +538,7 @@ const makeRepoFilesOps = (
         else entries.set(path, gitlinkOf(path))
       } else files.push(path)
     }
+    files.push(...ignoredGtdFiles())
     // Paths go as arguments, never newline-separated on stdin: a path may
     // hold a newline. Chunked to stay under the argument-list limit.
     for (let i = 0; i < files.length; i += HASH_CHUNK) {
