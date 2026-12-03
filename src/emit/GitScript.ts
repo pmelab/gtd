@@ -62,15 +62,18 @@ const treeWithoutRunLogs = (name: string): string[] => [
   `rm -f -- "$gtd_scratch"`,
 ]
 
-/** `git add -A || exit 1` (an `&&` left side would not abort under `set -e`) then `commitAllowEmpty`. */
+/** Stages everything, and `.gtd/` even where the project's ignore rules cover it: gtd's own state must reach the commit. */
+export const STAGE_ALL = `git add -A || exit 1\nif [ -e .gtd ]; then git add -A -f -- .gtd || exit 1; fi`
+
+/** `STAGE_ALL` (an `&&` left side would not abort under `set -e`) then `commitAllowEmpty`. */
 export const commitAll = (message: string, exit = false, noHooks = false): string => {
   const commit = (word: string): string =>
     noHooks
       ? `git commit --allow-empty --no-verify -m ${word} || exit 1`
       : commitWordAllowEmpty(word)
   return exit
-    ? `git add -A || exit 1\n${exitMessage(message, false)}\n${commit(`"$gtd_message"`)}`
-    : `git add -A || exit 1\n${DROP_RUN_LOGS}\n${commit(shellQuote(message))}`
+    ? `${STAGE_ALL}\n${exitMessage(message, false)}\n${commit(`"$gtd_message"`)}`
+    : `${STAGE_ALL}\n${DROP_RUN_LOGS}\n${commit(shellQuote(message))}`
 }
 
 // A run body leaves its exit status here, inside `.git`, for the landing to
@@ -106,10 +109,10 @@ export const recordExitScript = (body: string, logPath: string): string =>
     body,
   ].join("\n")
 
-/** Commits `path` alone, as the worktree has it; every other pending change stays pending. */
+/** Commits `path` (gtd's own, so ignore rules do not apply) alone, as the worktree has it; every other pending change stays pending. */
 export const commitPath = (path: string, message: string): string =>
   [
-    `git add -A -- ${shellQuote(path)} || exit 1`,
+    `git add -A -f -- ${shellQuote(path)} || exit 1`,
     DROP_RUN_LOGS,
     `if git cat-file -e HEAD:${RUN_LOG_DIR} 2>/dev/null; then gtd_logs=${RUN_LOG_DIR}; else gtd_logs=; fi`,
     commitWordAllowEmpty(shellQuote(message), ` -- ${shellQuote(path)} $gtd_logs`),
@@ -223,7 +226,7 @@ export const shipCommit = (
     `gtd_ship_parent=${shellQuote(parent)}`,
     `gtd_ship_branch=${shellQuote(branch)}`,
     `gtd_ship_message=${shellQuote(shipMessage)}`,
-    `git add -A || exit 1`,
+    STAGE_ALL,
     DROP_RUN_LOGS,
     `gtd_sign_cfg=$(git config --type=bool --default=false commit.gpgSign) || exit 1`,
     `if [ "$gtd_sign_cfg" = true ]; then gtd_sign=-S; else gtd_sign=--no-gpg-sign; fi`,

@@ -402,6 +402,34 @@ describe("a run step's exit code", () => {
     expect(existsSync(join(dir, LOG))).toBe(false)
   })
 
+  it("commits gtd's own files even where the project's .gitignore covers them", () => {
+    const git = (dir: string, ...a: string[]) =>
+      execFileSync("git", a, { cwd: dir, encoding: "utf8" })
+    const ignoring = (): string => {
+      const dir = repo()
+      writeFileSync(join(dir, ".gitignore"), "*.log\n*.gtdpin\n")
+      return dir
+    }
+
+    const run = ignoring()
+    sh(run, recordExitScript("echo shipped", LOG))
+    land(run)
+    expect(git(run, "show", `HEAD:${LOG}`)).toBe("shipped\n")
+
+    const ship = ignoring()
+    git(ship, "commit", "-q", "--allow-empty", "-m", "base")
+    git(ship, "branch", "target")
+    const parent = git(ship, "rev-parse", "target").trim()
+    sh(ship, "mkdir .gtd && echo pin > .gtd/process.gtdpin")
+    expect(sh(ship, shipCommit("target", parent, "shipped", "gtd(check): a → b")).status).toBe(0)
+    expect(git(ship, "show", "HEAD:.gtd/process.gtdpin")).toBe("pin\n")
+
+    const pin = ignoring()
+    sh(pin, "mkdir .gtd && echo pin > .gtd/process.gtdpin")
+    expect(sh(pin, commitPath(".gtd/process.gtdpin", "gtd: pin")).status).toBe(0)
+    expect(git(pin, "show", "HEAD:.gtd/process.gtdpin")).toBe("pin\n")
+  })
+
   it("leaves no log in the tree or on disk after any landing kind that follows the run's", () => {
     const git = (dir: string, ...a: string[]) =>
       execFileSync("git", a, { cwd: dir, encoding: "utf8" })
