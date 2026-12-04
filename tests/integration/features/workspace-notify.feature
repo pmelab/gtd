@@ -325,3 +325,48 @@ Feature: gtd workspace sends notifications
       """
       notifications: links point at the loopback address http://127.0.0.1:7490/ — set ui.publicUrl to the URL people open the dashboard at
       """
+
+  Scenario: an adapter that cannot send says why once at start and on the dashboard, and publishes nothing
+    Given the notifications adapter cannot send because "webPush() has no VAPID subject"
+    When I start gtd workspace
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "stalled", "actor": "agent", "idle": false, "label": "Stalled" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    Then the supervisor printed "notifications: off — webPush() has no VAPID subject" 1 time
+    And the supervisor printed "not sent" 0 times
+    And the dashboard's push problem is "webPush() has no VAPID subject"
+    And gtd sent no notification
+
+  Scenario: the same failure is logged once, and again with a count at its 10th time
+    Given publishing a notification fails with "push failed for iOS Safari (web.push.apple.com 403)"
+    When I start gtd workspace
+    And I run "gtd workspace note portal.wt/plan 'n1' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n2' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n3' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n4' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n5' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n6' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n7' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n8' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n9' --notify" in the workspace
+    And I run "gtd workspace note portal.wt/plan 'n10' --notify" in the workspace
+    Then the supervisor printed "not sent: push failed for iOS Safari (web.push.apple.com 403)" 1 time
+    And the supervisor printed "not sent, 10 times since the first: push failed for iOS Safari (web.push.apple.com 403)" 1 time
+
+  Scenario: the dashboard sends a test notification to one device
+    When I start gtd workspace
+    And I subscribe the device "https://push.example/phone" with kinds "needsYou"
+    And I subscribe the device "https://push.example/laptop" with kinds "needsYou"
+    And I send a test notification to "https://push.example/phone"
+    Then the test notification answers "ok"
+    And only "https://push.example/phone" received "gtd test notification"
+
+  Scenario: a test notification that fails answers with the reason
+    Given publishing a notification fails with "push failed for iOS Safari (web.push.apple.com 403)"
+    When I start gtd workspace
+    And I subscribe the device "https://push.example/phone" with kinds "needsYou"
+    And I send a test notification to "https://push.example/phone"
+    Then the test notification answers "push failed for iOS Safari (web.push.apple.com 403)"

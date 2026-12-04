@@ -9,7 +9,9 @@ import {
   type Delivered,
   type NotificationsHarness,
 } from "../workspace-testkit/index.js"
-import { tagOf, webPush, type WebPushOptions } from "./webPush.js"
+import { subjectProblem, tagOf, webPush, type WebPushOptions } from "./webPush.js"
+
+const SUBJECT = "mailto:ops@gtd.dev"
 
 type Send = NonNullable<WebPushOptions["send"]>
 interface Sent {
@@ -31,8 +33,9 @@ const harness: NotificationsHarness = {
         TTL: o.TTL,
       })
     }
-    const adapter = webPush({ send: record })
+    const adapter = webPush({ subject: SUBJECT, send: record })
     const unreachable = webPush({
+      subject: SUBJECT,
       send: async () => {
         throw new Error("no route to the push service")
       },
@@ -76,7 +79,7 @@ const note = (overrides: Partial<Notification> = {}): Notification => ({
 
 const fresh = async (send: Send) => {
   const dir = mkdtempSync(join(tmpdir(), "gtd-webpush-"))
-  const adapter = webPush({ send })
+  const adapter = webPush({ subject: SUBJECT, send })
   await adapter.init({ stateDirectory: dir })
   return { adapter, dir }
 }
@@ -132,36 +135,61 @@ describe("webPush()", () => {
     expect(sent[0]!.payload.tag).toBe("needsYou:portal/login")
   })
 
-  it("keeps a VAPID subject web-push accepts when the dashboard serves plain http", async () => {
+  it("without the subject option, signs with the dashboard's https: origin and sends nothing until there is one", async () => {
     const subjects: string[] = []
-    const { adapter } = await fresh(async (_s, _p, o) => {
-      // The real check: web-push throws on a subject that is not https: or mailto:.
-      webpush.getVapidHeaders(
-        "https://push",
-        o.vapid.subject,
-        o.vapid.publicKey,
-        o.vapid.privateKey,
-        "aes128gcm",
-      )
-      subjects.push(o.vapid.subject)
-    })
-    await adapter.subscribe(device("https://push/a"))
-    adapter.serving("http://127.0.0.1:4000")
-    await adapter.publish(note())
-    adapter.serving("https://gtd.example")
-    await adapter.publish(note())
-    expect(subjects).toEqual(["mailto:gtd@example.com", "https://gtd.example"])
-  })
-
-  it("signs a JWT with a non-loopback sub, the push service as aud and an exp under 24 h", async () => {
-    let vapid: Parameters<Send>[2]["vapid"] | undefined
     const adapter = webPush({
       send: async (_s, _p, o) => {
-        vapid = o.vapid
+        subjects.push(o.vapid.subject)
       },
     })
     await adapter.init({ stateDirectory: mkdtempSync(join(tmpdir(), "gtd-webpush-")) })
+    await adapter.subscribe(device("https://push/a"))
+    expect(adapter.problem()).toMatch(/no VAPID subject.*webPush\(\{ subject/)
     adapter.serving("http://127.0.0.1:7490/")
+    adapter.serving("https://localhost:7490/")
+    await expect(adapter.publish(note())).rejects.toThrow(/no VAPID subject/)
+    adapter.serving("https://gtd.example.dev:7490/?x")
+    expect(adapter.problem()).toBeUndefined()
+    await adapter.publish(note())
+    expect(subjects).toEqual(["https://gtd.example.dev:7490"])
+  })
+
+  it("refuses a configured subject on a domain Apple refuses, and sends nothing", async () => {
+    let calls = 0
+    const adapter = webPush({
+      subject: "mailto:gtd@example.com",
+      send: async () => {
+        calls++
+      },
+    })
+    await adapter.init({ stateDirectory: mkdtempSync(join(tmpdir(), "gtd-webpush-")) })
+    adapter.serving("https://gtd.example.dev")
+    await adapter.subscribe(device("https://push/a"))
+    expect(adapter.problem()).toContain('"mailto:gtd@example.com" is not usable')
+    await expect(adapter.publish(note())).rejects.toThrow(/example\.com is not a real domain/)
+    expect(calls).toBe(0)
+  })
+
+  it.each([
+    ["mailto:ops@gtd.dev", undefined],
+    ["https://bench.tail1234.ts.net", undefined],
+    ["mailto:gtd@example.com", "example.com is not a real domain"],
+    ["mailto:gtd@localhost", "localhost is not a real domain"],
+    ["https://127.0.0.1:7490", "127.0.0.1 is not a real domain"],
+    ["https://[::1]:7490", "[::1] is not a real domain"],
+    ["https://box.local", "box.local is not a real domain"],
+    ["http://gtd.dev", "it is not an https: or mailto: URI"],
+    ["ops@gtd.dev", "it is not an https: or mailto: URI"],
+    ["mailto:ops", "it names no domain"],
+  ])("subject %s: %s", (subject, problem) => {
+    expect(subjectProblem(subject)).toBe(problem)
+  })
+
+  it("signs a JWT with the subject as sub, the push service as aud and an exp under 24 h", async () => {
+    let vapid: Parameters<Send>[2]["vapid"] | undefined
+    const { adapter } = await fresh(async (_s, _p, o) => {
+      vapid = o.vapid
+    })
     await adapter.subscribe(device("https://push/a"))
     await adapter.publish(note())
     const headers = webpush.getVapidHeaders(
@@ -173,16 +201,38 @@ describe("webPush()", () => {
     )
     const jwt = /t=([^,]+)/.exec(headers.Authorization)![1]!.split(".")[1]!
     const claims = JSON.parse(Buffer.from(jwt, "base64url").toString())
-    expect(claims.sub).toMatch(/^(https:|mailto:)/)
-    expect(claims.sub).not.toMatch(/localhost|127\.0\.0\.1/)
+    expect(claims.sub).toBe(SUBJECT)
     expect(claims.aud).toBe("https://push.example")
     const ahead = claims.exp - Date.now() / 1000
     expect(ahead).toBeGreaterThan(0)
     expect(ahead).toBeLessThan(24 * 60 * 60)
   })
 
+  it("sends a notification with an endpoint to that device only, even a broken one or one without the kind", async () => {
+    const reached: string[] = []
+    const { adapter, dir } = await fresh(async (s) => {
+      reached.push(s.endpoint)
+    })
+    await adapter.subscribe(device("https://push/a"))
+    await adapter.subscribe({ ...device("https://push/b"), kinds: [] })
+    const file = join(
+      dir,
+      "devices",
+      readdirSync(join(dir, "devices")).find((f) =>
+        readFileSync(join(dir, "devices", f), "utf8").includes("push/b"),
+      )!,
+    )
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), broken: true }))
+    await adapter.publish(note({ endpoint: "https://push/b" }))
+    expect(reached).toEqual(["https://push/b"])
+    await expect(adapter.publish(note({ endpoint: "https://push/c" }))).rejects.toThrow(
+      /not subscribed/,
+    )
+  })
+
   it("names the subject option when the push service answers 403", async () => {
     const adapter = webPush({
+      subject: SUBJECT,
       send: async () => {
         throw Object.assign(new Error("Received unexpected response code"), {
           statusCode: 403,
@@ -198,7 +248,7 @@ describe("webPush()", () => {
   it("passes a configured subject through unchanged, whatever URL the dashboard serves", async () => {
     const subjects: string[] = []
     const adapter = webPush({
-      subject: "mailto:ops@example.com",
+      subject: SUBJECT,
       send: async (_s, _p, o) => {
         subjects.push(o.vapid.subject)
       },
@@ -208,7 +258,7 @@ describe("webPush()", () => {
     adapter.serving("http://127.0.0.1:7490/")
     await adapter.subscribe(device("https://push/a"))
     await adapter.publish(note())
-    expect(subjects).toEqual(["mailto:ops@example.com"])
+    expect(subjects).toEqual([SUBJECT])
   })
 
   it("keeps a key without a commit as its tag", () => {

@@ -12,7 +12,7 @@ import {
 } from "../workspace/index.js"
 
 export interface WebPushOptions {
-  /** The VAPID `sub` claim: an `https:` or `mailto:` URI. Push services such as Apple's refuse others; this wins over the dashboard URL. */
+  /** The VAPID `sub` claim: an `https:` or `mailto:` URI on a real domain. Apple refuses others; this wins over the dashboard URL. */
   readonly subject?: string
   /** The push call; the default sends through the `web-push` package. */
   readonly send?: (
@@ -41,6 +41,25 @@ interface StoredDevice extends DeviceSubscription {
 // Statuses that a retry never fixes: the subscription or the VAPID key is wrong.
 const PERMANENT = new Set([400, 401, 403])
 const BROKEN_AFTER_MS = 24 * 60 * 60 * 1000
+
+// Apple answers 403 BadJwtToken to a subject on a loopback or reserved domain.
+const RESERVED =
+  /(^|\.)(localhost|example\.(com|net|org)|example|test|invalid|local)$|^(127\.|\[?::1\]?$)/i
+
+/** Why `subject` cannot be the VAPID `sub` claim, or `undefined`. */
+export const subjectProblem = (subject: string): string | undefined => {
+  let host: string
+  try {
+    const url = new URL(subject)
+    if (url.protocol === "mailto:") host = url.pathname.split("@")[1] ?? ""
+    else if (url.protocol === "https:") host = url.hostname
+    else return "it is not an https: or mailto: URI"
+  } catch {
+    return "it is not an https: or mailto: URI"
+  }
+  if (host === "") return "it names no domain"
+  return RESERVED.test(host) ? `${host} is not a real domain` : undefined
+}
 
 const hostOf = (endpoint: string): string => {
   try {
@@ -120,12 +139,15 @@ export const tagOf = (key: string): string => {
     : key
 }
 
+type WebPushAdapter = NotificationsAdapter & {
+  readonly serving: (url: string) => void
+  readonly problem: () => string | undefined
+}
+
 /** The bundled notifications adapter: Web Push to the devices that opted in. */
-export const webPush = (
-  options: WebPushOptions = {},
-): NotificationsAdapter & { readonly serving: (url: string) => void } => {
-  // The VAPID `sub` claim is the dashboard URL, known once the server listens.
-  let subject = options.subject ?? "mailto:gtd@example.com"
+export const webPush = (options: WebPushOptions = {}): WebPushAdapter => {
+  // Without the option, the `sub` claim is the dashboard's origin, known once the server listens.
+  let subject = options.subject
   let directory: string | undefined
   let vapid: Vapid | undefined
   const send =
@@ -164,7 +186,7 @@ export const webPush = (
       writeFileSync(file, JSON.stringify(pair), { mode: 0o600 })
       chmodSync(file, 0o600)
     }
-    vapid = { subject, ...pair }
+    vapid = { subject: subject ?? "", ...pair }
     return vapid
   }
 
@@ -186,12 +208,29 @@ export const webPush = (
   const wants = (device: StoredDevice, n: Notification): boolean =>
     n.kind === "note" || n.kind === "reaction" || device.kinds.includes(n.kind)
 
-  return {
+  // A test notification reaches its one device, whatever its kinds or state.
+  const targets = (n: Notification): StoredDevice[] => {
+    if (n.endpoint === undefined) return records().filter((r) => r.broken !== true && wants(r, n))
+    const found = records().filter((r) => r.subscription.endpoint === n.endpoint)
+    if (found.length === 0) throw failure("this device is not subscribed")
+    return found
+  }
+
+  const adapter: WebPushAdapter = {
     serving: (url) => {
-      // web-push rejects any subject that is not https: or mailto:.
-      if (options.subject !== undefined || !url.startsWith("https:")) return
-      subject = url
-      if (vapid !== undefined) vapid = { ...vapid, subject: url }
+      if (options.subject !== undefined) return
+      const origin = new URL(url).origin
+      if (subjectProblem(origin) !== undefined) return
+      subject = origin
+      if (vapid !== undefined) vapid = { ...vapid, subject: origin }
+    },
+    problem: () => {
+      if (subject === undefined)
+        return 'webPush() has no VAPID subject: set webPush({ subject: "mailto:you@your-domain" }) in gtd.workspace.ts, or serve the dashboard on https: at a real domain'
+      const why = subjectProblem(subject)
+      return why === undefined
+        ? undefined
+        : `the webPush() subject "${subject}" is not usable (${why}): Apple refuses it; set an https: or mailto: URI on a real domain`
     },
     init: ({ stateDirectory }) => {
       directory = stateDirectory
@@ -235,6 +274,8 @@ export const webPush = (
       }
     },
     publish: async (n) => {
+      const problem = adapter.problem()
+      if (problem !== undefined) throw failure(problem)
       const payload = JSON.stringify({
         title: n.title,
         body: n.body,
@@ -250,7 +291,7 @@ export const webPush = (
             mode: 0o600,
           },
         )
-      for (const device of records().filter((r) => r.broken !== true && wants(r, n))) {
+      for (const device of targets(n)) {
         try {
           await send(device.subscription, payload, {
             urgency: URGENCY[n.priority],
@@ -277,4 +318,5 @@ export const webPush = (
       }
     },
   }
+  return adapter
 }

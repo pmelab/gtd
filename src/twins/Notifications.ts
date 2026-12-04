@@ -14,6 +14,8 @@ export interface InMemoryNotifications {
   readonly deliveries: () => readonly Delivered[]
   /** Every publish fails with this message until it is called with `undefined`. */
   readonly unavailable: (message: string | undefined) => void
+  /** What `problem()` reports, until it is called with `undefined`. */
+  readonly misconfigured: (problem: string | undefined) => void
 }
 
 /** The notifications adapter's in-memory twin: the devices it keeps and what it delivered. */
@@ -22,6 +24,7 @@ export const inMemoryNotifications = (): InMemoryNotifications => {
   const delivered: Delivered[] = []
   const devices = new Map<string, DeviceSubscription>()
   let outage: string | undefined
+  let misconfiguration: string | undefined
   return {
     adapter: {
       init: () => {},
@@ -42,6 +45,7 @@ export const inMemoryNotifications = (): InMemoryNotifications => {
         }
         published.push({ ...notification })
         for (const [endpoint, device] of devices) {
+          if (notification.endpoint !== undefined && endpoint !== notification.endpoint) continue
           const kind = notification.kind
           if (kind !== "note" && kind !== "reaction" && !device.kinds.includes(kind)) continue
           delivered.push({
@@ -53,11 +57,15 @@ export const inMemoryNotifications = (): InMemoryNotifications => {
           })
         }
       },
+      problem: () => misconfiguration,
     },
     published: () => [...published],
     deliveries: () => [...delivered],
     unavailable: (message) => {
       outage = message
+    },
+    misconfigured: (problem) => {
+      misconfiguration = problem
     },
   }
 }

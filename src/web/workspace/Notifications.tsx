@@ -51,6 +51,10 @@ const usePush = (block: PushBlock | undefined) => {
     { endpoint: endpoint ?? "" },
     { enabled: typeof endpoint === "string" },
   )
+  const problem = workspaceTrpc.pushProblem.useQuery(undefined, {
+    enabled: block === undefined,
+  })
+  const test = workspaceTrpc.pushTest.useMutation()
   const subscribe = workspaceTrpc.pushSubscribe.useMutation()
   const unsubscribe = workspaceTrpc.pushUnsubscribe.useMutation()
   const utils = workspaceTrpc.useUtils()
@@ -103,6 +107,16 @@ const usePush = (block: PushBlock | undefined) => {
     await utils.pushDevice.invalidate()
   }
 
+  const [tested, setTested] = useState<string>()
+  const sendTest = async (): Promise<void> => {
+    if (typeof endpoint !== "string") return
+    setTested(undefined)
+    const outcome = await test.mutateAsync({ endpoint })
+    await utils.pushDevice.invalidate()
+    if (!outcome.ok) throw new Error(outcome.message)
+    setTested("Sent. It should show on this device in a few seconds.")
+  }
+
   const run = (work: () => Promise<void>): void => {
     setFailure(undefined)
     work().catch((error: unknown) => {
@@ -119,6 +133,9 @@ const usePush = (block: PushBlock | undefined) => {
     turnOn,
     turnOff,
     run,
+    sendTest,
+    tested,
+    problem: problem.data ?? undefined,
     device: device.data,
   }
 }
@@ -155,10 +172,51 @@ const DeviceFailure = ({
   )
 }
 
+const Problem = ({ problem }: { readonly problem: string | undefined }) =>
+  problem === undefined ? null : (
+    <Notice tone="error">
+      <p data-testid="push-problem">gtd sends no notifications: {problem}</p>
+    </Notice>
+  )
+
+const TestNotification = ({
+  on,
+  tested,
+  onSend,
+}: {
+  readonly on: boolean
+  readonly tested: string | undefined
+  readonly onSend: () => void
+}) =>
+  on ? (
+    <div className="flex items-center gap-3">
+      <Button onClick={onSend}>Send a test notification</Button>
+      {tested !== undefined && (
+        <p className="text-sm text-muted-foreground" data-testid="push-tested">
+          {tested}
+        </p>
+      )}
+    </div>
+  ) : null
+
 /** This device's push settings: a switch and the kinds it wants. It lists no other device. */
 export const Notifications = ({ onClose }: { readonly onClose: () => void }) => {
   const block = pushBlock(environmentOf(window))
-  const { key, on, kinds, endpoint, failure, save, turnOn, turnOff, run, device } = usePush(block)
+  const {
+    key,
+    on,
+    kinds,
+    endpoint,
+    failure,
+    save,
+    turnOn,
+    turnOff,
+    run,
+    sendTest,
+    tested,
+    problem,
+    device,
+  } = usePush(block)
   const resubscribe = () => {
     run(async () => {
       await turnOff()
@@ -179,6 +237,7 @@ export const Notifications = ({ onClose }: { readonly onClose: () => void }) => 
         </Notice>
       ) : (
         <>
+          <Problem problem={problem} />
           <div className="flex items-start gap-3">
             <Checkbox
               id="push-switch"
@@ -211,6 +270,13 @@ export const Notifications = ({ onClose }: { readonly onClose: () => void }) => 
               </div>
             ))}
           </fieldset>
+          <TestNotification
+            on={on}
+            tested={tested}
+            onSend={() => {
+              run(sendTest)
+            }}
+          />
           {device?.failure !== undefined && (
             <DeviceFailure device={device} onResubscribe={resubscribe} />
           )}

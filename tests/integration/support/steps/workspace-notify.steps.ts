@@ -108,3 +108,42 @@ Then(
 Then("the supervisor printed no loopback warning", (world: GtdWorld) => {
   assert.ok(!bench(world).output.includes("loopback address"), bench(world).output)
 })
+
+Given(
+  "the notifications adapter cannot send because {string}",
+  (world: GtdWorld, problem: string) => {
+    bench(world).notifications.misconfigured(problem)
+  },
+)
+
+Then(
+  "the supervisor printed {string} {int} time(s)",
+  (world: GtdWorld, text: string, times: number) => {
+    const output = bench(world).output
+    assert.strictEqual(output.split(text).length - 1, times, output)
+  },
+)
+
+Then("the dashboard's push problem is {string}", async (world: GtdWorld, problem: string) => {
+  assert.strictEqual(await bench(world).call("pushProblem", undefined, "query"), problem)
+})
+
+const testAnswers = new WeakMap<GtdWorld, unknown>()
+
+When("I send a test notification to {string}", async (world: GtdWorld, endpoint: string) => {
+  testAnswers.set(world, await bench(world).call("pushTest", { endpoint }, "mutation"))
+})
+
+Then("the test notification answers {string}", (world: GtdWorld, answer: string) => {
+  const outcome = testAnswers.get(world) as { ok: boolean; message?: string }
+  assert.strictEqual(outcome.ok ? "ok" : outcome.message, answer)
+})
+
+Then("only {string} received {string}", (world: GtdWorld, endpoint: string, title: string) => {
+  assert.deepStrictEqual(
+    bench(world)
+      .notifications.deliveries()
+      .map((d) => [d.endpoint, d.title]),
+    [[endpoint, title]],
+  )
+})
