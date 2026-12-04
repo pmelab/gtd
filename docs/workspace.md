@@ -919,7 +919,17 @@ Every operation is required.
   notification. `kind` is `needsYou`, `error`, `feedFailing`, `configError`,
   `mainStale`, `note` or `reaction`. `url` is where a tap leads, or `undefined`.
   `priority` is `high`, `default` or `low`. The supervisor sends each key once;
-  the adapter may ignore `key`. Fails with an adapter error.
+  the adapter may ignore `key`. With `endpoint` set (the dashboard's test
+  notification), it goes to that device only. Fails with an adapter error.
+- **`problem()`** (optional): why the adapter cannot send at all, or
+  `undefined`. While there is one, the supervisor publishes nothing, prints
+  `notifications: off — <problem>` at start and shows it on the dashboard's
+  Notifications screen.
+
+The supervisor logs a failed publish once for each failure message, and again at
+its 10th, 100th, … time with the count; a publish that goes through resets the
+counts. The Notifications screen has a "Send a test notification" button for the
+device it runs on.
 
 The supervisor serves the routes for the public key, subscribe, unsubscribe and
 device behind the tailnet check, and adds one `audit.log` line for each
@@ -931,18 +941,21 @@ the runtime's message. Web Push is the default, so delete that line.
 `webPush()` uses the `web-push` package. At the first start it makes a VAPID key
 pair and keeps it in the [state directory](#security) with mode 0600; the VAPID
 `sub` claim is the option `subject`
-(`webPush({ subject: "mailto:you@example.com" })`, an `https:` or `mailto:` URI;
-Apple's push service answers `403 BadJwtToken` to others), else the dashboard
-URL when it is `https:`, else `mailto:gtd@example.com`. It keeps each device
-there with its login, its kinds and its time: deleting the state directory makes
-each device opt in again. It maps the priorities `high`, `default` and `low` to
-the Web Push urgency `high`, `normal` and `low`, with a TTL of one day. The
-notification tag is the key without its commit, so a newer notification for the
-same worktree and kind replaces the older one on the device. `publish` tries
-every device that wants the kind. A 404 or 410 from the push service deletes
-that device and is not a failure. Any other failure makes `publish` fail after
-the last device, with one adapter error that names the failed devices by login;
-gtd does not send again.
+(`webPush({ subject: "mailto:you@your-domain.dev" })`), else the dashboard's
+origin when it is `https:`. The subject must be an `https:` or `mailto:` URI on
+a real domain: Apple's push service answers `403 BadJwtToken` to `localhost`, a
+loopback address and the reserved `example.com`, `.test`, `.local` and
+`.invalid` domains. Without a usable subject `webPush()` sends nothing and says
+so through `problem()`. A device that subscribed under another VAPID key pair
+must subscribe again. It keeps each device there with its login, its kinds and
+its time: deleting the state directory makes each device opt in again. It maps
+the priorities `high`, `default` and `low` to the Web Push urgency `high`,
+`normal` and `low`, with a TTL of one day. The notification tag is the key
+without its commit, so a newer notification for the same worktree and kind
+replaces the older one on the device. `publish` tries every device that wants
+the kind. A 404 or 410 from the push service deletes that device and is not a
+failure. Any other failure makes `publish` fail after the last device, with one
+adapter error that names the failed devices by login; gtd does not send again.
 
 ## Security
 

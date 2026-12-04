@@ -17,7 +17,7 @@ export interface NotifierDeps {
   readonly store: Store
   readonly settings: () => WorkspaceSettings
   readonly now: () => number
-  /** A publish that failed; it is not sent again. */
+  /** A publish that failed; it is not sent again. The same failure is logged once, then at its 10th, 100th, … time. */
   readonly log: (line: string) => void
 }
 
@@ -89,6 +89,8 @@ export const notifier = (deps: NotifierDeps): Notifier => {
   const polledOnce = new Set<string>()
   // Notes sent before the URL is known: the spool is read before the server listens.
   const waiting: (() => void)[] = []
+  // How often each failure message repeated since the last publish that went through.
+  const failures = new Map<string, number>()
 
   const save = (): void => {
     for (const key of [...sent].slice(0, Math.max(0, sent.size - MAX_KEPT))) sent.delete(key)
@@ -109,15 +111,22 @@ export const notifier = (deps: NotifierDeps): Notifier => {
     link: string,
     priority: NotificationPriority,
   ): void => {
-    deps.adapter
-      .publish({ key, kind, title, body, url: new URL(link, url).href, priority })
-      .catch((error: unknown) => {
+    // The start line and the dashboard already say why the adapter cannot send.
+    if (deps.adapter.problem?.() !== undefined) return
+    deps.adapter.publish({ key, kind, title, body, url: new URL(link, url).href, priority }).then(
+      () => failures.clear(),
+      (error: unknown) => {
         const message =
           typeof error === "object" && error !== null && "message" in error
             ? String(error.message)
             : String(error)
-        deps.log(`notification ${key} not sent: ${message}\n`)
-      })
+        const count = (failures.get(message) ?? 0) + 1
+        failures.set(message, count)
+        if (count === 1) deps.log(`notification ${key} not sent: ${message}\n`)
+        else if (/^10+$/.test(String(count)))
+          deps.log(`notification ${key} not sent, ${count} times since the first: ${message}\n`)
+      },
+    )
   }
 
   /** Each key once: a switched-off kind counts as sent, so switching it on sends no old news. */

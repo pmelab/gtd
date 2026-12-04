@@ -590,6 +590,8 @@ export const runWorkspaceCommand = (
               push: {
                 publicKey: push.publicKey,
                 device: push.device,
+                problem: push.problem,
+                test: push.test,
                 subscribe: (subscription, kinds, platform) =>
                   push.subscribe(caller, subscription, kinds, platform),
                 unsubscribe: (endpoint) => push.unsubscribe(caller, endpoint),

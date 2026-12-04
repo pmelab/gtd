@@ -619,6 +619,8 @@ export interface Notification {
   readonly url: string | undefined
   /** How urgent it is. */
   readonly priority: NotificationPriority
+  /** Only this device, for a test notification. An adapter that ignores it sends to every device. */
+  readonly endpoint?: string
 }
 
 /** A browser's Web Push subscription, as `PushManager.subscribe` returns it in JSON. */
@@ -675,4 +677,6 @@ export interface NotificationsAdapter {
   readonly device: (endpoint: string) => Promise<DeviceState | undefined> | DeviceState | undefined
   /** Resolves once delivered; fails with an adapter error. */
   readonly publish: (notification: Notification) => Promise<void>
+  /** Why the adapter cannot send at all, or `undefined`. While there is one, gtd publishes nothing. */
+  readonly problem?: () => string | undefined
 }

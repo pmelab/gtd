@@ -45,8 +45,28 @@ export const pushRoutes = (
       store.savePushed(store.pushed().filter((e) => e !== endpoint))
       written(caller, "unsubscribe")
     },
+    problem: async (): Promise<string | null> => adapter.problem?.() ?? null,
+    /** One notification to this device only; the failure is the answer, not a log line. */
+    test: async (endpoint: string): Promise<{ ok: true } | { ok: false; message: string }> => {
+      try {
+        await adapter.publish({
+          key: `test:${now()}`,
+          kind: "note",
+          title: "gtd test notification",
+          body: "Push notifications reach this device.",
+          url: undefined,
+          priority: "default",
+          endpoint,
+        })
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
+    },
     /** The start line: it shows only while no device is subscribed. */
     startLine: async (url: string): Promise<string> => {
+      const problem = adapter.problem?.()
+      if (problem !== undefined) return `notifications: off — ${problem}\n`
       for (const endpoint of store.pushed()) {
         if ((await adapter.device(endpoint)) !== undefined) return ""
       }

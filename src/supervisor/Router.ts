@@ -53,6 +53,9 @@ interface WorkspaceRouterContext {
         }
       | undefined
     >
+    /** Why the adapter cannot send, or `null`. */
+    readonly problem: () => Promise<string | null>
+    readonly test: (endpoint: string) => Promise<{ ok: true } | { ok: false; message: string }>
     readonly subscribe: (
       subscription: PushSubscription,
       kinds: readonly string[],
@@ -624,6 +627,10 @@ export const workspaceRouter = t.router({
   pushDevice: t.procedure
     .input(endpointInput)
     .query(async ({ ctx, input }) => (await ctx.push.device(input.endpoint)) ?? null),
+  pushProblem: t.procedure.query(({ ctx }) => ctx.push.problem()),
+  pushTest: t.procedure
+    .input(endpointInput)
+    .mutation(async ({ ctx, input }) => ctx.push.test(input.endpoint)),
   pushSubscribe: t.procedure.input(subscribeInput).mutation(async ({ ctx, input }) => {
     await ctx.push.subscribe(input.subscription, input.kinds, input.platform)
     return { ok: true as const }
