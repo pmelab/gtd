@@ -58,6 +58,11 @@ Given("the agent writes {string} into {string}", (world: GtdWorld, text: string,
   twin.agent.enqueue({ effect: () => repo.write(path, `${text}\n`) })
 })
 
+Given("the agent writes into {string}:", (world: GtdWorld, path: string, content: string) => {
+  const { repo, twin } = project(world)
+  twin.agent.enqueue({ effect: () => repo.write(path, `${String(content)}\n`) })
+})
+
 Given("I will press {string}", (world: GtdWorld, key: string) => {
   project(world).twin.press(key as never)
 })
@@ -114,6 +119,14 @@ Then("the drive screen shows {string}", (world: GtdWorld, text: string) => {
   assert.ok(
     screen.includes(text),
     `expected the screen to show ${JSON.stringify(text)}:\n${screen}`,
+  )
+})
+
+Then("the drive screen does not show {string}", (world: GtdWorld, text: string) => {
+  const screen = project(world).twin.screen.join("\n")
+  assert.ok(
+    !screen.includes(text),
+    `expected the screen not to show ${JSON.stringify(text)}:\n${screen}`,
   )
 })
 
