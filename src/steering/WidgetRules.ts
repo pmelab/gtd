@@ -1,5 +1,12 @@
+import { serialize } from "./Serialize.js"
 import type { SteeringFinding } from "./SteeringFormat.js"
-import { isCustomAnswered, type Widget, type WidgetDocument } from "./Widgets.js"
+import {
+  isCustomAnswered,
+  parseWidgets,
+  type Hunk,
+  type Widget,
+  type WidgetDocument,
+} from "./Widgets.js"
 
 /** Whether the human annotated the file; an annotation lifts every answer rule. */
 export const isAnnotated = (doc: WidgetDocument): boolean =>
@@ -32,6 +39,64 @@ export const answerFindings = (doc: WidgetDocument): readonly SteeringFinding[] 
       message: `"${w.title}": pick one option${w.kind === "single-select" && w.custom !== undefined ? " or write a ✏️ answer" : ""}, or add an annotation to send it back`,
     }
   })
+}
+
+// Mirrors `onlyAnswers` in src/flows/answers.ts, which decides whether the gate runs its revise turn.
+const hunkKey = ({ checked: _, line: _line, ...hunk }: Hunk): string => JSON.stringify(hunk)
+
+const blankAnswers = (widget: Widget): unknown => {
+  const { line: _line, endLine: _endLine, ...rest } = widget
+  switch (rest.kind) {
+    case "single-select":
+    case "multi-select": {
+      const { custom: _custom, ...select } = rest
+      return { ...select, options: select.options.map(({ label }) => label) }
+    }
+    case "boolean": {
+      const { itemLine: _itemLine, ...bool } = rest
+      return { ...bool, checked: false }
+    }
+    case "review-checklist":
+      return { ...rest, hunks: [] }
+    default:
+      return rest
+  }
+}
+
+const sameButAnswers = (before: Widget, after: Widget): boolean => {
+  if (JSON.stringify(blankAnswers(before)) !== JSON.stringify(blankAnswers(after))) return false
+  if (before.kind !== "review-checklist" || after.kind !== "review-checklist") return true
+  // Deleting a pointer drops the finding, which answers it too.
+  const kept = before.hunks.map(hunkKey)
+  let i = 0
+  return after.hunks.every((hunk) => {
+    const key = hunkKey(hunk)
+    while (i < kept.length && kept[i] !== key) i++
+    return i++ < kept.length
+  })
+}
+
+/** Whether `after` changes `before` in more than widget answers: a prose edit sends the file back to the agent. */
+const editedBeyondAnswers = (before: readonly Widget[], after: readonly Widget[]): boolean =>
+  before.length !== after.length || before.some((w, i) => !sameButAnswers(w, after[i]!))
+
+/**
+ * What refuses a person's landing of a steering file: broken widgets, then unanswered required ones.
+ * A landing that sends the file back to the agent (an annotation, or an edit beyond answers to
+ * `committed`) needs no answers. `gtd land` and the gate page both ask this.
+ */
+export const landingFindings = (
+  pending: string,
+  committed: string | undefined,
+): readonly SteeringFinding[] => {
+  const doc = parseWidgets(serialize(pending))
+  if (doc.findings.length > 0) return doc.findings
+  if (
+    committed !== undefined &&
+    editedBeyondAnswers(parseWidgets(serialize(committed)).widgets, doc.widgets)
+  )
+    return []
+  return answerFindings(doc)
 }
 
 const annotationFindings = (doc: WidgetDocument): SteeringFinding[] => {

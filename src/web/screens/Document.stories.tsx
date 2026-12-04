@@ -430,6 +430,61 @@ export const ABlockedProceedIsDisabledAndSaysWhy: Story = {
   },
 }
 
+const UNTICKED = ["# Review", "", "## 🔍 Middleware", "", "- [ ] ./src/limit.ts#1-40", ""].join(
+  "\n",
+)
+
+export const AnUntickedHunkBlocksProceedUntilItIsTicked: StoryObj<typeof Document> = {
+  render: (args) => {
+    let content = UNTICKED
+    return (
+      <TrpcTestProvider
+        resolvers={{
+          diff: () => ({ kind: "no-changes" }),
+          canProceed: () => ({ available: true }),
+          readSteeringFile: () => ({
+            ok: true,
+            content,
+            headSha: "abc123",
+            contentHash: "deadbeef",
+            view: widgetFormat.view(content),
+            problems: content.includes("- [ ]")
+              ? [
+                  {
+                    line: 3,
+                    node: 1,
+                    message:
+                      '"Middleware": tick every hunk (1 unticked), or add an annotation to send it back',
+                  },
+                ]
+              : [],
+          }),
+          setValues: () => {
+            content = content.replace("- [ ]", "- [x]")
+            return { ok: true, contentHash: "deadbeef2" }
+          },
+        }}
+      >
+        <Document {...args} />
+      </TrpcTestProvider>
+    )
+  },
+  args: { filePath: ".gtd/REVIEW.md" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId("section-problem")).toBeInTheDocument())
+    await expect(canvas.getByTestId("section-problem")).toHaveTextContent(
+      'Line 3: "Middleware": tick every hunk (1 unticked)',
+    )
+    await expect(canvas.getByTestId("plan-proceed")).toBeDisabled()
+    await expect(canvas.getByTestId("proceed-refusal")).toHaveTextContent("Not ready to land")
+    await fireEvent.click(within(canvas.getByTestId("widget-hunk")).getByRole("checkbox"))
+    await waitFor(() => expect(canvas.queryByTestId("section-problem")).toBeNull())
+    await waitFor(() => expect(canvas.getByTestId("plan-proceed")).toBeEnabled())
+    await expect(canvas.queryByTestId("proceed-refusal")).toBeNull()
+  },
+}
+
 export const APageWithoutOnProceedHasNoProceedRow: Story = {
   args: PROCEED_ARGS,
   play: async ({ canvasElement }) => {

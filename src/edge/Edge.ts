@@ -48,7 +48,7 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import { answerFindings, formatFinding, parseWidgets, serialize } from "../steering/index.js"
+import { formatFinding, landingFindings, serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import { describeSchema, schemaFindings } from "../flows/internal.js"
 import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
@@ -1429,8 +1429,7 @@ const humanWidgetRefusal = (rest: Rest): Landing | undefined => {
       kind: "refusal",
       message: `gtd land: ${def.file} is missing; restore it before landing.`,
     }
-  const doc = parseWidgets(serialize(pending))
-  const findings = doc.findings.length > 0 ? doc.findings : answerFindings(doc)
+  const findings = landingFindings(pending, rest.setup.repoFiles.readCommittedSync(def.file))
   if (findings.length === 0) return undefined
   return {
     kind: "refusal",

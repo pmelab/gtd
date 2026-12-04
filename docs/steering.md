@@ -65,9 +65,9 @@ The person may attach a footnote to any paragraph or widget:
 ```
 
 An annotation sends the file back: a person may land with required widgets
-unanswered as soon as the file holds one. The next steering step works what each
-annotation says into the document and removes it — a steering step's turn may
-not leave one behind.
+unanswered as soon as the file holds one. So does a prose edit at a gate (see
+below). The next steering step works what each annotation says into the document
+and removes it — a steering step's turn may not leave one behind.
 
 ## Gates on a steering file
 

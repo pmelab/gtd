@@ -318,6 +318,7 @@ describe("appRouter.readSteeringFile", () => {
       headSha: "abc123",
       contentHash: "deadbeef",
       view: widgetFormat.view(PLAN),
+      problems: [],
     }
     const caller = appRouter.createCaller(
       contextFor(undefined, undefined, undefined, () => Promise.resolve(okResult)),

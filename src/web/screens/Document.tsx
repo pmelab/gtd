@@ -15,7 +15,7 @@ import {
   MessageSquareText,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type {
   BlockListItem,
   SteeringAnchor,
@@ -545,6 +545,25 @@ const WidgetCard = ({
   </Card>
 )
 
+/** One reason the file cannot land yet, as the server places it. */
+export interface LandingProblem {
+  readonly message: string
+  readonly line?: number
+  readonly node?: number
+}
+
+const problemText = (problem: LandingProblem): string =>
+  problem.line === undefined ? problem.message : `Line ${problem.line}: ${problem.message}`
+
+const SectionProblems = ({ problems }: { readonly problems: readonly LandingProblem[] }) =>
+  problems.length === 0 ? null : (
+    <Notice tone="error" data-testid="section-problem" className="my-2">
+      {problems.map((p, i) => (
+        <p key={i}>{problemText(p)}</p>
+      ))}
+    </Notice>
+  )
+
 const EmptyDocumentCapture = ({ onSave }: { readonly onSave: (text: string) => void }) => {
   const [text, setText] = useState("")
   return (
@@ -704,6 +723,8 @@ export interface DocumentViewProps {
   readonly proceedBlocked?: string | undefined
   /** The last refusal's reason. */
   readonly proceedError?: string | undefined
+  /** What `gtd land` would refuse in the file now; Proceed waits until there is none. */
+  readonly problems?: readonly LandingProblem[] | undefined
   readonly busy?: boolean | undefined
 }
 
@@ -729,6 +750,7 @@ export const DocumentView = ({
   onProceed,
   proceedBlocked,
   proceedError,
+  problems = [],
   busy,
 }: DocumentViewProps) => {
   const [noteAnchor, setNoteAnchor] = useState<SteeringAnchor | undefined>(undefined)
@@ -847,6 +869,12 @@ export const DocumentView = ({
   const message = isMessageFile(filePath, view.nodes)
   const hasProse = view.nodes.some((n) => !isWidget(n) && n.block?.kind !== "code")
   const titleRepeated = repeatsTitle(view.nodes[0], gateKind(filePath))
+  const gated = onProceed !== undefined
+  const problemsAt = (run: readonly SteeringViewNode[]): readonly LandingProblem[] =>
+    gated ? problems.filter((p) => p.node !== undefined && run.includes(view.nodes[p.node]!)) : []
+  const blocked =
+    proceedBlocked ??
+    (problems.length > 0 ? `Not ready to land: ${problems.map(problemText).join("; ")}` : undefined)
 
   return (
     <>
@@ -884,19 +912,21 @@ export const DocumentView = ({
               ) : message ? (
                 <MessageCard nodes={view.nodes} onOpenNote={openProseNote} />
               ) : (
-                runsOf(view.nodes).map((run, i) =>
-                  isWidget(run[0]!) ? (
-                    <WidgetCard key={i} node={run[0]!} actions={actions} />
-                  ) : (
-                    <ProseBlocks
-                      key={i}
-                      nodes={run}
-                      hideFirst={i === 0 && titleRepeated}
-                      noteOverrides={{}}
-                      onOpenNote={openProseNote}
-                    />
-                  ),
-                )
+                runsOf(view.nodes).map((run, i) => (
+                  <Fragment key={i}>
+                    {isWidget(run[0]!) ? (
+                      <WidgetCard node={run[0]!} actions={actions} />
+                    ) : (
+                      <ProseBlocks
+                        nodes={run}
+                        hideFirst={i === 0 && titleRepeated}
+                        noteOverrides={{}}
+                        onOpenNote={openProseNote}
+                      />
+                    )}
+                    <SectionProblems problems={problemsAt(run)} />
+                  </Fragment>
+                ))
               )}
             </HunkOpenContext.Provider>
           </div>
@@ -910,9 +940,9 @@ export const DocumentView = ({
             )}
           >
             <div className={cn(inline ? "w-full" : COLUMN, "flex flex-col items-end gap-2 py-3")}>
-              {(proceedBlocked ?? proceedError) !== undefined && (
+              {(blocked ?? proceedError) !== undefined && (
                 <Notice tone="error" data-testid="proceed-refusal" className="w-full">
-                  {proceedBlocked ?? proceedError}
+                  {blocked ?? proceedError}
                 </Notice>
               )}
               <Button
@@ -920,7 +950,7 @@ export const DocumentView = ({
                 data-testid="plan-proceed"
                 className="w-full lg:w-auto"
                 onClick={runProceed}
-                disabled={busy || proceedBlocked !== undefined}
+                disabled={busy || blocked !== undefined}
               >
                 <Check aria-hidden="true" />
                 Proceed
@@ -1042,6 +1072,9 @@ const useDocumentMutations = (
   }
 }
 
+const useProceedBlocked = (): string | undefined =>
+  trpc.canProceed.useQuery().data?.available === false ? "No driver for this worktree" : undefined
+
 const DocumentInner = ({
   filePath,
   context,
@@ -1055,7 +1088,13 @@ const DocumentInner = ({
   readonly filePath: string
   readonly context: GateContext | undefined
   readonly inline: boolean
-  readonly data: { readonly view?: SteeringView; readonly headSha?: string } | undefined
+  readonly data:
+    | {
+        readonly view?: SteeringView
+        readonly headSha?: string
+        readonly problems?: readonly LandingProblem[]
+      }
+    | undefined
   readonly isLoading: boolean
   readonly error: unknown
   readonly idle: boolean
@@ -1068,7 +1107,7 @@ const DocumentInner = ({
     data?.headSha,
     onMovedOn,
   )
-  const canProceed = trpc.canProceed.useQuery()
+  const proceedBlocked = useProceedBlocked()
   const indicator = <SaveIndicator {...indicatorProps} />
   return (
     <>
@@ -1084,10 +1123,9 @@ const DocumentInner = ({
         onSetMany={onSetMany}
         onSaveNote={onSaveNote}
         {...(idle ? {} : { onProceed })}
-        proceedBlocked={
-          canProceed.data?.available === false ? "No driver for this worktree" : undefined
-        }
+        proceedBlocked={proceedBlocked}
         proceedError={proceedError}
+        problems={data?.problems}
         busy={pending > 0}
       />
       {/* Inline, the pane scrolls: pin the toast to its visible bottom, not to the column's top. */}
