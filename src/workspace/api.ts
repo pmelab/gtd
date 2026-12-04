@@ -43,6 +43,8 @@ export interface WorkspaceUiSettings {
   readonly key?: string
   /** The tailnet logins allowed to use the dashboard; the node owner when absent. */
   readonly users?: readonly string[]
+  /** The URL people open the dashboard at, behind a proxy; links sent out of the dashboard start with it. */
+  readonly publicUrl?: string
 }
 
 /** The adapters a workspace plugs in; each slot has a default. */

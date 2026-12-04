@@ -295,3 +295,33 @@ Feature: gtd workspace sends notifications
       """
       ntfy
       """
+
+  Scenario: with ui.publicUrl, a notification links to the public URL
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = { ui: { publicUrl: "https://bench.internal" } }
+      """
+    When I start gtd workspace with "--http --port 7490"
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "stalled", "actor": "agent", "idle": false, "label": "Stalled" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    Then gtd sent a notification whose link starts with "https://bench.internal/?worktree="
+    And the supervisor printed no loopback warning
+
+  Scenario: without ui.publicUrl, a notification links to the bind address and the start warns once
+    When I start gtd workspace with "--http --port 7490"
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And 30 seconds pass
+    Then gtd sent a notification whose link starts with "http://127.0.0.1:7490/?worktree="
+    And the supervisor printed:
+      """
+      notifications: links point at the loopback address http://127.0.0.1:7490/ — set ui.publicUrl to the URL people open the dashboard at
+      """

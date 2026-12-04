@@ -1,3 +1,4 @@
+import { isLoopbackHost } from "../ui/index.js"
 import type {
   DeviceSubscription,
   NotificationsAdapter,
@@ -53,6 +54,15 @@ export const pushRoutes = (
     },
   }
 }
+
+/** Where links sent out of the dashboard point: the configured public URL, or the served one. */
+export const linkBase = (ui: WorkspaceSettings["ui"], url: string): string => ui?.publicUrl ?? url
+
+/** The start line that says links lead nowhere off this machine. */
+export const loopbackLine = (base: string): string =>
+  isLoopbackHost(new URL(base).hostname.replace(/^\[|\]$/g, ""))
+    ? `notifications: links point at the loopback address ${base} — set ui.publicUrl to the URL people open the dashboard at\n`
+    : ""
 
 /** Tells an adapter that wants it (`webPush()`, for its VAPID subject) the dashboard URL. */
 export const announceUrl = (adapter: NotificationsAdapter, url: string): void => {

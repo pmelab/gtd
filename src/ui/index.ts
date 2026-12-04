@@ -1,4 +1,10 @@
-export { exposeHandler, UiListener, type ExposeOptions, type UiOut } from "./Server.js"
+export {
+  exposeHandler,
+  isLoopbackHost,
+  UiListener,
+  type ExposeOptions,
+  type UiOut,
+} from "./Server.js"
 export { UiError, UiHost, UiShell, UiUsageError, type UiHandler, type UiHostOps } from "./Ports.js"
 export { liveUiHost } from "./Host.js"
 export {

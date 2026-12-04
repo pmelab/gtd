@@ -162,8 +162,12 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   (`false`): `needsYou`, `error`, `feedFailing`, `configError`, `mainStale`. See
   [Notifications](#notifications).
 - **`ui`**: `port`, `host`, `cert`, `key` (paths to an existing certificate and
-  private key) and `users` (the tailnet logins that may use the dashboard;
-  default: the owner of this node).
+  private key), `users` (the tailnet logins that may use the dashboard; default:
+  the owner of this node) and `publicUrl` (the URL people open the dashboard at,
+  for example `"https://bench.internal"` behind your own proxy). Notification
+  links start with `publicUrl`. Without it they start with the `tailscale serve`
+  URL, or else the bind address; when that is a loopback address, the supervisor
+  says so once at start.
 
 ### Feeds
 

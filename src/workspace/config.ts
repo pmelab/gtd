@@ -103,6 +103,10 @@ const settings = object({
     cert: text,
     key: text,
     users: rule(isNonEmptyStrings, "must be a non-empty array of tailnet login names"),
+    publicUrl: rule(
+      (v) => typeof v === "string" && /^https?:\/\/[^/]/.test(v),
+      "must be an http: or https: URL",
+    ),
   }),
 })
 
