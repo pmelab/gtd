@@ -184,6 +184,8 @@ export class WorkspaceBench {
   terminalStopped = false
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
   readonly commands = new Map<string, ExecResult>()
+  /** Answers for every command whose argv, joined with spaces, starts with the key. */
+  readonly commandPrefixes = new Map<string, ExecResult>()
   /** Every `ctx.exec` call, by argv joined with spaces. */
   readonly executed: string[] = []
   /** Commands whose runs wait for `answerCommand`, with what releases each waiting run. */
@@ -467,9 +469,7 @@ export class WorkspaceBench {
         this.executed.push(argv.join(" "))
         const waiting = this.heldCommands.get(argv.join(" "))
         if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
-        const answer = this.commands.get(argv.join(" "))
-        if (answer === undefined) throw new Error(`no answer scripted for ${argv.join(" ")}`)
-        return answer
+        return this.scripted(argv.join(" "))
       },
       fetch: async () => {
         throw new Error("no fetch scripted")
@@ -493,6 +493,14 @@ export class WorkspaceBench {
             : new GtdError(error.message, error.detail),
         ),
       )
+  }
+
+  private scripted(command: string): ExecResult {
+    const answer =
+      this.commands.get(command) ??
+      [...this.commandPrefixes].find(([prefix]) => command.startsWith(`${prefix} `))?.[1]
+    if (answer === undefined) throw new Error(`no answer scripted for ${command}`)
+    return answer
   }
 
   /** A command started without waiting for it; `lastCommand` is set when it returns. */

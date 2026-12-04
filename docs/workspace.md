@@ -143,8 +143,9 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `notifications`. An omitted adapter is the bundled default with its default
   options. See [Adapters](#adapters).
 - **`limits`**: `maxDrives`, the most drives in the workspace, and `wip`, the
-  most drives in each project. No limit applies when a key is not set. See
-  [Inbox](#inbox).
+  most drives in each project. A drive is a worktree where a driver runs or an
+  item is starting; a driver that waits for a person at a human gate is no
+  drive. No limit applies when a key is not set. See [Inbox](#inbox).
 - **`pollEvery`** (duration, default `"10s"`): how often the services are
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.

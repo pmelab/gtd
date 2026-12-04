@@ -3,7 +3,8 @@ Feature: gtd starts unclaimed items in rank order within the limits
 
   gtd starts the unclaimed items in rank order: the feeds by name, each feed's
   items in the order its poll returned them.
-  A drive is a worktree whose driver runs, or one an item is starting in.
+  A drive is a worktree whose driver runs, unless its process waits for a
+  person at a human gate, or one an item is starting in.
   `limits.maxDrives` caps the drives in the workspace, `wip` (in `limits`, or
   per project) those in one project. An item a limit holds stays in the Inbox
   with the reason, and gtd tries again after the next poll. At startup gtd
@@ -129,6 +130,80 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | api/board/1 | ["gtd","start","feature"] |
       | api/board/2 | ["gtd","start","feature"] |
     And the Inbox counts "2 of 2" drives in use
+
+  Scenario: drivers at a human gate hold no drive, so a waiting process gets its signal and an item starts
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 3 } })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | one    |
+      | web     | two    |
+      | web     | three  |
+      | web     | merge  |
+    And gtd next --json in "web/one" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "web/two" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "web/three" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "web/merge" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And a driver that an earlier supervisor started runs in "web/one"
+    And a driver that an earlier supervisor started runs in "web/two"
+    And a driver that an earlier supervisor started runs in "web/three"
+    And the command "gh pr list" prints:
+      """
+      [
+        { "kind": "merged", "branch": "merge", "fingerprint": "pr-1" },
+        { "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }
+      ]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And every command starting with "gtd signal" prints:
+      """
+      written
+      """
+    When I start gtd workspace
+    Then the Projects view lists:
+      | project | worktree | status   | label          |
+      | api     | main     | idle     | Idle           |
+      | portal  | main     | idle     | Idle           |
+      | portal  | login    | idle     | Idle           |
+      | web     | main     | idle     | Idle           |
+      | web     | board/7  | idle     | Idle           |
+      | web     | merge    | waiting  | Wait for merge |
+      | web     | one      | needsYou | Review         |
+      | web     | three    | needsYou | Review         |
+      | web     | two      | needsYou | Review         |
+    And gtd opened these driver panes:
+      | worktree  | argv             |
+      | web/merge | gtd drive --wait |
+    And gtd opened these action panes:
+      | worktree    | argv                      |
+      | web/board/7 | ["gtd","start","feature"] |
+    And the Inbox counts "2 of 3" drives in use
 
   Scenario: maxDrives counts the drivers that items started earlier in the same dispatch
     Given a workspace file "gtd.workspace.ts" with:
