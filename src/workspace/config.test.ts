@@ -31,7 +31,14 @@ describe("workspaceProblems", () => {
           configError: true,
           mainStale: true,
         },
-        ui: { port: 8443, host: "127.0.0.1", cert: "c", key: "k", users: ["me@example.com"] },
+        ui: {
+          port: 8443,
+          host: "127.0.0.1",
+          cert: "c",
+          key: "k",
+          users: ["me@example.com"],
+          publicUrl: "https://bench.internal",
+        },
       }),
     ).toEqual([])
   })
@@ -57,6 +64,7 @@ describe("workspaceProblems", () => {
           actions: { list: async () => [] },
         },
         projects: { portal: { wip: 0 } },
+        ui: { publicUrl: "bench.internal" },
       }),
     ).toEqual([
       { path: ["adapters", "worktrees", "list"], message: "must be a function" },
@@ -65,6 +73,7 @@ describe("workspaceProblems", () => {
       { path: ["adapters", "actions", "argv"], message: "must be a function" },
       { path: ["pollEvery"], message: 'must be a duration like "30s", "5m" or "1h"' },
       { path: ["projects", "portal", "wip"], message: "must be a positive integer" },
+      { path: ["ui", "publicUrl"], message: "must be an http: or https: URL" },
     ])
   })
 

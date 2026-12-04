@@ -30,7 +30,7 @@ import { gateOf, isGatePath } from "./Gate.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner } from "./Feeds.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
-import { announceUrl, pushRoutes, startNotifications } from "./Push.js"
+import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
 import { branchOf, signals } from "./Signals.js"
 import { workspaceRouter } from "./Router.js"
@@ -634,11 +634,13 @@ export const runWorkspaceCommand = (
         ),
       )
       lock.serving(url)
-      announceUrl(notifications, url)
-      notify.begin(url, snapshot.projects())
+      const publicUrl = linkBase(settings.ui, url)
+      announceUrl(notifications, publicUrl)
+      notify.begin(publicUrl, snapshot.projects())
       reactions.begin(noted.withNotes(snapshot.projects()))
       out.write(`${url}\n`)
-      out.write(yield* Effect.promise(() => push.startLine(url)))
+      out.write(loopbackLine(publicUrl))
+      out.write(yield* Effect.promise(() => push.startLine(publicUrl)))
       out.write(spoolRefusals.map((refusal) => `spool ${refusal}\n`).join(""))
       out.flush()
       yield* Effect.promise(() => dispatch.resume())

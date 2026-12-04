@@ -94,3 +94,17 @@ Then("the dashboard's push key is {string}", async (world: GtdWorld, key: string
 Then("the supervisor printed no push line", (world: GtdWorld) => {
   assert.ok(!bench(world).output.includes("turn on push"), bench(world).output)
 })
+
+Then(
+  "gtd sent a notification whose link starts with {string}",
+  (world: GtdWorld, prefix: string) => {
+    const urls = bench(world)
+      .notifications.published()
+      .map((n) => n.url ?? "")
+    assert.ok(urls.length > 0 && urls.every((u) => u.startsWith(prefix)), urls.join("\n"))
+  },
+)
+
+Then("the supervisor printed no loopback warning", (world: GtdWorld) => {
+  assert.ok(!bench(world).output.includes("loopback address"), bench(world).output)
+})

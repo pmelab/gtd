@@ -418,7 +418,7 @@ const teardownServe = (servePort: number): Effect.Effect<void, never, UiShell | 
     host.serveRecords.delete(servePort)
   })
 
-const isLoopbackHost = (host: string): boolean =>
+export const isLoopbackHost = (host: string): boolean =>
   host === "localhost" ||
   (isIP(host) === 6 && new URL(`http://[${host}]`).hostname === "[::1]") ||
   (isIP(host) === 4 && host.startsWith("127."))
