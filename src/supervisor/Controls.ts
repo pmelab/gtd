@@ -117,10 +117,16 @@ export const controls = (deps: ControlDeps): Controls => {
       const running = driverRuns(await deps.drivers.state(press.worktree))
       if (!running) {
         // No driver runs: a new one takes the press as its argument, and a press never waits for a drive to be free.
-        await deps.drivers.start(project, press.worktree, [
-          press.action === "proceed" ? "--proceed" : "--retry",
-          press.commit,
-        ])
+        // Retry at a person's rest waits there: landing again would repeat the refusal.
+        await deps.drivers.start(
+          project,
+          press.worktree,
+          press.action === "proceed"
+            ? ["--proceed", press.commit]
+            : view.humanRest === true
+              ? ["--wait"]
+              : ["--retry", press.commit],
+        )
         await deps.refreshDriver(press.worktree)
         return { outcome: "accepted" }
       }

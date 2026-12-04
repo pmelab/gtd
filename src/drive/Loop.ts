@@ -42,7 +42,11 @@ export interface DrivePorts {
     readonly watchInterrupt: (onInterrupt: () => void) => () => void
   }
   readonly terminal: {
-    readonly status: (state: "working" | "blocked" | "error" | "idle", title: string) => void
+    readonly status: (
+      state: "working" | "blocked" | "error" | "idle",
+      title: string,
+      message?: string,
+    ) => void
     readonly print: (line: string) => void
   }
   readonly editor: (file: string) => Promise<void>
@@ -115,6 +119,8 @@ export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> =>
 const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
   let beat = 1
   let judged = ""
+  // A refused landing at a gate: the driver stays there and shows why.
+  let refusal: string | undefined
   const exit = (code: number): Outcome => ({ kind: "exit", code })
   const refused = (result: RanGtd, what: string): Outcome => {
     io.terminal.status("error", what)
@@ -161,7 +167,8 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
         // A judge that failed gave no verdict: a person must see the gate.
         gateArgs = { ...args, wait: true }
       }
-      const decision = await atGate(doc, head, beat, gateArgs, io)
+      const decision = await atGate(doc, head, beat, gateArgs, io, refusal)
+      refusal = undefined
       if (decision === "quit") return exit(EXIT_QUIT)
       if (decision === "again") {
         beat++
@@ -192,7 +199,12 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
     }
 
     const landed = await land(doc, { cost, model, started }, io)
-    if (landed.kind === "failed") return exit(1)
+    if (landed.kind === "failed") {
+      if (doc.kind !== "message") return exit(1)
+      refusal = landed.reason
+      beat++
+      continue
+    }
     if (landed.settled) {
       if (landed.idle) io.terminal.print((await io.gtd(["next"])).stdout.trimEnd())
       return exit(0)
@@ -260,13 +272,14 @@ const atGate = async (
   beat: number,
   args: DriveArgs,
   io: DrivePorts,
+  refusal?: string,
 ): Promise<GateDecision> => {
   if (beat === 1 && !args.wait) {
     if (args.proceed === undefined && args.retry === undefined) return "land"
     if (args.proceed === head || args.retry === head) return "land"
     io.terminal.print(`gtd drive: HEAD is ${head}, not the commit asked for — waiting at the gate`)
   }
-  io.terminal.status("blocked", doc.label ?? doc.state)
+  io.terminal.status("blocked", doc.label ?? doc.state, refusal)
   io.terminal.print(doc.content.trimEnd())
   io.terminal.print("p proceed · e edit · s shell · r retry · q quit")
   io.publish("gate", head)
@@ -346,8 +359,19 @@ const judgeGate = async (doc: Beat, io: DrivePorts): Promise<boolean> => {
   }
 }
 
+/** `gtd land --json` refuses with a `{"state":"error","prompt":…}` line, then the same text for a person. */
+const refusalReason = (failure: string): string => {
+  try {
+    const { prompt } = JSON.parse(failure.split("\n", 1)[0] ?? "") as { prompt?: unknown }
+    if (typeof prompt === "string") return prompt
+  } catch {
+    // Not the JSON envelope: the text is the reason.
+  }
+  return failure
+}
+
 type Landed =
-  | { readonly kind: "failed" }
+  | { readonly kind: "failed"; readonly reason?: string }
   | { readonly kind: "landed"; readonly settled: boolean; readonly idle: boolean }
 
 /** Lands the beat. A refusal (or a script that fails) after an agent turn gets at most two fix turns. */
@@ -375,9 +399,10 @@ const land = async (
     }
     const failure = (attempt.stderr || attempt.stdout).trim()
     if (doc.kind !== "prompt" || fixes >= MAX_FIX_TURNS) {
-      io.terminal.status("error", "landing refused")
-      io.terminal.print(`gtd drive: landing refused — ${failure}`)
-      return { kind: "failed" }
+      const reason = refusalReason(failure)
+      if (doc.kind !== "message") io.terminal.status("error", "landing refused")
+      io.terminal.print(`gtd drive: landing refused — ${reason}`)
+      return { kind: "failed", reason }
     }
     fixes++
     io.terminal.status("working", `fixing ${doc.label ?? doc.state}`)
