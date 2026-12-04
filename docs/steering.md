@@ -69,6 +69,30 @@ unanswered as soon as the file holds one. The next steering step works what each
 annotation says into the document and removes it — a steering step's turn may
 not leave one behind.
 
+## Gates on a steering file
+
+A human step with a `file` moves on when the person lands no change, or changes
+only widget answers: ticks, selections, ✏️ answers, review-checklist ticks or
+deleted hunk pointers. Any other change — a prose edit, an annotation, a renamed
+option, an annotation inside a ✏️ answer — runs an agent turn, `<step>:revise`,
+that works each edit and annotation into the document and removes the markers,
+keeping the answers. Then the same gate shows the file again.
+
+```ts
+await human("answer", "Answer the plan.", {
+  file: plan,
+  revise: { context: "Keep the plan short.", model: "opus", rounds: 3 },
+})
+await human("reply", "Edit the reply.", {
+  file: ".gtd/REPLY.md",
+  revise: false,
+})
+```
+
+`revise: false` turns this off for a gate whose prose is the answer. With
+`rounds`, an edit after that many revise turns shows the gate again without one;
+landing the file unchanged moves on.
+
 ## Steering steps
 
 An agent step with a `file` is a steering step. gtd checks its turn itself:

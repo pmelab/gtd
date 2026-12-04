@@ -16,3 +16,4 @@ export {
   showScript,
   writeScript,
 } from "./scripts.js"
+export { onlyAnswers } from "./answers.js"

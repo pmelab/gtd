@@ -21,7 +21,7 @@ Feature: Machine-scoped memory — a computed <scope>#<hash> key, not an authore
           for (;;) {
             await agent("triage", "plan", { file: ".gtd/REQUIREMENTS.md" })
             await scope("gate", () =>
-              human("answer", "answer", { file: ".gtd/REQUIREMENTS.md" }),
+              human("answer", "answer", { file: ".gtd/REQUIREMENTS.md", revise: false }),
             )
             if (changes().length === 0) return
           }

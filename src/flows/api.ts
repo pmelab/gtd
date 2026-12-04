@@ -300,10 +300,29 @@ interface AgentCommon {
 /** What an agent step takes. */
 export type AgentOptions = SteeringOptions & AgentCommon
 
+/** How a human gate on a steering file revises the file when the person changes more than widget answers. */
+export interface ReviseOptions {
+  /** Added to the default revise prompt. */
+  readonly context?: string | undefined
+  /** The model the revise turn runs with. */
+  readonly model?: string | undefined
+  /** The system prompt the revise turn runs with. */
+  readonly system?: string | undefined
+  /** The skills the revise turn runs with. */
+  readonly skills?: readonly string[] | undefined
+  /** The most revise turns the gate runs; after them, a landing that changes more than answers shows the gate again without a revise turn. */
+  readonly rounds?: number | undefined
+}
+
 /** What a human step takes. */
 export type HumanOptions = SteeringOptions & {
   /** Runs after each landed turn; errors it returns rest at `<step>#<n>`, shown as the message. */
   readonly validate?: Validate | undefined
+  /**
+   * With a `file`: a landing that changes more than widget answers (a prose edit, a footnote) runs a
+   * revise turn `<step>:revise`, then shows the gate again. `false` resolves the gate with the person's text as it is.
+   */
+  readonly revise?: false | ReviseOptions | undefined
 }
 
 /** What a run step takes. */

@@ -18,7 +18,7 @@ Feature: a steering step's prompt — gtd's rules and what the person changed
         await human("idle", "write NOTE.md to start a process")
         for (;;) {
           await agent("plan", "write the plan", { file: plan })
-          await human("answer", "answer the plan", { file: plan })
+          await human("answer", "answer the plan", { file: plan, revise: false })
           if (read(plan)?.annotated !== true) break
         }
         await human("done", "finished")

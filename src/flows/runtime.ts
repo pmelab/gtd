@@ -24,6 +24,7 @@ import type {
   JudgeSpec,
   Landed,
   Resolved,
+  ReviseOptions,
   RootSteps,
   Run,
   RunOptions,
@@ -45,6 +46,7 @@ import type {
   Widget,
   WorkflowOptions,
 } from "./api.js"
+import { onlyAnswers } from "./answers.js"
 import { documentOf, isSchema, schemaFindings } from "./schema.js"
 
 /** Resolve the step with `errors` instead of retrying it. */
@@ -418,10 +420,48 @@ export const human: Human = async (
   const name = literal ? first : deriveName("human", human)
   if (!literal) messageOrOptions = first
   noValidatorStep("human", name)
-  const context = ctx()
   const message = typeof messageOrOptions === "string" ? messageOrOptions : undefined
   const given = (typeof messageOrOptions === "string" ? options : messageOrOptions) ?? {}
-  const opts = resolved(given)
+  // The facade runs the revise loop, so the engine never sees `revise`.
+  const { revise, ...opts } = resolved(given)
+  if (opts.file === undefined || revise === false) return gate(name, message, opts)
+  return revised(name, message, opts, opts.file, given.file!, revise ?? {})
+}
+
+/** A gate that loops through `<name>:revise` until the person lands only widget answers. */
+const revised = async (
+  name: string,
+  message: string | undefined,
+  opts: Resolved<HumanOptions>,
+  path: string,
+  file: Schema | string,
+  { context: extra, rounds, ...persona }: ReviseOptions,
+): Promise<TurnResult> => {
+  const prompt = revisePrompt(path) + (extra === undefined ? "" : `\n\n${extra}`)
+  let shown = message
+  for (let round = 0; ;) {
+    const result = await gate(name, shown, opts)
+    if (onlyAnswers(ctx().widgets, result.changes.get(path))) return result
+    if (round >= (rounds ?? Infinity)) {
+      shown = `This gate's ${rounds} revise turns are used up, and your last landing changed more than answers in ${path}. Edit it yourself, then land it unchanged to move on.`
+      continue
+    }
+    round++
+    await inScope(persona, () => agent(`${name}:revise`, prompt, { file }))
+    shown = message
+  }
+}
+
+const revisePrompt = (file: string): string =>
+  `The person edited \`${file}\` at the gate. Work each of their prose edits and what each footnote ([^1]) says into the document, then remove every footnote marker and its note. Keep their answers (ticked boxes, selections, own answers after ✏️) as they are.`
+
+/** One gate: the person's landing, retried at the gate while its validator returns errors. */
+const gate = async (
+  name: string,
+  message: string | undefined,
+  opts: Resolved<HumanOptions>,
+): Promise<TurnResult> => {
+  const context = ctx()
   const validate = withSchemaCheck(opts)
   const base = typeof validate === "function" ? context.head() : ""
   const result = turnOf(
