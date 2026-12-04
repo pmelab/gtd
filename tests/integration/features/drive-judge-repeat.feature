@@ -17,7 +17,7 @@ Feature: gtd drive asks the judge each time a process reaches a judge state
             evidence: { note: "n" },
           })
           if (answers.ready?.answer === "yes") break
-          await human("handoff", "add what is missing", { file: ".gtd/HANDOFF.md" })
+          await human("handoff", "add what is missing", { file: ".gtd/HANDOFF.md", revise: false })
         }
         await human("done", "finished")
       })

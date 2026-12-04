@@ -155,7 +155,7 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
       """
     When I run gtd land
     Then it succeeds
-    And the last commit subject is "gtd(human): answer → done"
+    And the last commit subject is "gtd(human): answer → answer:revise"
 
   Scenario: a person's answer lands in the file's canonical form
     Given a file ".gtd/PLAN.md" with:
@@ -182,5 +182,5 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
       """
     When I run gtd land
     Then it succeeds
-    And the last commit subject is "gtd(human): answer → done"
+    And the last commit subject is "gtd(human): answer → answer:revise"
     And the file ".gtd/PLAN.md" contains "A note the person wrote over two lines."
