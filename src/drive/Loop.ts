@@ -95,6 +95,9 @@ interface LandDocument {
 
 const EXIT_QUIT = 130
 
+/** A person's rest: a gate, or the person's edit at it (`capture`). */
+const atPerson = (doc: Beat): boolean => doc.kind === "message" || doc.kind === "capture"
+
 const pinOf = (io: DrivePorts): string | undefined => io.read(PIN_PATH)
 
 type Outcome = { readonly kind: "exit"; readonly code: number } | { readonly kind: "restart" }
@@ -151,13 +154,15 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
     let started: number | undefined
     const before = pinOf(io)
 
-    if (doc.kind === "message") {
-      if (doc.signal !== undefined) {
+    // A refused edit (`capture`) waits at the gate: landing it again would repeat the refusal.
+    if (doc.kind === "message" || (doc.kind === "capture" && refusal !== undefined)) {
+      const gate = doc.kind === "message"
+      if (gate && doc.signal !== undefined) {
         io.terminal.print(doc.content.trimEnd())
         return exit(0)
       }
       let gateArgs = args
-      if (doc.judge !== undefined && doc.judge !== "" && head !== judged) {
+      if (gate && doc.judge !== undefined && doc.judge !== "" && head !== judged) {
         const answered = await judgeGate(doc, io)
         if (answered) {
           judged = head
@@ -200,7 +205,7 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
 
     const landed = await land(doc, { cost, model, started }, io)
     if (landed.kind === "failed") {
-      if (doc.kind !== "message") return exit(1)
+      if (!atPerson(doc)) return exit(1)
       refusal = landed.reason
       beat++
       continue
@@ -400,7 +405,7 @@ const land = async (
     const failure = (attempt.stderr || attempt.stdout).trim()
     if (doc.kind !== "prompt" || fixes >= MAX_FIX_TURNS) {
       const reason = refusalReason(failure)
-      if (doc.kind !== "message") io.terminal.status("error", "landing refused")
+      if (!atPerson(doc)) io.terminal.status("error", "landing refused")
       io.terminal.print(`gtd drive: landing refused — ${reason}`)
       return { kind: "failed", reason }
     }
