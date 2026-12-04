@@ -102,6 +102,10 @@ const crashed = (driver: DriverState): number | undefined =>
 export const driverRuns = (driver: DriverState): boolean =>
   driver.kind === "unknown" || (driver.kind === "pane" && driver.pane.alive)
 
+/** The process waits for a person: its driver, if one runs, holds no drive. */
+export const atHumanGate = (status: WorktreeStatus): boolean =>
+  status.status === "needsYou" && status.humanRest === true
+
 /**
  * The worktree status from `gtd next --json`, run in the worktree, and the
  * root OSC 7501 record and exit of its driver's pane.

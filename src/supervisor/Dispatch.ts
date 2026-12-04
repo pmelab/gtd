@@ -14,7 +14,7 @@ import type { Drivers } from "./Drivers.js"
 import type { FeedRunner } from "./Feeds.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
-import { driverRuns, processEnded } from "./Status.js"
+import { atHumanGate, driverRuns, processEnded } from "./Status.js"
 
 export interface DispatchDeps {
   readonly feeds: FeedRunner
@@ -29,7 +29,7 @@ export interface DispatchDeps {
   readonly refresh: (project: string) => Promise<void>
   /** The config as last loaded: its limits apply at each dispatch. */
   readonly settings: () => WorkspaceSettings
-  /** The worktrees where a driver runs, by project, as the snapshot last read them. */
+  /** The worktrees that hold a drive, by project, as the snapshot last read them. */
   readonly driving: () => ReadonlyMap<string, readonly string[]>
   /** Why a pause holds an item now; none when no pause does. */
   readonly paused?: (item: InboxItem) => string | undefined
@@ -118,12 +118,14 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   const startingIn = (): readonly (readonly [string, string])[] =>
     [...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const)
 
-  // The worktrees where a driver runs, by project.
+  // The worktrees where a driver runs, by project, but for those waiting for a person.
   const running = async (): Promise<ReadonlyMap<string, readonly string[]>> => {
     const listed = await Promise.all(
       deps.projects().map(async (project) => {
         const runs = await Promise.all(
-          project.worktrees.map(async ({ path }) => driverRuns(await deps.drivers.state(path))),
+          project.worktrees.map(
+            async (w) => !atHumanGate(w) && driverRuns(await deps.drivers.state(w.path)),
+          ),
         )
         return [project.id, project.worktrees.filter((_, i) => runs[i]).map((w) => w.path)] as const
       }),
