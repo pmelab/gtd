@@ -536,9 +536,10 @@ status no longer fits the button, or when its HEAD is now a different commit.
 Else, when a driver runs in the worktree, it runs `gtd drive proceed <commit>`
 or `gtd drive retry <commit>` there. When no driver runs, it starts
 `gtd drive --proceed <commit>` or `gtd drive --retry <commit>` in a pane of the
-worktree. A refusal shows on the worktree, with the first line of its stderr,
-until the next accepted press or a new HEAD. A press never waits on
-`limits.maxDrives` or `wip`.
+worktree; Retry at a person's rest starts `gtd drive --wait` instead, so the
+driver waits at the gate. A refusal shows on the worktree, with the first line
+of its stderr, until the next accepted press or a new HEAD. A press never waits
+on `limits.maxDrives` or `wip`.
 
 The API is the tRPC mutations `proceed` and `retry` under `/trpc`, each with
 `{ worktree, commit }`: `worktree` is the worktree's `path` and `commit` is its

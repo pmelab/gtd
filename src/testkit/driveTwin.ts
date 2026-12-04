@@ -100,7 +100,8 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
       },
     },
     terminal: {
-      status: (state, title) => void screen.push(`status:${state}:${title}`),
+      status: (state, title, message) =>
+        void screen.push(`status:${state}:${title}${message === undefined ? "" : `:${message}`}`),
       print: (line) => void screen.push(line),
     },
     editor: async (file) => {

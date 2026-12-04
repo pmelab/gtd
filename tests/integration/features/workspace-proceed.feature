@@ -6,7 +6,8 @@ Feature: Proceed and Retry from the dashboard
   then runs `gtd drive proceed <commit>` or `gtd drive retry <commit>` in the
   worktree. Exit 0 accepts, exit 1 refuses with the driver's stderr, exit 2
   means no driver runs: gtd then starts `gtd drive --proceed <commit>` or
-  `gtd drive --retry <commit>`, and the press never waits for a free drive. Each press writes a line to the audit log. A step stands in for the
+  `gtd drive --retry <commit>` (`gtd drive --wait` when the process rests on a
+  person, so a refused landing is not repeated), and the press never waits for a free drive. Each press writes a line to the audit log. A step stands in for the
   driver's one-shots: they answer 0 while the driver's pane runs, else 2.
 
   Background:
@@ -132,6 +133,30 @@ Feature: Proceed and Retry from the dashboard
     And the audit log reads:
       | identity          | endpoint    | project | worktree | action | outcome  |
       | owner@example.com | /trpc/retry | portal  | build    | retry  | accepted |
+
+  Scenario: Retry after a crash at a person's rest starts a driver that waits at the gate
+    Given a driver that an earlier supervisor started runs in "portal/plan"
+    When I start gtd workspace
+    And the driver in "portal/plan" exits 1
+    And I press Retry on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these driver panes:
+      | worktree     | argv             |
+      | portal/build | gtd drive --wait |
+      | portal/plan  | gtd drive --wait |
+
+  Scenario: a driver that stays at its gate after a refused landing needs you, with the reasons
+    Given a driver that an earlier supervisor started runs in "portal/plan"
+    When I start gtd workspace
+    And the driver in "portal/plan" reports:
+      """
+      { "state": "blocked", "title": "Answer the plan", "msg": "gtd land: .gtd/REVIEW.md is not ready to land" }
+      """
+    Then the Projects view lists:
+      | project | worktree | status   | label                                                         |
+      | portal  | main     | idle     | Idle                                                          |
+      | portal  | build    | working  | Build                                                         |
+      | portal  | plan     | needsYou | Answer the plan — gtd land: .gtd/REVIEW.md is not ready to land |
 
   Scenario: Proceed is only for a worktree that needs you, Retry only for one in error
     When I start gtd workspace

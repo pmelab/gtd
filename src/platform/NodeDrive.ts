@@ -90,8 +90,11 @@ const KEYS: Readonly<Record<string, Key>> = {
 }
 
 /** The OSC 7501 root record the terminal adapter reads. */
-const osc = (state: string, title: string): string =>
-  `\u001b]7501;state=${state}:title=${Buffer.from(title).toString("base64")}\u001b\\`
+const osc = (state: string, title: string, message?: string): string => {
+  const b64 = (text: string): string => Buffer.from(text).toString("base64")
+  const msg = message === undefined ? "" : `:msg=${b64(message)}`
+  return `\u001b]7501;state=${state}:title=${b64(title)}${msg}\u001b\\`
+}
 
 /** Runs a script step; a relative log path lies in `cwd`, an absolute one stays where it is. */
 export const runScript = (
@@ -219,7 +222,7 @@ const livePorts = (
       },
     },
     terminal: {
-      status: (state, title) => void process.stdout.write(osc(state, title)),
+      status: (state, title, message) => void process.stdout.write(osc(state, title, message)),
       print: (line) => void process.stdout.write(`${line}\n`),
     },
     editor: (file) => foreground(process.env["VISUAL"] || process.env["EDITOR"] || "vi", [file]),

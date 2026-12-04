@@ -138,7 +138,13 @@ const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
   if (code !== undefined) {
     const message =
       record?.state === "error" && record.msg ? record.msg : `the driver exited with ${code}`
-    return { status: "error", errorKind: "crashed", label, message }
+    return {
+      status: "error",
+      errorKind: "crashed",
+      label,
+      message,
+      ...(driven(next) ? {} : { humanRest: true }),
+    }
   }
   if (record?.state === "error") {
     return {
@@ -157,6 +163,7 @@ const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
       status: "needsYou",
       label: record.title ?? label,
       ...(record.kind ? { kind: record.kind } : {}),
+      ...(record.msg ? { message: record.msg } : {}),
       ...(driven(next) ? {} : { humanRest: true }),
     }
   }
