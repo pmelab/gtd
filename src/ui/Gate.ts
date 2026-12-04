@@ -233,6 +233,15 @@ const lastLanding = async (
   return undefined
 }
 
+const committedFile = async (
+  host: UiHostOps,
+  cwd: string,
+  filePath: string,
+): Promise<string | undefined> => {
+  const shown = await host.run(cwd, `git show HEAD:${shellQuote(filePath)} 2>/dev/null`)
+  return shown.status === 0 ? shown.stdout : undefined
+}
+
 export const gateHandler = (options: GateOptions): UiHandler => {
   const { root, host, endpoint } = options
   const page = withTrpcEndpoint(options.clientHtml ?? generatedClientHtml, endpoint)
@@ -270,7 +279,11 @@ export const gateHandler = (options: GateOptions): UiHandler => {
       (await isServed(request.filePath))
         ? readSteeringFile(
             { ...request, worktreePath: root },
-            { ...host, lastLanding: (cwd, filePath) => lastLanding(host, cwd, filePath) },
+            {
+              ...host,
+              lastLanding: (cwd, filePath) => lastLanding(host, cwd, filePath),
+              committed: (cwd, filePath) => committedFile(host, cwd, filePath),
+            },
           )
         : { ok: false, reason: "file-vanished" },
   }

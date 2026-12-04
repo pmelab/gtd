@@ -1,4 +1,10 @@
-import type { SteeringView, SteeringViewNode } from "../steering/index.js"
+import {
+  landingFindings,
+  parseWidgets,
+  serialize,
+  type SteeringView,
+  type SteeringViewNode,
+} from "../steering/index.js"
 import { resolveWithinRoot } from "./SafePath.js"
 import { steeringViewFor } from "./View.js"
 import type { ReadFileResult } from "./Ports.js"
@@ -21,11 +27,22 @@ export type ReadSteeringFileResult =
       readonly headSha: string
       readonly contentHash: string
       readonly view: SteeringView
+      /** What `gtd land` would refuse in the file as it is now; empty when it can land. */
+      readonly problems: readonly LandingProblem[]
     }
   | {
       readonly ok: false
       readonly reason: "file-vanished" | "head-unresolved"
     }
+
+/** One reason the file cannot land yet, placed at the section it belongs to. */
+export interface LandingProblem {
+  readonly message: string
+  /** The section's 1-based line in the file. */
+  readonly line?: number
+  /** The index in `view.nodes` of the section's first node. */
+  readonly node?: number
+}
 
 export interface ReadSteeringFileRequest {
   readonly worktreePath: string
@@ -37,6 +54,8 @@ export interface ReadSteeringFileRequest {
 export interface ReadSteeringFileDeps {
   readonly headSha: (worktreePath: string) => Promise<string | undefined>
   readonly readFile: (absPath: string) => Promise<ReadFileResult>
+  /** The file's content at HEAD; `undefined` when it is not committed. */
+  readonly committed?: (worktreePath: string, filePath: string) => Promise<string | undefined>
   /** The file's content at its last landing; `undefined` when it never landed. */
   readonly lastLanding?: (worktreePath: string, filePath: string) => Promise<string | undefined>
 }
@@ -60,6 +79,32 @@ const markChanged = (view: SteeringView, landed: string): SteeringView => {
       before.has(fingerprint(node)) ? node : { ...node, changed: true },
     ),
   }
+}
+
+// Findings carry lines of the serialized file, which may reflow: place each by
+// the widget holding it, which both parses have at the same index.
+const problemsOf = (
+  content: string,
+  view: SteeringView,
+  committed: string | undefined,
+): readonly LandingProblem[] => {
+  const shown = parseWidgets(content).widgets
+  const landed = parseWidgets(serialize(content)).widgets
+  return landingFindings(content, committed).map(({ message, line }) => {
+    const at =
+      line === undefined ? -1 : landed.findIndex((w) => w.line <= line && line <= w.endLine)
+    const widget = shown[at]
+    if (widget === undefined) return { message }
+    const inputs = shown.slice(0, at).filter((w) => w.kind !== "static").length
+    const node = view.nodes.findIndex((n) =>
+      widget.kind === "static"
+        ? n.anchor.kind === "paragraph" &&
+          n.anchor.line >= widget.line &&
+          n.anchor.line <= widget.endLine
+        : (n.anchor.kind === "chunk" || n.anchor.kind === "question") && n.anchor.index === inputs,
+    )
+    return { message, line: widget.line + 1, ...(node === -1 ? {} : { node }) }
+  })
 }
 
 /**
@@ -92,5 +137,7 @@ export const readSteeringFile = async (
 
   const headSha = await deps.headSha(request.worktreePath)
   if (headSha === undefined) return { ok: false, reason: "head-unresolved" }
-  return { ok: true, content, headSha, contentHash: contentHashOf(content), view }
+  const committed = await deps.committed?.(request.worktreePath, request.filePath)
+  const problems = problemsOf(content, view, committed)
+  return { ok: true, content, headSha, contentHash: contentHashOf(content), view, problems }
 }

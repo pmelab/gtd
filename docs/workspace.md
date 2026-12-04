@@ -737,6 +737,11 @@ branch changes or the HEAD is detached. A `/` in the project id is written
 `%2F`. The page shows the rest the worktree is at now. An edit made on a gate
 page rechecks the status of that worktree at once.
 
+The page runs the checks of `gtd land` on the steering file as it is now. It
+shows each problem, with its line, below the section it belongs to, and disables
+Proceed until the file can land. A prose edit or an annotation sends the file
+back to the agent, so it can land with widgets unanswered.
+
 ## Adapters
 
 | Adapter         | Default   | Factory                     |

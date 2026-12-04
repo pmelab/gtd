@@ -116,6 +116,21 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
       - [ ] Memory
       """
     And gtd lands "gtd(agent): plan → answer"
+    When I run gtd land
+    Then it fails
+    And stderr contains ".gtd/PLAN.md:3: \"Where is the counter stored?\": pick one option"
+
+  Scenario: a prose edit lets a person land without answering
+    Given a file ".gtd/PLAN.md" with:
+      """
+      # Plan
+
+      ## 🔘 Where is the counter stored?
+
+      - [ ] Redis
+      - [ ] Memory
+      """
+    And gtd lands "gtd(agent): plan → answer"
     Given a file ".gtd/PLAN.md" with:
       """
       # Plan
@@ -128,8 +143,8 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
       - [ ] Memory
       """
     When I run gtd land
-    Then it fails
-    And stderr contains ".gtd/PLAN.md:5: \"Where is the counter stored?\": pick one option"
+    Then it succeeds
+    And the last commit subject is "gtd(human): answer → answer:revise"
 
   Scenario: an annotation lets a person land without answering
     Given a file ".gtd/PLAN.md" with:

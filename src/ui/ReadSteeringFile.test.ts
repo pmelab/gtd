@@ -30,7 +30,40 @@ describe("readSteeringFile", () => {
       headSha: "abc123",
       contentHash: contentHashOf(PLAN),
       view: widgetFormat.view(PLAN),
+      problems: [
+        {
+          line: 3,
+          node: 1,
+          message: '"Store?": pick one option, or add an annotation to send it back',
+        },
+      ],
     })
+  })
+
+  it("places each landing problem at its section, and drops it once the file can land", async () => {
+    const review = (...hunks: string[]): string =>
+      ["# Review", "", "## 🔍 Chunk", "", ...hunks, ""].join("\n")
+    const committed = review("- [ ] ./a.ts#1-2", "- [ ] ./b.ts#3-4")
+    const problemsOf = async (content: string) => {
+      const result = await readSteeringFile(
+        { worktreePath: "/repo", filePath: "R.md" },
+        { ...depsFor({ "/repo/R.md": content }, "abc"), committed: async () => committed },
+      )
+      return result.ok ? result.problems : undefined
+    }
+    expect(await problemsOf(review("- [x] ./a.ts#1-2", "- [ ] ./b.ts#3-4"))).toEqual([
+      {
+        line: 3,
+        node: 1,
+        message: '"Chunk": tick every hunk (1 unticked), or add an annotation to send it back',
+      },
+    ])
+    expect(await problemsOf(review("- [x] ./a.ts#1-2", "- [x] ./b.ts#3-4"))).toEqual([])
+    expect(
+      await problemsOf(
+        review("- [ ] ./a.ts#1-2", "- [ ] ./b.ts#3-4").replace("# Review", "# Redo"),
+      ),
+    ).toEqual([])
   })
 
   it("reads a missing served file as an empty document, rather than refusing", async () => {
@@ -44,6 +77,7 @@ describe("readSteeringFile", () => {
       headSha: "abc123",
       contentHash: contentHashOf(""),
       view: widgetFormat.view(""),
+      problems: [],
     })
   })
 
