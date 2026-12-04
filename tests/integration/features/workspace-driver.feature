@@ -228,3 +228,46 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       | portal  | plan     | needsYou | Answer the plan |
     When I stop gtd workspace
     Then the driver in "portal/build" still runs
+
+  Scenario: a signal's wake-up closes the finished driver pane it replaces
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const reviews = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | merge  |
+    And gtd next --json in "portal/merge" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And a driver that an earlier supervisor started runs in "portal/merge"
+    And the driver in "portal/merge" exits 0
+    And the command "gh pr list" prints:
+      """
+      [{ "kind": "merged", "branch": "merge", "fingerprint": "pr-1" }]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And every command starting with "gtd signal" prints:
+      """
+      written
+      """
+    When I start gtd workspace
+    Then gtd opened these driver panes:
+      | worktree     | argv             |
+      | portal/merge | gtd drive --wait |
+    And these driver panes are open:
+      | worktree     | argv             |
+      | portal/merge | gtd drive --wait |

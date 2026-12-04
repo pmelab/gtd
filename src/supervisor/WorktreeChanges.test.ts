@@ -113,14 +113,15 @@ describe("the end of a process", () => {
     return { log, notes, changes, driverRuns }
   }
 
-  it("removes an owned worktree with its branches kept, and closes every tab, also of earlier driver runs", async () => {
+  it("removes an owned worktree with its branches kept, and closes every tab; a new driver run closes the finished one first", async () => {
     const { log, changes, driverRuns } = setup()
     await driverRuns.start("p", "/w", [])
     await driverRuns.start("p", "/w", [])
+    expect(driverRuns.panes("/w")).toEqual(["tab2"])
     await changes.end("p", "/w")
     expect(log).toEqual([
-      "services down",
       "close tab1",
+      "services down",
       "close tab2",
       "close action1",
       "remove /w keepBranch=true",
