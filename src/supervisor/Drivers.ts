@@ -6,7 +6,7 @@ import { driverRuns, type DriverState } from "./Status.js"
 /**
  * The pane handles of each worktree's driver runs, by worktree path, in the
  * state directory: a pane outlives the supervisor, so the next one must find
- * it. Each run keeps its own pane until the process ends.
+ * it. A new run closes the earlier runs' finished panes.
  */
 export interface DriverPanes {
   /** The newest run's handle. */
@@ -91,7 +91,22 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     env: Readonly<Record<string, string>>,
   ): Promise<boolean> => {
     if (driverRuns(await state(worktree))) return true
-    panes.set(worktree, await terminal.run(project, worktree, ["gtd", "drive", ...args], env))
+    const kept: string[] = []
+    for (const handle of panes.all(worktree)) {
+      const pane = await terminal.status(handle).catch(() => "unknown" as const)
+      if (pane === undefined) continue
+      const closed =
+        pane !== "unknown" &&
+        !pane.alive &&
+        (await terminal.close(handle).then(
+          () => true,
+          () => false,
+        ))
+      if (!closed) kept.push(handle)
+    }
+    const handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], env)
+    panes.delete(worktree)
+    for (const k of [...kept, handle]) panes.set(worktree, k)
     return true
   }
   return {

@@ -58,6 +58,17 @@ Then("gtd opened these driver panes:", async (world: GtdWorld, table: DataTable)
   assert.deepStrictEqual(opened, table.hashes())
 })
 
+Then("these driver panes are open:", async (world: GtdWorld, table: DataTable) => {
+  const b = bench(world)
+  const open = []
+  for (const pane of b.terminal.panes()) {
+    if ("GTD_WORKSPACE_STATUS" in pane.env) continue
+    if ((await b.terminal.adapter.status(pane.handle)) === undefined) continue
+    open.push({ worktree: await b.refOf(pane.worktree), argv: pane.argv.join(" ") })
+  }
+  assert.deepStrictEqual(open, table.hashes())
+})
+
 Then("the driver in {string} still runs", async (world: GtdWorld, ref: string) => {
   const b = bench(world)
   const status = await b.terminal.adapter.status(await b.paneOf(ref))
