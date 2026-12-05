@@ -9,6 +9,7 @@ export {
   reasonText,
   statusText,
   waitingText,
+  waitedText,
   worktreeName,
   worktreeBranch,
   worktreeSubtitle,

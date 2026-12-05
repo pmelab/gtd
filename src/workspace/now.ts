@@ -106,16 +106,18 @@ const TIMEOUT_UNITS: Readonly<Record<string, number>> = {
   d: 86_400_000,
 }
 
-/** What a waiting worktree waits for: label, accepted kinds, time waited, time to timeout. */
-export const waitingText = (w: NowWorktree, now: number): string => {
-  const parts = [w.label ?? "", w.signal?.kinds.join(", ") ?? ""]
-  if (w.waitingSince !== undefined) {
-    parts.push(`waiting ${duration(now - w.waitingSince)}`)
-    const match = /^(\d+)(ms|s|m|h|d)$/.exec(w.signal?.timeout ?? "")
-    if (match !== null) {
-      const left = w.waitingSince + Number(match[1]) * TIMEOUT_UNITS[match[2]!]! - now
-      parts.push(left > 0 ? `times out in ${duration(left)}` : "timed out")
-    }
-  }
-  return parts.filter((s) => s !== "").join(" — ")
+/** How long a worktree has waited, and when its timeout fires: `waiting 30m — times out in 1h 30m`. */
+export const waitedText = (w: NowWorktree, now: number): string => {
+  if (w.waitingSince === undefined) return ""
+  const waited = `waiting ${duration(now - w.waitingSince)}`
+  const match = /^(\d+)(ms|s|m|h|d)$/.exec(w.signal?.timeout ?? "")
+  if (match === null) return waited
+  const left = w.waitingSince + Number(match[1]) * TIMEOUT_UNITS[match[2]!]! - now
+  return `${waited} — ${left > 0 ? `times out in ${duration(left)}` : "timed out"}`
 }
+
+/** What a waiting worktree waits for: label, accepted kinds, time waited, time to timeout. */
+export const waitingText = (w: NowWorktree, now: number): string =>
+  [w.label ?? "", w.signal?.kinds.join(", ") ?? "", waitedText(w, now)]
+    .filter((s) => s !== "")
+    .join(" — ")

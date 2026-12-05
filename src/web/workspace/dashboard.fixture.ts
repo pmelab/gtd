@@ -172,3 +172,21 @@ export const fullInbox = {
     { feed: "docsFeed", project: "docs", every: "5m" },
   ],
 }
+
+/** One worktree in a wait step, its title and branch as long as real tickets get. */
+export const waitingRow: readonly ProjectView[] = [
+  {
+    id: "gateway-iso",
+    name: "AI - gateway-iso",
+    worktrees: [
+      worktree("gateway-iso", "TKF-763-fix-ticket-former-repo-name", {
+        status: "waiting",
+        label: "signals",
+        description:
+          "[TKF-763] docs(RB15, RB25): find the fix ticket of a repo under its former name too",
+        signal: { kinds: ["review_requested", "merged", "closed", "review_unrequested"] },
+        waitingSince: Date.now() - (19 * 60 + 54) * 60_000,
+      }),
+    ],
+  },
+]
