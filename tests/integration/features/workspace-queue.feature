@@ -205,6 +205,52 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "2 of 3" drives in use
 
+  Scenario: a feed signal that maxDrives holds is logged once and delivered on the next tick after a drive is free
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | busy   |
+      | web     | merge  |
+    And gtd next --json in "web/merge" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And a driver that an earlier supervisor started runs in "web/busy"
+    And the command "gh pr list" prints:
+      """
+      [{ "kind": "merged", "branch": "merge", "fingerprint": "pr-1" }]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And every command starting with "gtd signal" prints:
+      """
+      written
+      """
+    When I start gtd workspace
+    Then gtd opened these driver panes:
+      | worktree | argv |
+    And the supervisors printed "held: 1 of 1 drives in use (limits.maxDrives)" 1 time
+    When the driver in "web/busy" exits 0
+    And the clock advances "30s"
+    Then gtd opened these driver panes:
+      | worktree  | argv             |
+      | web/merge | gtd drive --wait |
+    And the supervisors printed "held: 1 of 1 drives in use (limits.maxDrives)" 1 time
+
   Scenario: maxDrives counts the drivers that items started earlier in the same dispatch
     Given a workspace file "gtd.workspace.ts" with:
       """

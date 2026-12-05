@@ -34,8 +34,11 @@ export interface Signals {
     project: string,
     signals: readonly FeedSignal[],
   ) => Promise<void>
-  /** Delivers `timeout` to every wait that has rested as long as its timeout. */
-  readonly timeouts: () => Promise<void>
+  /**
+   * Retries the feed signals a limit held, then delivers `timeout` to every wait that has rested
+   * as long as its timeout.
+   */
+  readonly tick: () => Promise<void>
 }
 
 const UNITS: Readonly<Record<string, number>> = {
@@ -55,13 +58,26 @@ export const timeoutMs = (timeout: string): number | undefined => {
 export const branchOf = (view: WorktreeView): string | undefined =>
   view.branch?.replace(/^gtd\//, "")
 
+interface Held {
+  readonly project: string
+  readonly feed: string
+  readonly worktree: string
+  readonly delivery: Delivery
+}
+
 const accepting = (view: WorktreeView, kind: string): boolean =>
   view.status === "waiting" && view.signal?.kinds.includes(kind) === true
 
 export const signals = (deps: SignalDeps): Signals => {
-  const deliver: Signals["deliver"] = async (project, worktree, delivery) => {
+  // `true` when delivered, the limit's reason when a limit holds it, `false` when it failed.
+  const send = async (
+    project: string,
+    worktree: string,
+    delivery: Delivery,
+  ): Promise<boolean | string> => {
     // The signal stays undelivered, and the wait keeps waiting, until a drive is free.
-    if ((await deps.limited(project)) !== undefined) return false
+    const limit = await deps.limited(project)
+    if (limit !== undefined) return limit
     const scratch = mkdtempSync(join(tmpdir(), "gtd-signal-"))
     try {
       const data = join(scratch, "data.json")
@@ -89,6 +105,57 @@ export const signals = (deps: SignalDeps): Signals => {
     }
   }
 
+  const deliver: Signals["deliver"] = async (project, worktree, delivery) =>
+    (await send(project, worktree, delivery)) === true
+
+  // Feed signals a limit held, by feed: retried on each tick until the next poll of the feed replaces them.
+  const held = new Map<string, Map<string, Held>>()
+  const scopeKey = (project: string, feed: string) => `${project}\0${feed}`
+  const heldKey = (h: Held) => `${h.worktree}\0${h.delivery.kind}\0${h.delivery.fingerprint ?? ""}`
+  const forget = (worktree: string) => {
+    for (const scope of held.values())
+      for (const [key, h] of scope) if (h.worktree === worktree) scope.delete(key)
+  }
+
+  // The worktrees a held signal reached on this tick.
+  const retry = async (): Promise<Set<string>> => {
+    const reached = new Set<string>()
+    for (const scope of held.values()) {
+      for (const [key, h] of scope) {
+        if (deps.holds({ project: h.project, feed: h.feed }) !== undefined) continue
+        const view = deps
+          .projects()
+          .find((p) => p.id === h.project)
+          ?.worktrees.find((w) => w.path === h.worktree)
+        if (view === undefined || !accepting(view, h.delivery.kind)) {
+          scope.delete(key)
+          continue
+        }
+        const sent = await send(h.project, h.worktree, h.delivery)
+        if (sent === true) {
+          reached.add(h.worktree)
+          forget(h.worktree)
+        } else if (sent === false) scope.delete(key)
+      }
+    }
+    return reached
+  }
+
+  // Delivers a feed signal; when a limit holds it, keeps it in `now` and logs it unless `before` held it.
+  const offer = async (
+    h: Held,
+    before: ReadonlyMap<string, Held>,
+    now: Map<string, Held>,
+  ): Promise<boolean> => {
+    const sent = await send(h.project, h.worktree, h.delivery)
+    if (sent === true) forget(h.worktree)
+    if (typeof sent !== "string") return sent
+    const key = heldKey(h)
+    if (!before.has(key)) deps.log(`signal ${h.delivery.kind} for ${h.worktree} held: ${sent}\n`)
+    now.set(key, h)
+    return false
+  }
+
   const timedOut = async (w: WorktreeView): Promise<boolean> => {
     const limit = w.signal?.timeout === undefined ? undefined : timeoutMs(w.signal.timeout)
     if (limit === undefined || !accepting(w, "timeout")) return false
@@ -102,6 +169,9 @@ export const signals = (deps: SignalDeps): Signals => {
     fromFeed: async (feed, project, news) => {
       if (news.length === 0 || deps.holds({ project, feed }) !== undefined) return
       const view = deps.projects().find((p) => p.id === project)
+      const before = held.get(scopeKey(project, feed)) ?? new Map<string, Held>()
+      const now = new Map<string, Held>()
+      held.set(scopeKey(project, feed), now)
       // One signal per process per poll, in the feed's order: the rest wait for the next poll.
       const delivered = new Set<string>()
       for (const signal of news) {
@@ -109,21 +179,21 @@ export const signals = (deps: SignalDeps): Signals => {
           (w) => branchOf(w) === signal.branch && accepting(w, signal.kind),
         )
         if (target === undefined || delivered.has(target.path)) continue
-        if (
-          await deliver(project, target.path, {
-            kind: signal.kind,
-            fingerprint: signal.fingerprint,
-            data: signal.data ?? null,
-          })
-        )
+        const delivery = {
+          kind: signal.kind,
+          fingerprint: signal.fingerprint,
+          data: signal.data ?? null,
+        }
+        if (await offer({ project, feed, worktree: target.path, delivery }, before, now))
           delivered.add(target.path)
       }
     },
-    timeouts: async () => {
+    tick: async () => {
+      const reached = await retry()
       for (const project of deps.projects()) {
         if (deps.holds({ project: project.id, feed: "" }) !== undefined) continue
         for (const w of project.worktrees) {
-          if (!(await timedOut(w))) continue
+          if (reached.has(w.path) || !(await timedOut(w))) continue
           // The wait's own commit names the timeout, so the same wait never takes it twice.
           await deliver(project.id, w.path, { kind: "timeout", fingerprint: `timeout:${w.head}` })
         }

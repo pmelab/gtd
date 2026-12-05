@@ -262,10 +262,13 @@ return every current signal on every poll, and keep the feed stateless. Several
 new signals for one process go out one at a time, in the order the feed returned
 them. `ctx.waiting` lists the project's processes at a wait as
 `{ branch, worktree, kinds, timeout? }`, so a feed asks its source about exactly
-those. A paused project or feed delivers no signals. Delivery runs `gtd signal`,
-which writes `.gtd/SIGNAL.json` in the worktree; `gtd drive` lands it. A
-worktree at a wait shows **Waiting** on the dashboard, with the kinds it accepts
-and, when it accepts `person`, a **Continue** button with an optional note.
+those. A paused project or feed delivers no signals. A signal that
+`limits.maxDrives` or `wip` holds prints one line, and gtd tries it again every
+30 seconds until a drive is free or the next poll of the feed. Delivery runs
+`gtd signal`, which writes `.gtd/SIGNAL.json` in the worktree; `gtd drive` lands
+it. A worktree at a wait shows **Waiting** on the dashboard, with the kinds it
+accepts and, when it accepts `person`, a **Continue** button with an optional
+note.
 
 ### Jobs
 
