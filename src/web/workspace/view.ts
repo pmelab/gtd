@@ -30,6 +30,7 @@ export {
   worktreeTitle,
   statusText,
   waitingText,
+  waitedText,
   detailText,
   reasonText,
 } from "../../workspace/internal.js"

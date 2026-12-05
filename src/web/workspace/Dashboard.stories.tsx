@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test"
 import { viewport } from "../testing/browserContext.js"
 import { WorkspaceTrpcTestProvider } from "../testing/TrpcTestProvider.js"
 import { Dashboard } from "./Dashboard.js"
-import { fullInbox, fullWorkspace, workspace } from "./dashboard.fixture.js"
+import { fullInbox, fullWorkspace, waitingRow, workspace } from "./dashboard.fixture.js"
 
 const pressed: unknown[] = []
 
@@ -556,5 +556,50 @@ export const PhoneClearsTheInsets: Story = {
     } finally {
       clearInsets()
     }
+  },
+}
+
+/** Lines of `el`'s text, from its height and line height. */
+const lines = (el: HTMLElement) =>
+  Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
+
+/** A waiting row gives its title the width: three lines at most on a desktop, no sideways scroll on a phone. */
+export const WaitingRowIsReadable: Story = {
+  decorators: [
+    (Story) => (
+      <WorkspaceTrpcTestProvider
+        resolvers={{ projects: () => waitingRow, banners: () => [], inbox: () => inbox }}
+      >
+        <Story />
+      </WorkspaceTrpcTestProvider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await viewport(1400, 900)
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole("button", { name: /^Now/ }))
+    await userEvent.click(await canvas.findByRole("button", { name: /1 waiting/ }))
+    const title = await canvas.findByTestId("now-waiting-title")
+    const branch = canvas.getByTestId("now-waiting-branch")
+    const wait = canvas.getByTestId("now-waiting-text")
+    await expect(wait.textContent).toBe("waiting 19h 54m")
+    await expect(wait.title).toBe(
+      "signals — review_requested, merged, closed, review_unrequested — waiting 19h 54m",
+    )
+    await expect(lines(title)).toBeLessThanOrEqual(2)
+    await expect(lines(branch)).toBe(1)
+    await expect(lines(wait)).toBe(1)
+    await expect(branch.getBoundingClientRect().top).toBe(wait.getBoundingClientRect().top)
+
+    await viewport(360, 800)
+    await phoneNav(canvas)
+    await userEvent.click(await canvas.findByRole("button", { name: /1 waiting/, expanded: false }))
+    const phoneBranch = await canvas.findByTestId("now-waiting-branch")
+    await expect(lines(phoneBranch)).toBe(1)
+    await expect(getComputedStyle(phoneBranch).textOverflow).toBe("ellipsis")
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    )
+    await viewport(1440, 900)
   },
 }

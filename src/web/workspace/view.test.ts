@@ -8,6 +8,7 @@ import {
   reasonText,
   screenUrl,
   waitingText,
+  waitedText,
   waitText,
   statusText,
   worktreeName,
@@ -97,6 +98,23 @@ describe("waitingText", () => {
     expect(waitingText(w, now)).toBe(
       "Waiting for a review — review — waiting 30m — times out in 1h 30m",
     )
+  })
+})
+
+describe("waitedText", () => {
+  const now = 10_000_000
+  it("shows only how long it has waited and when the timeout fires", () => {
+    const w = worktree("ci", {
+      status: "waiting",
+      label: "Waiting for a review",
+      signal: { kinds: ["review"], timeout: "2h" },
+      waitingSince: now - 30 * 60_000,
+    })
+    expect(waitedText(w, now)).toBe("waiting 30m — times out in 1h 30m")
+  })
+
+  it("is empty before the wait began", () => {
+    expect(waitedText(worktree("ci", { status: "waiting" }), now)).toBe("")
   })
 })
 

@@ -11,6 +11,7 @@ import {
   worktreeBranch,
   worktreeSubtitle,
   waitingText,
+  waitedText,
   worktreeTitle,
   type Entry,
   type ProjectView,
@@ -124,6 +125,37 @@ const Working = ({
   </Collapsible>
 )
 
+/** The title takes the full width; the branch and the time waited share one line below it. */
+const WaitingRow = ({ entry }: { readonly entry: Entry }) => {
+  const { worktree } = entry
+  const branch = worktreeBranch(worktree)
+  const now = Date.now()
+  const waited = waitedText(worktree, now)
+  return (
+    <>
+      <span className="w-full min-w-0 break-words" data-testid="now-waiting-title">
+        <span className="text-muted-foreground">{entry.project.name}</span>
+        <span className="px-1 text-muted-foreground">/</span>
+        <span className="font-semibold text-foreground">{worktreeTitle(worktree)}</span>
+      </span>
+      <span className="flex w-full min-w-0 items-baseline gap-3 text-xs text-muted-foreground">
+        {branch !== undefined && (
+          <span className="min-w-0 truncate" data-testid="now-waiting-branch">
+            {branch}
+          </span>
+        )}
+        <span
+          className={cn("ml-auto", waited === "" ? "min-w-0 truncate" : "shrink-0")}
+          data-testid="now-waiting-text"
+          title={waitingText(worktree, now)}
+        >
+          {waited || waitingText(worktree, now)}
+        </span>
+      </span>
+    </>
+  )
+}
+
 const Waiting = ({
   waiting,
   onOpen,
@@ -146,17 +178,12 @@ const Waiting = ({
           <li key={entry.worktree.path} className="border-b border-border last:border-b-0">
             <button
               type="button"
-              className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="flex min-h-11 w-full flex-col gap-0.5 px-4 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => {
                 onOpen(entry)
               }}
             >
-              <span className="min-w-0">
-                <EntryTitle entry={entry} />
-              </span>
-              <span className="shrink-0 text-muted-foreground" data-testid="now-waiting-text">
-                {waitingText(entry.worktree, Date.now())}
-              </span>
+              <WaitingRow entry={entry} />
             </button>
           </li>
         ))}
