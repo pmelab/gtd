@@ -89,6 +89,40 @@ const KEYS: Readonly<Record<string, Key>> = {
   "\u0003": "ctrl-c",
 }
 
+/** The stdin `gtd drive` reads keys from. */
+export interface KeyInput {
+  readonly isTTY?: boolean
+  readonly setRawMode: (raw: boolean) => unknown
+  readonly resume: () => unknown
+  readonly pause: () => unknown
+  readonly on: (event: "data", listener: (chunk: Buffer) => void) => unknown
+  readonly off: (event: "data", listener: (chunk: Buffer) => void) => unknown
+}
+
+/** Raw keys from a terminal. `off` never throws: a closed terminal fails `setRawMode` with EIO. */
+export const rawKeys = (
+  stdin: KeyInput,
+  onData: (chunk: Buffer) => void,
+): { readonly on: () => void; readonly off: () => void } => ({
+  on: () => {
+    if (stdin.isTTY) {
+      stdin.setRawMode(true)
+      stdin.resume()
+      stdin.on("data", onData)
+    }
+  },
+  off: () => {
+    if (!stdin.isTTY) return
+    stdin.off("data", onData)
+    stdin.pause()
+    try {
+      stdin.setRawMode(false)
+    } catch {
+      // The terminal is gone: there is no mode to restore.
+    }
+  },
+})
+
 /** The OSC 7501 root record the terminal adapter reads. */
 const osc = (state: string, title: string, message?: string): string => {
   const b64 = (text: string): string => Buffer.from(text).toString("base64")
@@ -149,20 +183,7 @@ const livePorts = (
     if (name !== undefined) key(name)
   }
   const onSigint = (): void => key("ctrl-c")
-  const rawOn = (): void => {
-    if (stdin.isTTY) {
-      stdin.setRawMode(true)
-      stdin.resume()
-      stdin.on("data", onData)
-    }
-  }
-  const rawOff = (): void => {
-    if (stdin.isTTY) {
-      stdin.off("data", onData)
-      stdin.setRawMode(false)
-      stdin.pause()
-    }
-  }
+  const { on: rawOn, off: rawOff } = rawKeys(stdin, onData)
   const foreground = (command: string, args: readonly string[]): Promise<void> =>
     new Promise((resolve) => {
       rawOff()
@@ -174,6 +195,19 @@ const livePorts = (
       child.on("error", done)
       child.on("close", done)
     })
+
+  // The socket first: an open server keeps a driver whose terminal is gone running, and counted as a drive.
+  const release = (): void => {
+    server?.close()
+    server = undefined
+    try {
+      unlinkSync(path)
+    } catch {
+      // Already gone.
+    }
+    process.off("SIGINT", onSigint)
+    rawOff()
+  }
 
   const serve = (socket: Socket): void => {
     let data = ""
@@ -237,11 +271,18 @@ const livePorts = (
             resolve(true)
           })
         })
-      if (await listen()) {
-        rawOn()
+      const keys = (): true => {
+        // Without a terminal the driver lets go of its socket, so it ends.
+        try {
+          rawOn()
+        } catch (error) {
+          release()
+          throw error
+        }
         process.on("SIGINT", onSigint)
         return true
       }
+      if (await listen()) return keys()
       // A socket nobody answers is left by a driver that died: take it over.
       if ((await ask(path, { action: "status" })) !== undefined) return false
       try {
@@ -250,20 +291,9 @@ const livePorts = (
         // Already gone.
       }
       if (!(await listen())) return false
-      rawOn()
-      process.on("SIGINT", onSigint)
-      return true
+      return keys()
     },
-    release: () => {
-      rawOff()
-      process.off("SIGINT", onSigint)
-      server?.close()
-      try {
-        unlinkSync(path)
-      } catch {
-        // Already gone.
-      }
-    },
+    release,
     publish: (next, at) => {
       phase = next
       commit = at
