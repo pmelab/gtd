@@ -59,6 +59,15 @@ describe("steering schema", () => {
     expect(findings).toEqual([`missing section "Plan" (headings are matched by their text)`])
   })
 
+  it("matches a heading without its footnote marker", () => {
+    const widgets = [
+      { ...heading("Plan"), markdown: "## Plan[^1]\n\ntext" },
+      heading("Questions"),
+      question("A"),
+    ]
+    expect(schemaFindings(plan, widgets)).toEqual([])
+  })
+
   it("flags a widget the section does not allow", () => {
     const findings = schemaFindings(plan, [heading("Plan"), question("A"), heading("Questions")])
     expect(findings).toEqual([

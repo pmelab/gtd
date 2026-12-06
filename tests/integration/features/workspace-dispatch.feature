@@ -204,6 +204,32 @@ Feature: gtd starts the workflow of each unclaimed item
       | portal  | login    | idle   | Idle  |
     And gtd opened these action panes:
       | worktree | argv |
+    And the dispatches logged:
+      """
+      dispatch board/pr-12: disk full
+      """
+
+  Scenario: an item whose branch has a run on its process branch waits without an error
+    Given the worktrees adapter reports these worktrees:
+      | project | branch    |
+      | portal  | gtd/login |
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "pr-12", "title": "Review login", "workflow": "review", "params": {}, "branch": "login" }]
+      """
+    And gtd next --json in "portal/gtd/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    When I start gtd workspace
+    And the clock advances "5m"
+    Then the Inbox lists:
+      | feed  | key   | title        | message                                                                                          |
+      | board | pr-12 | Review login | portal/login is not free: a process runs on gtd/login, its process has not ended, its driver runs |
+    And gtd made no adapter calls
+    And the dispatches logged:
+      """
+      """
 
   Scenario: an item never adopts the main checkout
     Given the command "gh issue list" prints:

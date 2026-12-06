@@ -83,7 +83,8 @@ export const describeSchema = (schema: Schema): string =>
 
 const headingsOf = (markdown: string): string[] =>
   markdown.split(/\r?\n/).flatMap((line) => {
-    const m = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)
+    // A footnote marker comments on the whole section: it is not part of the heading.
+    const m = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line.replace(/\[\^[^\s\]]+\]/g, ""))
     return m === null ? [] : [m[1]!]
   })
 

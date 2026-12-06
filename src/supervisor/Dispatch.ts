@@ -88,8 +88,17 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   // The items a pass is deciding on, by id: each may start before the pass awaits again.
   const deciding = new Map<string, InboxItem>()
 
+  // The last failure logged for an item, by id: a pass that fails the same way stays quiet.
+  const logged = new Map<string, string>()
+
   const hold = (item: InboxItem, message: string): void => {
     waits.set(idOf(item.feed, item.key), message)
+  }
+
+  const logFailure = (id: string, message: string): void => {
+    if (logged.get(id) === message) return
+    logged.set(id, message)
+    deps.log(`dispatch ${id}: ${message}\n`)
   }
 
   const starting = (path: string): boolean => [...starts.values()].some((s) => s.worktree === path)
@@ -226,8 +235,12 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       unpushed !== undefined &&
       (await unpushed.call(deps.worktrees, item.project, branch)) === false
     const path = leftover
-      ? await switchTo.call(deps.worktrees, item.project, branch, { description })
-      : await deps.worktrees.create(item.project, branch, undefined, { description })
+      ? await switchTo.call(deps.worktrees, item.project, branch, {
+          description,
+        })
+      : await deps.worktrees.create(item.project, branch, undefined, {
+          description,
+        })
     await deps.worktrees.own?.(item.project, branch)
     return path
   }
@@ -262,9 +275,10 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       // No claim, no error note: the worktree stays free, and the next pass tries again.
       starts.delete(id)
       hold(item, messageOf(error))
-      deps.log(`dispatch ${id}: ${messageOf(error)}\n`)
+      logFailure(id, messageOf(error))
       return
     }
+    logged.delete(id)
     try {
       await deps.refresh(item.project)
       await deps.services.up(item.project, path)
@@ -276,9 +290,10 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     }
   }
 
-  const notFreeReasons = async (found: Worktree | undefined): Promise<string[]> => {
+  const notFreeReasons = async (found: Worktree | undefined, branch: string): Promise<string[]> => {
     if (found === undefined) return []
     return [
+      ...(found.branch !== branch ? [`a process runs on ${found.branch}`] : []),
       ...(found.claim !== undefined ? [`it holds ${found.claim}`] : []),
       ...(await busy(found)),
     ]
@@ -292,12 +307,15 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       hold(item, problem)
       return undefined
     }
-    const found = (await deps.worktrees.list(item.project)).find((w) => w.branch === branch)
+    // A run on the item's branch shows on its process branch.
+    const found = (await deps.worktrees.list(item.project)).find(
+      (w) => w.branch === branch || w.branch === `gtd/${branch}`,
+    )
     if (found?.main === true) {
       hold(item, `${item.project}/${branch} is the project's main checkout`)
       return undefined
     }
-    const reasons = await notFreeReasons(found)
+    const reasons = await notFreeReasons(found, branch)
     if (reasons.length > 0) {
       hold(item, `${item.project}/${branch} is not free: ${reasons.join(", ")}`)
       return undefined
@@ -321,7 +339,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     } catch (error) {
       if (path === undefined) {
         hold(item, messageOf(error))
-        deps.log(`dispatch ${id}: ${messageOf(error)}\n`)
+        logFailure(id, messageOf(error))
       } else deps.note(path, messageOf(error))
     }
   }

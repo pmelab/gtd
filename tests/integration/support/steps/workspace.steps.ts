@@ -478,3 +478,12 @@ Then("the Projects view greys no worktree", async (world: GtdWorld) => {
     .filter((w) => w.unavailable !== undefined)
   assert.deepStrictEqual(greyed, [])
 })
+
+// What dispatch logged, from every supervisor of the scenario.
+Then("the dispatches logged:", async (world: GtdWorld, expected: string) => {
+  const b = bench(world)
+  await settle()
+  const logged = b.allOutput.split("\n").filter((line) => /^dispatch [^ ]+: /.test(line))
+  const text = expected.trim()
+  assert.deepStrictEqual(logged, text === "" ? [] : text.split("\n"))
+})
