@@ -755,6 +755,7 @@ export const DocumentView = ({
 }: DocumentViewProps) => {
   const [noteAnchor, setNoteAnchor] = useState<SteeringAnchor | undefined>(undefined)
   const [slide, setSlide] = useState<number | undefined>(undefined)
+  const [proceedTried, setProceedTried] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
   const screen = useRef<HTMLDivElement>(null)
   const returnTo = useRef<{ readonly box: Element; readonly top: number } | undefined>(undefined)
@@ -858,6 +859,8 @@ export const DocumentView = ({
 
   const runProceed = (): void => {
     if (onProceed === undefined) return
+    setProceedTried(true)
+    if (problems.length > 0) return
     save({
       cell: cellKey(filePath, undefined, "proceed"),
       optimistic: true,
@@ -869,12 +872,13 @@ export const DocumentView = ({
   const message = isMessageFile(filePath, view.nodes)
   const hasProse = view.nodes.some((n) => !isWidget(n) && n.block?.kind !== "code")
   const titleRepeated = repeatsTitle(view.nodes[0], gateKind(filePath))
-  const gated = onProceed !== undefined
+  // Problems show only once Proceed was pressed: a fresh gate is not an error.
+  const shown = proceedTried ? problems : []
   const problemsAt = (run: readonly SteeringViewNode[]): readonly LandingProblem[] =>
-    gated ? problems.filter((p) => p.node !== undefined && run.includes(view.nodes[p.node]!)) : []
+    shown.filter((p) => p.node !== undefined && run.includes(view.nodes[p.node]!))
   const blocked =
     proceedBlocked ??
-    (problems.length > 0 ? `Not ready to land: ${problems.map(problemText).join("; ")}` : undefined)
+    (shown.length > 0 ? `Not ready to land: ${shown.map(problemText).join("; ")}` : undefined)
 
   return (
     <>

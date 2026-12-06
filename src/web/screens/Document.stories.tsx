@@ -434,7 +434,7 @@ const UNTICKED = ["# Review", "", "## 🔍 Middleware", "", "- [ ] ./src/limit.t
   "\n",
 )
 
-export const AnUntickedHunkBlocksProceedUntilItIsTicked: StoryObj<typeof Document> = {
+export const AnUntickedHunkErrsOnlyAfterProceedUntilTicked: StoryObj<typeof Document> = {
   render: (args) => {
     let content = UNTICKED
     return (
@@ -472,6 +472,11 @@ export const AnUntickedHunkBlocksProceedUntilItIsTicked: StoryObj<typeof Documen
   args: { filePath: ".gtd/REVIEW.md" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId("widget-hunk")).toBeInTheDocument())
+    await expect(canvas.queryByTestId("section-problem")).toBeNull()
+    await expect(canvas.queryByTestId("proceed-refusal")).toBeNull()
+    await expect(canvas.getByTestId("plan-proceed")).toBeEnabled()
+    await fireEvent.click(canvas.getByTestId("plan-proceed"))
     await waitFor(() => expect(canvas.getByTestId("section-problem")).toBeInTheDocument())
     await expect(canvas.getByTestId("section-problem")).toHaveTextContent(
       'Line 3: "Middleware": tick every hunk (1 unticked)',
@@ -482,6 +487,27 @@ export const AnUntickedHunkBlocksProceedUntilItIsTicked: StoryObj<typeof Documen
     await waitFor(() => expect(canvas.queryByTestId("section-problem")).toBeNull())
     await waitFor(() => expect(canvas.getByTestId("plan-proceed")).toBeEnabled())
     await expect(canvas.queryByTestId("proceed-refusal")).toBeNull()
+  },
+}
+
+let proceedCalls = 0
+
+export const ProceedWithAnOpenProblemShowsItAndDoesNotProceed: Story = {
+  args: {
+    ...PROCEED_ARGS,
+    onProceed: () => {
+      proceedCalls += 1
+      return Promise.resolve()
+    },
+    problems: [{ message: '"Ship?" is required' }],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    proceedCalls = 0
+    await expect(canvas.queryByTestId("proceed-refusal")).toBeNull()
+    await fireEvent.click(canvas.getByTestId("plan-proceed"))
+    await expect(canvas.getByTestId("proceed-refusal")).toHaveTextContent('"Ship?" is required')
+    await expect(proceedCalls).toBe(0)
   },
 }
 
