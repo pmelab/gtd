@@ -190,3 +190,40 @@ export const waitingRow: readonly ProjectView[] = [
     ],
   },
 ]
+
+/** The Now view as a phone sees it: long PR titles, branches, a step and a wait in each group. */
+export const busyNow: readonly ProjectView[] = [
+  {
+    id: "bench-gtd",
+    name: "Bench - gtd",
+    worktrees: [
+      worktree("bench-gtd", "gtd/feat/phone-first-now-view", {
+        status: "needsYou",
+        humanRest: true,
+        kind: "question",
+        label: "Answer the plan",
+        gated: true,
+        description: "[#862] Now view: put the project first, one fact per line",
+      }),
+      worktree("bench-gtd", "gtd/fix/squash-message-trailer", {
+        status: "working",
+        label: "implement.naive",
+        description: "[#871] fix(land): keep the co-author trailer in the squash message",
+      }),
+    ],
+  },
+  {
+    id: "gateway-iso",
+    name: "AI - gateway-iso",
+    worktrees: [
+      worktree("gateway-iso", "TKF-763-fix-ticket-former-repo-name", {
+        status: "waiting",
+        label: "signals",
+        description:
+          "[TKF-763] docs(RB15, RB25): find the fix ticket of a repo under its former name too",
+        signal: { kinds: ["review_requested", "merged", "closed"] },
+        waitingSince: Date.now() - (43 * 60 + 12) * 60_000,
+      }),
+    ],
+  },
+]

@@ -10,13 +10,32 @@ import { cn } from "../cn.js"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs.js"
 import { ActionPicker } from "./ActionPicker.js"
 import { NoteLine } from "./NoteLine.js"
-import { EntryTitle } from "./Now.js"
 import { Retrospective } from "./Retrospective.js"
 import { PressButton, Refused, Waiting } from "./Press.js"
 import { ServiceChips } from "./ServiceChips.js"
 import { StatusBadge } from "./Status.js"
 import { RemoveButton, RestartButton } from "./WorktreeChanges.js"
-import { reasonText, worktreeTitle, type Entry } from "./view.js"
+import { reasonText, worktreeBranch, worktreeSubtitle, worktreeTitle, type Entry } from "./view.js"
+
+/** "Portal / plan": the project muted, the worktree in weight. */
+const EntryTitle = ({ entry }: { readonly entry: Entry }) => {
+  const { worktree } = entry
+  const branch = worktreeBranch(worktree)
+  const subtitle = worktreeSubtitle(worktree)
+  return (
+    <>
+      <span className="text-muted-foreground">{entry.project.name}</span>
+      <span className="px-1 text-muted-foreground">/</span>
+      <span className="font-semibold text-foreground">{worktreeTitle(worktree)}</span>
+      {branch !== undefined && (
+        <span className="pl-2 text-xs font-normal text-muted-foreground">{branch}</span>
+      )}
+      {subtitle !== "" && (
+        <span className="block text-sm font-normal text-muted-foreground">{subtitle}</span>
+      )}
+    </>
+  )
+}
 
 type Tab = "gate" | "actions" | "retrospective"
 

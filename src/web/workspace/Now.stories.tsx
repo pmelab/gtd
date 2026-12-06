@@ -3,7 +3,7 @@ import { expect, fn, userEvent, within } from "storybook/test"
 import { viewport } from "../testing/browserContext.js"
 import { WorkspaceTrpcTestProvider } from "../testing/TrpcTestProvider.js"
 import { token } from "../testing/palette.js"
-import { fullWorkspace, nothingNeedsYou, workspace } from "./dashboard.fixture.js"
+import { busyNow, fullWorkspace, nothingNeedsYou, workspace } from "./dashboard.fixture.js"
 import { Now } from "./Now.js"
 
 const pressed: unknown[] = []
@@ -43,8 +43,12 @@ export const ShowsOnlyGatesAndErrors: Story = {
     const canvas = within(canvasElement)
     const cards = canvas.getAllByTestId("now-card")
     await expect(cards.map((c) => within(c).getByRole("heading").textContent)).toEqual([
-      "api/broken",
-      "Portal/plan",
+      "api",
+      "Portal",
+    ])
+    await expect(cards.map((c) => within(c).getByTestId("now-entry-title").textContent)).toEqual([
+      "broken",
+      "plan",
     ])
     await expect(statuses(cards)).toEqual(["error (crashed)", "needs you (question)"])
     const [error, gate] = cards.map((c) => c.querySelector<HTMLElement>("[data-status]")!)
@@ -54,7 +58,7 @@ export const ShowsOnlyGatesAndErrors: Story = {
     await expect(within(working).getByRole("button", { expanded: false })).toBeVisible()
     await expect(within(working).getByText("1 working")).toBeVisible()
     await userEvent.click(within(working).getByRole("button", { expanded: false }))
-    await expect(within(working).getByRole("button", { name: /api\/build/ })).toBeVisible()
+    await expect(within(working).getByRole("button", { name: /^api\s*build/ })).toBeVisible()
   },
 }
 
@@ -160,5 +164,63 @@ export const ActionsKeepTheThumbFloor: Story = {
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
       document.documentElement.clientWidth,
     )
+  },
+}
+
+const box = (el: Element) => el.getBoundingClientRect()
+
+/** Status, then project, title and each fact on lines of their own, all starting at one left edge. */
+const expectOneColumn = async (entry: HTMLElement, facts: readonly string[]) => {
+  const project = within(entry).getByTestId("now-entry-project")
+  const title = within(entry).getByTestId("now-entry-title")
+  const lines = [project, title, ...facts.map((id) => within(entry).getByTestId(id))]
+  for (const [above, below] of lines.slice(0, -1).map((el, i) => [el, lines[i + 1]!] as const)) {
+    await expect(box(below).top).toBeGreaterThanOrEqual(box(above).bottom - 1)
+  }
+  for (const line of lines) await expect(box(line).left).toBe(box(project).left)
+  const style = (el: Element) => getComputedStyle(el)
+  await expect(Number(style(project).fontWeight)).toBeGreaterThan(Number(style(title).fontWeight))
+  await expect(parseFloat(style(project).fontSize)).toBeGreaterThan(
+    parseFloat(style(title).fontSize),
+  )
+}
+
+/**
+ * Every entry puts the project first and gives each fact its own line below the title, at phone
+ * and desktop width; needs you, working and waiting keep their order.
+ */
+export const PutsTheProjectFirst: Story = {
+  args: { projects: busyNow },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const working = canvas.getByTestId("now-working")
+    const waiting = canvas.getByTestId("now-waiting")
+    await userEvent.click(within(working).getByRole("button", { expanded: false }))
+    await userEvent.click(within(waiting).getByRole("button", { expanded: false }))
+    for (const width of [390, 1280]) {
+      await viewport(width, 844)
+      const [card] = canvas.getAllByTestId("now-card")
+      await expect(box(card!.querySelector("[data-status]")!).bottom).toBeLessThanOrEqual(
+        box(within(card!).getByRole("heading")).top,
+      )
+      await expect(within(card!).getByRole("heading").textContent).toBe("Bench - gtd")
+      await expectOneColumn(card!, ["now-entry-branch"])
+      const [workingRow] = within(working).getAllByRole("listitem")
+      await expect(within(workingRow!).getByTestId("now-working-step").textContent).toBe(
+        "implement.naive",
+      )
+      await expectOneColumn(workingRow!, ["now-entry-branch", "now-working-step"])
+      const [waitingRow] = within(waiting).getAllByRole("listitem")
+      await expect(within(waitingRow!).getByTestId("now-waiting-text").textContent).toBe(
+        "waiting 1d 19h",
+      )
+      await expectOneColumn(waitingRow!, ["now-entry-branch", "now-waiting-text"])
+      await expect(box(card!).bottom).toBeLessThan(box(working).top)
+      await expect(box(working).bottom).toBeLessThan(box(waiting).top)
+      await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+        document.documentElement.clientWidth,
+      )
+    }
+    await viewport(1440, 900)
   },
 }
