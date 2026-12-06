@@ -433,6 +433,7 @@ An item waits in the Inbox, with the reason, when:
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
+  The supervisor logs the failure once, and again only when its reason changes.
 
 To dispatch an item, gtd:
 
@@ -444,8 +445,9 @@ To dispatch an item, gtd:
    free: it holds no claim, its process has ended, no driver runs in it, its
    tree is clean and no item is starting in it. Otherwise the item waits. gtd
    never adopts the project's main checkout, also when the item's `branch` is
-   the main branch: the item waits. When no worktree is on the branch, gtd
-   creates one,
+   the main branch: the item waits. A worktree on the process branch
+   `gtd/<branch>` is never free: a process runs in it. When no worktree is on
+   the branch, gtd creates one,
 2. writes the claim on the branch. When that fails, the item waits like after a
    failure before the worktree exists,
 3. starts the worktree's services,

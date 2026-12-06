@@ -142,7 +142,8 @@ const review = (since: string) =>
 ```
 
 - `section(heading, ...parts)` is matched by its heading text, at any level. A
-  heading the person or agent edited is a missing section.
+  heading the person or agent edited is a missing section. A footnote marker on
+  the heading is not part of its text.
 - A part is one widget (`singleSelect()`, `multiSelect()`, `bool()`,
   `reviewChecklist({ since, coverage })`) or `many(part)`, any number in a row.
   Static content is allowed anywhere.
