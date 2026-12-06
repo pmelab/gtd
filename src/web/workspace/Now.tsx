@@ -17,24 +17,72 @@ import {
   type ProjectView,
 } from "./view.js"
 
-/** "Portal / plan": the project muted, the worktree in weight. */
-export const EntryTitle = ({ entry }: { readonly entry: Entry }) => {
+/** One fact below the title: branch, step or wait time. */
+const Fact = ({
+  children,
+  testId,
+  title,
+}: {
+  readonly children: string
+  readonly testId: string
+  readonly title?: string | undefined
+}) => (
+  <span
+    className="block min-w-0 truncate text-xs text-muted-foreground"
+    data-testid={testId}
+    title={title ?? children}
+  >
+    {children}
+  </span>
+)
+
+/** The project leads in size and weight, the title follows on its own line, then one line per fact. */
+const EntryLines = ({
+  entry,
+  facts,
+  heading = false,
+}: {
+  readonly entry: Entry
+  /** The project is the card's heading; a list row is a button and takes no heading. */
+  readonly heading?: boolean
+  readonly facts: readonly {
+    readonly testId: string
+    readonly text: string
+    readonly title?: string | undefined
+  }[]
+}) => {
   const { worktree } = entry
-  const branch = worktreeBranch(worktree)
   const subtitle = worktreeSubtitle(worktree)
+  // A button holds phrasing content only, so a row is built of spans.
+  const [Lines, Project] = heading ? (["div", "h2"] as const) : (["span", "span"] as const)
   return (
-    <>
-      <span className="text-muted-foreground">{entry.project.name}</span>
-      <span className="px-1 text-muted-foreground">/</span>
-      <span className="font-semibold text-foreground">{worktreeTitle(worktree)}</span>
-      {branch !== undefined && (
-        <span className="pl-2 text-xs font-normal text-muted-foreground">{branch}</span>
+    <Lines className="flex w-full min-w-0 flex-col gap-0.5">
+      <Project
+        className={cn("block font-semibold text-foreground", heading ? "text-base" : "text-body")}
+        data-testid="now-entry-project"
+      >
+        {entry.project.name}
+      </Project>
+      <span className="block break-words text-foreground" data-testid="now-entry-title">
+        {worktreeTitle(worktree)}
+      </span>
+      {subtitle !== "" && <span className="block text-muted-foreground">{subtitle}</span>}
+      {facts.length > 0 && (
+        <span className="mt-0.5 flex min-w-0 flex-col">
+          {facts.map((fact) => (
+            <Fact key={fact.testId} testId={fact.testId} title={fact.title}>
+              {fact.text}
+            </Fact>
+          ))}
+        </span>
       )}
-      {subtitle !== "" && (
-        <span className="block text-sm font-normal text-muted-foreground">{subtitle}</span>
-      )}
-    </>
+    </Lines>
   )
+}
+
+const branchFact = (entry: Entry) => {
+  const branch = worktreeBranch(entry.worktree)
+  return branch === undefined ? [] : [{ testId: "now-entry-branch", text: branch }]
 }
 
 const Card = ({
@@ -73,11 +121,11 @@ const Card = ({
         onOpen()
       }}
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-        <h2 className="min-w-0 text-base leading-snug">
-          <EntryTitle entry={entry} />
-        </h2>
+      <div className="flex flex-col items-start gap-2">
         <StatusBadge worktree={worktree} />
+        <div className="w-full text-body leading-snug">
+          <EntryLines entry={entry} heading facts={branchFact(entry)} />
+        </div>
       </div>
       {reason !== "" && <p className="max-w-prose text-sm text-foreground">{reason}</p>}
       <NoteLine worktree={worktree} />
@@ -108,15 +156,18 @@ const Working = ({
           <li key={entry.worktree.path} className="border-b border-border last:border-b-0">
             <button
               type="button"
-              className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="flex min-h-11 w-full flex-col px-4 py-2.5 text-left text-sm leading-snug hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => {
                 onOpen(entry)
               }}
             >
-              <span className="min-w-0">
-                <EntryTitle entry={entry} />
-              </span>
-              <span className="shrink-0 text-muted-foreground">{entry.worktree.label}</span>
+              <EntryLines
+                entry={entry}
+                facts={[
+                  ...branchFact(entry),
+                  { testId: "now-working-step", text: entry.worktree.label },
+                ]}
+              />
             </button>
           </li>
         ))}
@@ -125,34 +176,18 @@ const Working = ({
   </Collapsible>
 )
 
-/** The title takes the full width; the branch and the time waited share one line below it. */
 const WaitingRow = ({ entry }: { readonly entry: Entry }) => {
-  const { worktree } = entry
-  const branch = worktreeBranch(worktree)
   const now = Date.now()
-  const waited = waitedText(worktree, now)
+  const waited = waitedText(entry.worktree, now)
+  const waiting = waitingText(entry.worktree, now)
   return (
-    <>
-      <span className="w-full min-w-0 break-words" data-testid="now-waiting-title">
-        <span className="text-muted-foreground">{entry.project.name}</span>
-        <span className="px-1 text-muted-foreground">/</span>
-        <span className="font-semibold text-foreground">{worktreeTitle(worktree)}</span>
-      </span>
-      <span className="flex w-full min-w-0 items-baseline gap-3 text-xs text-muted-foreground">
-        {branch !== undefined && (
-          <span className="min-w-0 truncate" data-testid="now-waiting-branch">
-            {branch}
-          </span>
-        )}
-        <span
-          className={cn("ml-auto", waited === "" ? "min-w-0 truncate" : "shrink-0")}
-          data-testid="now-waiting-text"
-          title={waitingText(worktree, now)}
-        >
-          {waited || waitingText(worktree, now)}
-        </span>
-      </span>
-    </>
+    <EntryLines
+      entry={entry}
+      facts={[
+        ...branchFact(entry),
+        { testId: "now-waiting-text", text: waited || waiting, title: waiting },
+      ]}
+    />
   )
 }
 
@@ -178,7 +213,7 @@ const Waiting = ({
           <li key={entry.worktree.path} className="border-b border-border last:border-b-0">
             <button
               type="button"
-              className="flex min-h-11 w-full flex-col gap-0.5 px-4 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="flex min-h-11 w-full flex-col px-4 py-2.5 text-left text-sm leading-snug hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => {
                 onOpen(entry)
               }}

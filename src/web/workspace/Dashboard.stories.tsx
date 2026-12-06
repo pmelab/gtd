@@ -563,7 +563,7 @@ export const PhoneClearsTheInsets: Story = {
 const lines = (el: HTMLElement) =>
   Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
 
-/** A waiting row gives its title the width: three lines at most on a desktop, no sideways scroll on a phone. */
+/** A waiting row gives its title the width, the time waited on its own line below the branch; three lines at most on a desktop, no sideways scroll on a phone. */
 export const WaitingRowIsReadable: Story = {
   decorators: [
     (Story) => (
@@ -579,8 +579,8 @@ export const WaitingRowIsReadable: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole("button", { name: /^Now/ }))
     await userEvent.click(await canvas.findByRole("button", { name: /1 waiting/ }))
-    const title = await canvas.findByTestId("now-waiting-title")
-    const branch = canvas.getByTestId("now-waiting-branch")
+    const title = await canvas.findByTestId("now-entry-title")
+    const branch = canvas.getByTestId("now-entry-branch")
     const wait = canvas.getByTestId("now-waiting-text")
     await expect(wait.textContent).toBe("waiting 19h 54m")
     await expect(wait.title).toBe(
@@ -589,12 +589,15 @@ export const WaitingRowIsReadable: Story = {
     await expect(lines(title)).toBeLessThanOrEqual(2)
     await expect(lines(branch)).toBe(1)
     await expect(lines(wait)).toBe(1)
-    await expect(branch.getBoundingClientRect().top).toBe(wait.getBoundingClientRect().top)
+    await expect(wait.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      branch.getBoundingClientRect().bottom,
+    )
+    await expect(wait.getBoundingClientRect().left).toBe(branch.getBoundingClientRect().left)
 
     await viewport(360, 800)
     await phoneNav(canvas)
     await userEvent.click(await canvas.findByRole("button", { name: /1 waiting/, expanded: false }))
-    const phoneBranch = await canvas.findByTestId("now-waiting-branch")
+    const phoneBranch = await canvas.findByTestId("now-entry-branch")
     await expect(lines(phoneBranch)).toBe(1)
     await expect(getComputedStyle(phoneBranch).textOverflow).toBe("ellipsis")
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(

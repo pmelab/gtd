@@ -300,8 +300,9 @@ colour or caps.
   gate document title.
 - **Title** (600, 18px): the app bar and column header view title ("Now",
   "Projects"), sheet titles.
-- **Card Title** (16px): "project / worktree", project muted at 400, worktree
-  at 600.
+- **Card Title** (16px, 600): the project, the heading of a Now card. The
+  worktree title follows on its own line at Body; in a Now list row the project
+  is 15px 600 and the title 14px 400.
 - **Body** (400, 15px, 1.5): page default; reason sentences and gate prose,
   capped near 65ch.
 - **Body Small / Label** (14px, 400 / 500): card descriptions, list rows,
@@ -313,9 +314,11 @@ colour or caps.
 
 ### Named Rules
 
-**The Title Line Rule.** A worktree is named "Project / worktree" on one line:
-project muted, slash, worktree semibold. Never a separate label above the title,
-never an uppercase kicker.
+**The Title Line Rule.** In the detail pane a worktree is named "Project /
+worktree" on one line: project muted, slash, worktree semibold. On the Now view
+an entry is one column of lines: the project in weight, then the title, then one
+muted line per fact (branch, step, wait time). Nothing sits in a column to the
+right of the text. Never an uppercase kicker.
 
 **The 16px Field Rule.** Every text field renders at 16px or larger so iOS does
 not zoom on focus.
