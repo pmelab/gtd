@@ -61,12 +61,12 @@ gtd.
   `start`, `abandon`, `restore`, `repin`, `signal`, `check`, `skills install`,
   `skills check`, `bundle`, `base`, `strays`, `history list`, `history show`,
   `history fetch`, `version`, `help`, `workspace`, `workspace new`,
-  `workspace proceed`,
-  `workspace retry`, `workspace note`, `workspace pause`, `workspace resume`,
-  `workspace paused`, `workspace now`, `lsp`, `judge`, `judge answer`), option
-  and argument in [CLI reference](docs/cli.md) — the bare `gtd start --json` and
-  `gtd history list --json` and `gtd workspace paused --json` arrays (bare
-  arrays with no `schema`), and `gtd history show --json` (no `schema`).
+  `workspace proceed`, `workspace retry`, `workspace note`, `workspace pause`,
+  `workspace resume`, `workspace paused`, `workspace now`, `lsp`, `judge`,
+  `judge answer`), option and argument in [CLI reference](docs/cli.md) — the
+  bare `gtd start --json` and `gtd history list --json` and
+  `gtd workspace paused --json` arrays (bare arrays with no `schema`), and
+  `gtd history show --json` (no `schema`).
 - **The error envelope and stream discipline** — `{ "state": "error", … }` on
   stderr with `--json`, stdout byte-empty on failure. See
   [Error envelope](docs/cli.md#error-envelope).
