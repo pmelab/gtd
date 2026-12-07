@@ -409,11 +409,12 @@ never need an install for any of these but the testkit's: gtd resolves a
 `gtd.config.ts`'s `@pmelab/gtd/*` imports to its own copy.
 
 The `gtd` bin's commands — `next`, `drive`, `land`, `start`, `abandon`,
-`restore`, `repin`, `signal`, `check`, `bundle`, `base`, `version`, `help`,
-`history list`, `history show`, `history fetch`, `strays`, the tools `workspace`
-(`workspace proceed`, `workspace retry`, `workspace note`, `workspace pause`,
-`workspace resume`, `workspace paused`, `workspace now`), `lsp`, `judge`
-(`judge answer`) — are listed in the
+`restore`, `repin`, `signal`, `check`, `skills install`, `skills check`,
+`bundle`, `base`, `version`, `help`, `history list`, `history show`,
+`history fetch`, `strays`, the tools `workspace` (`workspace proceed`,
+`workspace retry`, `workspace note`, `workspace pause`, `workspace resume`,
+`workspace paused`, `workspace now`), `lsp`, `judge` (`judge answer`) — are
+listed in the
 [CLI reference](https://github.com/pmelab/gtd/blob/main/docs/cli.md). Every
 command that writes takes `--json`, and `--` ends the options.
 

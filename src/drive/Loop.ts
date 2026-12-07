@@ -34,6 +34,8 @@ export interface DrivePorts {
   readonly head: () => Promise<string>
   readonly read: (path: string) => string | undefined
   readonly agent: AgentAdapter
+  /** Makes the worktree ready for an agent turn; the reason when the agent may not start. */
+  readonly prepare?: () => string | undefined
   /** The verdict for a judge gate's document, as `gtd judge answer` reads it. */
   readonly judge: (document: string) => Promise<string>
   readonly events: {
@@ -188,6 +190,12 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       started = io.now()
       io.terminal.status("working", doc.label ?? doc.state)
       io.publish("working", head)
+      const unprepared = io.prepare?.()
+      if (unprepared !== undefined) {
+        io.terminal.status("error", "agent not started")
+        io.terminal.print(`gtd drive: ${unprepared}`)
+        return exit(1)
+      }
       const turn = await agentTurn(doc, io)
       if (turn.kind === "interrupted") {
         const decision = await atInterrupt(doc, head, io)

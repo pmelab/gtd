@@ -45,6 +45,8 @@ Driver plumbing:
   judge answer              Land a verdict read from stdin
   signal <worktree> <kind>  Deliver a signal to a resting process
   check <file>              Check a steering file
+  skills install            Fetch the workflow's pinned skills
+  skills check [worktree]   Check the pinned skills, offline
   lsp                       Start the steering-file language server
   help [command]            Print help for gtd or one command
   version                   Print the version
@@ -125,8 +127,8 @@ state commands (`land`, `start`, `abandon`, `restore`, `repin`, `next`, `judge`,
 `judge answer`, `history list`, `history show`, `history fetch`) must run from
 the **repository root** — gtd derives the workflow, pending changes, and process
 history relative to cwd, so they refuse with a clear error from a subdirectory;
-`lsp`, `check` and `strays` are standalone and run from anywhere (see each
-command's own help entry).
+`lsp`, `check`, `skills install`, `skills check` and `strays` are standalone and
+run from anywhere (see each command's own help entry).
 
 Each long option is valid only on the commands whose help lists it; any other
 `--` option (including a typo like `--jsn`) is rejected with a usage error
@@ -817,6 +819,36 @@ directory — gtd calls it when it lands a steering file.
 
 Options:
   --write             Rewrite <file> in its canonical form before checking it
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd skills install`
+
+```
+Usage: gtd skills install
+
+Fetch each skill that gtd.skills.json, next to gtd.config.ts, pins into the
+skill store ($XDG_CACHE_HOME/gtd/skills, else ~/.cache/gtd/skills), one folder
+per tree. A skill already in the store is skipped. A fetched tree that does not
+match its pin fails the command, names the skill and installs nothing for it.
+`gtd drive` copies the pinned skills from the store into the worktree's
+.claude/skills before each agent turn.
+
+Options:
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd skills check`
+
+```
+Usage: gtd skills check [worktree]
+
+Compare the skill store, and with <worktree> that worktree's .claude/skills,
+with gtd.skills.json, and report a copy of a pinned skill in ~/.claude/skills,
+which would shadow it. Makes no network call. Exits 1 and names the skill when
+one is missing, differs from its pin or is shadowed.
+
+Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
