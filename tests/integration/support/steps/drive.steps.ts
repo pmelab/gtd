@@ -21,24 +21,50 @@ interface Project {
   judged: number
 }
 
-const projects = new WeakMap<GtdWorld, Project>()
-const project = (world: GtdWorld): Project => {
+// Every drive project of a scenario; single-project steps act on the first.
+const projects = new WeakMap<GtdWorld, Project[]>()
+const sources = new WeakMap<GtdWorld, string>()
+const all = (world: GtdWorld): Project[] => {
   const found = projects.get(world)
   assert.ok(found, 'No drive project. Start with "Given a drive project with the workflow:".')
   return found
 }
+const project = (world: GtdWorld): Project => all(world)[0]!
+
+const newProject = (world: GtdWorld, source: string): void => {
+  const repo = testRepo({ workflow: source })
+  const p: Project = {
+    repo,
+    twin: driveTwin(repo, {
+      judge: () => {
+        p.judged++
+        return JSON.stringify([{ id: "ready", answer: p.verdicts.shift() ?? true, p: 0.9 }])
+      },
+      edit: (file, r) => r.write(file, "# edited\n"),
+    }),
+    exit: undefined,
+    atGate: undefined,
+    verdicts: [],
+    judged: 0,
+  }
+  projects.set(world, [...(projects.get(world) ?? []), p])
+}
 
 Given("a drive project with the workflow:", (world: GtdWorld, source: string) => {
-  const repo = testRepo({ workflow: String(source) })
-  const twin = driveTwin(repo, {
-    judge: () => {
-      const p = projects.get(world)!
-      p.judged++
-      return JSON.stringify([{ id: "ready", answer: p.verdicts.shift() ?? true, p: 0.9 }])
-    },
-    edit: (file, r) => r.write(file, "# edited\n"),
-  })
-  projects.set(world, { repo, twin, exit: undefined, atGate: undefined, verdicts: [], judged: 0 })
+  projects.delete(world)
+  sources.set(world, String(source))
+  newProject(world, String(source))
+})
+
+Given("another drive project with the same workflow", (world: GtdWorld) => {
+  newProject(world, sources.get(world)!)
+})
+
+Given("every drive project ran gtd with args {string}", async (world: GtdWorld, args: string) => {
+  for (const p of all(world)) {
+    const ran = await p.repo.gtd(...args.split(" "))
+    assert.strictEqual(ran.exitCode, 0, ran.stderr)
+  }
 })
 
 Given("the judge answers {string} the first time", (world: GtdWorld, answer: string) => {
@@ -60,7 +86,9 @@ Given("the agent writes {string} into {string}", (world: GtdWorld, text: string,
 
 Given("the agent writes into {string}:", (world: GtdWorld, path: string, content: string) => {
   const { repo, twin } = project(world)
-  twin.agent.enqueue({ effect: () => repo.write(path, `${String(content)}\n`) })
+  twin.agent.enqueue({
+    effect: () => repo.write(path, `${String(content)}\n`),
+  })
 })
 
 Given("I will press {string}", (world: GtdWorld, key: string) => {
@@ -95,10 +123,19 @@ const run = async (p: Project, args: Parameters<typeof drive>[0]): Promise<void>
   let seen = p.twin.restarts.length
   p.exit = await drive(args, p.twin.ports)
   while (p.twin.restarts.length > seen) {
+    const again = p.twin.restarts[seen]!
     seen = p.twin.restarts.length
-    p.exit = await drive({ wait: true }, p.twin.ports)
+    const proceed = again.find((a) => a.startsWith("--proceed="))?.slice("--proceed=".length)
+    p.exit = await drive(proceed === undefined ? { wait: true } : { proceed }, p.twin.ports)
   }
 }
+
+When(
+  "every drive project runs gtd drive --proceed with its HEAD at once",
+  async (world: GtdWorld) => {
+    await Promise.all(all(world).map((p) => run(p, { proceed: p.repo.hashes().at(-1)! })))
+  },
+)
 
 When("I run gtd drive", async (world: GtdWorld) => run(project(world), {}))
 When("I run gtd drive --wait", async (world: GtdWorld) => run(project(world), { wait: true }))
@@ -165,11 +202,14 @@ Then("the driver started again on the new pin in the same pane", (world: GtdWorl
   assert.deepStrictEqual(project(world).twin.restarts[0], ["--wait"])
 })
 
-Then("the drive process is idle", (world: GtdWorld) => {
-  const p = project(world)
-  assert.strictEqual(p.exit, 0)
+const isIdle = (p: Project): void => {
+  assert.strictEqual(p.exit, 0, p.twin.screen.join("\n"))
   assert.strictEqual(p.repo.read(".gtd/process.gtdpin"), undefined)
-})
+}
+
+Then("the drive process is idle", (world: GtdWorld) => isIdle(project(world)))
+
+Then("every drive process is idle", (world: GtdWorld) => all(world).forEach(isIdle))
 
 // A `claude` on PATH for the live tier: it records its argv, writes `text` into `path` and answers with a result envelope.
 Given(
