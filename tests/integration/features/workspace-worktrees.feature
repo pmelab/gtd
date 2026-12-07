@@ -268,6 +268,7 @@ Feature: the dashboard creates and removes worktrees
       And 1 second passes
       Then gtd made these adapter calls:
         | call                     | worktree     |
+        | services.idle            | portal/login |
         | services.down            | portal/login |
         | terminal.close           | portal/login |
         | worktrees.remove (force) | portal/login |
@@ -289,6 +290,7 @@ Feature: the dashboard creates and removes worktrees
       And 1 second passes
       Then gtd made these adapter calls:
         | call                     | worktree     |
+        | services.idle            | portal/login |
         | services.down            | portal/login |
         | terminal.close           | portal/login |
         | worktrees.remove (force) | portal/login |
@@ -303,7 +305,9 @@ Feature: the dashboard creates and removes worktrees
       And the driver in "portal/login" exits 0
       And the .gtd files of "portal/login" change
       And 1 second passes
-      Then gtd made no adapter calls
+      Then gtd made these adapter calls:
+        | call          | worktree     |
+        | services.idle | portal/login |
       And the Projects view lists:
         | project | worktree | status | label  |
         | portal  | main     | idle   | Idle   |
