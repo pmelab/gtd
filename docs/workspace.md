@@ -751,13 +751,13 @@ back to the agent, so it can land with widgets unanswered.
 
 ## Adapters
 
-| Adapter         | Default   | Factory                     |
-| --------------- | --------- | --------------------------- |
-| `worktrees`     | worktrunk | `worktrunk({ roots })`      |
-| `terminal`      | rex       | `rex({ server, shell })`    |
-| `services`      | pitchfork | `pitchfork({ publicPort })` |
-| `actions`       | mise      | `mise()`                    |
-| `notifications` | Web Push  | `webPush()`                 |
+| Adapter         | Default   | Factory                               |
+| --------------- | --------- | ------------------------------------- |
+| `worktrees`     | worktrunk | `worktrunk({ roots })`                |
+| `terminal`      | rex       | `rex({ server, shell })`              |
+| `services`      | pitchfork | `pitchfork({ publicPort, projects })` |
+| `actions`       | mise      | `mise()`                              |
+| `notifications` | Web Push  | `webPush()`                           |
 
 The factories come from `@pmelab/gtd/workspace/adapters`. To use another tool,
 give an object that implements the adapter's interface from
@@ -867,9 +867,56 @@ latest-connected app client.
   one of them does not start.
 - **`down(project, worktree)`**: stops the worktree's services, and no other
   worktree's.
+- **`idle(project, worktree)`** (optional): the worktree's drive ended (its
+  driver no longer runs). The adapter may stop the worktree's services. gtd
+  never calls it for a main checkout.
+- **`hold(project, worktree, held)`** (optional): `true` holds the worktree's
+  services up until a person releases the hold with `false`. The worktree's
+  detail on the dashboard has a Hold services (or Release services) button when
+  `held` answers `true` or `false`.
+- **`held(project, worktree)`** (optional): whether the worktree's services are
+  held, or `undefined` when the worktree has no holds.
 
 `pitchfork()` uses the daemons of the worktree's own `pitchfork.toml`, and
 reports the URL of pitchfork's proxy as each daemon's URL.
+
+`pitchfork({ projects })` gives each worktree of the listed projects its own
+service stack. `projects` maps a project id to `{ template }`, where `template`
+is an absolute path or starts with `~/`:
+
+```ts
+import { pitchfork } from "@pmelab/gtd/workspace/adapters"
+
+export const services = pitchfork({
+  projects: { portal: { template: "~/stacks/portal.toml" } },
+})
+```
+
+For a listed project:
+
+- `up` (when gtd creates a worktree, or starts an item in one) registers the
+  main checkout with the project's id as its label, so its hostnames carry the
+  project's name and not `main`. With a `template`, it writes the template into
+  the worktree's git directory and registers it with `pitchfork config add`, in
+  the namespace `<project>-<worktree directory>` (the main checkout: the
+  namespace `<project>`). Without a `template`, a worktree keeps the
+  repository's own `pitchfork.toml`. Then it runs the project's setup task when
+  the project defines it. `up` starts nothing: a service starts through
+  pitchfork's proxy on its first request.
+- `down` (when gtd removes the worktree) runs the project's teardown task when
+  the project defines it, stops the worktree's running services, removes the
+  hold and detaches the template.
+- `idle` stops the worktree's running services, unless they are held.
+- `hold` starts all the worktree's services explicitly, so the proxy does not
+  stop them when they are idle, and keeps them through the end of a drive until
+  the release. The hold is a file in the worktree's git directory: it stays when
+  the supervisor restarts and goes with the worktree.
+
+`setupTask` and `teardownTask` name the mise tasks (default `bench:setup` and
+`bench:teardown`), run with `mise run` in the worktree. A setup task that fails
+fails `up`. `mise` names the mise executable (default `mise`). A project that is
+not in `projects` works as before: `up` and `down` start and stop the daemons of
+its `pitchfork.toml`, and `idle` does nothing.
 
 `pitchfork({ publicPort })` replaces the port of every service URL that has one
 with `publicPort`, for a proxy that is reachable on another port than pitchfork

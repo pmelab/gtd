@@ -1,9 +1,18 @@
 import { execFileSync } from "node:child_process"
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { servicesContract, type ServicesHarness } from "../workspace-testkit/index.js"
 import { pitchfork } from "./pitchfork.js"
 
@@ -174,5 +183,225 @@ describe("the pitchfork adapter's publicPort", () => {
     for (const bad of [0, 65536, 1.5, Number.NaN]) {
       expect(() => pitchfork({ publicPort: bad })).toThrow(/publicPort/)
     }
+  })
+})
+
+// Fakes on disk: `pitchfork` logs each call and prints `list.json` for `list`;
+// `mise` logs each call and defines a task when `tasks/<task>` exists.
+describe("the pitchfork adapter's service stacks", () => {
+  let dir = ""
+  let main = ""
+  let feat = ""
+  let fakes = ""
+  let template = ""
+
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim()
+
+  const calls = (tool: string): string[] => {
+    try {
+      return readFileSync(join(fakes, `${tool}.log`), "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+    } catch {
+      return []
+    }
+  }
+
+  const daemons = (list: readonly object[]): void =>
+    writeFileSync(join(fakes, "list.json"), JSON.stringify(list))
+
+  const defineTask = (task: string): void => {
+    mkdirSync(join(fakes, "tasks"), { recursive: true })
+    writeFileSync(join(fakes, "tasks", task), "")
+  }
+
+  const adapter = (projects: Record<string, { template?: string }> = { demo: { template } }) =>
+    pitchfork({ bin: join(fakes, "pitchfork"), mise: join(fakes, "mise"), projects })
+
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-pf-stack-")))
+    main = join(dir, "demo")
+    feat = join(dir, "feat")
+    fakes = join(dir, "fakes")
+    template = join(dir, "pitchfork.tpl.toml")
+    mkdirSync(fakes)
+    writeFileSync(template, "[daemons.web]\nrun = 'serve'\n")
+    mkdirSync(main)
+    git(main, "init", "-q", "-b", "main")
+    git(
+      main,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "i",
+    )
+    git(main, "worktree", "add", "-q", "-b", "feat", feat)
+    daemons([])
+    writeFileSync(
+      join(fakes, "pitchfork"),
+      [
+        "#!/bin/sh",
+        `echo "$*" >> '${fakes}/pitchfork.log'`,
+        `[ "$1" = list ] && cat '${fakes}/list.json'`,
+        "exit 0",
+        "",
+      ].join("\n"),
+    )
+    writeFileSync(
+      join(fakes, "mise"),
+      [
+        "#!/bin/sh",
+        `echo "$*" >> '${fakes}/mise.log'`,
+        `[ "$1" = tasks ] && { [ -e '${fakes}/tasks/'"$3" ]; exit $?; }`,
+        "exit 0",
+        "",
+      ].join("\n"),
+    )
+    chmodSync(join(fakes, "pitchfork"), 0o755)
+    chmodSync(join(fakes, "mise"), 0o755)
+  })
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  const gitDir = (worktree: string): string => git(worktree, "rev-parse", "--absolute-git-dir")
+  const config = (worktree: string): string => join(gitDir(worktree), "gtd-pitchfork.toml")
+
+  it("attaches the template to a new worktree with its own namespace, and starts nothing", async () => {
+    await adapter().up("demo", feat)
+    expect(readFileSync(config(feat), "utf8")).toBe("[daemons.web]\nrun = 'serve'\n")
+    expect(calls("pitchfork")).toContain(
+      `config add ${config(feat)} --dir ${feat} --namespace demo-feat`,
+    )
+    expect(calls("pitchfork").filter((c) => c.startsWith("start"))).toEqual([])
+  })
+
+  it("registers the main checkout with the project's label", async () => {
+    await adapter({ demo: {} }).up("demo", feat)
+    expect(calls("pitchfork")).toEqual([
+      `config add ${config(main)} --dir ${main} --namespace demo --label demo`,
+    ])
+    // Without a template the worktree keeps the repository's own pitchfork.toml.
+    expect(existsSync(config(feat))).toBe(false)
+  })
+
+  it("lists a templated worktree's daemons by its namespace", async () => {
+    daemons([{ namespace: "demo-feat", name: "web", status: "running", url: null }])
+    expect(await adapter().list("demo", feat)).toEqual([
+      { name: "web", url: undefined, running: true, error: undefined },
+    ])
+    expect(calls("pitchfork")).toEqual(["list --json --namespace demo-feat"])
+  })
+
+  it("on removal stops the running services and detaches the template", async () => {
+    const services = adapter()
+    await services.up("demo", feat)
+    const file = config(feat)
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "running" },
+      { namespace: "demo-feat", name: "db", status: "stopped" },
+    ])
+    await services.down("demo", feat)
+    expect(calls("pitchfork").slice(-3)).toEqual([
+      "list --json --namespace demo-feat",
+      "stop demo-feat/web",
+      `config remove ${file}`,
+    ])
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it("runs the setup and teardown tasks a project defines", async () => {
+    defineTask("bench:setup")
+    defineTask("bench:teardown")
+    await adapter().up("demo", feat)
+    await adapter().down("demo", feat)
+    expect(calls("mise")).toEqual([
+      "tasks info bench:setup",
+      "run bench:setup",
+      "tasks info bench:teardown",
+      "run bench:teardown",
+    ])
+  })
+
+  it("skips setup and teardown tasks a project does not define, and takes other names", async () => {
+    defineTask("bench:setup")
+    const services = pitchfork({
+      bin: join(fakes, "pitchfork"),
+      mise: join(fakes, "mise"),
+      projects: { demo: { template } },
+      setupTask: "svc:setup",
+      teardownTask: "svc:teardown",
+    })
+    await services.up("demo", feat)
+    await services.down("demo", feat)
+    expect(calls("mise")).toEqual(["tasks info svc:setup", "tasks info svc:teardown"])
+  })
+
+  it("fails up when the setup task fails", async () => {
+    defineTask("bench:setup")
+    writeFileSync(
+      join(fakes, "mise"),
+      `#!/bin/sh\n[ "$1" = tasks ] && exit 0\necho no >&2\nexit 1\n`,
+    )
+    await expect(adapter().up("demo", feat)).rejects.toMatchObject({
+      adapter: "services",
+      op: "up",
+      detail: "no",
+    })
+  })
+
+  it("stops a worktree's running services when its drive ends", async () => {
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "running" },
+      { namespace: "demo-feat", name: "db", status: "stopped" },
+    ])
+    await adapter().idle!("demo", feat)
+    expect(calls("pitchfork")).toEqual(["list --json --namespace demo-feat", "stop demo-feat/web"])
+  })
+
+  it("a hold starts the stack, keeps it up when the drive ends, and goes on release", async () => {
+    const services = adapter()
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "stopped" },
+      { namespace: "demo-feat", name: "db", status: "stopped" },
+    ])
+    expect(await services.held!("demo", feat)).toBe(false)
+    await services.hold!("demo", feat, true)
+    expect(calls("pitchfork")).toContain("start demo-feat/web demo-feat/db")
+    expect(await services.held!("demo", feat)).toBe(true)
+
+    daemons([{ namespace: "demo-feat", name: "web", status: "running" }])
+    await services.idle!("demo", feat)
+    expect(calls("pitchfork")).not.toContain("stop demo-feat/web")
+
+    await services.hold!("demo", feat, false)
+    expect(await services.held!("demo", feat)).toBe(false)
+    await services.idle!("demo", feat)
+    expect(calls("pitchfork")).toContain("stop demo-feat/web")
+  })
+
+  it("removing a held worktree stops its services and removes the hold", async () => {
+    const services = adapter()
+    await services.hold!("demo", feat, true)
+    daemons([{ namespace: "demo-feat", name: "web", status: "running" }])
+    await services.down("demo", feat)
+    expect(calls("pitchfork")).toContain("stop demo-feat/web")
+    expect(await services.held!("demo", feat)).toBe(false)
+  })
+
+  it("leaves a project without a stack as it was", async () => {
+    const services = adapter({})
+    await services.up("other", feat)
+    await services.idle!("other", feat)
+    expect(await services.held!("other", feat)).toBeUndefined()
+    await expect(services.hold!("other", feat, true)).rejects.toMatchObject({ op: "hold" })
+    expect(calls("pitchfork")).toEqual(["start --local --quiet"])
+    expect(calls("mise")).toEqual([])
   })
 })

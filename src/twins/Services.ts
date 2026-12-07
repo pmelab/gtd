@@ -26,6 +26,7 @@ export interface InMemoryServices {
 /** The services adapter's in-memory twin: each worktree's services as a table. */
 export const inMemoryServices = (): InMemoryServices => {
   const worktrees = new Map<string, Map<string, Defined>>()
+  const holds = new Set<string>()
   let outage: string | undefined
   const servicesOf = (worktree: string): Map<string, Defined> => {
     let found = worktrees.get(worktree)
@@ -64,7 +65,23 @@ export const inMemoryServices = (): InMemoryServices => {
     },
     down: async (_project, worktree) => {
       reachable("down")
+      holds.delete(worktree)
       for (const s of servicesOf(worktree).values()) s.running = false
+    },
+    idle: async (_project, worktree) => {
+      reachable("idle")
+      if (holds.has(worktree)) return
+      for (const s of servicesOf(worktree).values()) s.running = false
+    },
+    hold: async (_project, worktree, held) => {
+      reachable("hold")
+      if (!held) return void holds.delete(worktree)
+      holds.add(worktree)
+      for (const s of servicesOf(worktree).values()) s.running = s.fails === undefined
+    },
+    held: async (_project, worktree) => {
+      reachable("held")
+      return holds.has(worktree)
     },
   }
 

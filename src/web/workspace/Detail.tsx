@@ -14,7 +14,7 @@ import { Retrospective } from "./Retrospective.js"
 import { PressButton, Refused, Waiting } from "./Press.js"
 import { ServiceChips } from "./ServiceChips.js"
 import { StatusBadge } from "./Status.js"
-import { RemoveButton, RestartButton } from "./WorktreeChanges.js"
+import { HoldButton, RemoveButton, RestartButton } from "./WorktreeChanges.js"
 import { reasonText, worktreeBranch, worktreeSubtitle, worktreeTitle, type Entry } from "./view.js"
 
 /** "Portal / plan": the project muted, the worktree in weight. */
@@ -130,6 +130,7 @@ const DetailHeader = ({
       <NoteLine worktree={worktree} />
       <Refused worktree={worktree} className="max-w-prose" />
       <ServiceChips worktree={worktree} />
+      <HoldButton project={entry.project.id} worktree={worktree} />
       <div className="flex sm:max-w-xs">
         <PressButton worktree={worktree} className="w-full" hideProceed={hideProceed} />
       </div>
