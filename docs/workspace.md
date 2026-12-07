@@ -296,6 +296,40 @@ anything to the Inbox or to dispatch.
 A reload runs each job again at once, also a job that ran a short time ago. A
 job whose `run` still goes on is not started a second time.
 
+`run` may return notices: things the job found that a person must look at.
+
+```ts
+import { job } from "@pmelab/gtd/workspace"
+
+export const strays = job({
+  project: "workbench",
+  every: "15m",
+  run: async () => [
+    {
+      title: "PROJ-12",
+      url: "https://tracker.example/PROJ-12",
+      reason: "no feed picks this ticket up",
+    },
+  ],
+})
+```
+
+Each notice has three non-empty strings:
+
+- **`title`**: what the notice is called.
+- **`url`**: where to look. A tap on the notice opens it.
+- **`reason`**: why the person must look.
+
+The dashboard lists each job's notices from its last good run, under the job. A
+notice goes away when a run no longer returns it. A run that returns nothing
+(`undefined`) has no notices. A run that returns anything other than an array of
+notices fails the job like a throw.
+
+A new notice is pushed once as a `notice` [notification](#notifications), also
+across a supervisor restart. The same `title` and `url` is the same notice: it
+is not pushed again while the job returns it, also with a changed `reason`. A
+notice that went away and comes back is new.
+
 ### Testing feeds
 
 `testFeed(feed, { exec, fetch, clock, waiting })` from `@pmelab/gtd/testkit`
@@ -680,14 +714,15 @@ The supervisor sends a notification through the notifications adapter when:
 | `configError` | `gtd.workspace.ts` does not reload                  | the dashboard         | default  |
 | note          | `gtd workspace note --notify` (high with `--error`) | the worktree's detail | default  |
 | reaction      | a reaction's `ctx.notify`                           | the worktree's detail | default  |
+| notice        | a job returns a new notice                          | the notice's `url`    | default  |
 
 The detail opens on its Gate tab when the process waits for a person.
 
 `notify` in `workspace`, and in each project of `projects`, switches a kind off
 (`false`) or on; a kind that is off never pushes. A project's own switch wins. A
 device gets a worktree or workspace kind only when it ticked it. A note sent
-with `--notify` and a reaction's message go to every subscribed device. The
-worktree's detail is the dashboard at `/?worktree=<path>`.
+with `--notify`, a reaction's message and a job notice go to every subscribed
+device. The worktree's detail is the dashboard at `/?worktree=<path>`.
 
 ### What a device needs
 
@@ -922,10 +957,11 @@ Every operation is required.
   know the endpoint.
 - **`publish({ key, kind, title, body, url, priority })`**: delivers one
   notification. `kind` is `needsYou`, `error`, `feedFailing`, `configError`,
-  `mainStale`, `note` or `reaction`. `url` is where a tap leads, or `undefined`.
-  `priority` is `high`, `default` or `low`. The supervisor sends each key once;
-  the adapter may ignore `key`. With `endpoint` set (the dashboard's test
-  notification), it goes to that device only. Fails with an adapter error.
+  `mainStale`, `note`, `reaction` or `notice`. `url` is where a tap leads, or
+  `undefined`. `priority` is `high`, `default` or `low`. The supervisor sends
+  each key once; the adapter may ignore `key`. With `endpoint` set (the
+  dashboard's test notification), it goes to that device only. Fails with an
+  adapter error.
 - **`problem()`** (optional): why the adapter cannot send at all, or
   `undefined`. While there is one, the supervisor publishes nothing, prints
   `notifications: off — <problem>` at start and shows it on the dashboard's

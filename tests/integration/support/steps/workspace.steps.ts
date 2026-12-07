@@ -208,6 +208,16 @@ Then("the Inbox reports these feeds:", async (world: GtdWorld, table: DataTable)
   )
 })
 
+Then("the dashboard shows these job notices:", async (world: GtdWorld, table: DataTable) => {
+  const { feeds } = await bench(world).inbox()
+  assert.deepStrictEqual(
+    feeds.flatMap(({ feed, notices }) =>
+      (notices ?? []).map(({ title, url, reason }) => ({ job: feed, title, url, reason })),
+    ),
+    table.hashes(),
+  )
+})
+
 Then(
   "the supervisor's state store holds no {string} and no {string}",
   (world: GtdWorld, first: string, second: string) => {

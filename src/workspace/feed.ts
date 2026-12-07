@@ -1,5 +1,14 @@
 import { durationMs } from "./config.js"
-import type { Duration, Feed, FeedContext, FeedItem, FeedSignal, FeedSpec, JobSpec } from "./api.js"
+import type {
+  Duration,
+  Feed,
+  FeedContext,
+  FeedItem,
+  FeedSignal,
+  FeedSpec,
+  JobNotice,
+  JobSpec,
+} from "./api.js"
 
 // A registered symbol: the config module may load its own copy of this file.
 const FEED = Symbol.for("@pmelab/gtd/workspace/feed")
@@ -52,7 +61,7 @@ const JOB_CHECKS = {
   run: [(v) => typeof v === "function", "must be a function", true],
 } satisfies Record<keyof JobSpec, Check>
 
-// A job is a feed that returns nothing, so it never reaches the inbox or dispatch.
+// A job is a feed whose poll returns notices, never items: it never reaches the inbox or dispatch.
 const JOB = Symbol.for("@pmelab/gtd/workspace/job")
 
 /** A named `job()` export of `gtd.workspace.ts` runs scheduled work that starts nothing. */
@@ -62,10 +71,7 @@ export const job = (spec: JobSpec): Feed => {
   return {
     project: spec.project,
     every: spec.every,
-    poll: async (ctx: FeedContext) => {
-      await spec.run(ctx)
-      return []
-    },
+    poll: async (ctx: FeedContext) => (await spec.run(ctx)) ?? [],
     [FEED]: true,
     [JOB]: true,
   } as unknown as Feed
@@ -120,8 +126,27 @@ const pollProblems = (result: unknown): readonly string[] => {
   })
 }
 
+const NOTICE_CHECKS = {
+  title: [isText, "must be a non-empty string", true],
+  url: [isText, "must be a non-empty string", true],
+  reason: [isText, "must be a non-empty string", true],
+} satisfies Record<keyof JobNotice, Check>
+
+const noticeProblems = (result: unknown): readonly string[] =>
+  Array.isArray(result)
+    ? result.flatMap((notice: unknown, index) =>
+        isRecord(notice)
+          ? checkFields(notice, NOTICE_CHECKS).map((p) => `notice ${index}: ${p}`)
+          : [`notice ${index}: must be an object`],
+      )
+    : ["run must return an array of notices"]
+
 export type PollOutcome =
-  | { readonly items: readonly FeedItem[]; readonly signals: readonly FeedSignal[] }
+  | {
+      readonly items: readonly FeedItem[]
+      readonly signals: readonly FeedSignal[]
+      readonly notices: readonly JobNotice[]
+    }
   | { readonly failure: string }
 
 /** One poll: its items, or why the feed fails (`feedFailing`) — a throw or a malformed result. */
@@ -131,6 +156,12 @@ export const runPoll = async (feed: FeedSpec, ctx: FeedContext): Promise<PollOut
     result = await feed.poll(ctx)
   } catch (error) {
     return { failure: error instanceof Error ? error.message : String(error) }
+  }
+  if (isJob(feed as Feed)) {
+    const problems = noticeProblems(result)
+    return problems.length > 0
+      ? { failure: problems.join("; ") }
+      : { items: [], signals: [], notices: result as readonly JobNotice[] }
   }
   const problems = pollProblems(result)
   return problems.length > 0
@@ -142,5 +173,6 @@ export const runPoll = async (feed: FeedSpec, ctx: FeedContext): Promise<PollOut
         signals: (result as readonly Record<string, unknown>[]).filter(
           isSignal,
         ) as unknown as readonly FeedSignal[],
+        notices: [],
       }
 }

@@ -1,4 +1,4 @@
-import { CircleX, Gauge, Inbox as InboxIcon } from "lucide-react"
+import { CircleAlert, CircleX, Gauge, Inbox as InboxIcon } from "lucide-react"
 import { Badge } from "../ui/badge.js"
 import { feedsByProject, isPaused, PauseControl, type OnPause } from "./Pauses.js"
 import {
@@ -118,7 +118,8 @@ const Feed = ({
   readonly known: boolean
   readonly view: InboxProps
 }) => {
-  const failing = view.feeds.find((f) => f.project === project && f.feed === feed)?.failing
+  const found = view.feeds.find((f) => f.project === project && f.feed === feed)
+  const failing = found?.failing
   const scope = { project, feed }
   return (
     <div className="border-t border-border">
@@ -145,6 +146,30 @@ const Feed = ({
             </p>
           </div>
         </div>
+      )}
+      {found?.notices !== undefined && (
+        <ul aria-label={`notices of ${feed}`}>
+          {found.notices.map((notice) => (
+            <li
+              key={`${notice.url}/${notice.title}`}
+              className="flex items-start gap-2 border-t border-border px-4 py-2 text-sm"
+              data-testid="job-notice"
+            >
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <a
+                  className="underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground"
+                  href={notice.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {notice.title}
+                </a>
+                <p className="text-muted-foreground">{notice.reason}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

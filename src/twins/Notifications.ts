@@ -47,7 +47,13 @@ export const inMemoryNotifications = (): InMemoryNotifications => {
         for (const [endpoint, device] of devices) {
           if (notification.endpoint !== undefined && endpoint !== notification.endpoint) continue
           const kind = notification.kind
-          if (kind !== "note" && kind !== "reaction" && !device.kinds.includes(kind)) continue
+          if (
+            kind !== "note" &&
+            kind !== "reaction" &&
+            kind !== "notice" &&
+            !device.kinds.includes(kind)
+          )
+            continue
           delivered.push({
             endpoint,
             title: notification.title,

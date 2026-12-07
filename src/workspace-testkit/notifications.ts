@@ -167,17 +167,19 @@ export const notificationsContract = (harness: NotificationsHarness): readonly C
     }),
   },
   {
-    name: "publish() sends a worktree kind only to the devices that ticked it, and a note or reaction to every device",
+    name: "publish() sends a worktree kind only to the devices that ticked it, and a note, reaction or notice to every device",
     run: withFixture(harness, async (fixture) => {
       await fixture.adapter.subscribe(device("https://push.example/a", ["error"]))
       await fixture.adapter.subscribe(device("https://push.example/b", ["needsYou"]))
       await fixture.adapter.publish(notification({ kind: "needsYou", title: "needs" }))
       await fixture.adapter.publish(notification({ kind: "note", title: "a note" }))
       await fixture.adapter.publish(notification({ kind: "reaction", title: "a reaction" }))
+      await fixture.adapter.publish(notification({ kind: "notice", title: "a notice" }))
       const a = JSON.stringify(await titles(fixture, "https://push.example/a"))
       const b = JSON.stringify(await titles(fixture, "https://push.example/b"))
-      if (a !== JSON.stringify(["a note", "a reaction"])) fail(`device a got ${a}`)
-      if (b !== JSON.stringify(["needs", "a note", "a reaction"])) fail(`device b got ${b}`)
+      if (a !== JSON.stringify(["a note", "a reaction", "a notice"])) fail(`device a got ${a}`)
+      if (b !== JSON.stringify(["needs", "a note", "a reaction", "a notice"]))
+        fail(`device b got ${b}`)
     }),
   },
   {
