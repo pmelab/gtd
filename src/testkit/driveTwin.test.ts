@@ -42,6 +42,31 @@ describe("driveTwin: gtd drive in memory", () => {
     expect(twin.screen.join("\n")).toContain("read the result")
   })
 
+  it("does not start the agent when the worktree cannot be prepared, and says why", async () => {
+    const { repo, twin } = setup({
+      prepare: () =>
+        "skill review: /home/me/.claude/skills/review shadows the workflow's pinned copy — remove it",
+    })
+    repo.write(".gtd/NEXT.md", "build it\n")
+    const code = await run(twin, {})
+    expect(code).toBe(1)
+    expect(twin.agent.turns).toHaveLength(0)
+    expect(twin.screen.join("\n")).toContain(
+      "gtd drive: skill review: /home/me/.claude/skills/review shadows",
+    )
+  })
+
+  it("prepares the worktree before each agent turn", async () => {
+    let prepared = 0
+    const { repo, twin } = setup({ prepare: () => void prepared++ })
+    repo.write(".gtd/NEXT.md", "build it\n")
+    twin.agent.enqueue({ effect: () => repo.write("out.txt", "built\n") })
+    twin.press("q")
+    await run(twin, {})
+    expect(prepared).toBe(1)
+    expect(twin.agent.turns).toHaveLength(1)
+  })
+
   it("does not land the opening beat with --wait, but waits at the gate", async () => {
     const { repo, twin } = setup()
     repo.write(".gtd/NEXT.md", "build it\n")

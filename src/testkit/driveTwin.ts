@@ -1,4 +1,5 @@
 import { fakeAgent, type FakeAgent } from "../agent/index.js"
+import { softResetTo } from "../emit/index.js"
 import type { DriveEvent, DrivePorts, Key, RanGtd } from "../drive/index.js"
 import type { TestRepo } from "./TestRepo.js"
 
@@ -43,6 +44,8 @@ export interface DriveTwinOptions {
   readonly scripts?: (script: string, env: Readonly<Record<string, string>>) => number | undefined
   /** The host environment the driver reads `GTD_<NAME>` from. */
   readonly env?: Readonly<Record<string, string | undefined>>
+  /** Readies the worktree before each agent turn; a reason refuses the turn. */
+  readonly prepare?: () => string | undefined
 }
 
 export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): DriveTwin => {
@@ -77,8 +80,16 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
       return ran.status
     },
     head: async () => repo.hashes().at(-1) ?? "",
+    uncommit: async (since) => {
+      const hashes = repo.hashes()
+      const at = hashes.indexOf(since)
+      const count = at < 0 ? 0 : hashes.length - 1 - at
+      if (count > 0) repo.sh(softResetTo(since))
+      return count
+    },
     read: (path) => repo.read(path),
     agent,
+    ...(options.prepare !== undefined ? { prepare: options.prepare } : {}),
     judge: async (document) => {
       if (options.judge === undefined) throw new Error("no judge in memory")
       return options.judge(document)
