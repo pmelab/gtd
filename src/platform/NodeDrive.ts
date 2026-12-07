@@ -234,6 +234,13 @@ const livePorts = (
     sh: (script, log, env) => runScript(request.cwd, { ...request.env, ...env }, script, log),
     head: async () =>
       spawnSync("git", ["rev-parse", "HEAD"], { cwd: request.cwd, encoding: "utf8" }).stdout.trim(),
+    uncommit: async (since) => {
+      const git = (...args: string[]): string =>
+        spawnSync("git", args, { cwd: request.cwd, encoding: "utf8" }).stdout.trim()
+      const count = Number(git("rev-list", "--count", `${since}..HEAD`)) || 0
+      if (count > 0) git("reset", "--soft", since)
+      return count
+    },
     read: (file) => {
       try {
         return readFileSync(join(request.cwd, file), "utf8")
