@@ -716,6 +716,22 @@ It reads the running supervisor of the workspace whose gtd.workspace.ts is inner
   },
 
   {
+    token: "skills install",
+    kind: "skills",
+    arity: "none",
+    group: "Driver plumbing",
+    summary: "Fetch the workflow's pinned skills",
+    details: `Fetch each skill that gtd.skills.json, next to gtd.config.ts, pins into the skill store ($XDG_CACHE_HOME/gtd/skills, else ~/.cache/gtd/skills), one folder per tree. A skill already in the store is skipped. A fetched tree that does not match its pin fails the command, names the skill and installs nothing for it. \`gtd drive\` copies the pinned skills from the store into the worktree's .claude/skills before each agent turn.`,
+  },
+  {
+    token: "skills check",
+    kind: "skills",
+    arity: { name: "worktree", optional: true },
+    group: "Driver plumbing",
+    summary: "Check the pinned skills, offline",
+    details: `Compare the skill store, and with <worktree> that worktree's .claude/skills, with gtd.skills.json, and report a copy of a pinned skill in ~/.claude/skills, which would shadow it. Makes no network call. Exits 1 and names the skill when one is missing, differs from its pin or is shadowed.`,
+  },
+  {
     token: "lsp",
     kind: "lsp",
     arity: "none",
@@ -1267,20 +1283,24 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
   if (first === "help") return helpCommandPlan(positionals.slice(1), jsonSeen)
 
   const isHistory = first === "history"
+  const isSkills = first === "skills"
   // `gtd workspace` alone is a command too; only a known second word makes a subcommand.
   const pair = `${first ?? ""} ${positionals[1] ?? ""}`
-  const isSubcommand = isHistory || (first === "workspace" && commandByToken(pair) !== undefined)
+  const isSubcommand =
+    isHistory || isSkills || (first === "workspace" && commandByToken(pair) !== undefined)
   const row = first === undefined ? undefined : commandByToken(isSubcommand ? pair : first)
 
-  if (isHistory && row === undefined) {
-    const subcommands = COMMAND_ROWS.filter((r) => r.token.startsWith("history ")).map(
+  if ((isHistory || isSkills) && row === undefined) {
+    const subcommands = COMMAND_ROWS.filter((r) => r.token.startsWith(`${first} `)).map(
       (r) => r.token.split(" ")[1]!,
     )
     const typo = closest(positionals[1] ?? "", subcommands)
     return usagePlan(
       typo !== undefined
-        ? `gtd history: unknown subcommand '${positionals[1]}' — did you mean \`gtd history ${typo}\`?`
-        : "gtd history: expected a subcommand — list, show <ref> or fetch [remote]",
+        ? `gtd ${first}: unknown subcommand '${positionals[1]}' — did you mean \`gtd ${first} ${typo}\`?`
+        : isHistory
+          ? "gtd history: expected a subcommand — list, show <ref> or fetch [remote]"
+          : "gtd skills: expected a subcommand — install or check [worktree]",
       jsonSeen,
     )
   }
@@ -1516,6 +1536,20 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         signalKind,
         ...(bag["--data"] !== undefined ? { data: bag["--data"] } : {}),
         ...(bag["--fingerprint"] !== undefined ? { fingerprint: bag["--fingerprint"] } : {}),
+      },
+      json,
+      verbose,
+    }
+  }
+
+  if (kind === "skills") {
+    const [worktree] = restPositionals
+    return {
+      kind: "command",
+      command: {
+        kind: "skills",
+        action: row.token === "skills install" ? "install" : "check",
+        ...(worktree !== undefined ? { worktree } : {}),
       },
       json,
       verbose,

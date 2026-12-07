@@ -119,6 +119,7 @@ export {
   type SuccessExit,
 } from "./Output.js"
 import { runStraysCommand } from "./Strays.js"
+import { runSkillsCommand, skillsPreparation } from "./Skills.js"
 import { runHistoryFetchCommand, runHistoryListCommand, runHistoryShowCommand } from "./History.js"
 
 /**
@@ -222,6 +223,12 @@ export type Command =
   | { readonly kind: "repin" }
   | { readonly kind: "next" }
   | {
+      readonly kind: "skills"
+      readonly action: "install" | "check"
+      /** `check`'s worktree, whose `.claude/skills` is compared too. */
+      readonly worktree?: string
+    }
+  | {
       readonly kind: "check"
       readonly file: string
       readonly write?: boolean
@@ -267,6 +274,7 @@ const runDriveCommand = (
     const host = yield* Host
     const tools = yield* ToolCommands
     const agent = command.action === "run" ? (yield* (yield* ConfigService).load).agent : undefined
+    const prepare = command.action === "run" ? yield* skillsPreparation : undefined
     const outcome = yield* Effect.tryPromise({
       try: () =>
         tools.drive({
@@ -278,6 +286,7 @@ const runDriveCommand = (
           working: command.working,
           json: json.kind !== "off",
           ...(agent !== undefined ? { agent } : {}),
+          ...(prepare !== undefined ? { prepare } : {}),
           cwd: host.root,
           env: host.env,
         }),
@@ -1264,6 +1273,8 @@ export const needsOf = (kind: Command["kind"]): Needs => {
     case "workspace":
     case "workspaceControl":
       return "none"
+    case "skills":
+      return "none"
     case "check":
       return "fs"
     default:
@@ -1275,6 +1286,7 @@ export const needsOf = (kind: Command["kind"]): Needs => {
 export const standaloneKinds = (): readonly Command["kind"][] => [
   "lsp",
   "check",
+  "skills",
   "strays",
   "workspace",
   "workspaceControl",
@@ -1331,6 +1343,8 @@ const dispatchVoidCommand = (
       return runRepinCommand(json, out)
     case "next":
       return runNextCommand(json, out)
+    case "skills":
+      return runSkillsCommand(command, out)
     case "check":
       return runWidgetCheckCommand(command.file, command.write ?? false)
     case "bundle":

@@ -18,6 +18,7 @@ export interface LiveDriveRequest {
   readonly working: boolean
   readonly json: boolean
   readonly agent: AgentAdapter
+  readonly prepare?: () => string | undefined
   readonly cwd: string
   readonly env: Readonly<Record<string, string | undefined>>
 }
@@ -242,6 +243,7 @@ const livePorts = (
       }
     },
     agent: request.agent,
+    ...(request.prepare !== undefined ? { prepare: request.prepare } : {}),
     judge,
     events: {
       next: () =>

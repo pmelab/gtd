@@ -93,6 +93,8 @@ interface DriveRequest {
   readonly json: boolean
   /** The configured agent adapter; absent, the composition root runs `claude()`. */
   readonly agent?: AgentAdapter
+  /** Makes the worktree ready for an agent turn; the reason when the agent may not start. */
+  readonly prepare?: () => string | undefined
   readonly cwd: string
   readonly env: Readonly<Record<string, string | undefined>>
 }

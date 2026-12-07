@@ -43,6 +43,8 @@ export interface DriveTwinOptions {
   readonly scripts?: (script: string, env: Readonly<Record<string, string>>) => number | undefined
   /** The host environment the driver reads `GTD_<NAME>` from. */
   readonly env?: Readonly<Record<string, string | undefined>>
+  /** Readies the worktree before each agent turn; a reason refuses the turn. */
+  readonly prepare?: () => string | undefined
 }
 
 export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): DriveTwin => {
@@ -79,6 +81,7 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
     head: async () => repo.hashes().at(-1) ?? "",
     read: (path) => repo.read(path),
     agent,
+    ...(options.prepare !== undefined ? { prepare: options.prepare } : {}),
     judge: async (document) => {
       if (options.judge === undefined) throw new Error("no judge in memory")
       return options.judge(document)
