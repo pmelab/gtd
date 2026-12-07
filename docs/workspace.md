@@ -830,12 +830,17 @@ Without a `worktrees` adapter, every main checkout directly in the workspace
 root is a project. `list` reads `branch.<b>.description` from git config.
 `create` writes it before `wt switch --create` and unsets it when that fails.
 `create` runs `wt switch --create`, so your worktrunk config decides where the
-worktree goes, and its hooks run; `remove` runs `wt remove --foreground`.
-`refresh` runs `git fetch` and `git merge --ff-only` against the main checkout's
-upstream; a main checkout without an upstream is left as it is. Its `watch()`
-watches the git directories of each project (not `refs/remotes`, so a fetch is
-no change) and installs nothing into your checkouts. A project added after the
-supervisor started is found by the next 10-minute read.
+worktree goes, and its hooks run. Without a base, `create` first runs
+`git fetch origin <default branch>` and makes the branch from
+`origin/<default branch>`; the main checkout's HEAD, index and tree stay as they
+are. When that fetch fails, `create` fails and creates nothing. A project
+without an `origin` remote starts from the local default branch. `remove` runs
+`wt remove --foreground`. `refresh` runs `git fetch` and `git merge --ff-only`
+against the main checkout's upstream; a main checkout without an upstream is
+left as it is. Its `watch()` watches the git directories of each project (not
+`refs/remotes`, so a fetch is no change) and installs nothing into your
+checkouts. A project added after the supervisor started is found by the next
+10-minute read.
 
 ### `terminal`
 

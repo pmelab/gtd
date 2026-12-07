@@ -292,6 +292,105 @@ describe("worktrunk branch descriptions", () => {
   })
 })
 
+describe("worktrunk create base", () => {
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync("git", args, { cwd, env, encoding: "utf8" })
+
+  // Answers the default branch and creates the worktree with `git worktree add`.
+  const fakeWt = `#!/bin/sh
+case "$*" in
+  *"default-branch get"*) echo main ;;
+  *"switch --create"*)
+    base=HEAD
+    [ "$8" = "--base" ] && base="$9"
+    git -C "$2" worktree add -q -b "$5" "$ROOT/wt-$5" "$base" >&2 || exit 1
+    printf '{"path":"%s"}\n' "$ROOT/wt-$5" ;;
+  *) exit 1 ;;
+esac
+`
+
+  const withRepos = async (
+    body: (
+      repos: { main: string; origin: string; other: string },
+      adapter: ReturnType<typeof worktrunk>,
+    ) => Promise<void>,
+  ): Promise<void> => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-base-")))
+    const oldPath = process.env["PATH"]
+    try {
+      const bin = join(root, "bin")
+      mkdirSync(bin)
+      writeFileSync(join(bin, "wt"), fakeWt.replaceAll("$ROOT", root), {
+        mode: 0o755,
+      })
+      const origin = join(root, "origin.git")
+      const main = join(root, "projects", "demo")
+      const other = join(root, "other")
+      execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin], {
+        env,
+      })
+      execFileSync("git", ["init", "-q", "-b", "main", main], { env })
+      writeFileSync(join(main, "a.txt"), "a")
+      git(main, "add", ".")
+      git(main, "commit", "-q", "-m", "first")
+      git(main, "remote", "add", "origin", origin)
+      git(main, "push", "-q", "-u", "origin", "main")
+      // Another clone moves origin's main ahead of the local main.
+      execFileSync("git", ["clone", "-q", origin, other], { env })
+      git(other, "commit", "-q", "--allow-empty", "-m", "ahead")
+      git(other, "push", "-q", "origin", "main")
+      process.env["PATH"] = `${bin}:${oldPath}`
+      await body({ main, origin, other }, worktrunk({ roots: [join(root, "projects", "*")] }))
+    } finally {
+      process.env["PATH"] = oldPath
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it("starts a new branch from a fetched origin/<default> and leaves a dirty main checkout as it is", async () => {
+    await withRepos(async ({ main, origin }, adapter) => {
+      writeFileSync(join(main, "a.txt"), "staged")
+      git(main, "add", "a.txt")
+      writeFileSync(join(main, "a.txt"), "modified")
+      writeFileSync(join(main, "untracked.txt"), "u")
+      const before = {
+        head: git(main, "rev-parse", "HEAD"),
+        status: git(main, "status", "--porcelain"),
+        staged: git(main, "diff", "--cached"),
+        unstaged: git(main, "diff"),
+      }
+      const path = await adapter.create!("demo", "feat", undefined)
+      expect(git(path, "rev-parse", "HEAD")).toBe(git(origin, "rev-parse", "main"))
+      expect(git(path, "rev-parse", "HEAD")).not.toBe(before.head)
+      expect({
+        head: git(main, "rev-parse", "HEAD"),
+        status: git(main, "status", "--porcelain"),
+        staged: git(main, "diff", "--cached"),
+        unstaged: git(main, "diff"),
+      }).toEqual(before)
+    })
+  })
+
+  it("starts a new branch at an explicit base", async () => {
+    await withRepos(async ({ main }, adapter) => {
+      git(main, "branch", "base")
+      git(main, "commit", "-q", "--allow-empty", "-m", "past base")
+      const path = await adapter.create!("demo", "feat", "base")
+      expect(git(path, "rev-parse", "HEAD")).toBe(git(main, "rev-parse", "base"))
+    })
+  })
+
+  it("fails the create when the fetch fails, and creates no branch", async () => {
+    await withRepos(async ({ main }, adapter) => {
+      git(main, "remote", "set-url", "origin", join(main, "missing.git"))
+      await expect(adapter.create!("demo", "feat", undefined)).rejects.toThrow(
+        "git fetch origin main failed",
+      )
+      expect(git(main, "branch", "--list", "feat")).toBe("")
+    })
+  })
+})
+
 describe("worktrunk foreground branch", () => {
   const git = (cwd: string, ...args: string[]): string =>
     execFileSync("git", args, { cwd, env, encoding: "utf8" })
