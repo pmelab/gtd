@@ -21,6 +21,7 @@ describe("workspaceProblems", () => {
         adapters: { worktrees, terminal, services, actions, notifications },
         limits: { maxDrives: 3, wip: 2 },
         pollEvery: "30s",
+        autotriage: 2,
         projects: {
           portal: { name: "Portal", wip: 4, notify: { error: false } },
         },
@@ -64,6 +65,7 @@ describe("workspaceProblems", () => {
           actions: { list: async () => [] },
         },
         projects: { portal: { wip: 0 } },
+        autotriage: 0,
         ui: { publicUrl: "bench.internal" },
       }),
     ).toEqual([
@@ -73,6 +75,7 @@ describe("workspaceProblems", () => {
       { path: ["adapters", "actions", "argv"], message: "must be a function" },
       { path: ["pollEvery"], message: 'must be a duration like "30s", "5m" or "1h"' },
       { path: ["projects", "portal", "wip"], message: "must be a positive integer" },
+      { path: ["autotriage"], message: "must be a positive integer" },
       { path: ["ui", "publicUrl"], message: "must be an http: or https: URL" },
     ])
   })

@@ -96,6 +96,7 @@ const settings = object({
     }),
   ),
   notify,
+  autotriage: positiveInt,
   nameWorktree: rule((v) => typeof v === "function", "must be a function"),
   ui: object({
     port: rule(Number.isInteger, "must be an integer"),

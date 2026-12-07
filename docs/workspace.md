@@ -79,7 +79,9 @@ the bottom:
   The detail header, on every tab, names the gate kind and, for a review, the
   review base, and links to the gate page in a tab of its own.
 - **Actions**: the actions offered in the worktree status now, with their fields
-  (see [`actions`](#actions)). Run starts the chosen one in a pane of its own.
+  (see [`actions`](#actions)), and gtd's own
+  [Triage and Resolve](#triage-and-resolve). Run starts the chosen one in a pane
+  of its own; Triage and Resolve show their answer instead.
 - **Retrospective**: every process on the worktree's branch, newest first, read
   from git: each step's actor, states, time and gap, what each agent turn cost,
   judge verdicts, check exit codes and what a person ticked or wrote. Free-text
@@ -159,6 +161,9 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   matches an item that fits every key it sets. The first matching rule sets the
   item's rank; items that match no rule come last. In a rank, items keep their
   place in the feed's poll, then the feed's order in the config.
+- **`autotriage`** (a positive integer; off when not set): triage a worktree on
+  its own when it goes into error, at most this many times per worktree. See
+  [Triage and Resolve](#triage-and-resolve).
 - **`notify`**: switches each notification kind on (`true`, the default) or off
   (`false`): `needsYou`, `error`, `feedFailing`, `configError`, `mainStale`. See
   [Notifications](#notifications).
@@ -593,6 +598,33 @@ command finds the workspace like `gtd workspace` does and reaches its running
 supervisor. It exits 0 when the press is accepted. It exits 1 with the reason
 when the press is refused, and with "supervisor not running" when no supervisor
 runs. Its audit line has the endpoint `cli`.
+
+## Triage and Resolve
+
+gtd offers two actions of its own in a worktree's Actions tab, next to the
+actions of the actions adapter:
+
+- **Triage**, on a worktree in error or that needs you: a headless agent looks
+  at the stuck process and answers in a few lines what is wrong and what it
+  changed. It may fix files under `.gtd/` and gtd's own commits; it never edits
+  source files or pushes. A last line `REDRIVE` says that a fresh drive should
+  continue the process.
+- **Resolve**, on a worktree whose ship failed (an error [note](#notes)): a
+  headless agent rebases the branch onto the remote default branch, resolves the
+  conflicts, runs the tests and commits. It never pushes. A last line `RESOLVED`
+  says that the branch is rebased and the tests pass.
+
+Each runs `gtd triage` or `gtd resolve` in the worktree, without a pane, with
+the worktree's label (and its message) or the note as what is stuck or failed.
+The agent is the one `gtd drive` runs, and the prompts are gtd's own. The
+dashboard shows the answer under the last action when the run ends. One Triage
+or Resolve runs at a time in a worktree. Reactions run them with
+`ctx.action("gtd:triage")` and `ctx.action("gtd:resolve")`.
+
+With [`autotriage`](#workspace) set to N, the supervisor runs Triage on its own
+each time a worktree goes into error, at most N times per worktree. The count
+starts again when the worktree is idle, and stays when the supervisor restarts.
+Without `autotriage`, nothing runs on its own.
 
 ## New worktree and Remove
 

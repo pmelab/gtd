@@ -509,6 +509,26 @@ Makes the commit itself and prints its outcome line. --json prints what it did: 
   },
 
   {
+    token: "triage",
+    kind: "assist",
+    arity: { name: "label", optional: true },
+    group: "Core loop",
+    summary: "Ask the agent what is wrong with a stuck process",
+    details: `Run one headless agent turn with gtd's triage prompt: the agent reads the process's history and log, may fix what is under .gtd/ and gtd's own commits, and answers in a few lines: the cause, and what it changed. A last line REDRIVE says a fresh drive should continue the process. <label> says what is stuck (default: the label of \`gtd next\`).
+
+Prints the answer. The agent is the one \`gtd drive\` runs. A failed turn, or a turn that writes no answer, exits 1.`,
+  },
+  {
+    token: "resolve",
+    kind: "assist",
+    arity: { name: "label", optional: true },
+    group: "Core loop",
+    summary: "Ask the agent to rebase a branch whose ship failed",
+    details: `Run one headless agent turn with gtd's resolve prompt: the agent rebases the branch onto the remote default branch, resolves the conflicts, runs the tests and commits; it never pushes. It answers in a few lines what it did, with a last line RESOLVED when the branch is rebased and the tests pass. <label> says what failed (default: the label of \`gtd next\`).
+
+Prints the answer. The agent is the one \`gtd drive\` runs. A failed turn, or a turn that writes no answer, exits 1.`,
+  },
+  {
     token: "start",
     kind: "start",
     arity: { name: "name", variadic: "args", bare: true },
@@ -1537,6 +1557,20 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         kind: "check",
         file: restPositionals[0]!,
         ...(bag["--write"] !== undefined ? { write: bag["--write"] } : {}),
+      },
+      json,
+      verbose,
+    }
+  }
+
+  if (kind === "assist") {
+    const [label] = restPositionals
+    return {
+      kind: "command",
+      command: {
+        kind: "assist",
+        task: row.token === "triage" ? "triage" : "resolve",
+        ...(label !== undefined ? { label } : {}),
       },
       json,
       verbose,
