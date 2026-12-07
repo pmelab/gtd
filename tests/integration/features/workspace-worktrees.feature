@@ -243,3 +243,72 @@ Feature: the dashboard creates and removes worktrees
       """
       gtd keeps portal/board/7: an item is starting in it
       """
+
+  Rule: when its process ends, gtd removes the worktree it owns and its branch, whatever the merge state
+
+    Background:
+      Given a commit lands on "portal/login"
+      And gtd next --json in "portal/login" prints:
+        """
+        { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+        """
+      And a driver that an earlier supervisor started runs in "portal/login"
+
+    Scenario: an owned worktree whose process ended after a squash merge git does not see is removed
+      Given gtd owns the worktree "portal/login"
+      And "portal/login" is merged into main
+      And git does not see "portal/login" as merged
+      When I start gtd workspace
+      And gtd next --json in "portal/login" prints:
+        """
+        { "idle": true, "label": "Done" }
+        """
+      And the driver in "portal/login" exits 0
+      And the .gtd files of "portal/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call                     | worktree     |
+        | services.idle            | portal/login |
+        | services.down            | portal/login |
+        | terminal.close           | portal/login |
+        | worktrees.remove (force) | portal/login |
+      And the branch "portal/login" is gone
+      And the Projects view lists:
+        | project | worktree | status | label |
+        | portal  | main     | idle   | Idle  |
+
+    Scenario: an owned worktree whose process ended with a closed, unmerged PR is removed
+      Given gtd owns the worktree "portal/login"
+      And the commits of "portal/login" are pushed
+      When I start gtd workspace
+      And gtd next --json in "portal/login" prints:
+        """
+        { "idle": true, "label": "Closed" }
+        """
+      And the driver in "portal/login" exits 0
+      And the .gtd files of "portal/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call                     | worktree     |
+        | services.idle            | portal/login |
+        | services.down            | portal/login |
+        | terminal.close           | portal/login |
+        | worktrees.remove (force) | portal/login |
+      And the branch "portal/login" is gone
+
+    Scenario: a worktree gtd does not own stays when its process ends
+      When I start gtd workspace
+      And gtd next --json in "portal/login" prints:
+        """
+        { "idle": true, "label": "Closed" }
+        """
+      And the driver in "portal/login" exits 0
+      And the .gtd files of "portal/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call          | worktree     |
+        | services.idle | portal/login |
+      And the Projects view lists:
+        | project | worktree | status | label  |
+        | portal  | main     | idle   | Idle   |
+        | portal  | login    | idle   | Closed |

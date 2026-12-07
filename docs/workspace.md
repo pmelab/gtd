@@ -690,8 +690,11 @@ confirmed Remove throws away those changes and commits.
 ## Cleanup
 
 When a process ends, at its unpin beat or at `gtd abandon`, gtd removes the
-worktree it owns and closes the tabs it opened for it, in every workflow. The
-branches `<b>` and `gtd/<b>` stay. There is no schedule and no setting.
+worktree it owns and its branch, and closes the tabs it opened for it, in every
+workflow. The merge state of the branch does not matter: a squash merge that git
+does not see as merged, or a closed pull request, removes it too. When the
+worktree is on `gtd/<b>`, the branch `<b>` stays. There is no schedule and no
+setting.
 
 gtd owns a worktree that the workspace made (New worktree, or an item the Inbox
 started), and one that a caller marked when it made the worktree. A caller marks
@@ -711,9 +714,9 @@ crashed) and the action and shell panes. A pane that gtd did not open is never
 closed, whatever its directory or label.
 
 The removal stops the services and runs worktrunk's `pre-remove` hooks
-(`wt remove --no-delete-branch`). It waits while a driver or a command runs, an
-item is starting, or the worktree has an error note. A worktree with uncommitted
-changes or unpushed commits stays, with its tabs, and gets an error note (status
+(`wt remove --force --force-delete`). It waits while a driver or a command runs,
+an item is starting, or the worktree has an error note. A worktree with
+uncommitted changes stays, with its tabs, and gets an error note (status
 `error`). The removal is an audit line with the endpoint `end` and the action
 `end`. Each reaction whose `on` matches gets a change `to: "cleaned"`.
 

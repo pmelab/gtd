@@ -331,6 +331,20 @@ export const worktreesContract = (harness: WorktreesHarness): readonly ContractC
     }),
   },
   {
+    name: "remove() with force removes a worktree whose branch is not merged, and deletes the branch",
+    run: withFixture(harness, async (fixture) => {
+      await fixture.addWorktree("closed")
+      await fixture.commit("closed")
+      await fixture.push("closed")
+      await removeIn(fixture, (await worktreeOf(fixture, "closed")).path, true)
+      await listsNo(fixture, "closed")
+      const unpushed = fixture.adapter.unpushed ?? fail("the adapter has no unpushed()")
+      if ((await unpushed(fixture.project, "closed")) !== undefined) {
+        fail('remove() with force kept the branch "closed"')
+      }
+    }),
+  },
+  {
     name: "remove() without force fails on a dirty worktree; with force it removes it",
     run: withFixture(harness, async (fixture) => {
       await fixture.addWorktree("messy")

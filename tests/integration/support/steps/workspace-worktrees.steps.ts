@@ -95,3 +95,20 @@ const restart = async (world: GtdWorld, ref: string, confirmed: boolean) => {
 When("I restart {string}", (world: GtdWorld, ref: string) => restart(world, ref, false))
 
 When("I restart {string} and confirm", (world: GtdWorld, ref: string) => restart(world, ref, true))
+
+Given("gtd owns the worktree {string}", (world: GtdWorld, ref: string) => {
+  bench(world).worktrees.own(...split(ref))
+})
+
+Given("the commits of {string} are pushed", (world: GtdWorld, ref: string) => {
+  bench(world).worktrees.push(...split(ref))
+})
+
+Given("git does not see {string} as merged", (world: GtdWorld, ref: string) => {
+  bench(world).worktrees.reportIntegrated(...split(ref), false)
+})
+
+Then("the branch {string} is gone", async (world: GtdWorld, ref: string) => {
+  const [project, branch] = split(ref)
+  assert.strictEqual(await bench(world).worktrees.adapter.unpushed!(project, branch), undefined)
+})

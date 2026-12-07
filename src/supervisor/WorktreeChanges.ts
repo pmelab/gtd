@@ -125,9 +125,10 @@ export interface WorktreeChanges {
     caller: Caller,
   ) => Promise<RestartResult>
   /**
-   * The end of a process: removes the worktree if gtd owns it, and closes every
-   * pane gtd opened in it. Branches stay. Unsaved work keeps the worktree and
-   * its panes and puts an error note on it. Does nothing while the process runs.
+   * The end of a process: removes the worktree and its branch if gtd owns it,
+   * whatever the branch's merge state, and closes every pane gtd opened in it.
+   * Uncommitted changes keep the worktree and its panes and put an error note
+   * on it. Does nothing while the process runs.
    */
   readonly end: (project: string, worktree: string) => Promise<void>
   /** Holds the worktree's services up, or releases the hold. */
@@ -210,26 +211,6 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     }
   }
 
-  // Both the process branch and its `<b>` hold work; only `true` is unpushed.
-  const unpushed = async (project: string, worktree: Worktree): Promise<boolean> => {
-    const check = deps.worktrees.unpushed
-    if (check === undefined) return false
-    const branches = [worktree.branch, worktree.foreground].filter((b) => b !== undefined)
-    for (const branch of branches) {
-      if ((await check.call(deps.worktrees, project, branch)) === true) return true
-    }
-    return false
-  }
-
-  const unsavedWork = async (project: string, worktree: Worktree): Promise<string[]> =>
-    [
-      worktree.dirty !== false && "the tree has uncommitted changes",
-      // A squash merge deletes the remote branch, so its commits look unpushed.
-      worktree.integrated !== true &&
-        (await unpushed(project, worktree)) &&
-        "commits are not pushed",
-    ].filter((reason): reason is string => reason !== false)
-
   const audited = (caller: Caller, project: string, worktree: string, action: string): void =>
     deps.audit.write({
       time: new Date(deps.now()).toISOString(),
@@ -245,16 +226,12 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     project: string,
     worktree: Worktree,
     force: boolean,
-    keepBranch = false,
   ): Promise<void> => {
     await deps.services.down(project, worktree.path)
     for (const { handle } of await paneStates(worktree.path)) await deps.terminal.close(handle)
     deps.drivers.forget(worktree.path)
     deps.panes.forget(worktree.path)
-    await remove.call(deps.worktrees, project, worktree.path, {
-      force,
-      keepBranch,
-    })
+    await remove.call(deps.worktrees, project, worktree.path, { force })
   }
 
   return {
@@ -347,15 +324,16 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       const worktree = (await deps.worktrees.list(project)).find((w) => w.path === path)
       if (remove === undefined || worktree?.owned !== true || worktree.main) return
       if (protections(await factsOf(worktree)).length > 0) return
-      const unsaved = await unsavedWork(project, worktree)
-      if (unsaved.length > 0) {
+      if (worktree.dirty !== false) {
         deps.noteError?.(
           path,
-          `gtd keeps ${nameOf(worktree)} after its process ended: ${unsaved.join(", ")}`,
+          `gtd keeps ${nameOf(worktree)} after its process ended: the tree has uncommitted changes`,
         )
         return
       }
-      await removeNow(remove, project, worktree, false, true)
+      // Forced for the branch, whatever its merge state: a squash merge or a closed PR
+      // often leaves it unmerged. The tree is clean, so no change is lost.
+      await removeNow(remove, project, worktree, true)
       audited(ENDED, project, nameOf(worktree), "end")
       deps.cleaned?.(project, worktree)
       await deps.refresh(project)
