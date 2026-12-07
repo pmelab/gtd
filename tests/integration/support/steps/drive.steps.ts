@@ -1,4 +1,4 @@
-import { Given, Then, When } from "quickpickle"
+import { Given, Then, When, type DataTable } from "quickpickle"
 import assert from "node:assert"
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -88,6 +88,18 @@ Given("the agent writes into {string}:", (world: GtdWorld, path: string, content
   const { repo, twin } = project(world)
   twin.agent.enqueue({
     effect: () => repo.write(path, `${String(content)}\n`),
+  })
+})
+
+Given("the agent commits these files in one turn:", (world: GtdWorld, table: DataTable) => {
+  const { repo, twin } = project(world)
+  twin.agent.enqueue({
+    effect: () => {
+      for (const { path, text, subject } of table.hashes()) {
+        repo.write(path!, `${text}\n`)
+        repo.commit(subject!)
+      }
+    },
   })
 })
 
@@ -181,6 +193,23 @@ Then("the drive HEAD moved since the gate", (world: GtdWorld) => {
   assert.notStrictEqual(p.repo.hashes().at(-1), p.atGate)
 })
 
+Then(
+  "the drive files {string} and {string} landed in the same gtd commit",
+  (world: GtdWorld, first: string, second: string) => {
+    const { repo } = project(world)
+    const commits = repo.commits()
+    const landed = (path: string) => commits.find((c) => repo.show(c.hash, path) !== undefined)
+    const a = landed(first)
+    assert.ok(a, `${first} was never committed`)
+    assert.strictEqual(landed(second)?.hash, a.hash)
+    assert.match(a.subject, /^gtd\(/)
+  },
+)
+
+Then("no drive commit is titled {string}", (world: GtdWorld, subject: string) => {
+  assert.ok(!project(world).repo.subjects().includes(subject))
+})
+
 Then("the agent ran {int} turns", (world: GtdWorld, n: number) => {
   assert.strictEqual(project(world).twin.agent.turns.length, n)
 })
@@ -211,20 +240,27 @@ Then("the drive process is idle", (world: GtdWorld) => isIdle(project(world)))
 
 Then("every drive process is idle", (world: GtdWorld) => all(world).forEach(isIdle))
 
-// A `claude` on PATH for the live tier: it records its argv, writes `text` into `path` and answers with a result envelope.
+// A `claude` on PATH for the live tier: it records its argv, writes `text` into `path` (and commits it, as an agent may) and answers with a result envelope.
+const claudeStandIn = (world: GtdWorld, text: string, path: string, commit: boolean): void => {
+  const dir = mkdtempSync(join(tmpdir(), "gtd-claude-standin-"))
+  const bin = join(dir, "claude")
+  writeFileSync(
+    bin,
+    `#!/bin/sh\ncat > /dev/null\necho "$@" >> "${dir}/argv"\nprintf '%s\\n' ${JSON.stringify(text)} > ${JSON.stringify(path)}\n${commit ? `git add -A && git commit -qm ${JSON.stringify(`agent: ${path}`)}\n` : ""}printf '{"type":"result","is_error":false,"total_cost_usd":0.01}'\n`,
+  )
+  chmodSync(bin, 0o755)
+  // The stand-in first, then the harness shim that makes a bare `gtd` this build.
+  const shim = world.pathShimDir === undefined ? "" : `${world.pathShimDir}:`
+  world.liveEnvOverrides["PATH"] = `${dir}:${shim}${process.env["PATH"] ?? ""}`
+  world.closers.push(async () => rmSync(dir, { recursive: true, force: true }))
+}
+
 Given(
   "a claude stand-in on PATH that writes {string} into {string}",
-  (world: GtdWorld, text: string, path: string) => {
-    const dir = mkdtempSync(join(tmpdir(), "gtd-claude-standin-"))
-    const bin = join(dir, "claude")
-    writeFileSync(
-      bin,
-      `#!/bin/sh\ncat > /dev/null\necho "$@" >> "${dir}/argv"\nprintf '%s\\n' ${JSON.stringify(text)} > ${JSON.stringify(path)}\nprintf '{"type":"result","is_error":false,"total_cost_usd":0.01}'\n`,
-    )
-    chmodSync(bin, 0o755)
-    // The stand-in first, then the harness shim that makes a bare `gtd` this build.
-    const shim = world.pathShimDir === undefined ? "" : `${world.pathShimDir}:`
-    world.liveEnvOverrides["PATH"] = `${dir}:${shim}${process.env["PATH"] ?? ""}`
-    world.closers.push(async () => rmSync(dir, { recursive: true, force: true }))
-  },
+  (world: GtdWorld, text: string, path: string) => claudeStandIn(world, text, path, false),
+)
+
+Given(
+  "a claude stand-in on PATH that commits {string} into {string}",
+  (world: GtdWorld, text: string, path: string) => claudeStandIn(world, text, path, true),
 )

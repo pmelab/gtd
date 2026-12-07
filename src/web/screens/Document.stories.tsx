@@ -802,6 +802,7 @@ export const ANoteFromAReferencesDiffPageNotesItsListItem: StoryObj<typeof Docum
     await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
     await expect(await sheet.findByTestId("note-sheet-textarea")).toHaveValue("too broad")
     await fireEvent.click(sheet.getByTestId("note-sheet-dismiss"))
+    // Dismissal is animated: opening the next sheet before it unmounts races its delayed close.
     await waitFor(() => expect(sheet.queryByTestId("note-sheet")).toBeNull())
     await fireEvent.click(canvas.getByTestId("hunk-back"))
     await noteFrom("./src/c.ts#5-6", "also here")
