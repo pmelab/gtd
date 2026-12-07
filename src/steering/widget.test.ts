@@ -303,3 +303,44 @@ describe("annotate — existing note on a block", () => {
     expect(view.nodes[0]).toMatchObject({ note: "first\nsecond", noteCount: 2 })
   })
 })
+
+describe("annotate — a note on one reference of a list", () => {
+  const refs = lines("# Changes", "", "- ./src/a.ts#1-2", "- ./src/b.ts#3-4", "- ./src/c.ts#5-6")
+  const note = (content: string, line: number, text: string): string => {
+    const result = widgetFormat.annotate(content, { kind: "paragraph", line }, text)
+    if (!result.ok) throw new Error(result.reason)
+    return applySteeringEdits(content, result.edits)
+  }
+  const items = (content: string) => {
+    const block = widgetFormat.view(content).nodes[1]!
+    expect(block.note).toBeUndefined()
+    return block.block!.items!.map((i) => i.note)
+  }
+
+  it("puts the marker on the item's line and the note on that item", () => {
+    const out = note(refs, 3, "too broad")
+    expect(out).toBe(
+      lines(
+        "# Changes",
+        "",
+        "- ./src/a.ts#1-2",
+        "- ./src/b.ts#3-4[^fn1]",
+        "- ./src/c.ts#5-6",
+        "",
+        "[^fn1]: too broad",
+      ),
+    )
+    expect(items(out)).toEqual([undefined, "too broad", undefined])
+  })
+
+  it("rewrites the same item's note and gives another item its own footnote", () => {
+    const out = note(note(note(refs, 3, "first"), 3, "second"), 4, "third")
+    expect(out).toContain("- ./src/b.ts#3-4[^fn1]\n- ./src/c.ts#5-6[^fn2]\n")
+    expect(items(out)).toEqual([undefined, "second", "third"])
+  })
+
+  it("a note on the whole list still goes on the list's first line", () => {
+    const view = widgetFormat.view(note(refs, 2, "whole list"))
+    expect(view.nodes[1]!.note).toBe("whole list")
+  })
+})
