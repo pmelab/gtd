@@ -810,3 +810,24 @@ export const ANoteFromAReferencesDiffPageNotesItsListItem: StoryObj<typeof Docum
     await expect(changesFile.content).toContain("[^fn1]: too broad")
   },
 }
+
+/** A note opened while the last sheet still plays its exit stays open once that exit ends. */
+export const ANoteOpenedDuringADismissStaysOpen: StoryObj<typeof Document> = {
+  render: (args) => (
+    <TrpcTestProvider resolvers={noteServer({ content: CHANGES })}>
+      <Document {...args} />
+    </TrpcTestProvider>
+  ),
+  args: { filePath: ".gtd/CHANGES.md" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const sheet = within(document.body)
+    await fireEvent.click(await canvas.findByText("./src/b.ts#3-4"))
+    await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
+    await fireEvent.click(await sheet.findByTestId("note-sheet-dismiss"))
+    await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await expect(sheet.getByTestId("note-sheet-textarea")).toHaveValue("")
+    await expect(sheet.getByTestId("note-sheet-save")).toBeInTheDocument()
+  },
+}

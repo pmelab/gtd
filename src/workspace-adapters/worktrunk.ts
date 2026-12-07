@@ -399,6 +399,25 @@ const setDescription = async (
   }
 }
 
+/**
+ * `origin/<default branch>` after a fetch, so a new branch does not start from
+ * a stale local default; `undefined` without an `origin`. Only remote-tracking
+ * refs change: the main checkout's HEAD, index and tree stay as they are.
+ */
+const freshDefault = async (path: string): Promise<string | undefined> => {
+  if ((await read("git", ["remote", "get-url", "origin"], path)).status !== 0) return undefined
+  const found = await read("wt", ["-C", path, "config", "state", "default-branch", "get"])
+  const name = found.stdout.trim()
+  if (found.status !== 0 || name === "") {
+    throw failure("create", "cannot tell the default branch", found.stderr.trim())
+  }
+  const fetched = await run("git", ["fetch", "--quiet", "origin", name], path)
+  if (fetched.status !== 0) {
+    throw failure("create", `git fetch origin ${name} failed`, fetched.stderr.trim())
+  }
+  return `origin/${name}`
+}
+
 /** The bundled worktrees adapter: worktrunk (`wt`) for the worktrees, `git` for the branch history. */
 export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
   const roots = options.roots.map(resolveRoot)
@@ -455,12 +474,13 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
     // The person's worktrunk config decides where the worktree goes, and its hooks run.
     create: async (id, branch, base, options) => {
       const project = await projectOf(id, "create")
+      const from = base ?? (await freshDefault(project.path))
       const key = `branch.${branch}.description`
       const restore = await setDescription(project.path, key, options?.description)
       const args = ["-C", project.path, "switch", "--create", branch, "--yes", "--no-cd"]
       const created = await run("wt", [
         ...args,
-        ...(base === undefined ? [] : ["--base", base]),
+        ...(from === undefined ? [] : ["--base", from]),
         "--format=json",
       ])
       if (created.status !== 0) {
