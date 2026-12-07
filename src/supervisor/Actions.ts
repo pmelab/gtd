@@ -4,6 +4,7 @@ import {
   type ActionField,
   type ActionsAdapter,
   type ActionValues,
+  type ExecResult,
   type TerminalAdapter,
   type Worktree,
   type WorktreesAdapter,
@@ -20,6 +21,8 @@ export interface ActionRun {
   readonly exit: number | null
   /** Why the action did not run, or why its exit is unknown. */
   readonly message?: string
+  /** What the agent of Triage or Resolve answered. */
+  readonly answer?: string
 }
 
 export type ActionRefusalReason = "notFound" | "notOffered" | "invalid"
@@ -43,6 +46,8 @@ export interface ActionRunsDeps {
   readonly panes: Pick<OpenedPanes, "add" | "of">
   /** The worktree's status as of now. */
   readonly status: (worktree: string) => Promise<WorktreeStatus>
+  /** Runs Triage and Resolve, which need no pane: their answer is shown on the dashboard. */
+  readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
 }
 
 export interface ActionRuns {
@@ -138,6 +143,40 @@ const statusVariable = (status: WorktreeStatus, worktree: Worktree): string =>
 const messageOf = (error: unknown): string =>
   isAdapterFailure(error) || error instanceof Error ? error.message : String(error)
 
+/** gtd's own actions: a headless agent turn whose answer the dashboard shows. */
+interface BuiltIn {
+  readonly id: string
+  readonly label: string
+  readonly offered: (status: WorktreeStatus) => boolean
+  readonly argv: (status: WorktreeStatus) => readonly string[]
+}
+
+const BUILT_INS: readonly BuiltIn[] = [
+  {
+    id: "gtd:triage",
+    label: "Triage",
+    offered: (s) => s.status === "error" || s.status === "needsYou",
+    argv: (s) => ["gtd", "triage", s.message === undefined ? s.label : `${s.label}: ${s.message}`],
+  },
+  {
+    // A failed ship is reported as an error note (`gtd workspace note --error`).
+    id: "gtd:resolve",
+    label: "Resolve",
+    offered: (s) => s.status === "error" && s.errorKind === "note",
+    argv: (s) => ["gtd", "resolve", s.message ?? s.label],
+  },
+]
+
+const builtInAction = (b: BuiltIn, status: WorktreeStatus): Action => ({
+  id: b.id,
+  label: b.label,
+  status: status.status === "error" ? "error" : "needsYou",
+  fields: [],
+})
+
+const firstLine = (text: string): string | undefined =>
+  text.trim() === "" ? undefined : text.trim().split("\n")[0]
+
 export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
   const runs = new Map<string, ActionRun>()
   const waiting = new Map<string, Set<() => void>>()
@@ -196,8 +235,40 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
 
   const offered = async (path: string) => {
     const status = await deps.status(path)
-    const actions = (await deps.actions.list(path)).filter((a) => isOffered(a, status.status))
+    const actions = [
+      ...BUILT_INS.filter((b) => b.offered(status)).map((b) => builtInAction(b, status)),
+      ...(await deps.actions.list(path)).filter((a) => isOffered(a, status.status)),
+    ]
     return { status, actions }
+  }
+
+  const runBuiltIn = (
+    path: string,
+    builtIn: BuiltIn,
+    status: WorktreeStatus,
+    ended: (run: ActionRun) => void,
+  ): void => {
+    const running = runs.get(path)
+    if (running?.id === builtIn.id && running.exit === null)
+      refuse("notOffered", `${builtIn.label} already runs in this worktree`)
+    const set = (run: Omit<ActionRun, "id" | "label">): void => {
+      const full = { id: builtIn.id, label: builtIn.label, ...run }
+      runs.set(path, full)
+      if (run.exit !== null || run.message !== undefined) ended(full)
+    }
+    set({ exit: null })
+    void deps.exec(builtIn.argv(status), path).then(
+      (result) => {
+        const answer = result.stdout.trim()
+        const message = result.status === 0 ? undefined : firstLine(result.stderr)
+        set({
+          exit: result.status,
+          ...(answer !== "" ? { answer } : {}),
+          ...(message !== undefined ? { message } : {}),
+        })
+      },
+      (error: unknown) => set({ exit: null, message: messageOf(error) }),
+    )
   }
 
   const follow = async (
@@ -248,6 +319,8 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
         actions.find((a) => a.id === id) ??
         refuse("notOffered", `${id} is not offered while the worktree is ${status.status}`)
       const checked = checkValues(action.fields, values)
+      const builtIn = BUILT_INS.find((b) => b.id === id)
+      if (builtIn !== undefined) return runBuiltIn(path, builtIn, status, ended)
       try {
         const argv = await deps.actions.argv(path, id, checked)
         const handle = await deps.terminal.run(project, path, argv, {

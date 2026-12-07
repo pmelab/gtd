@@ -92,6 +92,11 @@ export interface WorkspaceSettings {
   readonly notify?: NotifySettings
   /** How the dashboard is served. */
   readonly ui?: WorkspaceUiSettings
+  /**
+   * Triage a worktree when it goes into error, at most this many times per
+   * worktree; going idle resets the count. Absent: never on its own.
+   */
+  readonly autotriage?: number
   /** Names a worktree from a person's description; the New worktree form then asks for one. */
   readonly nameWorktree?: (
     text: string,

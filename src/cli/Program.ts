@@ -211,6 +211,12 @@ export type Command =
       readonly wait: boolean
       readonly working: boolean
     }
+  | {
+      readonly kind: "assist"
+      readonly task: "triage" | "resolve"
+      /** What is stuck or failed; absent: the label of `gtd next`. */
+      readonly label?: string
+    }
   | { readonly kind: "abandon" }
   | { readonly kind: "restore" }
   | { readonly kind: "repin" }
@@ -288,6 +294,43 @@ const runDriveCommand = (
     out.write(outcome.stdout)
     if (outcome.stderr !== undefined) yield* (yield* Narrator).warn(`gtd drive: ${outcome.stderr}`)
     return outcome.code
+  })
+
+/** `gtd triage` and `gtd resolve`: prints the agent's answer. */
+const runAssistCommand = (
+  command: Extract<Command, { kind: "assist" }>,
+  out: ArtifactOut,
+): Effect.Effect<void, Error, CommandRequirements> =>
+  Effect.gen(function* () {
+    const host = yield* Host
+    const tools = yield* ToolCommands
+    const { agent } = yield* (yield* ConfigService).load
+    const label =
+      command.label ??
+      (yield* Effect.gen(function* () {
+        const rest = yield* currentRest
+        const fields = yield* gatherBeatDocument(rest, yield* renderRest(rest))
+        return fields.label ?? fields.state
+      }))
+    const outcome = yield* Effect.tryPromise({
+      try: () =>
+        tools.assist({
+          task: command.task,
+          label,
+          ...(agent !== undefined ? { agent } : {}),
+          cwd: host.root,
+        }),
+      catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+    })
+    if (!outcome.ok)
+      return yield* Effect.fail(
+        new GtdError(
+          `gtd ${command.task}: the agent turn failed — ${outcome.failure ?? "no reason given"}`,
+        ),
+      )
+    if (outcome.answer === "")
+      return yield* Effect.fail(new GtdError(`gtd ${command.task}: the agent wrote no answer`))
+    out.write(`${outcome.answer}\n`)
   })
 
 /** Loads the workflow first, so a pin is never made of one gtd would refuse. */
@@ -1330,6 +1373,8 @@ const dispatchVoidCommand = (
       return runStartCommand(command, json, out)
     case "signal":
       return runSignalCommand(command, out)
+    case "assist":
+      return runAssistCommand(command, out)
     case "abandon":
       return runAbandonCommand(json, out)
     case "restore":
