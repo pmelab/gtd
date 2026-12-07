@@ -10,7 +10,7 @@ import type { FeedView } from "./Feeds.js"
 import type { ProjectView, WorktreeView } from "./Scan.js"
 import type { Store } from "./Store.js"
 
-type Kind = keyof NotifySettings
+type Kind = keyof NotifySettings | "notice"
 
 export interface NotifierDeps {
   readonly adapter: NotificationsAdapter
@@ -67,6 +67,7 @@ const PRIORITY: Readonly<Record<Kind | "note", NotificationPriority>> = {
   feedFailing: "low",
   configError: "default",
   mainStale: "default",
+  notice: "default",
   note: "default",
 }
 
@@ -98,6 +99,7 @@ export const notifier = (deps: NotifierDeps): Notifier => {
   }
 
   const enabled = (kind: Kind, project: string | undefined): boolean => {
+    if (kind === "notice") return true
     const settings = deps.settings()
     const own = project === undefined ? undefined : settings.projects?.[project]?.notify?.[kind]
     return own ?? settings.notify?.[kind] ?? true
@@ -195,7 +197,10 @@ export const notifier = (deps: NotifierDeps): Notifier => {
       polledOnce.add(feed)
       const view = feeds.find((f) => f.feed === feed)
       if (view?.failing === undefined) forget((key) => key !== `feedFailing:${feed}`)
-      send(feedNews(feed, view), quiet)
+      const notices = noticeNews(feed, view)
+      const current = new Set(notices.map((n) => n.key))
+      forget((key) => !key.startsWith(`notice:${feed}:`) || current.has(key))
+      send([...feedNews(feed, view), ...notices], quiet)
     },
     reloaded: (file, failure) => {
       if (failure === undefined) {
@@ -278,6 +283,17 @@ const feedNews = (feed: string, view: FeedView | undefined): Pending[] =>
           link: "/",
         },
       ]
+
+// A notice is the same while its title and link are: a changed reason does not push again.
+const noticeNews = (feed: string, view: FeedView | undefined): Pending[] =>
+  (view?.notices ?? []).map((n) => ({
+    kind: "notice",
+    project: view?.project,
+    key: `notice:${feed}:${n.url}:${n.title}`,
+    title: n.title,
+    body: n.reason,
+    link: n.url,
+  }))
 
 /** The dashboard, with the worktree's detail open. */
 export const detailLink = (path: string): string => `/?worktree=${encodeURIComponent(path)}`

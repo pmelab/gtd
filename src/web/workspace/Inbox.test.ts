@@ -36,4 +36,32 @@ describe("Inbox", () => {
     expect(at("first")).toBeLessThan(at("second"))
     expect(at("second")).toBeLessThan(at("third"))
   })
+
+  it("renders a job's notices with title, link and reason", () => {
+    const out = renderToStaticMarkup(
+      createElement(Inbox, {
+        items: [],
+        feeds: [
+          {
+            feed: "strays",
+            project: "portal",
+            every: "5m",
+            notices: [
+              {
+                title: "PROJ-1",
+                url: "https://jira.example/PROJ-1",
+                reason: "no feed picks it up",
+              },
+            ],
+          },
+        ],
+        drives: { inUse: 0 },
+        paused: [],
+        onPause: () => undefined,
+      } as never),
+    )
+    expect(out).toContain('href="https://jira.example/PROJ-1"')
+    expect(out).toContain(">PROJ-1<")
+    expect(out).toContain(">no feed picks it up<")
+  })
 })
