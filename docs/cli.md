@@ -28,6 +28,9 @@ Inspect:
   history show <ref>        Replay one finished process
   history fetch [remote]    Fetch finished processes
   workspace                 Serve the dashboard of a workspace
+  workspace new <project> <text>
+                            Make a new worktree, as the dashboard's New worktree
+                            does
   workspace proceed <worktree> <commit>
                             Press Proceed on a worktree
   workspace retry <worktree> <commit>
@@ -437,9 +440,9 @@ Options:
 Usage: gtd start [name] [args...] [options]
 
 Start a new process: make its first commit, which also commits whatever the
-working tree holds. The process runs on the branch
-`gtd/<b>` (created, or reused when nothing on it would be lost), never on `<b>`;
-a branch already named `gtd/…` and a detached HEAD start in place.
+working tree holds. The process runs on the branch `gtd/<b>` (created, or reused
+when nothing on it would be lost), never on `<b>`; a branch already named
+`gtd/…` and a detached HEAD start in place.
 
 <name> is a workflow the config exports. It takes no positional args; --param
 pins one of its declared parameters.
@@ -465,9 +468,9 @@ Usage: gtd abandon [options]
 Stop the process underway without finishing it. It moves HEAD back to the commit
 the process started from, or to its last commit step, and keeps everything it
 produced as uncommitted changes, switches back to `<b>` and deletes `gtd/<b>`;
-it keeps the abandoned tip at
-`refs/gtd/history/<entry>` (pushed to `historyRemote` when set). `gtd restore`
-undoes it. With no process underway it does nothing.
+it keeps the abandoned tip at `refs/gtd/history/<entry>` (pushed to
+`historyRemote` when set). `gtd restore` undoes it. With no process underway it
+does nothing.
 
 Options:
   --json[=<path>]     Print { schema, outcome }: what the command did
@@ -613,6 +616,30 @@ Options:
                       instead of the configured ui.cert/ui.key
   --http              Serve plain HTTP for a local TLS-terminating proxy; binds
                       127.0.0.1 unless a loopback --host is given
+  --config=<path>     Use this gtd.workspace.ts instead of the innermost one
+                      from the current directory
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd workspace new`
+
+```
+Usage: gtd workspace new <project> <text> [options]
+
+Make a new worktree in the project <project> from <text>, as the dashboard's New
+worktree does, and print its path. With `nameWorktree` in gtd.workspace.ts, the
+hook names the branch and its description from <text>; without it, <text> is the
+branch. The worktrees adapter creates the worktree and the project's services
+start in it; services that do not start print a warning and leave the worktree.
+Then `gtd start` in that path starts a process, and `gtd workspace proceed`
+moves it on.
+
+It reaches the running supervisor of the workspace whose gtd.workspace.ts is
+innermost from the current directory, or the one --config names, through a unix
+socket only you may open. An unknown project, a refused name and a failed create
+exit 1 with the reason; so does a supervisor that is not running.
+
+Options:
   --config=<path>     Use this gtd.workspace.ts instead of the innermost one
                       from the current directory
   -v, --verbose       Narrate on stderr what gtd resolved

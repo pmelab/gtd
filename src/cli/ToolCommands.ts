@@ -27,7 +27,15 @@ interface PauseScope {
   readonly feed?: string
 }
 
-/** `gtd workspace proceed|retry|note|pause|resume`: a request for the running supervisor. */
+/** What the running supervisor answers to a control request it accepts. */
+interface WorkspaceControlReply {
+  readonly paused?: readonly PauseScope[]
+  /** `new`: the worktree's path, and why its services did not start. */
+  readonly path?: string
+  readonly failure?: string
+}
+
+/** `gtd workspace proceed|retry|note|new|pause|resume`: a request for the running supervisor. */
 export interface WorkspaceControlRequest {
   readonly request:
     | {
@@ -46,6 +54,7 @@ export interface WorkspaceControlRequest {
         } | null
       }
     | { readonly command: "paused" }
+    | { readonly command: "new"; readonly project: string; readonly text: string }
     | {
         readonly command: "pause" | "resume"
         readonly project?: string
@@ -120,7 +129,7 @@ export class ToolCommands extends Context.Service<
     ) => Effect.Effect<void, Error>
     readonly workspaceControl: (
       request: WorkspaceControlRequest,
-    ) => Effect.Effect<readonly PauseScope[] | undefined, Error>
+    ) => Effect.Effect<WorkspaceControlReply | undefined, Error>
     /** `gtd workspace now`: the Now view in the terminal. */
     readonly workspaceNow: (request: WorkspaceNowRequest) => Effect.Effect<void, Error>
     /** `gtd` runs THIS gtd, so the LSP never reads a different version's state than the one it ships with. */

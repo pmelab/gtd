@@ -40,6 +40,12 @@ export type ControlRequest =
       } | null
     }
   | {
+      /** New worktree in `project`, named from `text`. */
+      readonly command: "new"
+      readonly project: string
+      readonly text: string
+    }
+  | {
       readonly command: "pause" | "resume"
       /** Absent: the workspace. */
       readonly project?: string
@@ -59,6 +65,9 @@ export type ControlReply =
       readonly ok: true
       readonly projects?: readonly SharedProject[]
       readonly paused?: readonly PauseScope[]
+      /** The new worktree's path, and why its services did not start. */
+      readonly path?: string
+      readonly failure?: string
     }
   | { readonly ok: false; readonly message: string }
 
@@ -83,6 +92,11 @@ const parseRequest = (line: string): ControlRequest | undefined => {
   const { command } = value
   if (command === "projects" || command === "paused") return { command }
   if (command === "pause" || command === "resume") return parsePause(command, value)
+  if (command === "new") {
+    const { project, text } = value
+    if (typeof project !== "string" || typeof text !== "string") return undefined
+    return { command, project, text }
+  }
   return parseWorktreeRequest(value)
 }
 
@@ -240,6 +254,19 @@ export const serveSocket = async (
   }
 }
 
+const accepted = ({
+  projects,
+  paused,
+  path,
+  failure,
+}: Record<string, unknown>): Extract<ControlReply, { ok: true }> => ({
+  ok: true,
+  ...(typeof path === "string" ? { path } : {}),
+  ...(typeof failure === "string" ? { failure } : {}),
+  ...(Array.isArray(projects) ? { projects: projects as readonly SharedProject[] } : {}),
+  ...(Array.isArray(paused) ? { paused: paused as readonly PauseScope[] } : {}),
+})
+
 /**
  * The supervisor's reply, or `undefined` when no supervisor listens at `path`.
  * With `timeoutMs`, a supervisor that does not answer in time fails the read.
@@ -271,14 +298,7 @@ export const send = (
         } catch {
           reply = undefined
         }
-        if (isRecord(reply) && reply["ok"] === true) {
-          const { projects, paused } = reply
-          return answered({
-            ok: true,
-            ...(Array.isArray(projects) ? { projects: projects as readonly SharedProject[] } : {}),
-            ...(Array.isArray(paused) ? { paused: paused as readonly PauseScope[] } : {}),
-          })
-        }
+        if (isRecord(reply) && reply["ok"] === true) return answered(accepted(reply))
         if (isRecord(reply) && typeof reply["message"] === "string") {
           return answered({ ok: false, message: reply["message"] })
         }
@@ -310,12 +330,12 @@ const resolvePath = (cwd: string, path: string): string => {
 }
 
 /**
- * `gtd workspace proceed|retry|note|pause|resume`: hands the request to the running
+ * `gtd workspace proceed|retry|note|new|pause|resume`: hands the request to the running
  * supervisor. With none running, a note waits in the spool.
  */
 export const runControlCommand = (
   command: ControlCommand,
-): Effect.Effect<readonly PauseScope[] | undefined, UiError> =>
+): Effect.Effect<Extract<ControlReply, { ok: true }> | undefined, UiError> =>
   Effect.tryPromise({
     try: async () => {
       const prefix = `gtd workspace ${command.request.command}`
@@ -340,7 +360,7 @@ export const runControlCommand = (
       if (request.command === "paused" && reply.paused === undefined) {
         throw new UiError(`${prefix}: reply has no paused list`)
       }
-      return reply.paused
+      return reply
     },
     catch: (error) =>
       error instanceof UiError

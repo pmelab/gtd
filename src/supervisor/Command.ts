@@ -80,6 +80,12 @@ interface ControlDeps {
   readonly pauses: Pauses
   readonly dispatch: Dispatcher
   readonly after: (ms: number, run: () => void) => () => void
+  /** New worktree, as the dashboard's form makes it from the same text. */
+  readonly newWorktree: (
+    project: string,
+    text: string,
+    endpoint: string,
+  ) => Promise<{ readonly path: string; readonly failure?: string }>
 }
 
 const reply = (refusal: string | undefined): ControlReply =>
@@ -128,6 +134,9 @@ const controlHandler =
     if (request.command === "paused") return { ok: true, paused: deps.pauses.list() }
     if (request.command === "note") return noteRequest(deps, request, endpoint)
     if (isPause(request)) return pauseRequest(deps, request, endpoint)
+    if (request.command === "new") {
+      return { ok: true, ...(await deps.newWorktree(request.project, request.text, endpoint)) }
+    }
     const { control } = deps
     const outcome = await control.press({
       action: request.command,
@@ -514,6 +523,13 @@ export const runWorkspaceCommand = (
         pauses: paused,
         dispatch,
         after: host.after,
+        // The dashboard's form takes a description with the hook, else the branch.
+        newWorktree: (project, text, endpoint) => {
+          const caller = { identity: "-", endpoint }
+          return current.nameWorktree === undefined
+            ? changes.create(project, text, undefined, caller)
+            : changes.create(project, "", undefined, caller, text)
+        },
       })
       // Before the socket opens: a spooled note is older than any sent to it.
       const spoolRefusals = yield* Effect.tryPromise({
