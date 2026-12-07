@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -23,12 +31,13 @@ process.env["WORKTRUNK_APPROVALS_PATH"] = join(wtConfig, "approvals.toml")
 process.env["GIT_CONFIG_GLOBAL"] = "/dev/null"
 process.env["GIT_CONFIG_NOSYSTEM"] = "1"
 
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", args, { cwd, env, encoding: "utf8" })
+
 const harness: WorktreesHarness = {
   setup: async () => {
     const workspace = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-")))
     const main = join(workspace, "demo")
-    const git = (cwd: string, ...args: string[]): string =>
-      execFileSync("git", args, { cwd, env, encoding: "utf8" })
     execFileSync("git", ["init", "-q", "-b", "main", main], { env })
     let commits = 0
     const commitIn = (cwd: string): void => {
@@ -94,8 +103,6 @@ describe("worktrunk roots", () => {
 })
 
 describe("worktrunk refresh", () => {
-  const git = (cwd: string, ...args: string[]): string =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" })
   const commitIn = (cwd: string, file: string): void => {
     writeFileSync(join(cwd, file), file)
     git(cwd, "add", ".")
@@ -189,33 +196,31 @@ describe("worktrunk list", () => {
   })
 })
 
-describe("worktrunk branch descriptions", () => {
-  const git = (cwd: string, ...args: string[]): string =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" })
-
-  const withFakeWt = async (
-    script: string,
-    body: (main: string, adapter: ReturnType<typeof worktrunk>) => Promise<void>,
-  ): Promise<void> => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-desc-")))
-    const oldPath = process.env["PATH"]
-    try {
-      const bin = join(root, "bin")
-      mkdirSync(bin)
-      writeFileSync(join(bin, "wt"), script.replaceAll("$ROOT", root), {
-        mode: 0o755,
-      })
-      const main = join(root, "demo")
-      execFileSync("git", ["init", "-q", "-b", "main", main], { env })
-      git(main, "commit", "-q", "--allow-empty", "-m", "first")
-      process.env["PATH"] = `${bin}:${oldPath}`
-      await body(main, worktrunk({ roots: [join(root, "*")] }))
-    } finally {
-      process.env["PATH"] = oldPath
-      rmSync(root, { recursive: true, force: true })
-    }
+// A project `demo` with one commit, and a fake `wt` on PATH; `$ROOT` in the script is its parent.
+const withFakeWt = async (
+  script: string,
+  body: (main: string, adapter: ReturnType<typeof worktrunk>) => Promise<void>,
+): Promise<void> => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-desc-")))
+  const oldPath = process.env["PATH"]
+  try {
+    const bin = join(root, "bin")
+    mkdirSync(bin)
+    writeFileSync(join(bin, "wt"), script.replaceAll("$ROOT", root), {
+      mode: 0o755,
+    })
+    const main = join(root, "demo")
+    execFileSync("git", ["init", "-q", "-b", "main", main], { env })
+    git(main, "commit", "-q", "--allow-empty", "-m", "first")
+    process.env["PATH"] = `${bin}:${oldPath}`
+    await body(main, worktrunk({ roots: [join(root, "*")] }))
+  } finally {
+    process.env["PATH"] = oldPath
+    rmSync(root, { recursive: true, force: true })
   }
+}
 
+describe("worktrunk branch descriptions", () => {
   it("lists the description of a branch that has one, and none for one that has not", async () => {
     const list = JSON.stringify({
       schema: 2,
@@ -293,9 +298,6 @@ describe("worktrunk branch descriptions", () => {
 })
 
 describe("worktrunk create base", () => {
-  const git = (cwd: string, ...args: string[]): string =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" })
-
   // Answers the default branch and creates the worktree with `git worktree add`.
   const fakeWt = `#!/bin/sh
 case "$*" in
@@ -392,9 +394,6 @@ esac
 })
 
 describe("worktrunk foreground branch", () => {
-  const git = (cwd: string, ...args: string[]): string =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" })
-
   const listOn = async (
     branch: string,
     setup: (main: string) => void,
@@ -447,9 +446,6 @@ describe("worktrunk foreground branch", () => {
 })
 
 describe("worktrunk claims", () => {
-  const git = (cwd: string, ...args: string[]): string =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" })
-
   const withProject = async (
     body: (p: { adapter: ReturnType<typeof worktrunk>; main: string }) => Promise<void>,
   ): Promise<void> => {
@@ -556,5 +552,49 @@ describe("worktrunk ownership and removal", () => {
       process.env["PATH"] = oldPath
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe("worktrunk failed create", () => {
+  // Makes the worktree and branch, then fails as `wt` does.
+  const failing = (branch: string): string =>
+    `#!/bin/sh\ngit -C "$ROOT/demo" worktree add -q -b ${branch} "$ROOT/demo.${branch}" 2>/dev/null\n` +
+    `echo "post-create hook failed" >&2\nexit 1\n`
+
+  it("shows wt's stderr in the error, and removes the worktree and branch it made", async () => {
+    await withFakeWt(failing("feat"), async (main, adapter) => {
+      const error = await adapter.create!("demo", "feat", undefined).catch((e: Error) => e)
+      expect((error as Error).message).toBe(
+        "wt switch --create feat failed: post-create hook failed",
+      )
+      expect(git(main, "branch", "--list", "feat")).toBe("")
+      expect(git(main, "worktree", "list", "--porcelain")).not.toContain("demo.feat")
+      expect(existsSync(join(main, "..", "demo.feat"))).toBe(false)
+    })
+  })
+
+  it("leaves a worktree and branch that existed before", async () => {
+    const script = `#!/bin/sh\necho "already exists" >&2\nexit 1\n`
+    await withFakeWt(script, async (main, adapter) => {
+      const before = join(main, "..", "demo.feat")
+      git(main, "worktree", "add", "-q", "-b", "feat", before)
+      const error = await adapter.create!("demo", "feat", undefined).catch((e: Error) => e)
+      expect((error as Error).message).toBe("wt switch --create feat failed: already exists")
+      expect(git(main, "branch", "--list", "feat")).toContain("feat")
+      expect(existsSync(before)).toBe(true)
+    })
+  })
+
+  it("removes the worktree a failed switch made, and keeps the branch", async () => {
+    const script =
+      `#!/bin/sh\ngit -C "$ROOT/demo" worktree add -q "$ROOT/demo.feat" feat 2>/dev/null\n` +
+      `echo "switch broke" >&2\nexit 1\n`
+    await withFakeWt(script, async (main, adapter) => {
+      git(main, "branch", "feat")
+      const error = await adapter.switch!("demo", "feat").catch((e: Error) => e)
+      expect((error as Error).message).toBe("wt switch feat failed: switch broke")
+      expect(git(main, "branch", "--list", "feat")).toContain("feat")
+      expect(existsSync(join(main, "..", "demo.feat"))).toBe(false)
+    })
   })
 })
