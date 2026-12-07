@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { SteeringAnchor } from "../steering/index.js"
 import { Button } from "./Button.js"
 import { Textarea } from "./ui/input.js"
@@ -66,10 +66,12 @@ const CLOSE_MS = 160
  */
 const useAnimatedDismissal = (onDismiss: () => void) => {
   const [closing, setClosing] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   const dismiss = () => {
     if (closing) return
     setClosing(true)
-    setTimeout(onDismiss, CLOSE_MS)
+    timer.current = setTimeout(onDismiss, CLOSE_MS)
   }
   return { closing, dismiss }
 }

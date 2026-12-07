@@ -80,3 +80,9 @@ Then("the supervisor's state directory holds no socket", (world: GtdWorld) => {
   const b = bench(world)
   assert.ok(!readdirSync(stateDirectory(b.stateHome, b.root)).includes("socket"))
 })
+
+Then("the command printed only the path of {string}", async (world: GtdWorld, ref: string) => {
+  const b = bench(world)
+  await b.runningCommand
+  assert.strictEqual(b.lastCommand?.stdout, `${await b.pathOf(ref)}\n`, b.lastCommand?.stderr)
+})

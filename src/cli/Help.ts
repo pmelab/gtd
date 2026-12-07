@@ -9,7 +9,7 @@ const wrapParagraph = (paragraph: string, width: number, indent: string): string
   const lines: string[] = []
   let line = ""
   // A `code span` is one word: a command split across lines can't be copied.
-  for (const word of paragraph.match(/\S*`[^`]*`\S*|\S+/g) ?? []) {
+  for (const word of paragraph.match(/[^\s`]*`[^`]*`\S*|\S+/g) ?? []) {
     if (line !== "" && indent.length + line.length + 1 + word.length > width) {
       lines.push(indent + line)
       line = word

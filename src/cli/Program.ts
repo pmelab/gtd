@@ -171,6 +171,13 @@ export type Command =
     }
   | {
       readonly kind: "workspaceControl"
+      readonly command: "new"
+      readonly project: string
+      readonly text: string
+      readonly config?: string
+    }
+  | {
+      readonly kind: "workspaceControl"
       readonly command: "pause" | "resume"
       readonly project?: string
       readonly feed?: string
@@ -1135,6 +1142,7 @@ const controlRequestOf = (
         worktree: command.worktree,
         note: command.note,
       }
+    case "new":
     case "pause":
     case "resume": {
       const { kind: _kind, config: _config, ...request } = command
@@ -1149,31 +1157,28 @@ const controlRequestOf = (
   }
 }
 
-/** `gtd workspace proceed|retry|note|pause|resume`: handed to the running supervisor. */
+/** `gtd workspace proceed|retry|note|new|pause|resume`: handed to the running supervisor. */
 const runWorkspaceControlCliCommand = (
   command: Extract<Command, { kind: "workspaceControl" }>,
   json: JsonMode,
   out: ArtifactOut,
-): Effect.Effect<void, Error, ToolCommands | Host | Path.Path> =>
+): Effect.Effect<void, Error, ToolCommands | Host | Path.Path | Narrator> =>
   Effect.gen(function* () {
     const host = yield* Host
     const paths = yield* Path.Path
+    const where = {
+      ...(command.config !== undefined ? { config: command.config } : {}),
+      cwd: host.root,
+      stateHome: stateHomeOf(host, paths),
+    }
+    const tools = yield* ToolCommands
     if (command.command === "now") {
-      yield* (yield* ToolCommands).workspaceNow({
-        ...(command.config !== undefined ? { config: command.config } : {}),
-        cwd: host.root,
-        stateHome: stateHomeOf(host, paths),
-        loadModule: (file) => evaluateModule(paths, file),
-      })
+      yield* tools.workspaceNow({ ...where, loadModule: (file) => evaluateModule(paths, file) })
       return
     }
     if (command.command === "paused") {
-      const paused = yield* (yield* ToolCommands).workspaceControl({
-        request: { command: "paused" },
-        ...(command.config !== undefined ? { config: command.config } : {}),
-        cwd: host.root,
-        stateHome: stateHomeOf(host, paths),
-      })
+      const reply = yield* tools.workspaceControl({ request: { command: "paused" }, ...where })
+      const paused = reply?.paused
       if (yield* writeJson(json, out, paused)) return
       out.write(
         (paused ?? [])
@@ -1184,12 +1189,20 @@ const runWorkspaceControlCliCommand = (
       )
       return
     }
-    yield* (yield* ToolCommands).workspaceControl({
-      request: controlRequestOf(command),
-      ...(command.config !== undefined ? { config: command.config } : {}),
-      cwd: host.root,
-      stateHome: stateHomeOf(host, paths),
-    })
+    const reply = yield* tools.workspaceControl({ request: controlRequestOf(command), ...where })
+    if (command.command === "new") yield* printNewWorktree(reply, out)
+  })
+
+/** `gtd workspace new`: only the path on stdout, so a script can capture it. */
+const printNewWorktree = (
+  reply: { readonly path?: string; readonly failure?: string } | undefined,
+  out: ArtifactOut,
+): Effect.Effect<void, never, Narrator> =>
+  Effect.gen(function* () {
+    if (reply?.failure !== undefined) {
+      yield* (yield* Narrator).warn(`gtd workspace new: services did not start: ${reply.failure}`)
+    }
+    out.write(`${reply?.path ?? ""}\n`)
   })
 
 /**

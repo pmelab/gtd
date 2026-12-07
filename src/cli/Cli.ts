@@ -595,6 +595,16 @@ Prints a sorted JSON array ([] when clean) and a summary on stderr; --verbose ad
     details: `Run the supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, and serve its dashboard: every worktree of every project, each with its worktree status. It is published through \`tailscale serve\` by default, or bound directly with --host or --http. Only one supervisor runs for a workspace: a second one exits 1 and prints the pid and URL of the first. It runs until a signal ends it.`,
   },
   {
+    token: "workspace new",
+    kind: "workspaceControl",
+    arity: { name: "project", second: "text" },
+    group: "Inspect",
+    summary: "Make a new worktree, as the dashboard's New worktree does",
+    details: `Make a new worktree in the project <project> from <text>, as the dashboard's New worktree does, and print its path. With \`nameWorktree\` in gtd.workspace.ts, the hook names the branch and its description from <text>; without it, <text> is the branch. The worktrees adapter creates the worktree and the project's services start in it; services that do not start print a warning and leave the worktree. Then \`gtd start\` in that path starts a process, and \`gtd workspace proceed\` moves it on.
+
+It reaches the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. An unknown project, a refused name and a failed create exit 1 with the reason; so does a supervisor that is not running.`,
+  },
+  {
     token: "workspace proceed",
     kind: "workspaceControl",
     arity: { name: "worktree", second: "commit" },
@@ -1440,6 +1450,22 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
       command: {
         kind: "workspaceControl",
         command: "paused",
+        ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
+      },
+      json,
+      verbose,
+    }
+  }
+
+  if (row.token === "workspace new") {
+    const [project = "", text = ""] = restPositionals
+    return {
+      kind: "command",
+      command: {
+        kind: "workspaceControl",
+        command: "new",
+        project,
+        text,
         ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
       },
       json,

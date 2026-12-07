@@ -770,7 +770,13 @@ export const DocumentView = ({
   problems = [],
   busy,
 }: DocumentViewProps) => {
-  const [noteAnchor, setNoteAnchor] = useState<SteeringAnchor | undefined>(undefined)
+  const [noteAnchor, setNoteAnchorState] = useState<SteeringAnchor | undefined>(undefined)
+  // Each open mounts a fresh sheet, so one still animating closed cannot dismiss the next.
+  const [noteOpens, setNoteOpens] = useState(0)
+  const setNoteAnchor = (anchor: SteeringAnchor | undefined): void => {
+    if (anchor !== undefined) setNoteOpens((n) => n + 1)
+    setNoteAnchorState(anchor)
+  }
   const [slide, setSlide] = useState<number | undefined>(undefined)
   const [proceedTried, setProceedTried] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
@@ -982,6 +988,7 @@ export const DocumentView = ({
       </div>
       {noteAnchor !== undefined && (
         <NoteSheet
+          key={noteOpens}
           anchor={noteAnchor}
           {...startNote(view.nodes, noteAnchor)}
           onSave={(anchor, text) => {

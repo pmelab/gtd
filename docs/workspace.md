@@ -31,6 +31,7 @@ chooses the port, `--self-signed` uses a throwaway certificate.
 
 | Command                                                        | See                                         |
 | -------------------------------------------------------------- | ------------------------------------------- |
+| `gtd workspace new <project> <text>`                           | [New worktree](#new-worktree-and-remove)    |
 | `gtd workspace proceed <worktree> <commit>`                    | [Proceed and Retry](#proceed-and-retry)     |
 | `gtd workspace retry <worktree> <commit>`                      | [Proceed and Retry](#proceed-and-retry)     |
 | `gtd workspace note <worktree> [message] [--error] [--notify]` | [Notes](#notes)                             |
@@ -588,6 +589,21 @@ that git does not take as a new branch, and a branch that a worktree of the
 project is on already. Then it creates the worktree with the worktrees adapter
 and starts its services. It answers `{ path }`, the new worktree's path. A
 worktree whose services do not start stays, and the answer's `failure` says why.
+
+From a script, `gtd workspace new <project> "<text>"` makes a worktree as the
+New worktree form does for the same text: with `nameWorktree`, `<text>` is the
+description, else it is the branch. It prints only the new worktree's path.
+Services that do not start print a warning on stderr. An unknown project, a hook
+that throws, a refused branch or a failed create exits 1 with the reason. With
+`gtd start` and `gtd workspace proceed`, it starts a process from the command
+line:
+
+```sh
+path=$(gtd workspace new portal "Fix the login form")
+(cd "$path" && gtd start feature)
+# when the worktree needs you:
+gtd workspace proceed "$path" "$(git -C "$path" rev-parse HEAD)"
+```
 
 Remove stops the worktree's services, closes the terminal panes that gtd opened
 in it, then removes the worktree and its branch. It returns when the worktree is
