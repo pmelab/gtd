@@ -1,4 +1,4 @@
-import { Plus, Trash2, TriangleAlert } from "lucide-react"
+import { Pin, PinOff, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "../Button.js"
 import { Input } from "../ui/input.js"
@@ -244,5 +244,40 @@ export const RestartButton = ({
         </span>
       )}
     </section>
+  )
+}
+
+/** Hold: keeps the worktree's services up until Release; shown when the services adapter holds. */
+export const HoldButton = ({
+  project,
+  worktree,
+}: {
+  readonly project: string
+  readonly worktree: WorktreeView
+}) => {
+  const utils = workspaceTrpc.useUtils()
+  const hold = workspaceTrpc.holdServices.useMutation({
+    onSettled: () => utils.projects.invalidate(),
+  })
+  if (worktree.main || worktree.servicesHeld === undefined) return null
+  const held = worktree.servicesHeld
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={hold.isPending}
+        onClick={() => hold.mutate({ project, worktree: worktree.path, held: !held })}
+        data-testid="hold-services"
+      >
+        {held ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+        {held ? "Release services" : "Hold services"}
+      </Button>
+      {hold.error !== null && (
+        <span className="text-sm text-destructive" data-testid="hold-error">
+          {hold.error.message}
+        </span>
+      )}
+    </div>
   )
 }

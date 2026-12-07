@@ -327,6 +327,14 @@ export class WorkspaceBench {
       ...adapter,
       up: logged("services.up", adapter.up),
       down: logged("services.down", adapter.down),
+      idle: logged("services.idle", adapter.idle!),
+      hold: async (project, path, held) => {
+        this.calls.push({
+          call: held ? "services.hold" : "services.release",
+          worktree: await this.refOf(path),
+        })
+        await adapter.hold!(project, path, held)
+      },
     }
   }
 

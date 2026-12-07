@@ -1,4 +1,8 @@
 import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
+import { readFile, rm, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
+import { basename, dirname, join } from "node:path"
 import { AdapterError, type Service, type ServicesAdapter } from "../workspace/index.js"
 
 export interface PitchforkOptions {
@@ -6,7 +10,29 @@ export interface PitchforkOptions {
   readonly bin?: string
   /** Replaces the port of every service URL that has one (the default port drops). */
   readonly publicPort?: number
+  /** The `mise` executable. */
+  readonly mise?: string
+  /** The projects whose worktrees each get a service stack, by project id. */
+  readonly projects?: Readonly<Record<string, PitchforkProject>>
+  /** The mise task run after a worktree attaches, when the project defines it. */
+  readonly setupTask?: string
+  /** The mise task run before a worktree detaches, when the project defines it. */
+  readonly teardownTask?: string
 }
+
+export interface PitchforkProject {
+  /**
+   * A pitchfork config outside the repository, attached to each worktree in
+   * place of its own: an absolute path, or one that starts with `~/`.
+   */
+  readonly template?: string
+}
+
+// In the worktree's git dir: never tracked, and gone with the worktree.
+const CONFIG = "gtd-pitchfork.toml"
+const HOLD = "gtd-pitchfork-hold"
+
+const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9-]+/g, "-")
 
 // Matches the port in the raw authority: `URL.port` is empty for a default port.
 const AUTHORITY_PORT = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*):\d+(?=[/?#]|$)/i
@@ -80,10 +106,15 @@ const serviceOf = (daemon: Daemon, publicPort?: number): Service => ({
 /**
  * The bundled services adapter: the pitchfork daemons of the worktree's own
  * `pitchfork.toml`. A worktree's services are its namespace's daemons, so one
- * worktree's `up` and `down` leave the others alone.
+ * worktree's `up` and `down` leave the others alone. A project in `projects`
+ * gets a service stack per worktree: `up` attaches it and starts nothing.
  */
+// fallow-ignore-next-line complexity
 export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
   const bin = options.bin ?? "pitchfork"
+  const miseBin = options.mise ?? "mise"
+  const setupTask = options.setupTask ?? "bench:setup"
+  const teardownTask = options.teardownTask ?? "bench:teardown"
   const { publicPort } = options
   if (
     publicPort !== undefined &&
@@ -91,36 +122,156 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
   ) {
     throw new Error(`pitchfork: publicPort must be an integer from 1 to 65535, got ${publicPort}`)
   }
+  const stackOf = (project: string): PitchforkProject | undefined => options.projects?.[project]
+
+  const pf = async (op: string, args: readonly string[], cwd: string): Promise<string> => {
+    const ran = await run(bin, args, cwd)
+    if (ran.status !== 0) {
+      throw failure(op, `pitchfork ${args[0]} failed in ${cwd}`, ran.stderr.trim())
+    }
+    return ran.stdout
+  }
+
+  const git = async (op: string, args: readonly string[], cwd: string): Promise<string> => {
+    const ran = await run("git", args, cwd)
+    if (ran.status !== 0) throw failure(op, `git ${args[0]} failed in ${cwd}`, ran.stderr.trim())
+    return ran.stdout.trim()
+  }
+
+  /** The worktree's git dir, and whether it is the main checkout. */
+  const located = async (op: string, worktree: string) => {
+    const gitDir = await git(op, ["rev-parse", "--absolute-git-dir"], worktree)
+    const common = await git(
+      op,
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      worktree,
+    )
+    return { gitDir, commonDir: common, main: gitDir === common, mainPath: dirname(common) }
+  }
+
+  const namespaceOf = (project: string, worktree: string, main: boolean): string =>
+    main ? slug(project) : `${slug(project)}-${slug(basename(worktree))}`
+
+  const daemons = async (op: string, project: string, worktree: string): Promise<Daemon[]> => {
+    const template = stackOf(project)?.template
+    const scope =
+      template === undefined
+        ? ["--project"]
+        : ["--namespace", namespaceOf(project, worktree, (await located(op, worktree)).main)]
+    const stdout = await pf(op, ["list", "--json", ...scope], worktree)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(stdout)
+    } catch {
+      throw failure(op, "pitchfork list printed no JSON", stdout)
+    }
+    if (!Array.isArray(parsed)) throw failure(op, "pitchfork list printed no list")
+    // Outside any pitchfork.toml, `--project` means the global namespace,
+    // whose daemons belong to no worktree.
+    return (parsed as Daemon[]).filter(
+      (d) => typeof d.name === "string" && d.namespace !== "global",
+    )
+  }
+
+  const idOf = (d: Daemon): string => `${d.namespace}/${d.name}`
+
+  const stopRunning = async (op: string, project: string, worktree: string): Promise<void> => {
+    const ids = (await daemons(op, project, worktree))
+      .filter((d) => d.status === "running")
+      .map(idOf)
+    if (ids.length > 0) await pf(op, ["stop", ...ids], worktree)
+  }
+
+  /** Writes the template (or nothing) into the git dir and registers it with pitchfork. */
+  const attach = async (
+    op: string,
+    project: string,
+    worktree: string,
+    gitDir: string,
+    main: boolean,
+  ): Promise<void> => {
+    const template = stackOf(project)?.template
+    const file = join(gitDir, CONFIG)
+    // The main checkout's file stays when it is there: another worktree's attach labels it.
+    if (!(main && existsSync(file))) {
+      const path = template?.startsWith("~/") ? join(homedir(), template.slice(2)) : template
+      await writeFile(file, path === undefined ? "" : await readFile(path, "utf8"))
+    }
+    const namespace = namespaceOf(project, worktree, main)
+    await pf(
+      op,
+      [
+        "config",
+        "add",
+        file,
+        "--dir",
+        worktree,
+        "--namespace",
+        namespace,
+        ...(main ? ["--label", slug(project)] : []),
+      ],
+      worktree,
+    )
+  }
+
+  const defines = async (task: string, worktree: string): Promise<boolean> =>
+    (await run(miseBin, ["tasks", "info", task], worktree)).status === 0
+
   return {
-    list: async (_project, worktree) => {
-      const listed = await run(bin, ["list", "--json", "--project"], worktree)
-      if (listed.status !== 0) {
-        throw failure("list", `pitchfork list failed in ${worktree}`, listed.stderr.trim())
+    list: async (project, worktree) =>
+      (await daemons("list", project, worktree)).map((d) => serviceOf(d, publicPort)),
+    up: async (project, worktree) => {
+      if (stackOf(project) === undefined) {
+        await pf("up", ["start", "--local", "--quiet"], worktree)
+        return
       }
-      let daemons: unknown
-      try {
-        daemons = JSON.parse(listed.stdout)
-      } catch {
-        throw failure("list", "pitchfork list printed no JSON", listed.stdout)
+      const here = await located("up", worktree)
+      // The main checkout carries the project's label, so its hostnames do not say `main`.
+      await attach("up", project, here.mainPath, here.commonDir, true)
+      if (!here.main && stackOf(project)?.template !== undefined) {
+        await attach("up", project, worktree, here.gitDir, false)
       }
-      if (!Array.isArray(daemons)) throw failure("list", "pitchfork list printed no list")
-      // Outside any pitchfork.toml, `--project` means the global namespace,
-      // whose daemons belong to no worktree.
-      return (daemons as Daemon[])
-        .filter((d) => typeof d.name === "string" && d.namespace !== "global")
-        .map((d) => serviceOf(d, publicPort))
-    },
-    up: async (_project, worktree) => {
-      const started = await run(bin, ["start", "--local", "--quiet"], worktree)
-      if (started.status !== 0) {
-        throw failure("up", `pitchfork start failed in ${worktree}`, started.stderr.trim())
+      if (await defines(setupTask, worktree)) {
+        const ran = await run(miseBin, ["run", setupTask], worktree)
+        if (ran.status !== 0) {
+          throw failure("up", `mise run ${setupTask} failed in ${worktree}`, ran.stderr.trim())
+        }
       }
     },
-    down: async (_project, worktree) => {
-      const stopped = await run(bin, ["stop", "--local"], worktree)
-      if (stopped.status !== 0) {
-        throw failure("down", `pitchfork stop failed in ${worktree}`, stopped.stderr.trim())
+    down: async (project, worktree) => {
+      if (stackOf(project) === undefined) {
+        await pf("down", ["stop", "--local"], worktree)
+        return
       }
+      if (await defines(teardownTask, worktree)) await run(miseBin, ["run", teardownTask], worktree)
+      await stopRunning("down", project, worktree)
+      const here = await located("down", worktree)
+      await rm(join(here.gitDir, HOLD), { force: true })
+      if (here.main || stackOf(project)?.template === undefined) return
+      const file = join(here.gitDir, CONFIG)
+      await pf("down", ["config", "remove", file], worktree)
+      await rm(file, { force: true })
+    },
+    idle: async (project, worktree) => {
+      if (stackOf(project) === undefined) return
+      const here = await located("idle", worktree)
+      if (existsSync(join(here.gitDir, HOLD))) return
+      await stopRunning("idle", project, worktree)
+    },
+    hold: async (project, worktree, held) => {
+      if (stackOf(project) === undefined) {
+        throw failure("hold", `${project} has no service stack`)
+      }
+      const file = join((await located("hold", worktree)).gitDir, HOLD)
+      if (!held) return rm(file, { force: true })
+      await writeFile(file, "")
+      // An explicit start: the proxy does not stop these daemons when idle.
+      const ids = (await daemons("hold", project, worktree)).map(idOf)
+      if (ids.length > 0) await pf("hold", ["start", ...ids], worktree)
+    },
+    held: async (project, worktree) => {
+      if (stackOf(project) === undefined) return undefined
+      return existsSync(join((await located("held", worktree)).gitDir, HOLD))
     },
   }
 }

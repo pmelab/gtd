@@ -1,4 +1,4 @@
-import { Given, Then, type DataTable } from "quickpickle"
+import { Given, Then, When, type DataTable } from "quickpickle"
 import assert from "node:assert"
 import type { Service } from "../../../../src/workspace/index.js"
 import type { GtdWorld } from "../world.js"
@@ -56,5 +56,30 @@ Then(
       ?.worktrees.find((w) => w.branch === branch)
     assert.strictEqual(worktree?.servicesFailure?.message, message)
     assert.deepStrictEqual(worktree.services, [])
+  },
+)
+
+const holdServices = async (world: GtdWorld, ref: string, held: boolean) => {
+  const b = bench(world)
+  const input = { project: ref.split("/")[0], worktree: await b.pathOf(ref), held }
+  await b.call("holdServices", input, "mutation")
+}
+
+When("I hold the services of {string}", (world: GtdWorld, ref: string) =>
+  holdServices(world, ref, true),
+)
+
+When("I release the services of {string}", (world: GtdWorld, ref: string) =>
+  holdServices(world, ref, false),
+)
+
+Then(
+  /^the Projects view shows "([^"]*)" with services (held|not held)$/,
+  async (world: GtdWorld, ref: string, state: string) => {
+    const [project, branch] = ref.split("/")
+    const worktree = (await bench(world).projects())
+      .find((p) => p.id === project)
+      ?.worktrees.find((w) => w.branch === branch)
+    assert.strictEqual(worktree?.servicesHeld, state === "held")
   },
 )

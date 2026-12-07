@@ -295,6 +295,24 @@ export const runWorkspaceCommand = (
       let endProcess: (project: string, worktree: string) => Promise<void> = async () => {}
       const ending = new Set<string>()
       const underway = new Set<string>()
+      const driven = new Set<string>()
+      // The end of a drive: the services adapter may stop the worktree's services.
+      const drivesEnded = (): void => {
+        const drives = snapshot.drives()
+        const listed = new Set<string>()
+        for (const project of snapshot.projects()) {
+          for (const w of project.worktrees.filter((w) => !w.main)) {
+            listed.add(w.path)
+            if (drives.has(w.path)) driven.add(w.path)
+            else if (driven.delete(w.path)) idle(project.id, w.path)
+          }
+        }
+        for (const path of driven) if (!listed.has(path)) driven.delete(path)
+      }
+      const idle = (project: string, path: string): void =>
+        void services.idle?.(project, path).catch((error: unknown) => {
+          log(`idle ${path}: ${error instanceof Error ? error.message : String(error)}\n`)
+        })
       const ended = async (project: string, path: string): Promise<void> => {
         if (ending.has(path)) return
         ending.add(path)
@@ -338,6 +356,7 @@ export const runWorkspaceCommand = (
             }
           }
           for (const path of underway) if (!listed.has(path)) underway.delete(path)
+          drivesEnded()
         },
       })
       closeSnapshot = snapshot.close
@@ -455,6 +474,7 @@ export const runWorkspaceCommand = (
         panes: opened,
         starting: dispatch.starting,
         refresh: snapshot.refresh,
+        refreshServices: snapshot.refreshServices,
         errorNote: noted.errorNote,
         noteError: (path, message) => {
           noted.note(path, { message, error: true }, "end")
