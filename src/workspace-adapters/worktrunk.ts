@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { existsSync, readdirSync, statSync, watch, type FSWatcher } from "node:fs"
+import { existsSync, readdirSync, rmSync, statSync, watch, type FSWatcher } from "node:fs"
 import { homedir } from "node:os"
 import { basename, isAbsolute, join } from "node:path"
 import {
@@ -117,6 +117,46 @@ const failure = (op: string, message: string, detail?: unknown): AdapterError =>
     message,
     ...(detail !== undefined ? { detail } : {}),
   })
+
+/** The `wt` error text in the message itself: the dashboard and the log show only that. */
+const wtFailure = (op: string, what: string, ran: Ran): AdapterError => {
+  const text = ran.stderr.trim()
+  return failure(op, text === "" ? `${what} failed` : `${what} failed: ${text}`, text)
+}
+
+// Only worktrees on `branch`: another create may run in the same project meanwhile.
+const worktreePaths = async (cwd: string, branch: string): Promise<ReadonlySet<string>> => {
+  const got = await read("git", ["worktree", "list", "--porcelain"], cwd)
+  return new Set(
+    got.stdout
+      .split("\n\n")
+      .filter((block) => block.split("\n").includes(`branch refs/heads/${branch}`))
+      .map((block) => block.split("\n")[0]!.slice("worktree ".length)),
+  )
+}
+
+const hasBranch = async (cwd: string, branch: string): Promise<boolean> =>
+  (await read("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], cwd)).status ===
+  0
+
+/**
+ * What exists before a `wt switch`; the returned function removes the
+ * worktrees and the branch that a failed switch made, and nothing older.
+ */
+const snapshot = async (cwd: string, branch: string): Promise<() => Promise<void>> => {
+  const paths = await worktreePaths(cwd, branch)
+  const had = await hasBranch(cwd, branch)
+  return async () => {
+    for (const path of await worktreePaths(cwd, branch)) {
+      if (!paths.has(path)) {
+        await run("git", ["worktree", "remove", "--force", "--force", path], cwd)
+        rmSync(path, { recursive: true, force: true })
+      }
+    }
+    await run("git", ["worktree", "prune"], cwd)
+    if (!had && (await hasBranch(cwd, branch))) await run("git", ["branch", "-D", branch], cwd)
+  }
+}
 
 /**
  * Whether a branch whose tip is already on the default branch has commits of
@@ -477,6 +517,7 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
       const from = base ?? (await freshDefault(project.path))
       const key = `branch.${branch}.description`
       const restore = await setDescription(project.path, key, options?.description)
+      const cleanUp = await snapshot(project.path, branch)
       const args = ["-C", project.path, "switch", "--create", branch, "--yes", "--no-cd"]
       const created = await run("wt", [
         ...args,
@@ -484,8 +525,9 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
         "--format=json",
       ])
       if (created.status !== 0) {
+        await cleanUp()
         await restore()
-        throw failure("create", `wt switch --create ${branch} failed`, created.stderr.trim())
+        throw wtFailure("create", `wt switch --create ${branch}`, created)
       }
       try {
         return (JSON.parse(created.stdout) as { path: string }).path
@@ -502,6 +544,7 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
           await run("git", ["config", key, options.description], project.path)
         }
       }
+      const cleanUp = await snapshot(project.path, branch)
       const switched = await run("wt", [
         "-C",
         project.path,
@@ -512,7 +555,8 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
         "--format=json",
       ])
       if (switched.status !== 0) {
-        throw failure("switch", `wt switch ${branch} failed`, switched.stderr.trim())
+        await cleanUp()
+        throw wtFailure("switch", `wt switch ${branch}`, switched)
       }
       try {
         return (JSON.parse(switched.stdout) as { path: string }).path
