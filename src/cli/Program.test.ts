@@ -950,6 +950,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
     next: { kind: "next" },
     check: { kind: "check", file: ".gtd/TODO.md" },
     bundle: { kind: "bundle" },
+    skills: { kind: "skills", action: "check" },
     base: { kind: "base" },
     judge: { kind: "judge" },
     judgeAnswer: { kind: "judgeAnswer" },

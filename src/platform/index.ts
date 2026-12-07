@@ -28,6 +28,15 @@ export {
 export { Narrator, GtdError, GtdUsageError, renderFailure } from "./Commentary.js"
 export { CommandRunner } from "./CommandRunner.js"
 export { runLiveDrive } from "./NodeDrive.js"
+export {
+  SKILLS_MANIFEST,
+  SkillsError,
+  checkSkills,
+  installSkills,
+  prepareSkills,
+  readManifest,
+  skillStore,
+} from "./NodeSkills.js"
 export * as NodeServices from "./NodeServices.js"
 export { loopLogPath } from "./WorktreeState.js"
 export {
