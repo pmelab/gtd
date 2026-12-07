@@ -83,6 +83,8 @@ export interface BeatDocument {
   readonly approvals: readonly ApprovalEntry[]
   /** The workflow's environment variables with their config defaults; omitted when it declares none. */
   readonly env: Readonly<Record<string, string>> | undefined
+  /** On the opening pin beat only: the parameters the process started with, when any is set. A driver passes the next gate. */
+  readonly params: Readonly<Record<string, string>> | undefined
 }
 
 /**
@@ -121,6 +123,7 @@ export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument =
     signal: status.signal,
     approvals: status.approvals,
     env: status.env,
+    params: status.params,
   }
 }
 

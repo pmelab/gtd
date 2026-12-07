@@ -1070,6 +1070,13 @@ const retryContent = (
   return resumes ? { rendered, fresh: joined } : { rendered: { ...rendered, content: joined } }
 }
 
+/** A run started with parameters has what it needs: its driver passes the gate after the opening pin. */
+const openingParams = (rest: Rest): Record<string, string> | undefined => {
+  if (rest.pin !== "add" || rest.run.pinCommitted) return undefined
+  const set = Object.entries(rest.run.pinnedVars).filter(([, value]) => value !== "")
+  return set.length > 0 ? Object.fromEntries(set) : undefined
+}
+
 /** Everything one beat needs beyond the resolved rest itself, gathered once so plain/`--json` can never describe different rests for the same beat — built as `wire`'s `Demand` (what to do) and `BeatStatus` (what no driver branches on), then flattened by `beatDocument` into the one wire-shaped object plain/`--json` both render from. */
 const gatherBeatDocument = (
   rest: Rest,
@@ -1101,6 +1108,7 @@ const gatherBeatDocument = (
       costByModel: rest.cost.byModel,
       approvals: rest.run.approvals,
       env: rest.envDefaults,
+      params: openingParams(rest),
     })
     return beatDocument(demand, status)
   })

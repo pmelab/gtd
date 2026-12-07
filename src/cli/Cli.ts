@@ -484,7 +484,7 @@ Plain output is for a person: a status header (the step, who acts, the pending c
     summary: "Run the process: agent turns, scripts, landings",
     details: `Run the process in this worktree until it ends or reaches a gate that needs a person. gtd runs each script and each agent turn itself and lands each beat; no workspace and no supervisor are needed. It hands over to the process's pin, so a fix to the driver reaches a running process only through \`gtd repin\`; a pin with no driver is refused.
 
-In a plain terminal the opening beat is landed. With --wait it is not: the driver waits at the gate. --proceed <commit> lands the gate only when HEAD is that commit, and --retry <commit> retries it. At a gate: p proceeds, e opens the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops one step. A refused landing gets two fix turns; at a gate, the driver shows the reasons and waits there. One driver runs for each worktree. Exit 0 only when the process is idle; quitting exits 130.
+In a plain terminal the opening beat is landed. With --wait it is not: the driver waits at the gate. --proceed <commit> lands the gate only when HEAD is that commit, and --retry <commit> retries it. A process started with a parameter set does not wait at the gate after its pin beat. At a gate: p proceeds, e opens the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops one step. A refused landing gets two fix turns; at a gate, the driver shows the reasons and waits there. One driver runs for each worktree. Exit 0 only when the process is idle; quitting exits 130.
 
 The agent is set with the \`agent\` key of the \`config\` export in gtd.config.ts; without it, \`claude()\` runs.
 

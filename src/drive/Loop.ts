@@ -90,6 +90,8 @@ interface Beat {
   readonly session?: { readonly id: string; readonly resume: boolean }
   readonly signal?: unknown
   readonly log: string
+  readonly pin?: string
+  readonly params?: Readonly<Record<string, string>>
 }
 
 interface LandDocument {
@@ -104,7 +106,9 @@ const atPerson = (doc: Beat): boolean => doc.kind === "message" || doc.kind === 
 
 const pinOf = (io: DrivePorts): string | undefined => io.read(PIN_PATH)
 
-type Outcome = { readonly kind: "exit"; readonly code: number } | { readonly kind: "restart" }
+type Outcome =
+  | { readonly kind: "exit"; readonly code: number }
+  | { readonly kind: "restart"; readonly args: readonly string[] }
 
 /** Runs the process at this worktree to its end, or to a gate it cannot pass. Exit 0 only when the process is idle. */
 export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> => {
@@ -119,7 +123,7 @@ export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> =>
     io.release()
   }
   // After the lock is free: the new driver on the new pin takes it.
-  return outcome.kind === "restart" ? io.reexec(["--wait"]) : outcome.code
+  return outcome.kind === "restart" ? io.reexec(outcome.args) : outcome.code
 }
 
 // fallow-ignore-next-line complexity
@@ -232,7 +236,11 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       io.terminal.print(`gtd drive: landing at ${doc.state} changed nothing — stopping`)
       return exit(1)
     }
-    if (pinOf(io) !== before) return { kind: "restart" }
+    if (pinOf(io) !== before) {
+      // A run started with parameters needs no person at the gate after its opening pin.
+      const opening = doc.pin === "add" && doc.params !== undefined
+      return { kind: "restart", args: opening ? [`--proceed=${after}`] : ["--wait"] }
+    }
     beat++
   }
 }
