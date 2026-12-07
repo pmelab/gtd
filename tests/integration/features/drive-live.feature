@@ -24,3 +24,22 @@ Feature: gtd drive runs a real process against a claude on PATH
     And stdout contains "write .gtd/NEXT.md to start"
     When I run gtd with "history list"
     Then stdout contains "gtd(human): idle → build"
+
+  Scenario: gtd drive undoes the commit an agent made, and lands its work in the step commit
+    Given a test project
+    And a gtd config file at "gtd.config.ts" with:
+      """
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+        await human("idle", "write .gtd/NEXT.md to start")
+        await agent("build", "Build it.")
+      })
+      """
+    And a file ".gtd/NEXT.md" with:
+      """
+      build it
+      """
+    And a claude stand-in on PATH that commits "built" into "out.txt"
+    When I run gtd with "drive"
+    Then it succeeds
+    And stdout contains "undid 1 commit the agent made"
+    And the git log does not contain "agent: out.txt"

@@ -32,6 +32,8 @@ export interface DrivePorts {
   /** The environment gtd runs in: where `GTD_<NAME>` values come from. */
   readonly env: Readonly<Record<string, string | undefined>>
   readonly head: () => Promise<string>
+  /** Moves the commits made after `since` back into the working tree (a soft reset); how many there were. */
+  readonly uncommit: (since: string) => Promise<number>
   readonly read: (path: string) => string | undefined
   readonly agent: AgentAdapter
   /** Makes the worktree ready for an agent turn; the reason when the agent may not start. */
@@ -197,6 +199,7 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
         return exit(1)
       }
       const turn = await agentTurn(doc, io)
+      await undoAgentCommits(head, io)
       if (turn.kind === "interrupted") {
         const decision = await atInterrupt(doc, head, io)
         if (decision === "quit") return exit(EXIT_QUIT)
@@ -273,6 +276,15 @@ const agentTurn = async (
   } finally {
     unwatch()
   }
+}
+
+/** gtd commits each step itself: an agent's own commits go back into the tree, so the step commit holds them. */
+const undoAgentCommits = async (since: string, io: DrivePorts): Promise<void> => {
+  const undone = await io.uncommit(since)
+  if (undone > 0)
+    io.terminal.print(
+      `gtd drive: undid ${undone} commit${undone === 1 ? "" : "s"} the agent made — gtd commits the step`,
+    )
 }
 
 type GateDecision = "land" | "again" | "quit"
@@ -420,6 +432,7 @@ const land = async (
     fixes++
     io.terminal.status("working", `fixing ${doc.label ?? doc.state}`)
     const controller = new AbortController()
+    const fixedAt = await io.head()
     const fix = await io.agent.run({
       prompt: `Landing your work was refused:\n\n${failure}\n\nFix it.`,
       fresh: null,
@@ -430,6 +443,7 @@ const land = async (
       signal: controller.signal,
       cwd: io.cwd,
     })
+    await undoAgentCommits(fixedAt, io)
     if (!fix.ok) {
       io.terminal.print(`gtd drive: the fix turn failed — see ${doc.log}`)
       return { kind: "failed" }
