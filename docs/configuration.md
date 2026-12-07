@@ -147,7 +147,7 @@ works and wins over the derived one.
 
 | Step                           | Actor    | What the rest asks for                                                                                                                                                                                                                             |
 | ------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree.                                                                                                         |
+| `agent(name, prompt, opts?)`   | `agent`  | An agent turn. `prompt` is printed as the beat's content; `gtd drive` hands it to the agent and lands whatever the agent left in the tree; commits the agent made during the turn are undone into the tree first.                                  |
 | `human(name, message?, opts?)` | `human`  | A person. The process waits until someone edits and lands. `message` (or `opts.message`) is what gtd shows.                                                                                                                                        |
 | `wait(name, opts)`             | `signal` | A wait. The process rests until a [signal](#waiting-for-signals) of one of `opts.kinds` arrives, and `wait` resolves to it.                                                                                                                        |
 | `run(name, body, opts?)`       | `check`  | A script. `body` is a POSIX `sh` string `gtd drive` runs verbatim. Always lands; resolves to `{ exit, output, landing }`: the exit status and the stdout and stderr merged in order, without colour codes. A non-zero exit does not stop the flow. |
@@ -609,6 +609,55 @@ an unmapped hint is dropped, so the agent runs its default, and any other value
 is passed as a model name. `env` is added to the agent's environment. An adapter
 is an object with a `run(turn)` method that resolves to how the turn ended; the
 adapter is pinned with the process.
+
+### Pinned skills
+
+The agent skills a workflow loads (`scope({ skills })`) can come from other git
+repositories, pinned in **`gtd.skills.json`** next to `gtd.config.ts`:
+
+```json
+{
+  "skills": [
+    {
+      "url": "https://github.com/example/skills.git",
+      "path": "skills/review",
+      "commit": "<full SHA>",
+      "tree": "<git rev-parse <commit>:<path>>"
+    },
+    {
+      "url": "https://github.com/example/skills.git",
+      "path": "skills/grill",
+      "commit": "<full SHA>",
+      "tree": "<tree of the upstream folder>",
+      "as": "my-grill",
+      "installed": "<tree of the renamed folder>"
+    }
+  ]
+}
+```
+
+Each entry pins the folder `path` of the repository `url` at `commit`. `tree` is
+the git tree hash of `<commit>:<path>`; gtd verifies every copy against it. A
+skill is installed under its folder's name, or with `as` under another one: gtd
+then sets the `name:` in the front matter of its `SKILL.md` to it, and
+`installed` is the tree hash of that renamed folder.
+
+`gtd skills install` fetches each pinned skill into one store shared by every
+workflow, `$XDG_CACHE_HOME/gtd/skills` (else `~/.cache/gtd/skills`), one folder
+per tree hash, so two workflows can pin different versions of one skill.
+`gtd skills check` compares the store with the manifest offline.
+
+Skills are scoped to the workflow, not installed globally. Before each agent
+turn, `gtd drive` copies the skills the workflow pins from the store into the
+worktree's `.claude/skills/<name>`, where Claude Code loads them as project
+skills, and lists them in `.git/info/exclude`, so they never show in
+`git status` or a commit. It refuses to start the agent, and names the skill,
+when:
+
+- `~/.claude/skills/<name>` exists: that copy would shadow the pinned one. The
+  message names the path to remove.
+- the repository itself tracks `.claude/skills/<name>`.
+- the pinned version is not in the store: run `gtd skills install`.
 
 ### Validation and errors
 

@@ -96,6 +96,23 @@ describe("parseArgv — arity", () => {
   })
 })
 
+describe("parseArgv — gtd skills", () => {
+  it("parses install, and check with or without a worktree", () => {
+    const command = (...argv: string[]) => {
+      const plan = parseArgv(["node", "gtd.js", ...argv])
+      return plan.kind === "command" ? plan.command : plan
+    }
+    expect(command("skills", "install")).toEqual({ kind: "skills", action: "install" })
+    expect(command("skills", "check")).toEqual({ kind: "skills", action: "check" })
+    expect(command("skills", "check", "wt")).toEqual({
+      kind: "skills",
+      action: "check",
+      worktree: "wt",
+    })
+    expect(command("skills", "install", "wt")).toMatchObject({ kind: "usage" })
+  })
+})
+
 describe("parseArgv — scope", () => {
   it("--cost on an unknown command reports the flag's own scope error, not the unknown command", () => {
     const plan = parseArgv(["node", "gtd.js", "frobnicate", "--cost=5"])
@@ -873,7 +890,14 @@ describe("parseArgv — gtd strays", () => {
 
 describe("standaloneKinds / needsOf", () => {
   it("pins the standalone kinds", () => {
-    expect(standaloneKinds()).toEqual(["lsp", "check", "strays", "workspace", "workspaceControl"])
+    expect(standaloneKinds()).toEqual([
+      "lsp",
+      "check",
+      "skills",
+      "strays",
+      "workspace",
+      "workspaceControl",
+    ])
   })
 
   it("needsOf matches none/fs for the standalone kinds and state for everything else", () => {
