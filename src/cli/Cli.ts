@@ -484,7 +484,7 @@ Plain output is for a person: a status header (the step, who acts, the pending c
     summary: "Run the process: agent turns, scripts, landings",
     details: `Run the process in this worktree until it ends or reaches a gate that needs a person. gtd runs each script and each agent turn itself and lands each beat; no workspace and no supervisor are needed. It hands over to the process's pin, so a fix to the driver reaches a running process only through \`gtd repin\`; a pin with no driver is refused.
 
-In a plain terminal the opening beat is landed. With --wait it is not: the driver waits at the gate. --proceed <commit> lands the gate only when HEAD is that commit, and --retry <commit> retries it. At a gate: p proceeds, e opens the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops one step. A refused landing gets two fix turns; at a gate, the driver shows the reasons and waits there. One driver runs for each worktree. Exit 0 only when the process is idle; quitting exits 130.
+In a plain terminal the opening beat is landed. With --wait it is not: the driver waits at the gate. --proceed <commit> lands the gate only when HEAD is that commit, and --retry <commit> retries it. A process started with a parameter set does not wait at the gate after its pin beat. At a gate: p proceeds, e opens the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops one step. A refused landing gets two fix turns; at a gate, the driver shows the reasons and waits there. One driver runs for each worktree. Exit 0 only when the process is idle; quitting exits 130.
 
 The agent is set with the \`agent\` key of the \`config\` export in gtd.config.ts; without it, \`claude()\` runs.
 
@@ -508,6 +508,26 @@ A one-shot command is refused (exit 1, with the reason) when HEAD is no longer t
 Makes the commit itself and prints its outcome line. --json prints what it did: whether the process settled or is idle, the step the process lands at, the commit subject, and the recorded cost and model. A refusal exits 1.`,
   },
 
+  {
+    token: "triage",
+    kind: "assist",
+    arity: { name: "label", optional: true },
+    group: "Core loop",
+    summary: "Ask the agent what is wrong with a stuck process",
+    details: `Run one headless agent turn with gtd's triage prompt: the agent reads the process's history and log, may fix what is under .gtd/ and gtd's own commits, and answers in a few lines: the cause, and what it changed. A last line REDRIVE says a fresh drive should continue the process. <label> says what is stuck (default: the label of \`gtd next\`).
+
+Prints the answer. The agent is the one \`gtd drive\` runs. A failed turn, or a turn that writes no answer, exits 1.`,
+  },
+  {
+    token: "resolve",
+    kind: "assist",
+    arity: { name: "label", optional: true },
+    group: "Core loop",
+    summary: "Ask the agent to rebase a branch whose ship failed",
+    details: `Run one headless agent turn with gtd's resolve prompt: the agent rebases the branch onto the remote default branch, resolves the conflicts, runs the tests and commits; it never pushes. It answers in a few lines what it did, with a last line RESOLVED when the branch is rebased and the tests pass. <label> says what failed (default: the label of \`gtd next\`).
+
+Prints the answer. The agent is the one \`gtd drive\` runs. A failed turn, or a turn that writes no answer, exits 1.`,
+  },
   {
     token: "start",
     kind: "start",
@@ -705,6 +725,22 @@ It reads the running supervisor of the workspace whose gtd.workspace.ts is inner
     details: `Read <file> as widgets and print each structural finding on a line of its own; exits 1 when there are any, or when <file> does not exist. --write first rewrites <file> in its canonical form. Reads no workflow and runs from any directory — gtd calls it when it lands a steering file.`,
   },
 
+  {
+    token: "skills install",
+    kind: "skills",
+    arity: "none",
+    group: "Driver plumbing",
+    summary: "Fetch the workflow's pinned skills",
+    details: `Fetch each skill that gtd.skills.json, next to gtd.config.ts, pins into the skill store ($XDG_CACHE_HOME/gtd/skills, else ~/.cache/gtd/skills), one folder per tree. A skill already in the store is skipped. A fetched tree that does not match its pin fails the command, names the skill and installs nothing for it. \`gtd drive\` copies the pinned skills from the store into the worktree's .claude/skills before each agent turn.`,
+  },
+  {
+    token: "skills check",
+    kind: "skills",
+    arity: { name: "worktree", optional: true },
+    group: "Driver plumbing",
+    summary: "Check the pinned skills, offline",
+    details: `Compare the skill store, and with <worktree> that worktree's .claude/skills, with gtd.skills.json, and report a copy of a pinned skill in ~/.claude/skills, which would shadow it. Makes no network call. Exits 1 and names the skill when one is missing, differs from its pin or is shadowed.`,
+  },
   {
     token: "lsp",
     kind: "lsp",
@@ -1257,20 +1293,24 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
   if (first === "help") return helpCommandPlan(positionals.slice(1), jsonSeen)
 
   const isHistory = first === "history"
+  const isSkills = first === "skills"
   // `gtd workspace` alone is a command too; only a known second word makes a subcommand.
   const pair = `${first ?? ""} ${positionals[1] ?? ""}`
-  const isSubcommand = isHistory || (first === "workspace" && commandByToken(pair) !== undefined)
+  const isSubcommand =
+    isHistory || isSkills || (first === "workspace" && commandByToken(pair) !== undefined)
   const row = first === undefined ? undefined : commandByToken(isSubcommand ? pair : first)
 
-  if (isHistory && row === undefined) {
-    const subcommands = COMMAND_ROWS.filter((r) => r.token.startsWith("history ")).map(
+  if ((isHistory || isSkills) && row === undefined) {
+    const subcommands = COMMAND_ROWS.filter((r) => r.token.startsWith(`${first} `)).map(
       (r) => r.token.split(" ")[1]!,
     )
     const typo = closest(positionals[1] ?? "", subcommands)
     return usagePlan(
       typo !== undefined
-        ? `gtd history: unknown subcommand '${positionals[1]}' — did you mean \`gtd history ${typo}\`?`
-        : "gtd history: expected a subcommand — list, show <ref> or fetch [remote]",
+        ? `gtd ${first}: unknown subcommand '${positionals[1]}' — did you mean \`gtd ${first} ${typo}\`?`
+        : isHistory
+          ? "gtd history: expected a subcommand — list, show <ref> or fetch [remote]"
+          : "gtd skills: expected a subcommand — install or check [worktree]",
       jsonSeen,
     )
   }
@@ -1496,6 +1536,20 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     }
   }
 
+  if (kind === "skills") {
+    const [worktree] = restPositionals
+    return {
+      kind: "command",
+      command: {
+        kind: "skills",
+        action: row.token === "skills install" ? "install" : "check",
+        ...(worktree !== undefined ? { worktree } : {}),
+      },
+      json,
+      verbose,
+    }
+  }
+
   if (kind === "check") {
     return {
       kind: "command",
@@ -1503,6 +1557,20 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         kind: "check",
         file: restPositionals[0]!,
         ...(bag["--write"] !== undefined ? { write: bag["--write"] } : {}),
+      },
+      json,
+      verbose,
+    }
+  }
+
+  if (kind === "assist") {
+    const [label] = restPositionals
+    return {
+      kind: "command",
+      command: {
+        kind: "assist",
+        task: row.token === "triage" ? "triage" : "resolve",
+        ...(label !== undefined ? { label } : {}),
       },
       json,
       verbose,

@@ -79,7 +79,9 @@ the bottom:
   The detail header, on every tab, names the gate kind and, for a review, the
   review base, and links to the gate page in a tab of its own.
 - **Actions**: the actions offered in the worktree status now, with their fields
-  (see [`actions`](#actions)). Run starts the chosen one in a pane of its own.
+  (see [`actions`](#actions)), and gtd's own
+  [Triage and Resolve](#triage-and-resolve). Run starts the chosen one in a pane
+  of its own; Triage and Resolve show their answer instead.
 - **Retrospective**: every process on the worktree's branch, newest first, read
   from git: each step's actor, states, time and gap, what each agent turn cost,
   judge verdicts, check exit codes and what a person ticked or wrote. Free-text
@@ -159,6 +161,9 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   matches an item that fits every key it sets. The first matching rule sets the
   item's rank; items that match no rule come last. In a rank, items keep their
   place in the feed's poll, then the feed's order in the config.
+- **`autotriage`** (a positive integer; off when not set): triage a worktree on
+  its own when it goes into error, at most this many times per worktree. See
+  [Triage and Resolve](#triage-and-resolve).
 - **`notify`**: switches each notification kind on (`true`, the default) or off
   (`false`): `needsYou`, `error`, `feedFailing`, `configError`, `mainStale`. See
   [Notifications](#notifications).
@@ -295,6 +300,40 @@ anything to the Inbox or to dispatch.
 
 A reload runs each job again at once, also a job that ran a short time ago. A
 job whose `run` still goes on is not started a second time.
+
+`run` may return notices: things the job found that a person must look at.
+
+```ts
+import { job } from "@pmelab/gtd/workspace"
+
+export const strays = job({
+  project: "workbench",
+  every: "15m",
+  run: async () => [
+    {
+      title: "PROJ-12",
+      url: "https://tracker.example/PROJ-12",
+      reason: "no feed picks this ticket up",
+    },
+  ],
+})
+```
+
+Each notice has three non-empty strings:
+
+- **`title`**: what the notice is called.
+- **`url`**: where to look. A tap on the notice opens it.
+- **`reason`**: why the person must look.
+
+The dashboard lists each job's notices from its last good run, under the job. A
+notice goes away when a run no longer returns it. A run that returns nothing
+(`undefined`) has no notices. A run that returns anything other than an array of
+notices fails the job like a throw.
+
+A new notice is pushed once as a `notice` [notification](#notifications), also
+across a supervisor restart. The same `title` and `url` is the same notice: it
+is not pushed again while the job returns it, also with a changed `reason`. A
+notice that went away and comes back is new.
 
 ### Testing feeds
 
@@ -560,6 +599,33 @@ supervisor. It exits 0 when the press is accepted. It exits 1 with the reason
 when the press is refused, and with "supervisor not running" when no supervisor
 runs. Its audit line has the endpoint `cli`.
 
+## Triage and Resolve
+
+gtd offers two actions of its own in a worktree's Actions tab, next to the
+actions of the actions adapter:
+
+- **Triage**, on a worktree in error or that needs you: a headless agent looks
+  at the stuck process and answers in a few lines what is wrong and what it
+  changed. It may fix files under `.gtd/` and gtd's own commits; it never edits
+  source files or pushes. A last line `REDRIVE` says that a fresh drive should
+  continue the process.
+- **Resolve**, on a worktree whose ship failed (an error [note](#notes)): a
+  headless agent rebases the branch onto the remote default branch, resolves the
+  conflicts, runs the tests and commits. It never pushes. A last line `RESOLVED`
+  says that the branch is rebased and the tests pass.
+
+Each runs `gtd triage` or `gtd resolve` in the worktree, without a pane, with
+the worktree's label (and its message) or the note as what is stuck or failed.
+The agent is the one `gtd drive` runs, and the prompts are gtd's own. The
+dashboard shows the answer under the last action when the run ends. One Triage
+or Resolve runs at a time in a worktree. Reactions run them with
+`ctx.action("gtd:triage")` and `ctx.action("gtd:resolve")`.
+
+With [`autotriage`](#workspace) set to N, the supervisor runs Triage on its own
+each time a worktree goes into error, at most N times per worktree. The count
+starts again when the worktree is idle, and stays when the supervisor restarts.
+Without `autotriage`, nothing runs on its own.
+
 ## New worktree and Remove
 
 In the Projects view, each project has a New worktree button, and a worktree's
@@ -683,14 +749,15 @@ The supervisor sends a notification through the notifications adapter when:
 | `configError` | `gtd.workspace.ts` does not reload                  | the dashboard         | default  |
 | note          | `gtd workspace note --notify` (high with `--error`) | the worktree's detail | default  |
 | reaction      | a reaction's `ctx.notify`                           | the worktree's detail | default  |
+| notice        | a job returns a new notice                          | the notice's `url`    | default  |
 
 The detail opens on its Gate tab when the process waits for a person.
 
 `notify` in `workspace`, and in each project of `projects`, switches a kind off
 (`false`) or on; a kind that is off never pushes. A project's own switch wins. A
 device gets a worktree or workspace kind only when it ticked it. A note sent
-with `--notify` and a reaction's message go to every subscribed device. The
-worktree's detail is the dashboard at `/?worktree=<path>`.
+with `--notify`, a reaction's message and a job notice go to every subscribed
+device. The worktree's detail is the dashboard at `/?worktree=<path>`.
 
 ### What a device needs
 
@@ -754,13 +821,13 @@ back to the agent, so it can land with widgets unanswered.
 
 ## Adapters
 
-| Adapter         | Default   | Factory                     |
-| --------------- | --------- | --------------------------- |
-| `worktrees`     | worktrunk | `worktrunk({ roots })`      |
-| `terminal`      | rex       | `rex({ server, shell })`    |
-| `services`      | pitchfork | `pitchfork({ publicPort })` |
-| `actions`       | mise      | `mise()`                    |
-| `notifications` | Web Push  | `webPush()`                 |
+| Adapter         | Default   | Factory                               |
+| --------------- | --------- | ------------------------------------- |
+| `worktrees`     | worktrunk | `worktrunk({ roots })`                |
+| `terminal`      | rex       | `rex({ server, shell })`              |
+| `services`      | pitchfork | `pitchfork({ publicPort, projects })` |
+| `actions`       | mise      | `mise()`                              |
+| `notifications` | Web Push  | `webPush()`                           |
 
 The factories come from `@pmelab/gtd/workspace/adapters`. To use another tool,
 give an object that implements the adapter's interface from
@@ -833,12 +900,17 @@ Without a `worktrees` adapter, every main checkout directly in the workspace
 root is a project. `list` reads `branch.<b>.description` from git config.
 `create` writes it before `wt switch --create` and unsets it when that fails.
 `create` runs `wt switch --create`, so your worktrunk config decides where the
-worktree goes, and its hooks run; `remove` runs `wt remove --foreground`.
-`refresh` runs `git fetch` and `git merge --ff-only` against the main checkout's
-upstream; a main checkout without an upstream is left as it is. Its `watch()`
-watches the git directories of each project (not `refs/remotes`, so a fetch is
-no change) and installs nothing into your checkouts. A project added after the
-supervisor started is found by the next 10-minute read.
+worktree goes, and its hooks run. Without a base, `create` first runs
+`git fetch origin <default branch>` and makes the branch from
+`origin/<default branch>`; the main checkout's HEAD, index and tree stay as they
+are. When that fetch fails, `create` fails and creates nothing. A project
+without an `origin` remote starts from the local default branch. `remove` runs
+`wt remove --foreground`. `refresh` runs `git fetch` and `git merge --ff-only`
+against the main checkout's upstream; a main checkout without an upstream is
+left as it is. Its `watch()` watches the git directories of each project (not
+`refs/remotes`, so a fetch is no change) and installs nothing into your
+checkouts. A project added after the supervisor started is found by the next
+10-minute read.
 
 ### `terminal`
 
@@ -870,9 +942,56 @@ latest-connected app client.
   one of them does not start.
 - **`down(project, worktree)`**: stops the worktree's services, and no other
   worktree's.
+- **`idle(project, worktree)`** (optional): the worktree's drive ended (its
+  driver no longer runs). The adapter may stop the worktree's services. gtd
+  never calls it for a main checkout.
+- **`hold(project, worktree, held)`** (optional): `true` holds the worktree's
+  services up until a person releases the hold with `false`. The worktree's
+  detail on the dashboard has a Hold services (or Release services) button when
+  `held` answers `true` or `false`.
+- **`held(project, worktree)`** (optional): whether the worktree's services are
+  held, or `undefined` when the worktree has no holds.
 
 `pitchfork()` uses the daemons of the worktree's own `pitchfork.toml`, and
 reports the URL of pitchfork's proxy as each daemon's URL.
+
+`pitchfork({ projects })` gives each worktree of the listed projects its own
+service stack. `projects` maps a project id to `{ template }`, where `template`
+is an absolute path or starts with `~/`:
+
+```ts
+import { pitchfork } from "@pmelab/gtd/workspace/adapters"
+
+export const services = pitchfork({
+  projects: { portal: { template: "~/stacks/portal.toml" } },
+})
+```
+
+For a listed project:
+
+- `up` (when gtd creates a worktree, or starts an item in one) registers the
+  main checkout with the project's id as its label, so its hostnames carry the
+  project's name and not `main`. With a `template`, it writes the template into
+  the worktree's git directory and registers it with `pitchfork config add`, in
+  the namespace `<project>-<worktree directory>` (the main checkout: the
+  namespace `<project>`). Without a `template`, a worktree keeps the
+  repository's own `pitchfork.toml`. Then it runs the project's setup task when
+  the project defines it. `up` starts nothing: a service starts through
+  pitchfork's proxy on its first request.
+- `down` (when gtd removes the worktree) runs the project's teardown task when
+  the project defines it, stops the worktree's running services, removes the
+  hold and detaches the template.
+- `idle` stops the worktree's running services, unless they are held.
+- `hold` starts all the worktree's services explicitly, so the proxy does not
+  stop them when they are idle, and keeps them through the end of a drive until
+  the release. The hold is a file in the worktree's git directory: it stays when
+  the supervisor restarts and goes with the worktree.
+
+`setupTask` and `teardownTask` name the mise tasks (default `bench:setup` and
+`bench:teardown`), run with `mise run` in the worktree. A setup task that fails
+fails `up`. `mise` names the mise executable (default `mise`). A project that is
+not in `projects` works as before: `up` and `down` start and stop the daemons of
+its `pitchfork.toml`, and `idle` does nothing.
 
 `pitchfork({ publicPort })` replaces the port of every service URL that has one
 with `publicPort`, for a proxy that is reachable on another port than pitchfork
@@ -925,10 +1044,11 @@ Every operation is required.
   know the endpoint.
 - **`publish({ key, kind, title, body, url, priority })`**: delivers one
   notification. `kind` is `needsYou`, `error`, `feedFailing`, `configError`,
-  `mainStale`, `note` or `reaction`. `url` is where a tap leads, or `undefined`.
-  `priority` is `high`, `default` or `low`. The supervisor sends each key once;
-  the adapter may ignore `key`. With `endpoint` set (the dashboard's test
-  notification), it goes to that device only. Fails with an adapter error.
+  `mainStale`, `note`, `reaction` or `notice`. `url` is where a tap leads, or
+  `undefined`. `priority` is `high`, `default` or `low`. The supervisor sends
+  each key once; the adapter may ignore `key`. With `endpoint` set (the
+  dashboard's test notification), it goes to that device only. Fails with an
+  adapter error.
 - **`problem()`** (optional): why the adapter cannot send at all, or
   `undefined`. While there is one, the supervisor publishes nothing, prints
   `notifications: off — <problem>` at start and shows it on the dashboard's

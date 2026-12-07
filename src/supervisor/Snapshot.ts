@@ -47,6 +47,10 @@ export interface Snapshot {
   readonly banners: () => readonly Banner[]
   /** The worktrees where a driver runs, but not at a human gate, by project, as last read. */
   readonly driving: () => ReadonlyMap<string, readonly string[]>
+  /** The worktrees where a driver runs, at a human gate too, as last read. */
+  readonly drives: () => ReadonlySet<string>
+  /** Lists every worktree's services again. */
+  readonly refreshServices: () => Promise<void>
   /** Runs `gtd next` in the worktree at once, in turn with its project's other rechecks. */
   readonly recheckWorktree: (path: string) => void
   /** Finds a worktree no recheck listed yet and reads only that one; false when no project lists it. */
@@ -604,6 +608,13 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
             .map(([path]) => path),
         ]),
       ),
+    drives: () =>
+      new Set(
+        [...kept.values()].flatMap((project) =>
+          [...project.seen].filter(([, seen]) => driverRuns(seen.driver)).map(([path]) => path),
+        ),
+      ),
+    refreshServices,
     refreshDriver,
     discover,
     recheckWorktree: (path) => {

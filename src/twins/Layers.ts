@@ -243,6 +243,10 @@ const missingToolCommands: ToolCommands["Service"] = {
     Promise.reject(new Error("gtd drive: ToolCommands has no test double wired into testLayers()")),
   drive: () =>
     Promise.reject(new Error("gtd drive: ToolCommands has no test double wired into testLayers()")),
+  assist: () =>
+    Promise.reject(
+      new Error("gtd triage: ToolCommands has no test double wired into testLayers()"),
+    ),
 }
 
 /** The fine-grained `GitService` layer alone — for unit tests that need only git. */

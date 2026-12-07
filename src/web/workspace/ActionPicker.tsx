@@ -166,23 +166,30 @@ const Form = ({
 
 const LastRun = ({ worktree }: { readonly worktree: WorktreeView }) => {
   if (worktree.action === undefined) return null
-  const { label, exit, message } = worktree.action
+  const { label, exit, message, answer } = worktree.action
   const state = exit === null ? "running" : `exited ${exit}`
   const Icon = exit === null ? LoaderCircle : exit === 0 ? CircleCheck : CircleX
   return (
-    <p className="flex items-start gap-2 text-sm text-muted-foreground">
-      <Icon
-        aria-hidden="true"
-        className={
-          exit === null
-            ? "mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none"
-            : `mt-0.5 size-4 shrink-0 ${exit === 0 ? "text-success" : "text-destructive"}`
-        }
-      />
-      <span data-testid="last-action">
-        {[`${label}: ${state}`, message].filter(Boolean).join(" — ")}
-      </span>
-    </p>
+    <div className="flex flex-col gap-2">
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Icon
+          aria-hidden="true"
+          className={
+            exit === null
+              ? "mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none"
+              : `mt-0.5 size-4 shrink-0 ${exit === 0 ? "text-success" : "text-destructive"}`
+          }
+        />
+        <span data-testid="last-action">
+          {[`${label}: ${state}`, message].filter(Boolean).join(" — ")}
+        </span>
+      </p>
+      {answer !== undefined && (
+        <pre data-testid="action-answer" className="whitespace-pre-wrap text-sm">
+          {answer}
+        </pre>
+      )}
+    </div>
   )
 }
 

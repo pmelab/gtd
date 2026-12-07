@@ -32,8 +32,12 @@ export interface DrivePorts {
   /** The environment gtd runs in: where `GTD_<NAME>` values come from. */
   readonly env: Readonly<Record<string, string | undefined>>
   readonly head: () => Promise<string>
+  /** Moves the commits made after `since` back into the working tree (a soft reset); how many there were. */
+  readonly uncommit: (since: string) => Promise<number>
   readonly read: (path: string) => string | undefined
   readonly agent: AgentAdapter
+  /** Makes the worktree ready for an agent turn; the reason when the agent may not start. */
+  readonly prepare?: () => string | undefined
   /** The verdict for a judge gate's document, as `gtd judge answer` reads it. */
   readonly judge: (document: string) => Promise<string>
   readonly events: {
@@ -86,6 +90,8 @@ interface Beat {
   readonly session?: { readonly id: string; readonly resume: boolean }
   readonly signal?: unknown
   readonly log: string
+  readonly pin?: string
+  readonly params?: Readonly<Record<string, string>>
 }
 
 interface LandDocument {
@@ -100,7 +106,9 @@ const atPerson = (doc: Beat): boolean => doc.kind === "message" || doc.kind === 
 
 const pinOf = (io: DrivePorts): string | undefined => io.read(PIN_PATH)
 
-type Outcome = { readonly kind: "exit"; readonly code: number } | { readonly kind: "restart" }
+type Outcome =
+  | { readonly kind: "exit"; readonly code: number }
+  | { readonly kind: "restart"; readonly args: readonly string[] }
 
 /** Runs the process at this worktree to its end, or to a gate it cannot pass. Exit 0 only when the process is idle. */
 export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> => {
@@ -115,7 +123,7 @@ export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> =>
     io.release()
   }
   // After the lock is free: the new driver on the new pin takes it.
-  return outcome.kind === "restart" ? io.reexec(["--wait"]) : outcome.code
+  return outcome.kind === "restart" ? io.reexec(outcome.args) : outcome.code
 }
 
 // fallow-ignore-next-line complexity
@@ -188,7 +196,14 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       started = io.now()
       io.terminal.status("working", doc.label ?? doc.state)
       io.publish("working", head)
+      const unprepared = io.prepare?.()
+      if (unprepared !== undefined) {
+        io.terminal.status("error", "agent not started")
+        io.terminal.print(`gtd drive: ${unprepared}`)
+        return exit(1)
+      }
       const turn = await agentTurn(doc, io)
+      await undoAgentCommits(head, io)
       if (turn.kind === "interrupted") {
         const decision = await atInterrupt(doc, head, io)
         if (decision === "quit") return exit(EXIT_QUIT)
@@ -221,7 +236,11 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       io.terminal.print(`gtd drive: landing at ${doc.state} changed nothing — stopping`)
       return exit(1)
     }
-    if (pinOf(io) !== before) return { kind: "restart" }
+    if (pinOf(io) !== before) {
+      // A run started with parameters needs no person at the gate after its opening pin.
+      const opening = doc.pin === "add" && doc.params !== undefined
+      return { kind: "restart", args: opening ? [`--proceed=${after}`] : ["--wait"] }
+    }
     beat++
   }
 }
@@ -265,6 +284,15 @@ const agentTurn = async (
   } finally {
     unwatch()
   }
+}
+
+/** gtd commits each step itself: an agent's own commits go back into the tree, so the step commit holds them. */
+const undoAgentCommits = async (since: string, io: DrivePorts): Promise<void> => {
+  const undone = await io.uncommit(since)
+  if (undone > 0)
+    io.terminal.print(
+      `gtd drive: undid ${undone} commit${undone === 1 ? "" : "s"} the agent made — gtd commits the step`,
+    )
 }
 
 type GateDecision = "land" | "again" | "quit"
@@ -412,6 +440,7 @@ const land = async (
     fixes++
     io.terminal.status("working", `fixing ${doc.label ?? doc.state}`)
     const controller = new AbortController()
+    const fixedAt = await io.head()
     const fix = await io.agent.run({
       prompt: `Landing your work was refused:\n\n${failure}\n\nFix it.`,
       fresh: null,
@@ -422,6 +451,7 @@ const land = async (
       signal: controller.signal,
       cwd: io.cwd,
     })
+    await undoAgentCommits(fixedAt, io)
     if (!fix.ok) {
       io.terminal.print(`gtd drive: the fix turn failed — see ${doc.log}`)
       return { kind: "failed" }

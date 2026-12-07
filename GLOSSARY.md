@@ -421,6 +421,10 @@ note** turns the worktree status to error. _Avoid_: mark, event, label, flag
 **Job**: Workspace code that gtd runs on a schedule and that starts no work,
 such as a deploy after a merge. _Avoid_: cron, task, feed
 
+**Notice**: Something a [job](#job) found that a person must look at, with a
+title, a link and a reason. It shows on the dashboard while the job returns it.
+_Avoid_: alert, warning, finding
+
 **Reaction**: Workspace code that runs when a worktree status changes, for
 example to try a fix when it turns to error. _Avoid_: hook, handler, listener
 

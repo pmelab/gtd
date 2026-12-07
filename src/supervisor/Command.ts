@@ -21,6 +21,7 @@ import {
   type UiShell,
 } from "../ui/index.js"
 import { actionRuns } from "./Actions.js"
+import { autotriage } from "./Autotriage.js"
 import { auditLog } from "./Audit.js"
 import { findWorkspaceModule, loadWorkspace, reloadWorkspace } from "./Config.js"
 import { controls, type Controls } from "./Controls.js"
@@ -51,6 +52,7 @@ import {
 import { worktreeChanges } from "./WorktreeChanges.js"
 import { openedPanes } from "./Panes.js"
 import { worktreeStatus } from "./Status.js"
+import type { Reaction } from "../workspace/index.js"
 
 // `gtd next` costs a process and a replay each: two at a time per workspace.
 const NEXT_CAP = 2
@@ -272,14 +274,17 @@ export const runWorkspaceCommand = (
         terminal,
         drivers: driverRuns,
         panes: opened,
+        exec: tools.exec,
         status: async (worktree) =>
           noted.withNote(
             worktree,
             worktreeStatus(await next(worktree), await driverRuns.state(worktree)),
           ),
       })
+      const builtInReactions = (named: ReadonlyMap<string, Reaction>) =>
+        new Map([...named, ["gtd:autotriage", autotriage(() => current.autotriage, store)]])
       const reactions = reactionRunner({
-        reactions: loaded.reactions,
+        reactions: builtInReactions(loaded.reactions),
         store,
         exec: tools.exec,
         fetch: tools.fetch,
@@ -295,6 +300,24 @@ export const runWorkspaceCommand = (
       let endProcess: (project: string, worktree: string) => Promise<void> = async () => {}
       const ending = new Set<string>()
       const underway = new Set<string>()
+      const driven = new Set<string>()
+      // The end of a drive: the services adapter may stop the worktree's services.
+      const drivesEnded = (): void => {
+        const drives = snapshot.drives()
+        const listed = new Set<string>()
+        for (const project of snapshot.projects()) {
+          for (const w of project.worktrees.filter((w) => !w.main)) {
+            listed.add(w.path)
+            if (drives.has(w.path)) driven.add(w.path)
+            else if (driven.delete(w.path)) idle(project.id, w.path)
+          }
+        }
+        for (const path of driven) if (!listed.has(path)) driven.delete(path)
+      }
+      const idle = (project: string, path: string): void =>
+        void services.idle?.(project, path).catch((error: unknown) => {
+          log(`idle ${path}: ${error instanceof Error ? error.message : String(error)}\n`)
+        })
       const ended = async (project: string, path: string): Promise<void> => {
         if (ending.has(path)) return
         ending.add(path)
@@ -338,6 +361,7 @@ export const runWorkspaceCommand = (
             }
           }
           for (const path of underway) if (!listed.has(path)) underway.delete(path)
+          drivesEnded()
         },
       })
       closeSnapshot = snapshot.close
@@ -455,6 +479,7 @@ export const runWorkspaceCommand = (
         panes: opened,
         starting: dispatch.starting,
         refresh: snapshot.refresh,
+        refreshServices: snapshot.refreshServices,
         errorNote: noted.errorNote,
         noteError: (path, message) => {
           noted.note(path, { message, error: true }, "end")
@@ -508,7 +533,7 @@ export const runWorkspaceCommand = (
         apply: (next) => {
           current = next.settings
           feeds.replace(next.feeds)
-          reactions.replace(next.reactions)
+          reactions.replace(builtInReactions(next.reactions))
         },
         reloaded: (failure) => notify.reloaded(basename(file), failure),
       })

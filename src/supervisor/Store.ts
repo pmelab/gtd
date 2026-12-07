@@ -22,6 +22,9 @@ export interface Store {
   /** The last worktree statuses by path, unchecked; `undefined` when no supervisor kept any yet. */
   readonly statuses: () => Readonly<Record<string, unknown>> | undefined
   readonly saveStatuses: (statuses: Readonly<Record<string, unknown>>) => void
+  /** How often autotriage ran in each worktree since it was last idle, unchecked. */
+  readonly triaged: () => Readonly<Record<string, unknown>>
+  readonly saveTriaged: (counts: Readonly<Record<string, number>>) => void
 }
 
 type StoreData = Record<string, unknown>
@@ -77,5 +80,12 @@ export const openStore = (directory: string): Store => {
         : undefined
     },
     saveStatuses: (statuses) => write({ ...read(), statuses }),
+    triaged: () => {
+      const counts = read()["triaged"]
+      return typeof counts === "object" && counts !== null && !Array.isArray(counts)
+        ? (counts as Record<string, unknown>)
+        : {}
+    },
+    saveTriaged: (triaged) => write({ ...read(), triaged }),
   }
 }

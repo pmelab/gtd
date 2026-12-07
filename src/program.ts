@@ -114,6 +114,19 @@ export const liveToolCommands = Layer.effect(
           return () => startLspServer({ gtd })
         }),
       judge,
+      assist: async ({ agent, ...request }) => {
+        const loaded = async () => {
+          try {
+            const { assist } = await import("./agent/internal.js")
+            const { claude } = await import("./agent/index.js")
+            return { assist, claude }
+          } catch (error) {
+            throw loadFailure(request.task)(error)
+          }
+        }
+        const { assist, claude } = await loaded()
+        return assist({ ...request, agent: agent ?? claude() })
+      },
       drive: async (request) => {
         // The bundled adapter is the default: loaded only when a loop runs without a configured one.
         const agent =

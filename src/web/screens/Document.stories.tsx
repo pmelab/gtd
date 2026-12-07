@@ -802,10 +802,32 @@ export const ANoteFromAReferencesDiffPageNotesItsListItem: StoryObj<typeof Docum
     await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
     await expect(await sheet.findByTestId("note-sheet-textarea")).toHaveValue("too broad")
     await fireEvent.click(sheet.getByTestId("note-sheet-dismiss"))
-    await waitFor(() => expect(sheet.queryByTestId("note-sheet-textarea")).toBeNull())
+    // Dismissal is animated: opening the next sheet before it unmounts races its delayed close.
+    await waitFor(() => expect(sheet.queryByTestId("note-sheet")).toBeNull())
     await fireEvent.click(canvas.getByTestId("hunk-back"))
     await noteFrom("./src/c.ts#5-6", "also here")
     await expect(changesFile.content).toContain("- ./src/b.ts#3-4[^fn1]\n- ./src/c.ts#5-6[^fn2]\n")
     await expect(changesFile.content).toContain("[^fn1]: too broad")
+  },
+}
+
+/** A note opened while the last sheet still plays its exit stays open once that exit ends. */
+export const ANoteOpenedDuringADismissStaysOpen: StoryObj<typeof Document> = {
+  render: (args) => (
+    <TrpcTestProvider resolvers={noteServer({ content: CHANGES })}>
+      <Document {...args} />
+    </TrpcTestProvider>
+  ),
+  args: { filePath: ".gtd/CHANGES.md" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const sheet = within(document.body)
+    await fireEvent.click(await canvas.findByText("./src/b.ts#3-4"))
+    await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
+    await fireEvent.click(await sheet.findByTestId("note-sheet-dismiss"))
+    await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await expect(sheet.getByTestId("note-sheet-textarea")).toHaveValue("")
+    await expect(sheet.getByTestId("note-sheet-save")).toBeInTheDocument()
   },
 }

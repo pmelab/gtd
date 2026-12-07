@@ -6,6 +6,7 @@ import {
   type FeedItem,
   type FeedSignal,
   type InboxItem,
+  type JobNotice,
   type PriorityRule,
   type WorktreesAdapter,
 } from "../workspace/index.js"
@@ -17,6 +18,8 @@ export interface FeedView {
   readonly every: string
   /** Why the last poll failed (`feedFailing`); absent once a poll succeeds. */
   readonly failing?: string
+  /** A job's notices from its last good run. */
+  readonly notices?: readonly JobNotice[]
 }
 
 export interface FeedRunner {
@@ -99,6 +102,7 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
   const failing = new Map<string, string>()
   // A failed poll leaves the last good one.
   const good = new Map<string, readonly FeedItem[]>()
+  const notices = new Map<string, readonly JobNotice[]>()
   // By name and feed: a reload's new feed polls while the old one's poll runs
   // out, and one feed exported under two names polls under each.
   const polling = new Map<string, Feed>()
@@ -134,6 +138,7 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       return
     }
     good.set(name, outcome.items)
+    notices.set(name, outcome.notices)
     failing.delete(name)
     await deps.signaled?.(name, feed.project, outcome.signals)
     await deps.polled?.()
@@ -198,11 +203,13 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
     feeds: () =>
       [...feeds].map(([name, feed]) => {
         const failure = failing.get(name)
+        const found = notices.get(name) ?? []
         return {
           feed: name,
           project: feed.project,
           every: feed.every,
           ...(failure !== undefined ? { failing: failure } : {}),
+          ...(found.length > 0 ? { notices: found } : {}),
         }
       }),
     start,
@@ -215,6 +222,7 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       for (const name of [...good.keys(), ...failing.keys(), ...polled]) {
         if (feeds.has(name)) continue
         good.delete(name)
+        notices.delete(name)
         failing.delete(name)
         polled.delete(name)
       }

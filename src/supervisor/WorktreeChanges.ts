@@ -73,6 +73,8 @@ export interface WorktreeChangesDeps {
   readonly noteError?: (worktree: string, message: string) => void
   /** Reads the project again, so the Projects view shows the change at once. */
   readonly refresh: (project: string) => Promise<void>
+  /** Lists the services again, so the Projects view shows a hold at once. */
+  readonly refreshServices?: () => Promise<void>
   /** The end of a process removed the worktree; called before the project is read again. */
   readonly cleaned?: (project: string, worktree: Worktree) => void
   /** `nameWorktree` from the config as last loaded. */
@@ -129,6 +131,8 @@ export interface WorktreeChanges {
    * on it. Does nothing while the process runs.
    */
   readonly end: (project: string, worktree: string) => Promise<void>
+  /** Holds the worktree's services up, or releases the hold. */
+  readonly hold: (project: string, worktree: string, held: boolean, caller: Caller) => Promise<void>
 }
 
 const ENDED: Caller = { identity: "-", endpoint: "end" }
@@ -261,6 +265,17 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       }
       await deps.refresh(project)
       return failure === undefined ? { path } : { path, failure }
+    },
+
+    hold: async (project, path, held, caller) => {
+      const hold =
+        deps.services.hold ?? refuse("unsupported", "the services adapter holds no services")
+      const worktree =
+        (await listed(project)).find((w) => w.path === path) ??
+        refuse("notFound", `no worktree ${path} in ${project}`)
+      await hold.call(deps.services, project, path, held)
+      audited(caller, project, nameOf(worktree), held ? "holdServices" : "releaseServices")
+      await deps.refreshServices?.()
     },
 
     remove: async (project, path, confirmed, caller) => {

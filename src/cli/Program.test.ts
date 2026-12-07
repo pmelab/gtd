@@ -14,7 +14,7 @@ vi.mock("node:os", async (importOriginal) => ({
   networkInterfaces: () => ({}),
 }))
 
-import { runCli, type Command } from "./index.js"
+import { runCli, type Command, type ToolCommands } from "./index.js"
 import { EXIT_USAGE_ERROR, noopText, WIRE_SCHEMA } from "../wire/index.js"
 import { needsOf, runCommand, SelectorUsageError, type CommandRequirements } from "./Program.js"
 import { InMemRepo, makeCapturingCliIo, testLayers, takePinBeat } from "../twins/index.js"
@@ -944,12 +944,14 @@ describe("runCommand — refuses in a repository with no commits", () => {
     drive: { kind: "drive", action: "run", wait: false, working: false },
     start: { kind: "start", name: "fix", args: [], vars: {} },
     signal: { kind: "signal", worktree: ".", signalKind: "review" },
+    assist: { kind: "assist", task: "triage" },
     abandon: { kind: "abandon" },
     restore: { kind: "restore" },
     repin: { kind: "repin" },
     next: { kind: "next" },
     check: { kind: "check", file: ".gtd/TODO.md" },
     bundle: { kind: "bundle" },
+    skills: { kind: "skills", action: "check" },
     base: { kind: "base" },
     judge: { kind: "judge" },
     judgeAnswer: { kind: "judgeAnswer" },
@@ -970,6 +972,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
     expect(stateKinds.sort()).toEqual(
       [
         "abandon",
+        "assist",
         "base",
         "bundle",
         "drive",
@@ -1533,5 +1536,77 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
     const after = await next(repo)
     expect(after.state).toBe("reviewing")
     expect(after.content).toContain('missing section "Questions"')
+  })
+})
+
+describe("gtd triage and gtd resolve — one headless agent turn", () => {
+  const seededRepo = (): InMemRepo => {
+    const repo = new InMemRepo()
+    repo.writeFile("NOTE.md", "a note\n")
+    repo.writeFile("gtd.config.ts", IDLE_THEN_WORKING)
+    repo.seedCommit("gtd: init")
+    return repo
+  }
+
+  type Assist = ToolCommands["Service"]["assist"]
+  const runWith = async (repo: InMemRepo, assist: Assist, ...args: string[]) => {
+    const { io, result } = makeCapturingCliIo(repo, {}, { assist })
+    await Effect.runPromise(runCli(["node", "gtd.js", ...args], io))
+    return result()
+  }
+
+  it("prints the agent's answer; the label defaults to gtd next's label, else its state", async () => {
+    const repo = seededRepo()
+    const next = JSON.parse((await run(repo, "next", "--json")).stdout) as {
+      label?: string
+      state: string
+    }
+    const asked: Parameters<Assist>[0][] = []
+    const { stdout, exitCode } = await runWith(
+      repo,
+      async (request) => {
+        asked.push(request)
+        return { ok: true, answer: "the pin is stale\nREDRIVE", failure: undefined }
+      },
+      "triage",
+    )
+    expect(exitCode).toBe(0)
+    expect(stdout).toBe("the pin is stale\nREDRIVE\n")
+    expect(asked).toEqual([
+      { task: "triage", label: next.label ?? next.state, cwd: expect.any(String) },
+    ])
+  })
+
+  it("passes the label it is given, and the task", async () => {
+    const asked: Parameters<Assist>[0][] = []
+    await runWith(
+      seededRepo(),
+      async (request) => {
+        asked.push(request)
+        return { ok: true, answer: "RESOLVED", failure: undefined }
+      },
+      "resolve",
+      "merge conflict in a.ts",
+    )
+    expect(asked.map(({ task, label }) => ({ task, label }))).toEqual([
+      { task: "resolve", label: "merge conflict in a.ts" },
+    ])
+  })
+
+  it("exits 1 when the turn fails or writes no answer", async () => {
+    const failed = await runWith(
+      seededRepo(),
+      async () => ({ ok: false, answer: "", failure: "claude exited 1" }),
+      "triage",
+    )
+    expect(failed.exitCode).toBe(1)
+    expect(failed.stderr).toContain("gtd triage: the agent turn failed — claude exited 1")
+    const silent = await runWith(
+      seededRepo(),
+      async () => ({ ok: true, answer: "", failure: undefined }),
+      "resolve",
+    )
+    expect(silent.exitCode).toBe(1)
+    expect(silent.stderr).toContain("gtd resolve: the agent wrote no answer")
   })
 })

@@ -92,6 +92,11 @@ export interface WorkspaceSettings {
   readonly notify?: NotifySettings
   /** How the dashboard is served. */
   readonly ui?: WorkspaceUiSettings
+  /**
+   * Triage a worktree when it goes into error, at most this many times per
+   * worktree; going idle resets the count. Absent: never on its own.
+   */
+  readonly autotriage?: number
   /** Names a worktree from a person's description; the New worktree form then asks for one. */
   readonly nameWorktree?: (
     text: string,
@@ -203,14 +208,26 @@ declare const feedBrand: unique symbol
 /** A `feed()` or `job()` export of `gtd.workspace.ts`. */
 export type Feed = FeedSpec & { readonly [feedBrand]: true }
 
+/** Something a job found that a person must look at; the dashboard shows it while `run` returns it. */
+export interface JobNotice {
+  /** What the notice is called; with `url` it identifies the notice. */
+  readonly title: string
+  /** Where to look. */
+  readonly url: string
+  /** Why the person must look. */
+  readonly reason: string
+}
+
 /** What `job()` takes. */
 export interface JobSpec {
   /** The project id. */
   readonly project: string
   /** How often `run` runs. */
   readonly every: Duration
-  /** Work that starts nothing; a throw fails the job like a failing feed. */
-  readonly run: (ctx: FeedContext) => unknown
+  /** Work that starts nothing, with the notices it finds now; a throw fails the job like a failing feed. */
+  readonly run: (
+    ctx: FeedContext,
+  ) => Promise<readonly JobNotice[] | void> | readonly JobNotice[] | void
 }
 
 /** An item as the Inbox shows it: the feed's fields, plus `feed`, `project` and why it waits. */
@@ -541,6 +558,12 @@ export interface ServicesAdapter {
   readonly up: (project: string, worktree: string) => Promise<void>
   /** Stops the worktree's services, and no other worktree's. */
   readonly down: (project: string, worktree: string) => Promise<void>
+  /** The worktree's drive ended: stops its running services unless they are held. */
+  readonly idle?: (project: string, worktree: string) => Promise<void>
+  /** Holds the worktree's services up (`true`), or releases the hold (`false`). */
+  readonly hold?: (project: string, worktree: string, held: boolean) => Promise<void>
+  /** Whether the worktree's services are held; `undefined` when they cannot be. */
+  readonly held?: (project: string, worktree: string) => Promise<boolean | undefined>
 }
 
 /** One input of an action. */
@@ -595,7 +618,7 @@ export interface ActionsAdapter {
 /** How urgently a notification reaches a person. */
 export type NotificationPriority = "high" | "default" | "low"
 
-/** What a notification is about: a worktree or workspace condition, a note or a reaction. */
+/** What a notification is about: a worktree or workspace condition, a note, a reaction or a job notice. */
 export type NotificationKind =
   | "needsYou"
   | "error"
@@ -604,6 +627,7 @@ export type NotificationKind =
   | "mainStale"
   | "note"
   | "reaction"
+  | "notice"
 
 /** One message to a person's phone. */
 export interface Notification {
@@ -632,7 +656,7 @@ export interface PushSubscription {
 }
 
 /** The kinds a device chose; `note` and `reaction` always reach every device. */
-export type DeviceKind = Exclude<NotificationKind, "note" | "reaction">
+export type DeviceKind = Exclude<NotificationKind, "note" | "reaction" | "notice">
 
 /** One device that receives notifications. */
 export interface DeviceSubscription {

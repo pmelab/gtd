@@ -12,6 +12,8 @@ Core loop:
   next                      Print what should happen next
   drive [action [commit]]   Run the process: agent turns, scripts, landings
   land                      Record what the tree now shows
+  triage [label]            Ask the agent what is wrong with a stuck process
+  resolve [label]           Ask the agent to rebase a branch whose ship failed
 
 Start and stop:
   start [name] [args...]    Start a workflow; bare, list them
@@ -45,6 +47,8 @@ Driver plumbing:
   judge answer              Land a verdict read from stdin
   signal <worktree> <kind>  Deliver a signal to a resting process
   check <file>              Check a steering file
+  skills install            Fetch the workflow's pinned skills
+  skills check [worktree]   Check the pinned skills, offline
   lsp                       Start the steering-file language server
   help [command]            Print help for gtd or one command
   version                   Print the version
@@ -125,8 +129,8 @@ state commands (`land`, `start`, `abandon`, `restore`, `repin`, `next`, `judge`,
 `judge answer`, `history list`, `history show`, `history fetch`) must run from
 the **repository root** — gtd derives the workflow, pending changes, and process
 history relative to cwd, so they refuse with a clear error from a subdirectory;
-`lsp`, `check` and `strays` are standalone and run from anywhere (see each
-command's own help entry).
+`lsp`, `check`, `skills install`, `skills check` and `strays` are standalone and
+run from anywhere (see each command's own help entry).
 
 Each long option is valid only on the commands whose help lists it; any other
 `--` option (including a typo like `--jsn`) is rejected with a usage error
@@ -332,11 +336,12 @@ no driver is refused.
 
 In a plain terminal the opening beat is landed. With --wait it is not: the
 driver waits at the gate. --proceed <commit> lands the gate only when HEAD is
-that commit, and --retry <commit> retries it. At a gate: p proceeds, e opens the
-steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops
-one step. A refused landing gets two fix turns; at a gate, the driver shows the
-reasons and waits there. One driver runs for each worktree. Exit 0 only when the
-process is idle; quitting exits 130.
+that commit, and --retry <commit> retries it. A process started with a parameter
+set does not wait at the gate after its pin beat. At a gate: p proceeds, e opens
+the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C
+stops one step. A refused landing gets two fix turns; at a gate, the driver
+shows the reasons and waits there. One driver runs for each worktree. Exit 0
+only when the process is idle; quitting exits 130.
 
 The agent is set with the `agent` key of the `config` export in gtd.config.ts;
 without it, `claude()` runs.
@@ -387,6 +392,42 @@ Options:
                       seconds, on the commit
   --model=<name>      With --cost: the model that cost was spent on — recorded
                       on the commit, nothing runs on it
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd triage`
+
+```
+Usage: gtd triage [label]
+
+Run one headless agent turn with gtd's triage prompt: the agent reads the
+process's history and log, may fix what is under .gtd/ and gtd's own commits,
+and answers in a few lines: the cause, and what it changed. A last line REDRIVE
+says a fresh drive should continue the process. <label> says what is stuck
+(default: the label of `gtd next`).
+
+Prints the answer. The agent is the one `gtd drive` runs. A failed turn, or a
+turn that writes no answer, exits 1.
+
+Options:
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd resolve`
+
+```
+Usage: gtd resolve [label]
+
+Run one headless agent turn with gtd's resolve prompt: the agent rebases the
+branch onto the remote default branch, resolves the conflicts, runs the tests
+and commits; it never pushes. It answers in a few lines what it did, with a last
+line RESOLVED when the branch is rebased and the tests pass. <label> says what
+failed (default: the label of `gtd next`).
+
+Prints the answer. The agent is the one `gtd drive` runs. A failed turn, or a
+turn that writes no answer, exits 1.
+
+Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -817,6 +858,36 @@ directory — gtd calls it when it lands a steering file.
 
 Options:
   --write             Rewrite <file> in its canonical form before checking it
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd skills install`
+
+```
+Usage: gtd skills install
+
+Fetch each skill that gtd.skills.json, next to gtd.config.ts, pins into the
+skill store ($XDG_CACHE_HOME/gtd/skills, else ~/.cache/gtd/skills), one folder
+per tree. A skill already in the store is skipped. A fetched tree that does not
+match its pin fails the command, names the skill and installs nothing for it.
+`gtd drive` copies the pinned skills from the store into the worktree's
+.claude/skills before each agent turn.
+
+Options:
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd skills check`
+
+```
+Usage: gtd skills check [worktree]
+
+Compare the skill store, and with <worktree> that worktree's .claude/skills,
+with gtd.skills.json, and report a copy of a pinned skill in ~/.claude/skills,
+which would shadow it. Makes no network call. Exits 1 and names the skill when
+one is missing, differs from its pin or is shadowed.
+
+Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
