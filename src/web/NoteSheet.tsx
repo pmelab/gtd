@@ -67,6 +67,7 @@ const CLOSE_MS = 160
 const useAnimatedDismissal = (onDismiss: () => void) => {
   const [closing, setClosing] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // A sheet replaced while closing must not dismiss its replacement.
   useEffect(() => () => clearTimeout(timer.current), [])
   const dismiss = () => {
     if (closing) return

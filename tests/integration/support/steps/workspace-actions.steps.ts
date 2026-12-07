@@ -122,3 +122,24 @@ Then("the Projects view shows these last actions:", async (world: GtdWorld, tabl
   )
   assert.deepStrictEqual(rows, table.hashes())
 })
+
+// Returns once the answer shows: Triage and Resolve end without a pane.
+Then(
+  "the Projects view shows the answer of {string} on {string}:",
+  async (world: GtdWorld, id: string, ref: string, answer: string) => {
+    const b = bench(world)
+    const path = await b.pathOf(ref)
+    const shown = async () =>
+      JSON.stringify(
+        (await b.projects()).flatMap((p) => p.worktrees).find((w) => w.path === path)?.action,
+      )
+    const expected = JSON.stringify({
+      id,
+      label: id === "gtd:triage" ? "Triage" : "Resolve",
+      exit: 0,
+      answer: String(answer),
+    })
+    for (let i = 0; i < 200 && (await shown()) !== expected; i++) await delay(10)
+    assert.strictEqual(await shown(), expected)
+  },
+)

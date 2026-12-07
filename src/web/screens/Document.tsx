@@ -771,7 +771,7 @@ export const DocumentView = ({
   busy,
 }: DocumentViewProps) => {
   const [noteAnchor, setNoteAnchorState] = useState<SteeringAnchor | undefined>(undefined)
-  // Each open mounts a fresh sheet, so one still animating closed cannot dismiss the next.
+  // Each open mounts a fresh sheet, so one still closing cannot close the next.
   const [noteOpens, setNoteOpens] = useState(0)
   const setNoteAnchor = (anchor: SteeringAnchor | undefined): void => {
     if (anchor !== undefined) setNoteOpens((n) => n + 1)

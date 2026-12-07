@@ -153,6 +153,13 @@ const removeWorktreeInput = (value: unknown) => ({
   confirmed: (value as Record<string, unknown>)["confirmed"] === true,
 })
 
+const holdServicesInput = (value: unknown) => {
+  const { held } = (value ?? {}) as Record<string, unknown>
+  if (typeof held !== "boolean")
+    throw new TRPCError({ code: "BAD_REQUEST", message: "expected { project, worktree, held }" })
+  return { ...worktreeInput(value), held }
+}
+
 const refusals = async <A>(body: () => Promise<A>): Promise<A> => {
   try {
     return await body()
@@ -715,6 +722,13 @@ export const workspaceRouter = t.router({
         ctx.worktreeChanges.restart(input.project, input.worktree, input.confirmed, ctx.caller),
       ),
     ),
+  /** Holds a worktree's services up, or releases the hold. */
+  holdServices: t.procedure.input(holdServicesInput).mutation(({ ctx, input }) =>
+    refusals(async () => {
+      await ctx.worktreeChanges.hold(input.project, input.worktree, input.held, ctx.caller)
+      return { ok: true as const }
+    }),
+  ),
   inbox: t.procedure.query(({ ctx }) => ({
     items: ctx.dispatch.items(),
     feeds: ctx.feeds.feeds(),

@@ -68,3 +68,14 @@ Feature: "--param" persistence across a whole process, pinned against the enviro
     When I run gtd next
     Then it succeeds
     And stdout contains "Greeting: fromenv"
+
+  Scenario: only the opening pin beat carries the parameters a driver passes the next gate on
+    When I run gtd with args "start working --param greeting=hello"
+    And I run gtd next with "--json"
+    Then stdout contains "\"params\":{\"greeting\":\"hello\"}"
+    When I run the pin beat
+    And the file ".gtd/process.gtdpin" is deleted
+    And I run gtd land
+    And I run gtd next with "--json"
+    Then stdout contains "\"pin\":\"add\""
+    And stdout does not contain "\"params\""

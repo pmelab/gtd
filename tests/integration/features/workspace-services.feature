@@ -89,3 +89,54 @@ Feature: each worktree shows its service chips
     Then the Projects view shows these service chips:
       | worktree    | service | url                   | running | error |
       | portal/main | app     | http://localhost:3000 | yes     |       |
+
+  @inmem
+  Scenario: the end of a drive tells the services adapter, and a running drive does not
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | login  |
+      | portal  | signup |
+    And the services adapter reports these services:
+      | worktree      | service | url | running | error |
+      | portal/login  | web     |     | yes     |       |
+      | portal/signup | web     |     | yes     |       |
+    And a driver that an earlier supervisor started runs in "portal/login"
+    And a driver that an earlier supervisor started runs in "portal/signup"
+    When I start gtd workspace
+    And the driver in "portal/login" exits 0
+    Then gtd made these adapter calls:
+      | call          | worktree     |
+      | services.idle | portal/login |
+    And the driver in "portal/signup" still runs
+
+  @inmem
+  Scenario: a person holds a worktree's services and releases the hold
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | login  |
+    And the services adapter reports these services:
+      | worktree     | service | url | running | error |
+      | portal/login | web     |     | no      |       |
+    When I start gtd workspace
+    Then the Projects view shows "portal/login" with services not held
+    When I hold the services of "portal/login"
+    Then the Projects view shows "portal/login" with services held
+    And the Projects view shows these service chips:
+      | worktree     | service | url | running | error |
+      | portal/login | web     |     | yes     |       |
+    When I release the services of "portal/login"
+    Then the Projects view shows "portal/login" with services not held
+    And gtd made these adapter calls:
+      | call             | worktree     |
+      | services.hold    | portal/login |
+      | services.release | portal/login |

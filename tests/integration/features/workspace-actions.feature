@@ -67,12 +67,14 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
       | idle   | any:shell  |                   |
     And the action picker of "portal/plan" offers:
       | status   | action       | fields |
+      | needsYou | gtd:triage   |        |
       | needsYou | gate:approve |        |
       | needsYou | any:shell    |        |
     And the action picker of "portal/stuck" offers:
-      | status | action    | fields |
-      | error  | error:fix | hint   |
-      | error  | any:shell |        |
+      | status | action     | fields |
+      | error  | gtd:triage |        |
+      | error  | error:fix  | hint   |
+      | error  | any:shell  |        |
     And the action picker of "portal/build" offers:
       | status  | action    | fields |
       | working | any:shell |        |

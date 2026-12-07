@@ -99,6 +99,15 @@ interface DriveRequest {
   readonly env: Readonly<Record<string, string | undefined>>
 }
 
+/** `gtd triage` and `gtd resolve`: one headless agent turn with gtd's prompt. */
+interface AssistRequest {
+  readonly task: "triage" | "resolve"
+  readonly label: string
+  /** The configured agent adapter; absent, the composition root runs `claude()`. */
+  readonly agent?: AgentAdapter
+  readonly cwd: string
+}
+
 /** The exit status, and what a one-shot command prints. The loop writes its own terminal. */
 interface DriveOutcome {
   readonly code: number
@@ -127,5 +136,10 @@ export class ToolCommands extends Context.Service<
     readonly lsp: (gtd: HostOps["self"]) => Effect.Effect<void, Error>
     readonly judge: (request: JudgeRequest) => Promise<string>
     readonly drive: (request: DriveRequest) => Promise<DriveOutcome>
+    readonly assist: (request: AssistRequest) => Promise<{
+      readonly ok: boolean
+      readonly answer: string
+      readonly failure: string | undefined
+    }>
   }
 >()("ToolCommands") {}

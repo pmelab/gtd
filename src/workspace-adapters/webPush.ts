@@ -206,7 +206,10 @@ export const webPush = (options: WebPushOptions = {}): WebPushAdapter => {
 
   // A kind that is off in the config never reaches publish: the supervisor drops it.
   const wants = (device: StoredDevice, n: Notification): boolean =>
-    n.kind === "note" || n.kind === "reaction" || device.kinds.includes(n.kind)
+    n.kind === "note" ||
+    n.kind === "reaction" ||
+    n.kind === "notice" ||
+    device.kinds.includes(n.kind)
 
   // A test notification reaches its one device, whatever its kinds or state.
   const targets = (n: Notification): StoredDevice[] => {

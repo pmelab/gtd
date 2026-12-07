@@ -26,6 +26,8 @@ export interface WorktreeView extends WorktreeStatus {
   readonly services?: readonly Service[]
   /** The services adapter could not list them. */
   readonly servicesFailure?: AdapterFailure
+  /** The services are held up; absent when the adapter has no holds. */
+  readonly servicesHeld?: boolean
   /** The path of the worktree's gate page. */
   readonly gate: string
   /** The gate kind, from the steering file's name: "Review", "Requirements". */

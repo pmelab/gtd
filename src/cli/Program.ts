@@ -218,6 +218,12 @@ export type Command =
       readonly wait: boolean
       readonly working: boolean
     }
+  | {
+      readonly kind: "assist"
+      readonly task: "triage" | "resolve"
+      /** What is stuck or failed; absent: the label of `gtd next`. */
+      readonly label?: string
+    }
   | { readonly kind: "abandon" }
   | { readonly kind: "restore" }
   | { readonly kind: "repin" }
@@ -295,6 +301,43 @@ const runDriveCommand = (
     out.write(outcome.stdout)
     if (outcome.stderr !== undefined) yield* (yield* Narrator).warn(`gtd drive: ${outcome.stderr}`)
     return outcome.code
+  })
+
+/** `gtd triage` and `gtd resolve`: prints the agent's answer. */
+const runAssistCommand = (
+  command: Extract<Command, { kind: "assist" }>,
+  out: ArtifactOut,
+): Effect.Effect<void, Error, CommandRequirements> =>
+  Effect.gen(function* () {
+    const host = yield* Host
+    const tools = yield* ToolCommands
+    const { agent } = yield* (yield* ConfigService).load
+    const label =
+      command.label ??
+      (yield* Effect.gen(function* () {
+        const rest = yield* currentRest
+        const fields = yield* gatherBeatDocument(rest, yield* renderRest(rest))
+        return fields.label ?? fields.state
+      }))
+    const outcome = yield* Effect.tryPromise({
+      try: () =>
+        tools.assist({
+          task: command.task,
+          label,
+          ...(agent !== undefined ? { agent } : {}),
+          cwd: host.root,
+        }),
+      catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+    })
+    if (!outcome.ok)
+      return yield* Effect.fail(
+        new GtdError(
+          `gtd ${command.task}: the agent turn failed — ${outcome.failure ?? "no reason given"}`,
+        ),
+      )
+    if (outcome.answer === "")
+      return yield* Effect.fail(new GtdError(`gtd ${command.task}: the agent wrote no answer`))
+    out.write(`${outcome.answer}\n`)
   })
 
 /** Loads the workflow first, so a pin is never made of one gtd would refuse. */
@@ -1077,6 +1120,13 @@ const retryContent = (
   return resumes ? { rendered, fresh: joined } : { rendered: { ...rendered, content: joined } }
 }
 
+/** A run started with parameters has what it needs: its driver passes the gate after the opening pin. */
+const openingParams = (rest: Rest): Record<string, string> | undefined => {
+  if (rest.pin !== "add" || rest.run.pinCommitted) return undefined
+  const set = Object.entries(rest.run.pinnedVars).filter(([, value]) => value !== "")
+  return set.length > 0 ? Object.fromEntries(set) : undefined
+}
+
 /** Everything one beat needs beyond the resolved rest itself, gathered once so plain/`--json` can never describe different rests for the same beat — built as `wire`'s `Demand` (what to do) and `BeatStatus` (what no driver branches on), then flattened by `beatDocument` into the one wire-shaped object plain/`--json` both render from. */
 const gatherBeatDocument = (
   rest: Rest,
@@ -1108,6 +1158,7 @@ const gatherBeatDocument = (
       costByModel: rest.cost.byModel,
       approvals: rest.run.approvals,
       env: rest.envDefaults,
+      params: openingParams(rest),
     })
     return beatDocument(demand, status)
   })
@@ -1335,6 +1386,8 @@ const dispatchVoidCommand = (
       return runStartCommand(command, json, out)
     case "signal":
       return runSignalCommand(command, out)
+    case "assist":
+      return runAssistCommand(command, out)
     case "abandon":
       return runAbandonCommand(json, out)
     case "restore":
