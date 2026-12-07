@@ -18,6 +18,7 @@ interface Branch {
   bare?: boolean
   /** The `<feed>/<key>` claim, which stays with the branch. */
   claim?: string
+  owned?: boolean
 }
 
 interface ProjectState {
@@ -42,6 +43,8 @@ export interface InMemoryWorktrees {
   readonly hint: (project?: string) => void
   /** The worktree on `branch` is on `to` from now on, as a start action may leave it. */
   readonly rename: (project: string, branch: string, to: string) => void
+  /** gtd owns the worktree on `branch`, as if gtd had made it. */
+  readonly own: (project: string, branch: string) => void
   /** The worktree of `branch` is gone, the branch stays. */
   readonly leave: (project: string, branch: string) => void
   /** The commits made on `branch` are on a remote. */
@@ -149,6 +152,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
         ? integration.get(ref)
         : !main && branch.own.length > 0 && branch.own.every((c) => project.integrated.has(c)),
       dirty: branch.dirty,
+      ...(branch.owned === true ? { owned: true } : {}),
       ...((branch.claim ?? claims.get(ref)) !== undefined
         ? { claim: branch.claim ?? claims.get(ref) }
         : {}),
@@ -273,6 +277,10 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
       const branch = branchOf(project, name)
       project.branches.delete(name)
       project.branches.set(to, branch)
+      hint(id)
+    },
+    own: (id, name) => {
+      branchOf(projectOf(id, "own"), name).owned = true
       hint(id)
     },
     leave: (id, name) => {

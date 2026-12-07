@@ -428,8 +428,9 @@ example to try a fix when it turns to error. _Avoid_: hook, handler, listener
 them already on the default branch. _Avoid_: merged, done
 
 **Cleanup**: When a process ends, gtd removes the worktree it owns for that
-process and closes the tabs it opened for it. Branches stay. A worktree with
-unsaved work is kept and gets an error note. _Avoid_: sweep, clean
+process and its branch, whatever the branch's merge state, and closes the tabs
+it opened for it. A worktree with uncommitted changes is kept and gets an error
+note. _Avoid_: sweep, clean
 
 **Owned worktree**: A worktree that gtd made, or that its caller marked as gtd's
 when it made it. Only an owned worktree is removed by cleanup. _Avoid_: managed

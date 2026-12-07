@@ -86,7 +86,9 @@ describe("the end of a process", () => {
       list: async () => [{ ...base, ...worktree }],
       unpushed: async () => unpushed,
       remove: async (_project, path, options) =>
-        void log.push(`remove ${path} keepBranch=${String(options.keepBranch)}`),
+        void log.push(
+          `remove ${path} force=${String(options.force)} keepBranch=${String(options.keepBranch)}`,
+        ),
     }
     const opened = { of: () => [{ handle: "action1" }], forget: () => {} }
     const notes: string[] = []
@@ -113,7 +115,7 @@ describe("the end of a process", () => {
     return { log, notes, changes, driverRuns }
   }
 
-  it("removes an owned worktree with its branches kept, and closes every tab; a new driver run closes the finished one first", async () => {
+  it("removes an owned worktree with its branch, and closes every tab; a new driver run closes the finished one first", async () => {
     const { log, changes, driverRuns } = setup()
     await driverRuns.start("p", "/w", [])
     await driverRuns.start("p", "/w", [])
@@ -124,7 +126,7 @@ describe("the end of a process", () => {
       "services down",
       "close tab2",
       "close action1",
-      "remove /w keepBranch=true",
+      "remove /w force=true keepBranch=undefined",
     ])
   })
 
@@ -135,25 +137,23 @@ describe("the end of a process", () => {
     expect(log).toEqual([])
   })
 
-  it("removes an integrated worktree whose commits are on no remote, as after a squash merge", async () => {
-    const { log, notes, changes } = setup({ integrated: true }, true)
+  it.each([
+    ["a squash merge git does not see as merged, its remote branch deleted", {}, true],
+    ["a closed, unmerged PR", {}, false],
+    ["an unknown merge state", { integrated: undefined }, true],
+  ])("removes an owned worktree with its branch after %s", async (_, w, unpushed) => {
+    const { log, notes, changes } = setup(w, unpushed)
     await changes.end("p", "/w")
     expect(notes).toEqual([])
-    expect(log).toContain("remove /w keepBranch=true")
+    expect(log).toContain("remove /w force=true keepBranch=undefined")
   })
 
-  it.each([
-    [{ dirty: true }, false, "the tree has uncommitted changes"],
-    [{}, true, "commits are not pushed"],
-  ])(
-    "keeps the worktree and its tabs with unsaved work %j, and notes an error",
-    async (w, unpushed, reason) => {
-      const { log, notes, changes, driverRuns } = setup(w, unpushed)
-      await driverRuns.start("p", "/w", [])
-      await changes.end("p", "/w")
-      expect(log).toEqual([])
-      expect(notes).toHaveLength(1)
-      expect(notes[0]).toContain(reason)
-    },
-  )
+  it("keeps the worktree and its tabs with uncommitted changes, and notes an error", async () => {
+    const { log, notes, changes, driverRuns } = setup({ dirty: true })
+    await driverRuns.start("p", "/w", [])
+    await changes.end("p", "/w")
+    expect(log).toEqual([])
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toContain("the tree has uncommitted changes")
+  })
 })
