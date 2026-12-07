@@ -76,10 +76,15 @@ const useHunkDiff = (node: SteeringViewNode) => {
 /** One by-hunk page: a checklist item (tickable) or a prose link (diff only). */
 type Page = SteeringViewNode
 
-const pageOfLink = ({ href, explanation }: HunkLink, anchor: SteeringAnchor): Page => {
+const pageOfLink = (
+  { href, explanation }: HunkLink,
+  anchor: SteeringAnchor,
+  note?: string,
+): Page => {
   const r = refOfHref(href)!
   return {
     title: r.href,
+    ...(note !== undefined ? { note } : {}),
     path: r.path,
     line: r.line,
     ...(r.endLine !== undefined ? { endLine: r.endLine } : {}),
@@ -90,16 +95,28 @@ const pageOfLink = ({ href, explanation }: HunkLink, anchor: SteeringAnchor): Pa
   } as Page
 }
 
+/** A list item's reference pages note that item, so the note says which reference it was on. */
+const itemPages = (items: readonly BlockListItem[], fallback: SteeringAnchor): Page[] =>
+  items.flatMap((item) => {
+    const anchor: SteeringAnchor =
+      item.line === undefined ? fallback : { kind: "paragraph", line: item.line }
+    const note = item.noteCount === undefined ? item.note : undefined
+    return [
+      ...linksOfItems([{ ...item, items: [] }]).map((link) => pageOfLink(link, anchor, note)),
+      ...itemPages(item.items ?? [], fallback),
+    ]
+  })
+
 /** Every hunk link of the document in file order: prose links and review checklist items. */
-const proseLinks = (node: SteeringViewNode): HunkLink[] => [
-  ...linksOfParagraph(node.block?.inline ?? []),
-  ...linksOfItems(node.block?.items ?? []),
-  ...(node.body ?? []).flatMap(proseLinks),
+const prosePages = (node: SteeringViewNode, anchor: SteeringAnchor): Page[] => [
+  ...linksOfParagraph(node.block?.inline ?? []).map((link) => pageOfLink(link, anchor)),
+  ...itemPages(node.block?.items ?? [], anchor),
+  ...(node.body ?? []).flatMap((child) => prosePages(child, anchor)),
 ]
 
 const pagesOf = (nodes: readonly SteeringViewNode[]): readonly Page[] =>
   nodes.flatMap((node): readonly Page[] => [
-    ...proseLinks(node).map((link) => pageOfLink(link, node.anchor)),
+    ...prosePages(node, node.anchor),
     ...(node.status === "review-checklist" ? (node.children ?? []) : []),
   ])
 

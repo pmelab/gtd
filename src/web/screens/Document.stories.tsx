@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 import { expect, fireEvent, waitFor, within } from "storybook/test"
-import { widgetFormat } from "../../steering/index.js"
+import { applySteeringEdits, widgetFormat, type SteeringAnchor } from "../../steering/index.js"
 import { viewport } from "../testing/browserContext.js"
 import { TrpcTestProvider } from "../testing/TrpcTestProvider.js"
 import { Document, DocumentView } from "./Document.js"
@@ -738,5 +738,73 @@ export const ABlockquoteKeepsItsParagraphs: Story = {
     const quote = canvasElement.querySelector("blockquote")!
     await expect(quote.querySelectorAll("p")).toHaveLength(3)
     await expect(quote.querySelectorAll("strong")).toHaveLength(3)
+  },
+}
+
+const CHANGES = [
+  "# Changes",
+  "",
+  "- ./src/a.ts#1-2",
+  "- ./src/b.ts#3-4",
+  "- ./src/c.ts#5-6",
+  "",
+].join("\n")
+
+const noteServer = (file: { content: string }) => ({
+  diff: () => ({ kind: "no-changes" }),
+  readSteeringFile: () => ({
+    ok: true,
+    content: file.content,
+    headSha: "abc123",
+    contentHash: String(file.content.length),
+    view: widgetFormat.view(file.content),
+  }),
+  writeNote: (input: unknown) => {
+    const { anchor, text } = input as { anchor: SteeringAnchor; text: string }
+    const result = widgetFormat.annotate(file.content, anchor, text)
+    if (!result.ok) throw new Error(result.reason)
+    file.content = applySteeringEdits(file.content, result.edits)
+    return { ok: true, contentHash: String(file.content.length) }
+  },
+})
+
+const changesFile = { content: CHANGES }
+
+/** A note from a reference's diff page lands on that reference's list item. */
+export const ANoteFromAReferencesDiffPageNotesItsListItem: StoryObj<typeof Document> = {
+  render: (args) => (
+    <TrpcTestProvider resolvers={noteServer(changesFile)}>
+      <Document {...args} />
+    </TrpcTestProvider>
+  ),
+  args: { filePath: ".gtd/CHANGES.md" },
+  play: async ({ canvasElement }) => {
+    changesFile.content = CHANGES
+    const canvas = within(canvasElement)
+    const sheet = within(document.body)
+    const noteFrom = async (ref: string, text: string): Promise<void> => {
+      await fireEvent.click(await canvas.findByText(ref))
+      await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
+      await fireEvent.change(await sheet.findByTestId("note-sheet-textarea"), {
+        target: { value: text },
+      })
+      await fireEvent.click(sheet.getByTestId("note-sheet-save"))
+      await waitFor(() =>
+        expect(canvas.getByTestId("hunk-note-affordance")).toHaveTextContent(text),
+      )
+      await fireEvent.click(canvas.getByTestId("hunk-back"))
+    }
+    await noteFrom("./src/b.ts#3-4", "too broad")
+    await expect(changesFile.content).toContain(
+      "- ./src/a.ts#1-2\n- ./src/b.ts#3-4[^fn1]\n- ./src/c.ts#5-6\n",
+    )
+    await fireEvent.click(canvas.getByText("./src/b.ts#3-4"))
+    await fireEvent.click(canvas.getByTestId("hunk-note-affordance"))
+    await expect(await sheet.findByTestId("note-sheet-textarea")).toHaveValue("too broad")
+    await fireEvent.click(sheet.getByTestId("note-sheet-dismiss"))
+    await fireEvent.click(canvas.getByTestId("hunk-back"))
+    await noteFrom("./src/c.ts#5-6", "also here")
+    await expect(changesFile.content).toContain("- ./src/b.ts#3-4[^fn1]\n- ./src/c.ts#5-6[^fn2]\n")
+    await expect(changesFile.content).toContain("[^fn1]: too broad")
   },
 }
