@@ -13,7 +13,8 @@ import type { ActionRun } from "./Actions.js"
 import { gatePath } from "./Gate.js"
 import { asFailure, byPath, type ProjectView, type ScanDeps } from "./Scan.js"
 import { listServices, type ServicesView } from "./Services.js"
-import { atHumanGate, driverRuns, isOrphan, worktreeStatus, type DriverState } from "./Status.js"
+import { driversRunning, holdsDrive } from "./Drives.js"
+import { driverRuns, isOrphan, worktreeStatus, type DriverState } from "./Status.js"
 
 /** A problem with the workspace itself, shown above every project. */
 export interface Banner {
@@ -604,14 +605,14 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
         [...kept].map(([id, project]) => [
           id,
           [...project.seen]
-            .filter(([, seen]) => driverRuns(seen.driver) && !atHumanGate(statusOf(seen)))
+            .filter(([, seen]) => holdsDrive(seen.driver, statusOf(seen)))
             .map(([path]) => path),
         ]),
       ),
     drives: () =>
-      new Set(
+      driversRunning(
         [...kept.values()].flatMap((project) =>
-          [...project.seen].filter(([, seen]) => driverRuns(seen.driver)).map(([path]) => path),
+          [...project.seen].map(([path, seen]) => [path, seen.driver] as const),
         ),
       ),
     refreshServices,

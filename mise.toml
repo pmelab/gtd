@@ -1,6 +1,8 @@
 [tools]
 node = "lts"
 shellcheck = "latest"
+# The pty tests drive `tests/tooling/support/run-in-pty.py`.
+python = "3.12"
 # The worktrees adapter's contract test runs the real `wt`.
 "aqua:max-sixty/worktrunk" = "0.81.0"
 # The services adapter's contract test runs a private pitchfork supervisor.

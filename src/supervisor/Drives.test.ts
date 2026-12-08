@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest"
+import type { WorkspaceSettings } from "../workspace/index.js"
+import {
+  drivesIn,
+  drivesOf,
+  driversRunning,
+  holdsDrive,
+  limitReason,
+  stoppedDrivers,
+  total,
+} from "./Drives.js"
+import type { DriverState, WorktreeStatus } from "./Status.js"
+
+const alive: DriverState = {
+  kind: "pane",
+  pane: { record: { state: "working" }, alive: true, busy: true, exit: null },
+}
+const quit: DriverState = {
+  kind: "pane",
+  pane: { record: { state: "working" }, alive: false, busy: false, exit: { code: 0 } },
+}
+const working: WorktreeStatus = { status: "working", label: "Build" }
+const atGate: WorktreeStatus = { status: "needsYou", label: "Review", humanRest: true }
+const asksAgent: WorktreeStatus = { status: "needsYou", label: "Permission", kind: "permission" }
+
+describe("holdsDrive", () => {
+  it.each([
+    ["a running driver", alive, working, true],
+    ["a driver the terminal cannot tell", { kind: "unknown" } as const, working, true],
+    ["a driver waiting for permission", alive, asksAgent, true],
+    ["a driver at a human gate", alive, atGate, false],
+    ["a quit driver", quit, working, false],
+    ["no driver", { kind: "none" } as const, working, false],
+  ])("%s", (_, driver, status, expected) => {
+    expect(holdsDrive(driver, status)).toBe(expected)
+  })
+})
+
+describe("drive counts", () => {
+  const inUse = drivesOf(
+    new Map([
+      ["a", ["/a/1", "/a/2"]],
+      ["b", ["/b/1"]],
+    ]),
+    [
+      ["a", "/a/2"],
+      ["a", "feed:item"],
+      ["c", "/c/1"],
+    ],
+  )
+
+  it("counts a starting item once, also when its driver already runs", () => {
+    expect(total(inUse)).toBe(5)
+  })
+
+  it("counts per workspace, project and feed", () => {
+    expect(drivesIn(inUse, undefined)).toBe(5)
+    expect(drivesIn(inUse, "a")).toBe(3)
+    expect(drivesIn(inUse, "d")).toBe(0)
+    expect(drivesIn(inUse, "a", new Set(["/a/1", "feed:item", "/b/1"]))).toBe(2)
+  })
+
+  it("counts running drivers at a human gate too", () => {
+    expect(
+      driversRunning([
+        ["/a/1", alive],
+        ["/a/2", quit],
+        ["/a/3", { kind: "unknown" }],
+      ]),
+    ).toEqual(new Set(["/a/1", "/a/3"]))
+  })
+})
+
+describe("limitReason", () => {
+  const inUse = drivesOf(
+    new Map([
+      ["a", ["/a/1", "/a/2"]],
+      ["b", ["/b/1"]],
+    ]),
+  )
+  const limits = (settings: WorkspaceSettings) => limitReason(settings, "a", inUse)
+
+  it("holds nothing without limits or below them", () => {
+    expect(limits({})).toBeUndefined()
+    expect(limits({ limits: { maxDrives: 4, wip: 3 } })).toBeUndefined()
+  })
+
+  it("names limits.maxDrives first", () => {
+    expect(limits({ limits: { maxDrives: 3, wip: 1 } })).toBe(
+      "3 of 3 drives in use (limits.maxDrives)",
+    )
+  })
+
+  it("names the project's own wip over limits.wip", () => {
+    expect(limits({ limits: { wip: 2 } })).toBe("a: 2 of 2 drives in use (limits.wip)")
+    expect(limits({ limits: { wip: 5 }, projects: { a: { wip: 1 } } })).toBe(
+      "a: 2 of 1 drives in use (projects.a.wip)",
+    )
+  })
+})
+
+describe("stoppedDrivers", () => {
+  const w = (path: string, runs: boolean) => ({ project: "p", path, runs })
+
+  it("reports a driver that ran and stopped, once", () => {
+    const stopped = stoppedDrivers()
+    expect(stopped([w("/1", true), w("/2", false)])).toEqual([])
+    expect(stopped([w("/1", false), w("/2", false)])).toEqual([{ project: "p", path: "/1" }])
+    expect(stopped([w("/1", false), w("/2", false)])).toEqual([])
+  })
+
+  it("does not report a worktree that is no longer listed, nor when it comes back stopped", () => {
+    const stopped = stoppedDrivers()
+    stopped([w("/1", true)])
+    expect(stopped([])).toEqual([])
+    expect(stopped([w("/1", false)])).toEqual([])
+  })
+})
