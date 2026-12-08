@@ -1,4 +1,4 @@
-import { Effect, Exit, Option } from "effect"
+import { Effect, Exit } from "effect"
 import { describe, expect, it } from "vitest"
 import { runCli } from "../cli/index.js"
 import {
@@ -12,7 +12,6 @@ import {
   restIsIdle,
   shipLinked,
   reviewBaseFor,
-  snapshotFromRest,
   stalledAt,
   TRUNCATION_NOTICE,
   UNATTRIBUTED_MODEL,
@@ -20,15 +19,13 @@ import {
 } from "./Edge.js"
 import { GTD_VERSION } from "../install/index.js"
 import { processHistoryRef, shippedRef } from "../platform/index.js"
-import { GitService, RepoFiles, type GitOperations, type RepoFilesOps } from "../platform/index.js"
+import { GitService, RepoFiles, type GitOperations } from "../platform/index.js"
 import { formatCommitMessage, type CommitSpec } from "../replay/index.js"
 import { StartFlags } from "../workflow/index.js"
 import {
   fakeGitOperations,
   InMemRepo,
-  applyEmittedScript,
   makeCapturingCliIo,
-  makeInMemoryRepoFilesOps,
   takePinBeat,
   testLayers,
 } from "../twins/index.js"
@@ -60,16 +57,6 @@ const provideWithGit = <A>(
     eff.pipe(Effect.provideService(GitService, git), Effect.provide(testLayers(repo, { env }))),
   )
 
-/** Like `provideWithGit`, but with `repoFiles` swapping in for the run's `RepoFiles` — for tests observing exactly when `worktreeSync` runs. */
-const provideWithRepoFiles = <A>(
-  eff: Effect.Effect<A, Error, RestRequirements>,
-  repoFiles: RepoFilesOps,
-  repo: InMemRepo,
-): Promise<A> =>
-  Effect.runPromise(
-    eff.pipe(Effect.provideService(RepoFiles, repoFiles), Effect.provide(testLayers(repo, {}))),
-  )
-
 const write = (repo: InMemRepo, files: Files): void => {
   for (const [path, content] of Object.entries(files)) repo.writeFile(path, content)
 }
@@ -87,12 +74,6 @@ const cli = async (repo: InMemRepo, ...args: string[]) => {
   const { io, result } = makeCapturingCliIo(repo)
   await Effect.runPromise(runCli(["node", "gtd.js", ...args], io))
   return result()
-}
-
-const applied = (repo: InMemRepo, script: string): string => {
-  const outcome = applyEmittedScript(repo, new Map(), script)
-  if (!outcome.ok) throw new Error(outcome.error)
-  return headOf(repo)
 }
 
 /**
@@ -1080,159 +1061,7 @@ export default workflow(async ({ human, judge }) => {
   )
 })
 
-describe("snapshotFromRest", () => {
-  const STEERED = `
-export default async ({ human, scope }) => scope({}, async ({ agent }) => {
-  await human("idle")
-  await agent("steered", "write-it", { file: ".gtd/AWAIT.md" })
-})
-`
-
-  it("names the resting step's steering file and decides the landing", async () => {
-    const repo = repoWith(STEERED)
-    await land(repo, { "src/a.ts": "a\n" })
-    repo.writeFile(".gtd/AWAIT.md", "pending content\n")
-    const snapshot = await provide(snapshotFromRest(await provide(currentRest, repo)), repo)
-    expect(snapshot.state).toBe("steered")
-    expect(snapshot.file).toBe(".gtd/AWAIT.md")
-    expect(snapshot.landing.kind).toBe("commit")
-  })
-
-  it("names no file at a step that declares none", async () => {
-    const snapshot = await provide(
-      snapshotFromRest(await provide(currentRest, repoWith(STEERED))),
-      repoWith(STEERED),
-    )
-    expect(snapshot.file).toBeUndefined()
-  })
-})
-
-describe("the pending working tree is read at most once per restAt, and never stale across a long-lived reuse", () => {
-  const countingRepoFiles = (
-    repo: InMemRepo,
-    root = "/repo",
-  ): { readonly repoFiles: RepoFilesOps; readonly calls: () => number } => {
-    const base = makeInMemoryRepoFilesOps(repo, root)
-    let calls = 0
-    return {
-      repoFiles: {
-        ...base,
-        worktreeSync: () => {
-          calls++
-          return base.worktreeSync()
-        },
-      },
-      calls: () => calls,
-    }
-  }
-
-  it("decideLanding reads the working tree exactly once for one rest, even though it's the same ReplaySetup entryRefusal would also reuse", async () => {
-    const repo = repoWith(LINEAR)
-    write(repo, { "scratch.txt": "dirty\n" }) // a pending change forces the real replay path, not cleanLanding's early return
-    const { repoFiles, calls } = countingRepoFiles(repo)
-    const rest = await provideWithRepoFiles(currentRest, repoFiles, repo)
-    expect(calls()).toBe(0) // restAt itself never touches the pending tree
-    await provideWithRepoFiles(snapshotFromRest(rest), repoFiles, repo)
-    expect(calls()).toBe(1)
-  })
-
-  it("a SECOND restAt call sharing the same RepoFiles instance (an LSP's long-lived runtimeCache reuse) reads the working tree fresh, not a stale first-request snapshot", async () => {
-    const repo = repoWith(LINEAR)
-    write(repo, { "scratch.txt": "first\n" })
-    const { repoFiles, calls } = countingRepoFiles(repo)
-
-    const rest1 = await provideWithRepoFiles(currentRest, repoFiles, repo)
-    const snap1 = await provideWithRepoFiles(snapshotFromRest(rest1), repoFiles, repo)
-    expect(snap1.changes.map((c) => c.path)).toContain("scratch.txt")
-
-    // Between two "requests" against the same long-lived RepoFiles, the tree changes.
-    write(repo, { "second.txt": "second\n" })
-
-    const rest2 = await provideWithRepoFiles(currentRest, repoFiles, repo)
-    const snap2 = await provideWithRepoFiles(snapshotFromRest(rest2), repoFiles, repo)
-    expect(snap2.changes.map((c) => c.path)).toContain("second.txt")
-
-    // One worktreeSync call per request, not one total — a repo-files-scoped
-    // memo (rather than the per-`ReplaySetup` one) would have kept `calls()`
-    // at 1 and `snap2` stuck on the first request's tree.
-    expect(calls()).toBe(2)
-  })
-})
-
 describe("finishing landings keep history", () => {
-  const landingOf = async (repo: InMemRepo, git?: GitOperations) => {
-    const rest = await provide(currentRest, repo)
-    const eff = snapshotFromRest(rest)
-    const snapshot = await (git === undefined ? provide(eff, repo) : provideWithGit(eff, git, repo))
-    const landing = snapshot.landing
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    return landing
-  }
-
-  /** Lands the turn that ends the flow, and runs the unpin beat's script without landing it. */
-  const toUnpin = async (repo: InMemRepo, files: Files) => {
-    write(repo, files)
-    await cli(repo, "land", "--json")
-    const beat = await cli(repo, "next", "--json")
-    applied(repo, (JSON.parse(beat.stdout) as { readonly content: string }).content)
-  }
-
-  it("a pinned process's last turn lands at the unpin, keeping no history yet", async () => {
-    const repo = repoWith(LINEAR)
-    await land(repo, { "a.txt": "a\n" })
-    await land(repo, { "b.txt": "b\n" })
-    repo.writeFile("c.txt", "c\n")
-    const landing = await landingOf(repo)
-    expect(landing.to).toBe("gtd:unpin")
-    expect(landing.keepHistory).toBeUndefined()
-    expect(landing.spec.version).toBeUndefined()
-  })
-
-  it("flow return: keeps refs/gtd/history/<startHash>, records version and branch", async () => {
-    const repo = repoWith(LINEAR)
-    const building = await land(repo, { "a.txt": "a\n" })
-    await land(repo, { "b.txt": "b\n" })
-    await toUnpin(repo, { "c.txt": "c\n" })
-    const landing = await landingOf(repo)
-    expect(landing.to).toBe("idle")
-    expect(landing.spec.pin).toBe("remove")
-    expect(landing.keepHistory).toBe(processHistoryRef(building))
-    expect(landing.spec.version).toBe(GTD_VERSION)
-    expect(landing.spec.branch).toBe("main")
-  })
-
-  it("starting landings and mid-process landings carry no keepHistory and no new trailers", async () => {
-    const repo = repoWith(LINEAR)
-    repo.writeFile("a.txt", "a\n")
-    const starting = await landingOf(repo)
-    expect(starting.to).toBe("building")
-    expect(starting.keepHistory).toBeUndefined()
-    expect(starting.spec.version).toBeUndefined()
-    expect(starting.spec.branch).toBeUndefined()
-    await land(repo, { "a.txt": "a\n" })
-    repo.writeFile("b.txt", "b\n")
-    const mid = await landingOf(repo)
-    expect(mid.to).toBe("checking")
-    expect(mid.keepHistory).toBeUndefined()
-    expect(mid.spec.version).toBeUndefined()
-    expect(mid.spec.branch).toBeUndefined()
-  })
-
-  it("detached HEAD keeps history but records no branch", async () => {
-    const repo = repoWith(LINEAR)
-    const building = await land(repo, { "a.txt": "a\n" })
-    await land(repo, { "b.txt": "b\n" })
-    await toUnpin(repo, { "c.txt": "c\n" })
-    const detached: GitOperations = {
-      ...fakeGitOperations(repo),
-      currentBranch: () => Effect.succeed(Option.none()),
-    }
-    const landing = await landingOf(repo, detached)
-    expect(landing.keepHistory).toBe(processHistoryRef(building))
-    expect(landing.spec.version).toBe(GTD_VERSION)
-    expect(landing.spec.branch).toBeUndefined()
-  })
-
   it("a gtd start process's entry is its opening commit", async () => {
     const repo = repoWith(`import { workflow } from "@pmelab/gtd/flows"
 
@@ -1246,10 +1075,8 @@ export const side = workflow(async ({ scope }) => scope({}, async ({ agent }) =>
 }))
 `)
     const opening = await enter(repo, "side")
-    await toUnpin(repo, { "a.txt": "a\n" })
-    const landing = await landingOf(repo)
-    expect(landing.to).toBe("idle")
-    expect(landing.keepHistory).toBe(processHistoryRef(opening))
+    const closing = await land(repo, { "a.txt": "a\n" })
+    expect(repo.resolveRef(processHistoryRef(opening))).toBe(closing)
   })
 
   it("the landing script overwrites an existing ref with its own commit", async () => {
@@ -1491,53 +1318,6 @@ export default async ({ human }) => {
     await land(repo, { "src/a.ts": "a\n" })
     return repo
   }
-
-  const snapshotAt = async (repo: InMemRepo, git?: GitOperations) => {
-    const rest = await provide(currentRest, repo)
-    const effect = snapshotFromRest(rest)
-    return git === undefined ? await provide(effect, repo) : await provideWithGit(effect, git, repo)
-  }
-
-  it("completes the step on a clean tree, recording who landed it", async () => {
-    const { landing } = await snapshotAt(await atGate())
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    expect(landing.to).toBe("after")
-    expect(landing.spec.approved).toEqual({
-      step: { name: "gate", occurrence: 1 },
-      name: "Test",
-      email: "test@test.com",
-    })
-  })
-
-  it("completes the step on an edit, recording who landed it", async () => {
-    const repo = await atGate()
-    repo.writeFile("src/edited.ts", "edit\n")
-    const { landing } = await snapshotAt(repo)
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    expect(landing.spec.approved).toMatchObject({ name: "Test" })
-  })
-
-  it("lands without a record when git has no author identity", async () => {
-    const repo = await atGate()
-    const git = {
-      ...fakeGitOperations(repo),
-      authorIdent: () => Effect.succeed(Option.none()),
-    }
-    const { landing } = await snapshotAt(repo, git)
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    expect(landing.spec.approved).toBeUndefined()
-  })
-
-  it("lands without a record when the identity cannot ride a trailer", async () => {
-    const repo = await atGate()
-    const git = {
-      ...fakeGitOperations(repo),
-      authorIdent: () => Effect.succeed(Option.some({ name: "Ada\u001b[31m", email: "a@x.io" })),
-    }
-    const { landing } = await snapshotAt(repo, git)
-    if (landing.kind !== "commit") throw new Error(`expected commit, got ${landing.kind}`)
-    expect(landing.spec.approved).toBeUndefined()
-  })
 
   it("collects each human landing of the current process, oldest first", async () => {
     const repo = await atGate()

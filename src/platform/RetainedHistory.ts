@@ -43,3 +43,9 @@ export const restorability = (
 /** Idempotent: `deleteRef` already tolerates a missing ref. */
 export const clearRetainedHistory = (git: GitOperations): Effect.Effect<void, Error> =>
   git.deleteRef(HISTORY_REF)
+
+export const GTD_BRANCH_PREFIX = "gtd/"
+
+/** `<b>` for a `gtd/<b>` branch name; `undefined` for any other. */
+export const userBranchOf = (branch: string): string | undefined =>
+  branch.startsWith(GTD_BRANCH_PREFIX) ? branch.slice(GTD_BRANCH_PREFIX.length) : undefined

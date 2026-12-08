@@ -1,12 +1,8 @@
 import { Effect, Option } from "effect"
 import { GitService } from "../platform/index.js"
-import { PROCESS_HISTORY_PREFIX } from "../platform/index.js"
+import { GTD_BRANCH_PREFIX, PROCESS_HISTORY_PREFIX } from "../platform/index.js"
 
-export const GTD_BRANCH_PREFIX = "gtd/"
-
-/** `<b>` for a `gtd/<b>` branch name; `undefined` for any other. */
-export const userBranchOf = (branch: string): string | undefined =>
-  branch.startsWith(GTD_BRANCH_PREFIX) ? branch.slice(GTD_BRANCH_PREFIX.length) : undefined
+export { GTD_BRANCH_PREFIX, userBranchOf } from "../platform/index.js"
 
 /** A branch already named `gtd/…` and a detached HEAD start in place. */
 export type StartBranch =
