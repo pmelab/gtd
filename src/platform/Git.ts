@@ -1,6 +1,8 @@
 import { Context, Effect, Layer, Option, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Host } from "./Host.js"
+import type { GitWrite } from "../step/index.js"
+import { applyGitWrites } from "./NodeGitWrites.js"
 import { copyIndexToScratch, removeScratch } from "./NodeSync.js"
 
 export interface GitReaderOperations {
@@ -159,6 +161,12 @@ export interface GitWriterOperations {
   /** Used by `gtd abandon`'s reset. */
   readonly mixedResetTo: (ref: string) => Effect.Effect<void, Error>
   readonly hardResetTo: (ref: string) => Effect.Effect<void, Error>
+  /**
+   * Applies `writes` in order, stopping at the first that fails. Succeeds
+   * with what gtd reports along the way (a busy lock's retries, a branch it
+   * stayed off); fails with that report and git's own output.
+   */
+  readonly applyWrites: (writes: ReadonlyArray<GitWrite>) => Effect.Effect<string, Error>
 }
 
 export interface GitOperations extends GitReaderOperations, GitWriterOperations {}
@@ -677,6 +685,8 @@ const makeGitImpl = (
     mixedResetTo: (ref: string) => exec("git", "reset", "--mixed", ref).pipe(Effect.asVoid),
 
     hardResetTo: (ref: string) => exec("git", "reset", "--hard", ref).pipe(Effect.asVoid),
+
+    applyWrites: (writes) => applyGitWrites(spawner, root, writes),
   }
 }
 

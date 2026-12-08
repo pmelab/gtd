@@ -139,8 +139,10 @@ export interface TestRepo {
   gtd(...args: string[]): Promise<CapturedCliResult>
   /** Like {@link TestRepo.gtd}, with `stdin` for the command to read. */
   gtdStdin(stdin: string, ...args: string[]): Promise<CapturedCliResult>
-  /** Runs an emitted script against the tree as `sh` would, git writes included: the exit status and what it printed. */
+  /** Runs an emitted script against the tree as `sh` would: the exit status and what it printed. */
   sh(script: string): { readonly status: number; readonly output: string }
+  /** `git reset --soft <ref>`. */
+  softReset(ref: string): void
   /** `gtd start <name> [...args]`, its script applied: the workflow it names. */
   start(name: string, ...args: string[]): Promise<CapturedCliResult>
   land(): Promise<CapturedCliResult>
@@ -320,9 +322,7 @@ const cannotRun = (error: string): Error =>
     `testkit: cannot run script in memory — add a canned command for it, or give the step an actor\n${error}`,
   )
 
-// A script with a line `LINES` lacks goes to the contract-tested recognizers
-// whole, minus the git builders: they would apply a commit/reset/update-ref in
-// memory, so any git-mutating block is refused whatever its spelling.
+// A script with a line `LINES` lacks goes to the contract-tested recognizers whole.
 const runLines = (repo: InMemRepo, commands: CommandTable, script: string): void => {
   const lines = script.split("\n").map((line) => line.trim())
   const known = lines.map(knownLine)
@@ -330,7 +330,7 @@ const runLines = (repo: InMemRepo, commands: CommandTable, script: string): void
     known.forEach((k, i) => k![1](repo, words(lines[i]!)))
     return
   }
-  const applied = applyEmittedScript(repo, commands, script, { git: false })
+  const applied = applyEmittedScript(repo, commands, script)
   if (!applied.ok) throw cannotRun(applied.error ?? "")
 }
 
@@ -570,6 +570,7 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
       const applied = applyEmittedScript(repo, commands, script)
       return { status: applied.status, output: applied.output }
     },
+    softReset: (ref) => repo.softResetTo(ref),
     start: (name, ...args) => begin(["start", name, ...args]),
     land: () => runWrite(["land"]),
     signal: async (kind, { data, fingerprint } = {}) => {

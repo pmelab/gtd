@@ -1,7 +1,6 @@
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { GtdError, Narrator, renderFailure } from "./Commentary.js"
-import { PRESENTATION_FAILURE_WARNING } from "../emit/index.js"
 
 describe("Narrator", () => {
   it("is a no-op writer when built with verbose: false", async () => {
@@ -111,16 +110,5 @@ describe("renderFailure", () => {
     const error = new LookalikeError("gtd: invalid ref", ["ref: some-ref"])
     expect(error).not.toBeInstanceOf(GtdError)
     expect(renderFailure(error)).toBe("gtd: invalid ref\n  ref: some-ref")
-  })
-})
-
-describe("the emitted script's own stderr shape stays cross-referenced here", () => {
-  // `Emit.ts`'s discarded-optional-failure warning is written by a SCRIPT gtd
-  // emits, not by gtd's own process — so it never goes through `renderFailure`
-  // — but it lands on the same commentary channel this module owns, so its
-  // wording is pinned alongside every other stderr shape rather than only in
-  // `Emit.test.ts`.
-  it("is gtd:-prefixed, matching this channel's own convention", () => {
-    expect(PRESENTATION_FAILURE_WARNING).toContain("gtd: presentation-only follow-up failed")
   })
 })

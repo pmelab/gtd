@@ -1,5 +1,7 @@
 import { Effect, type Path } from "effect"
 import { CommandRunner, GitService, Host, Narrator, RepoFiles } from "../platform/index.js"
+import { serialize } from "../steering/internal.js"
+import type { LandStep, Outcome } from "../step/index.js"
 import { renderScriptJson, scriptFields, selectPath } from "../wire/index.js"
 import { ConfigDiscovery, ConfigService, EngineCore } from "../workflow/index.js"
 import type { ToolCommands } from "./ToolCommands.js"
@@ -94,34 +96,70 @@ export const writeJson = (
     return true
   })
 
-/** Exactly one trailing newline: a script handed to the shell is never re-normalized at its tail. */
-export const normalizeScriptNewline = (script: string): string =>
-  script.length === 0 ? script : `${script.replace(/\n+$/, "")}\n`
+const outcomeText = (outcome: Outcome): string => {
+  switch (outcome.kind) {
+    case "transition":
+      return `-> ${outcome.from} → ${outcome.to}\n`
+    case "commit":
+      return `[commit] ${outcome.subject}\n`
+    case "note":
+      return outcome.text.endsWith("\n") ? outcome.text : `${outcome.text}\n`
+  }
+}
+
+/** Rewrites `file` in its canonical form; a file it cannot read or format stays as it is. */
+const formatFile = (file: string): Effect.Effect<void, never, RepoFiles> =>
+  Effect.gen(function* () {
+    const repoFiles = yield* RepoFiles
+    const content = repoFiles.atPath(file)
+    if (content === undefined) return
+    const canonical = yield* Effect.try(() => serialize(content))
+    if (canonical !== content) yield* repoFiles.writeAtPath(file, canonical)
+  }).pipe(Effect.ignore)
 
 /**
- * A write command's git write: gtd runs the script itself and prints what it
- * reported (its outcome line), or `{ schema, outcome }` under `--json`. A
- * script that fails fails the command, with what it printed.
+ * A write command's landing: the git port makes each git write, a pin script
+ * runs in the shell, and an outcome is printed. Returns what was printed; a
+ * failing step fails the command with it, and later steps never run.
  */
-export const runScript = (script: string): Effect.Effect<string, Error, CommandRunner> =>
+export const applySteps = (
+  steps: ReadonlyArray<LandStep>,
+): Effect.Effect<string, Error, GitService | CommandRunner | RepoFiles> =>
   Effect.gen(function* () {
-    const result = yield* (yield* CommandRunner).bash(script)
-    if (result.status !== 0) {
-      return yield* Effect.fail(
-        new Error(result.output.trim() || `gtd: the git write exited with status ${result.status}`),
-      )
+    let output = ""
+    const failed = (text: string) => new Error(`${output}${text}`.trim())
+    for (const step of steps) {
+      if (step.kind === "gitWrite") {
+        const git = yield* GitService
+        output += yield* git
+          .applyWrites([step.write])
+          .pipe(Effect.mapError((e) => failed(e.message)))
+      } else if (step.kind === "format") {
+        yield* formatFile(step.file)
+      } else if (step.kind === "shell") {
+        const result = yield* (yield* CommandRunner).bash(step.script)
+        if (result.status !== 0) {
+          return yield* Effect.fail(
+            failed(result.output.trim() || `gtd: the script exited with status ${result.status}`),
+          )
+        }
+        output += result.output
+      } else {
+        output += outcomeText(step.outcome)
+      }
     }
-    return result.output
+    return output
   })
 
-export const performScript = (
+/** `applySteps`, then what they printed, or `{ schema, outcome }` under `--json`. */
+export const performSteps = (
   json: JsonMode,
   out: ArtifactOut,
-  script: string,
-): Effect.Effect<string, Error, CommandRunner> =>
+  steps: ReadonlyArray<LandStep>,
+): Effect.Effect<string, Error, GitService | CommandRunner | RepoFiles> =>
   Effect.gen(function* () {
     yield* refuseUnknownSelector(json, scriptFields(""))
-    const outcome = yield* runScript(script)
+    const outcome = yield* applySteps(steps)
     if (json.kind === "off") out.write(outcome)
     else {
       const fields = scriptFields(outcome)

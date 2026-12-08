@@ -1,11 +1,10 @@
 import { Effect } from "effect"
 import { historyTrail, type HistoryStep } from "../edge/index.js"
-import { combinedScript, fetchHistoryRefs } from "../emit/index.js"
 import { GitService, Narrator, PROCESS_HISTORY_PREFIX } from "../platform/index.js"
 import { parseCommitMessage } from "../replay/index.js"
 import {
   writeJson,
-  performScript,
+  performSteps,
   type ArtifactOut,
   type CommandRequirements,
   type JsonMode,
@@ -137,4 +136,6 @@ export const runHistoryFetchCommand = (
   json: JsonMode,
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
-  Effect.asVoid(performScript(json, out, `${combinedScript(fetchHistoryRefs(remote), "")}\n`))
+  Effect.asVoid(
+    performSteps(json, out, [{ kind: "gitWrite", write: { kind: "fetchHistory", remote } }]),
+  )

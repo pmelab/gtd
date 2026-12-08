@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { GitService, InvalidRefError, resolvedRefOrCorrupted } from "./Git.js"
 import { Host, NodeServices } from "./index.js"
 import { withStaleIndex } from "./ReadLocks.fixture.js"
-import { gitTiers, runGitServiceContract, runGitScriptContract } from "../twins/index.js"
+import { gitTiers, runGitServiceContract, runGitWritesContract } from "../twins/index.js"
 
 /**
  * The `GitOperations` contract, run identically against both the Live and
@@ -45,10 +45,10 @@ describe("resolvedRefOrCorrupted", () => {
   })
 })
 
-/** `GitScript.ts`'s builders as a driver runs them: real `sh` against the in-memory twin. */
+/** `applyWrites`: the same writes against both tiers. */
 for (const makeTier of gitTiers) {
-  describe(`GitScript [${makeTier().name}]`, () => {
-    runGitScriptContract(makeTier)
+  describe(`applyWrites [${makeTier().name}]`, () => {
+    runGitWritesContract(makeTier)
   })
 }
 

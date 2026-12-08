@@ -1,32 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import {
-  commitAll,
-  commitAsIs,
-  deleteRef,
-  discardPending,
-  hardResetTo,
-  repinScript,
-  mixedResetTo,
-  softResetTo,
-  updateRef,
-  combinedScript,
-  emitScripts,
-  failurePromptWrapper,
-  type EmitStep,
-  abandonedOutcome,
-  abandonNoopOutcome,
-  commitOutcome,
-  noteOutcome,
-  restoredOutcome,
-  transitionOutcome,
-} from "../src/emit/index.js"
 import { applyScript, checkScript, restoreScript, revertScript } from "../src/flows/scripts.js"
 
 const CORPUS_DIR = join(import.meta.dirname, "..", "tests", "shell", "corpus")
 
 const SAMPLE_HEAD = "a".repeat(40)
-const SAMPLE_HEAD_2 = "b".repeat(40)
 
 const files: Record<string, string> = {}
 
@@ -35,57 +13,7 @@ const add = (name: string, content: string): void => {
   files[name] = content.endsWith("\n") ? content : `${content}\n`
 }
 
-/** A builder's bare command as `Emit.ts` actually assembles it: `set -eu`, then the command. */
-const assembled = (bare: string): string =>
-  emitScripts([{ kind: "gitWrite", command: bare }]).required
-
-const gitBuilders: Record<string, string> = {
-  commitAll: commitAll("gtd(agent): sample"),
-  commitAsIs: commitAsIs("gtd(agent): sample"),
-  softResetTo: softResetTo(SAMPLE_HEAD),
-  mixedResetTo: mixedResetTo(SAMPLE_HEAD),
-  hardResetTo: hardResetTo(SAMPLE_HEAD),
-  discardPending: discardPending(),
-  updateRef: updateRef("refs/worktree/gtd/history", SAMPLE_HEAD),
-  deleteRef: deleteRef("refs/worktree/gtd/history"),
-  repinScript: repinScript(".gtd/process.gtdpin"),
-}
-
-for (const [name, bare] of Object.entries(gitBuilders)) {
-  add(`git.${name}.bare.sh`, bare)
-  add(`git.${name}.assembled.sh`, assembled(bare))
-}
-
-add(
-  "failure-prompt-wrapper.sh",
-  failurePromptWrapper("gtd check qa '.gtd/TODO.md'", "Fix the following steering-file findings"),
-)
-
-const outcomeCalls: Record<string, string> = {
-  transition: transitionOutcome("plan.planning", "plan.await-plan"),
-  commit: commitOutcome("gtd(agent): sample"),
-  note: noteOutcome('nothing to do at "idle"'),
-  abandoned: abandonedOutcome("build.fix", SAMPLE_HEAD, "idle"),
-  restored: restoredOutcome(SAMPLE_HEAD, "await-review"),
-  "abandon-noop": abandonNoopOutcome("idle"),
-}
-
-for (const [name, call] of Object.entries(outcomeCalls)) {
-  const steps: readonly EmitStep[] = [{ kind: "outcome", command: call }]
-  add(`outcome.${name}.sh`, emitScripts(steps).required)
-}
-
-const combinedRequired = assembled(commitAll("gtd(agent): sample"))
-add("combined.required-only.sh", combinedScript(combinedRequired, ""))
-
-const combinedOptionalBare = updateRef("refs/worktree/gtd/history", SAMPLE_HEAD_2)
-const combinedOptional = emitScripts(
-  [],
-  [{ kind: "gitWrite", command: combinedOptionalBare }],
-).optional
-add("combined.with-optional.sh", combinedScript(combinedRequired, combinedOptional))
-
-// ── 2. The scripts a workflow step renders from flow values.
+// The scripts a workflow step renders from flow values.
 
 add(
   "flows.checkScript.sh",

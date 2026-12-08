@@ -1,5 +1,7 @@
 import { Effect, Option } from "effect"
 import type { GitOperations, GitReaderOperations, GitWriterOperations } from "../platform/index.js"
+import type { GitWrite } from "../step/index.js"
+import { RUN_LOG_DIR } from "../emit/index.js"
 import { InMemRepo } from "./InMemRepo.js"
 
 const tryCatch = <A>(fn: () => A): Effect.Effect<A, Error> =>
@@ -100,7 +102,125 @@ const makeGitWriterOps = (repo: InMemRepo): GitWriterOperations => ({
   deleteRef: (ref: string) => tryCatch(() => repo.deleteRef(ref)),
   mixedResetTo: (ref: string) => tryCatch(() => repo.mixedResetTo(ref)),
   hardResetTo: (ref: string) => tryCatch(() => repo.hardResetTo(ref)),
+  applyWrites: (writes) => Effect.suspend(() => applyWrites(repo, writes)),
 })
+
+/** A busy lock meets the first write: the retry lines it prints, and git's error once every try is spent. */
+const busyLock = (repo: InMemRepo): { readonly log: string; readonly error?: string } => {
+  const busy = repo.busyLock
+  if (busy === undefined) return { log: "" }
+  repo.busyLock = undefined
+  let log = ""
+  for (let n = 2; n <= Math.min(busy.failures + 1, 5); n++) {
+    log += `gtd: git lock busy: ${busy.path}, retry ${n} of 5\n`
+  }
+  return busy.failures >= 5
+    ? { log, error: `fatal: Unable to create '${busy.path}': File exists.` }
+    : { log }
+}
+
+/** `--no-verify`: no seeded hook runs. */
+const withoutHooks = <A>(repo: InMemRepo, commit: () => A): A => {
+  const { hookRejection, hookStages } = repo
+  repo.hookRejection = undefined
+  repo.hookStages = undefined
+  try {
+    return commit()
+  } finally {
+    repo.hookRejection = hookRejection
+    repo.hookStages = hookStages
+  }
+}
+
+/** `undefined` on success, else what git prints; a thrown error is git's `fatal:`. */
+// fallow-ignore-next-line complexity
+const applyOne = (
+  repo: InMemRepo,
+  w: GitWrite,
+  note: (line: string) => void,
+): string | undefined => {
+  switch (w.kind) {
+    case "commitAll": {
+      if (w.exit !== true) repo.removeDir(RUN_LOG_DIR)
+      const message = w.exit === true ? repo.withExit(w.message) : w.message
+      return w.noHooks === true
+        ? withoutHooks(repo, () => repo.commitAllWithPrefix(message))
+        : repo.commitAllWithPrefix(message)
+    }
+    case "commitPath":
+      return repo.commitPath(w.path, w.message)
+    case "commitClean":
+      return repo.commitClean(w.message)
+    case "discardPending":
+      repo.discardPending()
+      return undefined
+    case "updateRef":
+      repo.updateRef(w.ref, w.target)
+      return undefined
+    case "deleteRef":
+      repo.deleteRef(w.ref)
+      return undefined
+    case "mixedReset":
+      repo.mixedResetTo(w.ref)
+      return undefined
+    case "hardReset":
+      repo.hardResetTo(w.ref)
+      return undefined
+    case "switchBranch":
+      repo.switchBranchTo(w.branch, w.start)
+      return undefined
+    case "switchTo":
+      repo.switchTo(w.branch)
+      return undefined
+    case "switchBack":
+      try {
+        repo.switchTo(w.branch)
+      } catch {
+        note(
+          `gtd: pending changes keep HEAD off ${w.branch}; switch to it once they are committed or stashed\n`,
+        )
+      }
+      return undefined
+    case "deleteBranch":
+      repo.deleteBranch(w.branch)
+      return undefined
+    case "pushRef": {
+      const failure = repo.pushRef(w.remote, w.ref)
+      return failure === undefined
+        ? undefined
+        : `${failure}\ngtd: pushing ${w.ref} failed — retry: git push --force '${w.remote}' '${w.ref}:${w.ref}'`
+    }
+    case "fetchHistory": {
+      const fetched = repo.fetchHistory(w.remote)
+      if ("error" in fetched) return fetched.error
+      note(`${fetched.arrived} history refs arrived\n`)
+      return undefined
+    }
+    case "ship":
+      return repo.shipCommit(w.branch, w.parent, w.shipMessage, w.message)
+  }
+}
+
+const applyWrites = (
+  repo: InMemRepo,
+  writes: ReadonlyArray<GitWrite>,
+): Effect.Effect<string, Error> => {
+  const busy = writes.length === 0 ? { log: "" } : busyLock(repo)
+  let log = busy.log
+  if (busy.error !== undefined) return Effect.fail(new Error(`${log}${busy.error}`))
+  for (const write of writes) {
+    let failure: string | undefined
+    try {
+      failure = applyOne(repo, write, (line) => {
+        log += line
+      })
+    } catch (e) {
+      failure = `fatal: ${e instanceof Error ? e.message : String(e)}`
+    }
+    if (failure !== undefined) return Effect.fail(new Error(`${log}${failure}`.trim()))
+  }
+  return Effect.succeed(log)
+}
 
 /**
  * The in-memory tier's `GitOperations` — reader + writer,

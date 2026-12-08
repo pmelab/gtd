@@ -25,6 +25,7 @@ export {
   type GitWriterOperations,
   type AuthorIdent,
 } from "./Git.js"
+export { CHANGED_SINCE_LAND, EXIT_FILE, RUN_LOG_DIR } from "./NodeGitWrites.js"
 export { Narrator, GtdError, GtdUsageError, renderFailure } from "./Commentary.js"
 export { CommandRunner } from "./CommandRunner.js"
 export { runLiveDrive } from "./NodeDrive.js"
