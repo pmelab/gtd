@@ -14,7 +14,8 @@ import type { Drivers } from "./Drivers.js"
 import type { FeedRunner } from "./Feeds.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
-import { atHumanGate, driverRuns, processEnded } from "./Status.js"
+import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
+import { driverRuns, processEnded } from "./Status.js"
 
 export interface DispatchDeps {
   readonly feeds: FeedRunner
@@ -127,14 +128,12 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   const startingIn = (): readonly (readonly [string, string])[] =>
     [...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const)
 
-  // The worktrees where a driver runs, by project, but for those waiting for a person.
+  // The worktrees that hold a drive by their driver, by project.
   const running = async (): Promise<ReadonlyMap<string, readonly string[]>> => {
     const listed = await Promise.all(
       deps.projects().map(async (project) => {
         const runs = await Promise.all(
-          project.worktrees.map(
-            async (w) => !atHumanGate(w) && driverRuns(await deps.drivers.state(w.path)),
-          ),
+          project.worktrees.map(async (w) => holdsDrive(await deps.drivers.state(w.path), w)),
         )
         return [project.id, project.worktrees.filter((_, i) => runs[i]).map((w) => w.path)] as const
       }),
@@ -142,57 +141,13 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return new Map(listed)
   }
 
-  // The worktrees that hold a drive, by project: a driver runs, or an item is starting in it.
-  const drivesOf = (
-    starting: readonly (readonly [string, string])[],
-    running: ReadonlyMap<string, readonly string[]>,
-  ): Map<string, Set<string>> => {
-    const inUse = new Map([...running].map(([project, paths]) => [project, new Set(paths)]))
-    for (const [project, worktree] of starting)
-      inUse.set(project, (inUse.get(project) ?? new Set()).add(worktree))
-    return inUse
-  }
-
-  // Read live, the starting items first: one that starts meanwhile then counts by its driver.
-  const drives = async (): Promise<Map<string, Set<string>>> => {
-    const starting = startingIn()
-    return drivesOf(starting, await running())
-  }
-
-  const total = (inUse: ReadonlyMap<string, ReadonlySet<string>>): number =>
-    [...inUse.values()].reduce((n, worktrees) => n + worktrees.size, 0)
-
-  // Why the project's wip holds its items now; none when it does not.
-  const wipHolds = (project: string, used: number): string | undefined => {
-    const { limits, projects } = deps.settings()
-    const own = projects?.[project]?.wip
-    const wip = own ?? limits?.wip
-    if (wip === undefined || used < wip) return undefined
-    const key = own !== undefined ? `projects.${project}.wip` : "limits.wip"
-    return `${project}: ${used} of ${wip} drives in use (${key})`
-  }
-
-  // Why `limits.maxDrives` holds every item now; none when it does not.
-  const maxHolds = (used: number): string | undefined => {
-    const max = deps.settings().limits?.maxDrives
-    return max !== undefined && used >= max
-      ? `${used} of ${max} drives in use (limits.maxDrives)`
-      : undefined
-  }
-
-  const limitedAtAll = (project: string): boolean => {
-    const { limits, projects } = deps.settings()
-    return (
-      limits?.maxDrives !== undefined || (projects?.[project]?.wip ?? limits?.wip) !== undefined
-    )
-  }
-
   // Why the limits hold an item of the project now; none when it may start.
   // The drives are counted at each check: an item dispatched before may have started its driver.
+  // The starting items are read first: one that starts meanwhile then counts by its driver.
   const limited = async (project: string): Promise<string | undefined> => {
-    if (!limitedAtAll(project)) return undefined
-    const inUse = await drives()
-    return maxHolds(total(inUse)) ?? wipHolds(project, inUse.get(project)?.size ?? 0)
+    if (!limitedAtAll(deps.settings(), project)) return undefined
+    const starting = startingIn()
+    return limitReason(deps.settings(), project, drivesOf(await running(), starting))
   }
 
   // Still unclaimed: a poll may have dropped the item, or a claim may have come in, while the pass awaited.
@@ -387,16 +342,14 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     limited,
     drives: () => {
       const max = deps.settings().limits?.maxDrives
-      const inUse = total(drivesOf(startingIn(), deps.driving()))
+      const inUse = total(drivesOf(deps.driving(), startingIn()))
       return { inUse, ...(max !== undefined ? { max } : {}) }
     },
     // A deciding item counts, so `pause --wait` cannot return while it may still start.
     drivesIn: async ({ project, feed }) => {
       const claims = [...deciding].map(([id, item]) => [item.project, id] as const)
-      const inUse = drivesOf([...startingIn(), ...claims], await running())
-      if (project === undefined) return total(inUse)
-      const worktrees = [...(inUse.get(project) ?? [])]
-      if (feed === undefined) return worktrees.length
+      const inUse = drivesOf(await running(), [...startingIn(), ...claims])
+      if (project === undefined || feed === undefined) return drivesIn(inUse, project)
       const prefix = idOf(feed, "")
       const ofFeed = new Set([
         ...(deps.projects().find((p) => p.id === project)?.worktrees ?? [])
@@ -409,7 +362,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
           item.project === project && item.feed === feed ? [id] : [],
         ),
       ])
-      return worktrees.filter((worktree) => ofFeed.has(worktree)).length
+      return drivesIn(inUse, project, ofFeed)
     },
     starting,
     resume: async () => {

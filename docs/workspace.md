@@ -958,9 +958,9 @@ latest-connected app client.
   one of them does not start.
 - **`down(project, worktree)`**: stops the worktree's services, and no other
   worktree's.
-- **`idle(project, worktree)`** (optional): the worktree's drive ended (its
-  driver no longer runs). The adapter may stop the worktree's services. gtd
-  never calls it for a main checkout.
+- **`idle(project, worktree)`** (optional): the worktree's driver stopped, also
+  when its process waits for a person. The adapter may stop the worktree's
+  services. gtd never calls it for a main checkout.
 - **`hold(project, worktree, held)`** (optional): `true` holds the worktree's
   services up until a person releases the hold with `false`. The worktree's
   detail on the dashboard has a Hold services (or Release services) button when

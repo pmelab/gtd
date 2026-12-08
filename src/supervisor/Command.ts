@@ -52,6 +52,7 @@ import {
 import { worktreeChanges } from "./WorktreeChanges.js"
 import { openedPanes } from "./Panes.js"
 import { worktreeStatus } from "./Status.js"
+import { stoppedDrivers } from "./Drives.js"
 import type { Reaction } from "../workspace/index.js"
 
 // `gtd next` costs a process and a replay each: two at a time per workspace.
@@ -309,19 +310,18 @@ export const runWorkspaceCommand = (
       let endProcess: (project: string, worktree: string) => Promise<void> = async () => {}
       const ending = new Set<string>()
       const underway = new Set<string>()
-      const driven = new Set<string>()
-      // The end of a drive: the services adapter may stop the worktree's services.
-      const drivesEnded = (): void => {
-        const drives = snapshot.drives()
-        const listed = new Set<string>()
-        for (const project of snapshot.projects()) {
-          for (const w of project.worktrees.filter((w) => !w.main)) {
-            listed.add(w.path)
-            if (drives.has(w.path)) driven.add(w.path)
-            else if (driven.delete(w.path)) idle(project.id, w.path)
-          }
-        }
-        for (const path of driven) if (!listed.has(path)) driven.delete(path)
+      const stopped = stoppedDrivers()
+      // The driver stopped: the services adapter may stop the worktree's services.
+      const driversStopped = (): void => {
+        const running = snapshot.drives()
+        const listed = snapshot
+          .projects()
+          .flatMap((project) =>
+            project.worktrees
+              .filter((w) => !w.main)
+              .map((w) => ({ project: project.id, path: w.path, runs: running.has(w.path) })),
+          )
+        for (const { project, path } of stopped(listed)) idle(project, path)
       }
       const idle = (project: string, path: string): void =>
         void services.idle?.(project, path).catch((error: unknown) => {
@@ -370,7 +370,7 @@ export const runWorkspaceCommand = (
             }
           }
           for (const path of underway) if (!listed.has(path)) underway.delete(path)
-          drivesEnded()
+          driversStopped()
         },
       })
       closeSnapshot = snapshot.close
