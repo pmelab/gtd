@@ -27,6 +27,7 @@ import { controls, type Controls } from "./Controls.js"
 import { dispatcher, type Dispatcher } from "./Dispatch.js"
 import { driverPanes, drivers } from "./Drivers.js"
 import { gateOf, isGatePath } from "./Gate.js"
+import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner } from "./Feeds.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
@@ -54,8 +55,6 @@ import { worktreeStatus } from "./Status.js"
 import { stoppedDrivers } from "./Drives.js"
 import type { Reaction } from "../workspace/index.js"
 
-// `gtd next` costs a process and a replay each: two at a time per workspace.
-const NEXT_CAP = 2
 // How often waits are checked for a timeout.
 const TIMEOUT_CHECK_MS = 30_000
 
@@ -152,12 +151,6 @@ const asUiError = (error: unknown): UiError =>
     ? error
     : new UiError(error instanceof Error ? error.message : String(error))
 
-/** A process is underway: it works, waits, or needs you mid-run (not at a human rest). */
-const runsProcess = (w: { readonly status: string; readonly humanRest?: boolean }): boolean =>
-  w.status === "working" ||
-  w.status === "waiting" ||
-  (w.status === "needsYou" && w.humanRest !== true)
-
 /**
  * `gtd workspace`: the one supervisor of a workspace. It serves the Projects
  * view until a signal ends it, then closes the server and frees the lock.
@@ -192,7 +185,7 @@ export const runWorkspaceCommand = (
       catch: asUiError,
     })
     let closeSnapshot = (): void => {}
-    let stopLogRuns = (): void => {}
+    let closeLifecycle = (): void => {}
     let closeReload = (): void => {}
     let closeSocket = async (): Promise<void> => {}
     yield* Effect.gen(function* () {
@@ -216,30 +209,20 @@ export const runWorkspaceCommand = (
         out.write(line)
         out.flush()
       }
-      // One cap and one counter for every `gtd next` the supervisor starts.
-      let nextActive = 0
-      let nextRuns = 0
-      const nextWaiting: (() => void)[] = []
-      const next: typeof host.next = async (worktree) => {
-        while (nextActive >= NEXT_CAP)
-          await new Promise<void>((resolve) => nextWaiting.push(resolve))
-        nextActive++
-        nextRuns++
-        try {
-          return await host.next(worktree)
-        } finally {
-          nextActive--
-          nextWaiting.shift()?.()
-        }
-      }
-      const logRuns = (): void => {
-        stopLogRuns = host.after(60_000, () => {
-          log(`gtd next: ${nextRuns} runs in the last minute\n`)
-          nextRuns = 0
-          logRuns()
-        })
-      }
-      logRuns()
+      // `changes` and `dispatch` are built later; the lifecycle asks them only once it runs.
+      const facts = lifecycle({
+        next: host.next,
+        fingerprint: host.fingerprint,
+        drivers: driverRuns,
+        terminal,
+        panes: opened,
+        starting: (path) => dispatch.starting(path),
+        errorNote: (path) => noted.errorNote(path),
+        cleanup: (project, path) => changes.end(project, path),
+        after: host.after,
+        log,
+      })
+      closeLifecycle = facts.close
       const notifications = yield* Effect.tryPromise({
         try: () => startNotifications(settings, host, directory),
         catch: asUiError,
@@ -269,8 +252,8 @@ export const runWorkspaceCommand = (
         exec: tools.exec,
         status: async (worktree) =>
           noted.withNote(
-            worktree,
-            worktreeStatus(await next(worktree), await driverRuns.state(worktree)),
+            worktree.path,
+            worktreeStatus(await facts.next(worktree), await driverRuns.state(worktree.path)),
           ),
       })
       const builtInReactions = (named: ReadonlyMap<string, Reaction>) =>
@@ -288,10 +271,6 @@ export const runWorkspaceCommand = (
         now: clock.now,
         log,
       })
-      // `changes` is built after the snapshot, which may report a change while it starts.
-      let endProcess: (project: string, worktree: string) => Promise<void> = async () => {}
-      const ending = new Set<string>()
-      const underway = new Set<string>()
       const stopped = stoppedDrivers()
       // The driver stopped: the services adapter may stop the worktree's services.
       const driversStopped = (): void => {
@@ -309,24 +288,12 @@ export const runWorkspaceCommand = (
         void services.idle?.(project, path).catch((error: unknown) => {
           log(`idle ${path}: ${error instanceof Error ? error.message : String(error)}\n`)
         })
-      const ended = async (project: string, path: string): Promise<void> => {
-        if (ending.has(path)) return
-        ending.add(path)
-        try {
-          await endProcess(project, path)
-        } catch (error) {
-          log(`end ${project}: ${error instanceof Error ? error.message : String(error)}\n`)
-        } finally {
-          ending.delete(path)
-        }
-      }
       const snapshot = liveSnapshot({
         worktrees,
-        next,
+        lifecycle: facts,
         settings: config,
         configName: basename(file),
         drivers: driverRuns,
-        fingerprint: host.fingerprint,
         readFile: host.readFile,
         committedAt: async (worktree) => {
           const out = await tools.exec(["git", "log", "-1", "--format=%ct"], worktree)
@@ -340,18 +307,7 @@ export const runWorkspaceCommand = (
           // Notes notify only when sent with --notify: the raw statuses, without them.
           notify.worktrees(snapshot.projects())
           reactions.worktrees(noted.withNotes(snapshot.projects()))
-          // The end of a process: an owned worktree that ran one and no longer does.
-          // `end` checks that the process is over; a worktree no process ever ran in stays.
-          const listed = new Set<string>()
-          for (const project of snapshot.projects()) {
-            for (const w of project.worktrees) {
-              listed.add(w.path)
-              if (w.owned !== true) continue
-              if (runsProcess(w)) underway.add(w.path)
-              else if (underway.has(w.path)) void ended(project.id, w.path)
-            }
-          }
-          for (const path of underway) if (!listed.has(path)) underway.delete(path)
+          void facts.settle(snapshot.projects())
           driversStopped()
         },
       })
@@ -404,7 +360,7 @@ export const runWorkspaceCommand = (
         services,
         actions,
         drivers: driverRuns,
-        next,
+        lifecycle: facts,
         projects: snapshot.projects,
         driving: snapshot.driving,
         refresh: snapshot.refresh,
@@ -466,12 +422,10 @@ export const runWorkspaceCommand = (
         services,
         terminal,
         drivers: driverRuns,
-        next,
+        lifecycle: facts,
         panes: opened,
-        starting: dispatch.starting,
         refresh: snapshot.refresh,
         refreshServices: snapshot.refreshServices,
-        errorNote: noted.errorNote,
         noteError: (path, message) => {
           noted.note(path, { message, error: true }, "end")
           reactions.worktrees(noted.withNotes(snapshot.projects()))
@@ -487,7 +441,6 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
-      endProcess = changes.end
       const handleControl = controlHandler({
         noted,
         control,
@@ -681,7 +634,7 @@ export const runWorkspaceCommand = (
       Effect.ensuring(
         Effect.promise(async () => {
           closeReload()
-          stopLogRuns()
+          closeLifecycle()
           closeSnapshot()
           await closeSocket()
           lock.release()

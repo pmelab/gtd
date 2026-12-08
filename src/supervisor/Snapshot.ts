@@ -11,6 +11,7 @@ import {
 import type { SpawnOutcome } from "../ui/index.js"
 import type { ActionRun } from "./Actions.js"
 import { gatePath } from "./Gate.js"
+import type { Lifecycle } from "./Lifecycle.js"
 import { asFailure, byPath, type ProjectView, type ScanDeps } from "./Scan.js"
 import { listServices, type ServicesView } from "./Services.js"
 import { driversRunning, holdsDrive } from "./Drives.js"
@@ -28,6 +29,8 @@ export interface Banner {
 }
 
 export interface SnapshotDeps extends ScanDeps {
+  /** Runs and keeps `gtd next`, once per state of a worktree. */
+  readonly lifecycle: Pick<Lifecycle, "next" | "stale">
   /** The config file's name, as banners show it. */
   readonly configName: string
   /** Runs `run` once after `ms`; the result cancels it. */
@@ -92,8 +95,6 @@ interface Seen {
 interface Kept {
   readonly worktrees: readonly Worktree[]
   readonly seen: Map<string, Seen>
-  /** What each worktree's `seen` was read at: equal key, no new `gtd next`. */
-  readonly keys: Map<string, string>
   readonly failure?: AdapterFailure
 }
 
@@ -120,16 +121,6 @@ const limiter = (limit: number) => {
     }
   }
 }
-
-const keyOf = (w: Worktree, fp: string): string =>
-  JSON.stringify([
-    w.head,
-    w.branch ?? null,
-    w.foreground ?? null,
-    w.dirty ?? null,
-    w.description ?? null,
-    fp,
-  ])
 
 const stamp = async (path: string): Promise<string> => {
   try {
@@ -245,7 +236,6 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   const wanted = new Map<string, Want>()
   const debounced = new Set<string>()
   const timers = new Set<() => void>()
-  const fingerprint = deps.fingerprint ?? (async () => "")
   let closed = false
   const streams = new Set<AsyncIterator<unknown>>()
   const lastAction = (path: string): { action?: ActionRun } => {
@@ -265,8 +255,12 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => later(ms, resolve))
 
   const orphans: { readonly project: string; readonly path: string }[] = []
-  const look = async (project: string, path: string, restart: boolean): Promise<Seen> => {
-    const next = await deps.next(path)
+  const look = async (
+    project: string,
+    path: string,
+    restart: boolean,
+    next: SpawnOutcome,
+  ): Promise<Seen> => {
     const driver = await deps.drivers.state(path)
     if (restart && isOrphan(next, driver)) orphans.push({ project, path })
     const gate = await gateFacts(path, next, deps.readFile)
@@ -292,7 +286,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   const refreshDriver = async (path: string): Promise<void> => {
     // A driver that prints no status record is judged by `gtd next` too.
     const owner = [...kept].find(([, p]) => p.seen.has(path))
-    const seen = owner === undefined ? undefined : await look(owner[0], path, false)
+    const w = owner?.[1].worktrees.find((l) => l.path === path)
+    const seen =
+      owner === undefined || w === undefined
+        ? undefined
+        : await look(owner[0], path, false, await deps.lifecycle.next(w))
     const driver = seen?.driver ?? (await deps.drivers.state(path))
     for (const project of kept.values()) {
       const before = project.seen.get(path)
@@ -351,33 +349,24 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       kept.set(id, {
         worktrees: [],
         seen: new Map(),
-        keys: new Map(),
         ...before,
         failure: asFailure("list", error),
       })
       return
     }
-    const prints = await Promise.all(listed.map((w) => fingerprint(w.path)))
-    const keys = new Map(listed.map((w, i) => [w.path, keyOf(w, prints[i]!)] as const))
-    const stale = listed.filter(
-      (w) =>
-        want.force.has(w.path) ||
-        before?.seen.get(w.path) === undefined ||
-        before.keys.get(w.path) !== keys.get(w.path),
-    )
-    const fresh = await Promise.all(stale.map((w) => look(id, w.path, want.restart)))
+    // A worktree is read again only when `gtd next` gave a new answer.
     const seen = new Map(
-      listed.flatMap((w) => {
-        const status = before?.seen.get(w.path)
-        return status === undefined ? [] : [[w.path, status] as const]
-      }),
+      await Promise.all(
+        listed.map(async (w) => {
+          const next = await deps.lifecycle.next(w, want.force.has(w.path))
+          const status = before?.seen.get(w.path)
+          return [
+            w.path,
+            status?.next === next ? status : await look(id, w.path, want.restart, next),
+          ] as const
+        }),
+      ),
     )
-    stale.forEach((w, i) => seen.set(w.path, fresh[i]!))
-    // A failed `gtd next` keeps no key, so the next recheck runs it again.
-    stale.forEach((w, i) => {
-      const { next } = fresh[i]!
-      if (next.spawnError !== undefined || next.status !== 0) keys.delete(w.path)
-    })
     const extra = added.get(id)
     if (extra !== undefined) {
       const current = kept.get(id)
@@ -386,13 +375,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
         else if (current?.seen.has(path)) {
           listed.push(w)
           seen.set(path, current.seen.get(path)!)
-          const k = current.keys.get(path)
-          if (k !== undefined) keys.set(path, k)
         }
       }
       listed.sort(byPath)
     }
-    if (!closed) kept.set(id, { worktrees: listed, seen, keys })
+    if (!closed) kept.set(id, { worktrees: listed, seen })
   }
 
   const listOf = async (id: string): Promise<readonly Worktree[]> =>
@@ -401,8 +388,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   /** Reads only the new worktree and keeps it, also through a recheck that listed before it. */
   const adopt = async (id: string, w: Worktree): Promise<boolean> => {
     if (kept.get(id)?.seen.has(w.path)) return true
-    const key = keyOf(w, await fingerprint(w.path))
-    const seen = await look(id, w.path, false)
+    const seen = await look(id, w.path, false, await deps.lifecycle.next(w))
     const now = kept.get(id)
     if (closed || now === undefined) return false
     if (!now.worktrees.some((k) => k.path === w.path)) {
@@ -410,10 +396,6 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
         ...now,
         worktrees: [...now.worktrees, w].sort(byPath),
         seen: new Map(now.seen).set(w.path, seen),
-        keys:
-          seen.next.spawnError !== undefined || seen.next.status !== 0
-            ? new Map(now.keys)
-            : new Map(now.keys).set(w.path, key),
       })
     }
     added.set(id, (added.get(id) ?? new Map()).set(w.path, { w, at: ++tick }))
@@ -522,9 +504,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       if (project.failure !== undefined) continue
       for (const w of project.worktrees) {
         if (closed) return
-        const key = keyOf(w, await fingerprint(w.path))
-        const known = project.keys.get(w.path)
-        if (known !== undefined && known !== key) void request(id, [], w.path)
+        if (await deps.lifecycle.stale(w)) void request(id, [], w.path)
       }
     }
   }

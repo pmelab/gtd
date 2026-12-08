@@ -7,15 +7,14 @@ import {
   type WorktreesAdapter,
 } from "../workspace/index.js"
 import { idOf } from "../workspace/internal.js"
-import type { SpawnOutcome } from "../ui/index.js"
 import type { ActionRun, ActionRuns } from "./Actions.js"
 import { branchProblem } from "./Branch.js"
 import type { Drivers } from "./Drivers.js"
 import type { FeedRunner } from "./Feeds.js"
+import type { Lifecycle } from "./Lifecycle.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
 import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
-import { driverRuns, processEnded } from "./Status.js"
 
 export interface DispatchDeps {
   readonly feeds: FeedRunner
@@ -23,7 +22,8 @@ export interface DispatchDeps {
   readonly services: ServicesAdapter
   readonly actions: ActionRuns
   readonly drivers: Drivers
-  readonly next: (worktree: string) => Promise<SpawnOutcome>
+  /** Whether a worktree is free for an item. */
+  readonly lifecycle: Pick<Lifecycle, "free">
   /** The Projects view as of now: its worktrees carry the claims. */
   readonly projects: () => readonly ProjectView[]
   /** Reads the project again, so the Projects view shows a new worktree and its claim at once. */
@@ -109,20 +109,6 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       ...deps.projects().flatMap((p) => p.worktrees.flatMap((w) => (w.claim ? [w.claim] : []))),
       ...starts.keys(),
     ])
-
-  // Why the worktree cannot take the item now; none when it is free.
-  const busy = async (worktree: Worktree): Promise<readonly string[]> => {
-    const [outcome, driver] = await Promise.all([
-      deps.next(worktree.path),
-      deps.drivers.state(worktree.path),
-    ])
-    return [
-      starting(worktree.path) && "an item is starting in it",
-      !processEnded(outcome) && "its process has not ended",
-      driverRuns(driver) && "its driver runs",
-      worktree.dirty !== false && "the tree has uncommitted changes",
-    ].filter((reason): reason is string => reason !== false)
-  }
 
   // The worktrees an item is starting in (else the item's id), by project.
   const startingIn = (): readonly (readonly [string, string])[] =>
@@ -250,7 +236,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return [
       ...(found.branch !== branch ? [`a process runs on ${found.branch}`] : []),
       ...(found.claim !== undefined ? [`it holds ${found.claim}`] : []),
-      ...(await busy(found)),
+      ...(await deps.lifecycle.free(found)),
     ]
   }
 

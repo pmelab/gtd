@@ -196,6 +196,7 @@ Feature: pause and resume dispatch
   Scenario: a pause holds an item whose dispatch it overtakes, and --wait waits for that dispatch
     When I start gtd workspace
     And gtd next in "portal/login" holds its answer
+    And a commit lands on "portal/login"
     And the command "gh issue list bugs" prints:
       """
       [{ "key": "b1", "title": "Crash", "workflow": "feature", "params": {}, "branch": "login" }]
