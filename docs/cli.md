@@ -25,6 +25,7 @@ Inspect:
   base                      Print the commit a review diff starts from
   strays <range> [glob...]  List changed files outside the globs
   history list              List finished processes
+  history branch            List the processes on this branch
   history show <ref>        Replay one finished process
   history fetch [remote]    Fetch finished processes
   workspace                 Serve the dashboard of a workspace
@@ -554,6 +555,34 @@ Usage: gtd history list [options]
 List the finished processes this clone keeps, newest first: entry, branch, tip,
 date and subject. --json prints an array of { ref, entry, branch, tip, date,
 subject }. Writes nothing; with none kept it suggests `gtd history fetch`.
+
+Options:
+  --json[=<path>]     Print the JSON document, or with --json=<path> one field
+                      of it (e.g. --json=kind): a scalar bare, a list one entry
+                      per line, nothing for an absent field
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd history branch`
+
+```
+Usage: gtd history branch [options]
+
+List every process on the current branch, newest first: the one underway at
+HEAD, and each one kept under refs/gtd/history that finished on this branch
+(gtd/<b> counts as <b>) or that HEAD contains. Reads the commits as recorded,
+without replaying them. --json prints { processes, total, byModel }: total and
+byModel sum the recorded costs in dollars, byModel keyed by model ("unknown"
+when none was recorded). Each process is { entry, finished, steps, total,
+byModel }, its steps oldest first, each { hash, actor, from?, to, time, gap?,
+costs, verdicts, approvedBy?, committed?, exit?, ticked, written, notes, todo?
+}: time is the commit's ISO 8601 committer date, gap the seconds since the
+previous step; costs lists { cost, model? }; verdicts lists { id, answer, p,
+sentBack }, sentBack when the judged step had run before; approvedBy is the
+approver's name; committed is { hash, subject? }, the commit a commit step made;
+exit is a check's exit code; ticked, written and notes are the options a person
+ticked, the text they wrote and the footnotes they added in .gtd/*.md; todo is
+the text the entry commit added (first step only). Writes nothing.
 
 Options:
   --json[=<path>]     Print the JSON document, or with --json=<path> one field

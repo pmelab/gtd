@@ -22,6 +22,8 @@ import type {
 interface SupervisorHostOps {
   /** `gtd next --json`, run in the worktree as its own subprocess. */
   readonly next: (worktree: string) => Promise<SpawnOutcome>
+  /** `gtd history branch --json`, run in the worktree as its own subprocess. */
+  readonly branchHistory: (worktree: string) => Promise<SpawnOutcome>
   /** The worktrees adapter of a workspace that names none. */
   readonly defaultWorktrees: (root: string) => WorktreesAdapter
   /** The terminal adapter of a workspace that names none. */
@@ -77,6 +79,7 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
 ) {
   static readonly Live = Layer.succeed(SupervisorHost, {
     next: (worktree) => liveRunInWorktree(worktree, "gtd next --json"),
+    branchHistory: (worktree) => liveRunInWorktree(worktree, "gtd history branch --json"),
     // Each directory at the workspace root that is a repository's main checkout.
     defaultWorktrees: (root) => worktrunk({ roots: [`${root}/*`] }),
     defaultTerminal: () => rex(),

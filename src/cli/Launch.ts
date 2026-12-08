@@ -13,6 +13,7 @@ const LIVE_KINDS: ReadonlySet<Command["kind"]> = new Set<Command["kind"]>([
   "bundle",
   "repin",
   "historyList",
+  "historyBranch",
   "historyShow",
   "historyFetch",
 ])

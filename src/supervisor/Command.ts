@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process"
 import { basename, dirname } from "node:path"
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch"
 import { Effect, type FileSystem } from "effect"
@@ -153,33 +152,16 @@ const asUiError = (error: unknown): UiError =>
     ? error
     : new UiError(error instanceof Error ? error.message : String(error))
 
-/**
- * `gtd workspace`: the one supervisor of a workspace. It serves the Projects
- * view until a signal ends it, then closes the server and frees the lock.
- */
-const gitIn = (cwd: string, args: readonly string[]): Promise<string> =>
-  new Promise((resolve, reject) => {
-    execFile(
-      "git",
-      [...args],
-      {
-        cwd,
-        maxBuffer: 256 * 1024 * 1024,
-        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-      },
-      (error, stdout) => {
-        if (error === null) resolve(stdout)
-        else reject(error)
-      },
-    )
-  })
-
 /** A process is underway: it works, waits, or needs you mid-run (not at a human rest). */
 const runsProcess = (w: { readonly status: string; readonly humanRest?: boolean }): boolean =>
   w.status === "working" ||
   w.status === "waiting" ||
   (w.status === "needsYou" && w.humanRest !== true)
 
+/**
+ * `gtd workspace`: the one supervisor of a workspace. It serves the Projects
+ * view until a signal ends it, then closes the server and frees the lock.
+ */
 export const runWorkspaceCommand = (
   command: WorkspaceCommand,
   out: UiOut,
@@ -639,7 +621,7 @@ export const runWorkspaceCommand = (
               },
               pauses: paused,
               worktreeChanges: changes,
-              git: gitIn,
+              branchHistory: host.branchHistory,
               caller,
             }),
           })

@@ -14,6 +14,8 @@ interface Commit {
   parent2?: string
   /** Creation order — the twin's stand-in for a committer date. */
   seq: number
+  /** Seconds since the epoch: `InMemRepo.now` when it was set, else `seq`. */
+  time: number
   readonly signed: boolean
 }
 
@@ -309,6 +311,7 @@ export class InMemRepo {
     head?: string,
   ): Array<{
     hash: string
+    date: string
     message: string
     touched: ReadonlyArray<string>
   }> {
@@ -347,7 +350,8 @@ export class InMemRepo {
     return filtered.map((c) => {
       const parentTree = c.parent ? (this.getCommit(c.parent)?.files ?? new Map()) : new Map()
       const touched = diffTrees(parentTree, c.files).map((e) => e.path)
-      return { hash: c.hash, message: c.message, touched }
+      const date = new Date(c.time * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")
+      return { hash: c.hash, date, message: c.message, touched }
     })
   }
 
@@ -512,6 +516,14 @@ export class InMemRepo {
   /** Twin of `.git/MERGE_HEAD`: the next commit takes it as second parent; a rejected commit leaves it. */
   private mergeHead: string | null = null
 
+  /** The committer time, in seconds since the epoch, of each commit made from here on; unset, a commit is dated by its sequence number. */
+  now: number | undefined
+
+  private stamp(): { seq: number; time: number } {
+    const seq = this.nextSeq++
+    return { seq, time: this.now ?? seq }
+  }
+
   private writeCommit(message: string): void {
     const tree = new Map(this.index)
     const parent = this.head
@@ -524,7 +536,7 @@ export class InMemRepo {
       files: new Map(tree),
       parent,
       ...(parent2 !== undefined ? { parent2 } : {}),
-      seq: this.nextSeq++,
+      ...this.stamp(),
       signed: this.signingEnabled,
     }
     this.commits.set(hash, commit)
@@ -605,7 +617,7 @@ export class InMemRepo {
       message: shipped,
       files: tree,
       parent,
-      seq: this.nextSeq++,
+      ...this.stamp(),
       signed: this.signingEnabled,
     })
     this.branches.set(branch, hash)

@@ -733,6 +733,10 @@ describe("parseArgv — gtd history", () => {
       kind: "command",
       command: { kind: "historyList" },
     })
+    expect(parse("history", "branch")).toMatchObject({
+      kind: "command",
+      command: { kind: "historyBranch" },
+    })
     expect(parse("history", "show", "feat/x")).toMatchObject({
       kind: "command",
       command: { kind: "historyShow", ref: "feat/x" },
@@ -914,6 +918,7 @@ describe("standaloneKinds / needsOf", () => {
       "judge",
       "judgeAnswer",
       "historyList",
+      "historyBranch",
       "historyShow",
       "historyFetch",
     ] as const) {

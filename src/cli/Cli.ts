@@ -148,6 +148,7 @@ const JSON_KINDS: ReadonlySet<Command["kind"] | undefined> = new Set<Command["ki
   "judge",
   "judgeAnswer",
   "historyList",
+  "historyBranch",
   "historyShow",
   "strays",
   "drive",
@@ -589,6 +590,14 @@ Prints a sorted JSON array ([] when clean) and a summary on stderr; --verbose ad
     group: "Inspect",
     summary: "List finished processes",
     details: `List the finished processes this clone keeps, newest first: entry, branch, tip, date and subject. --json prints an array of { ref, entry, branch, tip, date, subject }. Writes nothing; with none kept it suggests \`gtd history fetch\`.`,
+  },
+  {
+    token: "history branch",
+    kind: "historyBranch",
+    arity: "none",
+    group: "Inspect",
+    summary: "List the processes on this branch",
+    details: `List every process on the current branch, newest first: the one underway at HEAD, and each one kept under refs/gtd/history that finished on this branch (gtd/<b> counts as <b>) or that HEAD contains. Reads the commits as recorded, without replaying them. --json prints { processes, total, byModel }: total and byModel sum the recorded costs in dollars, byModel keyed by model ("unknown" when none was recorded). Each process is { entry, finished, steps, total, byModel }, its steps oldest first, each { hash, actor, from?, to, time, gap?, costs, verdicts, approvedBy?, committed?, exit?, ticked, written, notes, todo? }: time is the commit's ISO 8601 committer date, gap the seconds since the previous step; costs lists { cost, model? }; verdicts lists { id, answer, p, sentBack }, sentBack when the judged step had run before; approvedBy is the approver's name; committed is { hash, subject? }, the commit a commit step made; exit is a check's exit code; ticked, written and notes are the options a person ticked, the text they wrote and the footnotes they added in .gtd/*.md; todo is the text the entry commit added (first step only). Writes nothing.`,
   },
   {
     token: "history show",
@@ -1319,7 +1328,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
       typo !== undefined
         ? `gtd ${first}: unknown subcommand '${positionals[1]}' — did you mean \`gtd ${first} ${typo}\`?`
         : isHistory
-          ? "gtd history: expected a subcommand — list, show <ref> or fetch [remote]"
+          ? "gtd history: expected a subcommand — list, branch, show <ref> or fetch [remote]"
           : "gtd skills: expected a subcommand — install or check [worktree]",
       jsonSeen,
     )
@@ -1655,7 +1664,8 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
       | "base"
       | "judge"
       | "judgeAnswer"
-      | "historyList",
+      | "historyList"
+      | "historyBranch",
   }
   return { kind: "command", command, json, verbose }
 }

@@ -447,6 +447,11 @@ export class WorkspaceBench {
     }
     const host = Layer.succeed(SupervisorHost, {
       next: (path) => this.runNext(path),
+      branchHistory: async () => ({
+        status: 0,
+        stdout: JSON.stringify({ processes: [], total: 0, byModel: {} }),
+        stderr: "",
+      }),
       defaultWorktrees: () => {
         const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees()
         return {

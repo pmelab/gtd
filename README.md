@@ -360,6 +360,7 @@ the retry.
 
 ```sh
 gtd history list                 # one line per kept process
+gtd history branch               # the processes on this branch, underway or kept
 gtd history show <ref>           # replay its steps, judge verdicts and approvals
 gtd history fetch                # pull every kept ref from origin
 ```
@@ -411,10 +412,10 @@ never need an install for any of these but the testkit's: gtd resolves a
 The `gtd` bin's commands — `next`, `drive`, `land`, `triage`, `resolve`,
 `start`, `abandon`, `restore`, `repin`, `signal`, `check`, `skills install`,
 `skills check`, `bundle`, `base`, `version`, `help`, `history list`,
-`history show`, `history fetch`, `strays`, the tools `workspace`
-(`workspace new`, `workspace proceed`, `workspace retry`, `workspace note`,
-`workspace pause`, `workspace resume`, `workspace paused`, `workspace now`),
-`lsp`, `judge` (`judge answer`) — are listed in the
+`history branch`, `history show`, `history fetch`, `strays`, the tools
+`workspace` (`workspace new`, `workspace proceed`, `workspace retry`,
+`workspace note`, `workspace pause`, `workspace resume`, `workspace paused`,
+`workspace now`), `lsp`, `judge` (`judge answer`) — are listed in the
 [CLI reference](https://github.com/pmelab/gtd/blob/main/docs/cli.md). Every
 command that writes takes `--json`, and `--` ends the options.
 

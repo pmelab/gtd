@@ -18,6 +18,7 @@ export {
   parseCommitMessage,
   type CommitMessage,
   type CommitSpec,
+  type CostEntry,
   type JudgeVerdict,
   type PinChange,
   LEGACY_PIN_STATES,
