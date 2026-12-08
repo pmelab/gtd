@@ -208,23 +208,33 @@ describe("gtd history show", () => {
 })
 
 describe("gtd history fetch", () => {
-  // The fetch script itself is pinned where it is built (src/emit/GitScript.test.ts).
-  it("runs the fetch itself from origin, printing nothing a driver must run", async () => {
+  const withRemote = (name: string): InMemRepo => {
     const repo = repoWithConfig()
+    repo.addRemote(name)
+    return repo
+  }
+
+  it("fetches the history refs from origin and says how many arrived", async () => {
+    const repo = withRemote("origin")
     const out = await gtd(repo, "history", "fetch")
     expect(out.exitCode).toBe(0)
-    expect(out.stdout).not.toContain("git fetch")
-    expect(repo.resolveRef("refs/gtd/history/x")).toBeNull()
+    expect(out.stdout).toBe("0 history refs arrived\n")
   })
 
   it("takes the remote as an argument", async () => {
-    const out = await gtd(repoWithConfig(), "history", "fetch", "upstream")
+    const out = await gtd(withRemote("upstream"), "history", "fetch", "upstream")
     expect(out.exitCode).toBe(0)
-    expect(out.stdout).not.toContain("git fetch")
+    expect(out.stdout).toBe("0 history refs arrived\n")
+  })
+
+  it("fails on a remote that is not there", async () => {
+    const out = await gtd(repoWithConfig(), "history", "fetch", "nowhere")
+    expect(out.exitCode).not.toBe(0)
+    expect(out.stderr).toContain("'nowhere' does not appear to be a git repository")
   })
 
   it("--json carries the outcome, never a script", async () => {
-    const out = await gtd(repoWithConfig(), "history", "fetch", "--json")
+    const out = await gtd(withRemote("origin"), "history", "fetch", "--json")
     expect(out.exitCode).toBe(0)
     expect(JSON.parse(out.stdout)).toHaveProperty("outcome")
     expect(JSON.parse(out.stdout)).not.toHaveProperty("script")

@@ -259,7 +259,6 @@ export class InMemRepo {
   private remotes: Map<string, Map<string, string>> = new Map()
 
   /** Test setup: a remote that accepts pushes. */
-  // fallow-ignore-next-line unused-class-member
   addRemote(name: string): void {
     this.remotes.set(name, new Map())
   }
@@ -280,6 +279,23 @@ export class InMemRepo {
     if (hash === null) return `error: src refspec ${ref} does not match any`
     there.set(ref, hash)
     return undefined
+  }
+
+  /** `git fetch <remote> 'refs/gtd/history/*:refs/gtd/history/*'`: how many arrived, or git's complaint. A local ref the remote's does not descend from is refused. */
+  fetchHistory(remote: string): { readonly arrived: number } | { readonly error: string } {
+    const there = this.remotes.get(remote)
+    if (there === undefined) {
+      return { error: `fatal: '${remote}' does not appear to be a git repository` }
+    }
+    const history = [...there].filter(([ref]) => ref.startsWith("refs/gtd/history/"))
+    const rejected = history.find(([ref, hash]) => {
+      const local = this.refs.get(ref)
+      return local !== undefined && local !== hash && !this.isAncestor(local, hash)
+    })
+    if (rejected !== undefined) return { error: ` ! [rejected] ${rejected[0]} (non-fast-forward)` }
+    const arrived = history.filter(([ref]) => !this.refs.has(ref)).length
+    for (const [ref, hash] of history) this.refs.set(ref, hash)
+    return { arrived }
   }
 
   /** Refs under `prefix`, newest tip first; the commit sequence number stands in for the committer date. */
@@ -545,7 +561,7 @@ export class InMemRepo {
   }
 
   /**
-   * Twin of the emitted `git commit --allow-empty` if/case retry: a hook
+   * Twin of `git commit --allow-empty` with its no-hooks retry: a hook
    * rejection printing "empty git commit" retries without hooks, any other
    * rejection fails; a failing signer fails either attempt. Commits whatever is
    * staged verbatim, like `git commit` after a soft reset.
@@ -563,7 +579,7 @@ export class InMemRepo {
     return undefined
   }
 
-  /** Twin of `GitScript.commitClean`: no hook runs, HEAD's tree is recorded; `undefined` on success, else the stderr text. */
+  /** Twin of the `commitClean` write: no hook runs, HEAD's tree is recorded; `undefined` on success, else the stderr text. */
   commitClean(message: string): string | undefined {
     if (this.head === null) return "fatal: Needed a single revision"
     if (this.statusPorcelain().trim() !== "") return CHANGED_SINCE_LAND
@@ -591,7 +607,7 @@ export class InMemRepo {
     this.writeCommit(message)
   }
 
-  /** Twin of `GitScript.shipCommit`: the staged tree, with `.gtd/` as `branch` has it, onto `branch`, then the landing commit naming it. */
+  /** Twin of the `ship` write: the staged tree, with `.gtd/` as `branch` has it, onto `branch`, then the landing commit naming it. */
   shipCommit(
     branch: string,
     parent: string,
@@ -631,7 +647,7 @@ export class InMemRepo {
     this.resetHard()
   }
 
-  /** Twin of `GitScript.commitPath`: commits `path` as the worktree has it, every other staged change left staged. */
+  /** Twin of the `commitPath` write: commits `path` as the worktree has it, every other staged change left staged. */
   commitPath(path: string, message: string): string | undefined {
     if (!this.worktree.has(path) && !this.headTree().has(path) && !this.index.has(path)) {
       return `error: pathspec '${path}' did not match any file(s) known to git`

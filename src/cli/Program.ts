@@ -72,38 +72,18 @@ import {
   planStart,
   planStep as planStepPure,
   type JudgeVerdict,
+  type GitWrite,
+  type LandStep,
 } from "../step/index.js"
 import { formatFinding, parseWidgets, serialize } from "../steering/internal.js"
-import {
-  deleteRef,
-  hardResetTo,
-  mixedResetTo,
-  switchBranchTo,
-  switchTo,
-  deleteBranch,
-  pushRef,
-  unpinScript,
-  repinScript,
-  commitPath,
-  transitionOutcome,
-  ScriptSurface,
-  updateRef,
-  type RunnableScript,
-  combinedScript,
-  emitScripts,
-  type EmitStep,
-  abandonedOutcome,
-  abandonNoopOutcome,
-  restoredOutcome,
-} from "../emit/index.js"
+import { unpinScript, repinScript } from "../emit/index.js"
 import { GTD_VERSION } from "../install/index.js"
 import { ToolCommands, type WorkspaceControlRequest } from "./ToolCommands.js"
 import {
-  normalizeScriptNewline,
   SelectorUsageError,
   writeJson,
-  performScript,
-  runScript,
+  applySteps,
+  performSteps,
   writeSelection,
   refuseUnknownSelector,
   type ArtifactOut,
@@ -361,32 +341,17 @@ const runBundleCommand = (
     out.write(yield* pin(module, host.root, GTD_VERSION))
   })
 
-/**
- * `planLanding`'s result — a preview of what `gtd land` would do, plus the
- * combined `script` the driver runs to do it. `script` is
- * `combinedScript(required, optional)`, computed once here so plain
- * `gtd land`'s stdout and `--json`'s `script` field stay byte-identical.
- */
+/** `planLanding`'s result: what `gtd land` will do, and the `steps` that do it. */
 interface LandResult {
   readonly state: StateName
   readonly subject: string | null
   readonly cost: number | null
   readonly model: string | null
-  readonly script: string
+  readonly steps: ReadonlyArray<LandStep>
   /** True for the one terminal shape: a no-op at a `script` rest. */
   readonly settled: boolean
   readonly idle: boolean
 }
-
-/**
- * `combinedScript`, narrowed to accept only an already-guarded
- * `RunnableScript` for `required` — the one boundary `ScriptSurface`'s brand
- * exists to protect: `gtd land`/`gtd start`'s emitted script. Every OTHER
- * `combinedScript` call (`abandon`/`restore`/steering validate, below) builds
- * from `emitScripts` directly and keeps the unbranded signature — those
- * paths land no guard-gated git write for a brand to protect.
- */
-const landingScript = (required: RunnableScript): string => combinedScript(required, "")
 
 // git's empty-tree object — recognizes a process starting at the repository's
 // very first commit (no earlier commit to rewind to).
@@ -424,30 +389,23 @@ const planLanding = (
       return yield* Effect.fail(new Error(outcome.message))
     }
     if (outcome.kind === "noop") {
-      const required = ScriptSurface.render([
-        {
-          kind: "outcome",
-          outcome: { kind: "note", text: noopText(outcome.state) },
-        },
-      ])
       return {
         state: outcome.state,
         subject: null,
         cost: null,
         model: null,
-        script: normalizeScriptNewline(landingScript(required)),
+        steps: [{ kind: "outcome", outcome: { kind: "note", text: noopText(outcome.state) } }],
         settled: outcome.settled,
         idle: outcome.state === rest.def.initial,
       }
     }
 
-    const required = ScriptSurface.render(outcome.steps)
     return {
       state: outcome.to,
       subject: outcome.subject,
       cost: opts.cost ?? null,
       model: opts.model ?? null,
-      script: normalizeScriptNewline(landingScript(required)),
+      steps: outcome.steps,
       settled: false,
       idle: outcome.to === rest.def.initial,
     }
@@ -607,7 +565,7 @@ const performLanding = (
   Effect.gen(function* () {
     const built = landFields(result)
     yield* refuseUnknownSelector(json, built)
-    const outcome = yield* runScript(result.script)
+    const outcome = yield* applySteps(result.steps)
     if (json.kind === "document") out.write(renderLandJson(built))
     else if (json.kind === "select") yield* writeSelection(out, built, json.path)
     else out.write(outcome)
@@ -661,27 +619,8 @@ const startWorkflow = (
     if (plan.kind === "refusal") {
       return yield* Effect.fail(new Error(plan.message))
     }
-    yield* performScript(
-      json,
-      out,
-      listingCommitted(landingScript(ScriptSurface.render(plan.steps)), rest.changes),
-    )
+    yield* performSteps(json, out, plan.steps)
   })
-
-/**
- * A start commits the whole tree (`git add -A`), so its script says up front
- * which paths that is. Comment lines only: control characters are masked so a
- * path can never end the comment and become a command.
- */
-const listingCommitted = (script: string, changes: readonly PendingChange[]): string => {
-  if (changes.length === 0) return script
-  const listing = [
-    "# commits every change in the working tree (git add -A):",
-    ...changes.map((change) => `#   ${change.status} ${change.path.replace(/\p{Cc}/gu, "?")}`),
-  ].join("\n")
-  const at = script.indexOf("\n\n")
-  return at === -1 ? script : `${script.slice(0, at)}\n\n${listing}${script.slice(at)}`
-}
 
 /** `gtd start <name> [--param k=v]`: a workflow, which takes no positional args. No name lists them. */
 const runStartCommand = (
@@ -751,6 +690,13 @@ const abandonTarget = (current: Option.Option<string>, tip: string, startParent:
       : { leaves: undefined, rewindTo: startParent }
   })
 
+const write = (w: GitWrite): LandStep => ({ kind: "gitWrite", write: w })
+const note = (text: string): LandStep => ({ kind: "outcome", outcome: { kind: "note", text } })
+
+/** `<short hash> ("<subject>")` of a commit. */
+const commitLine = (git: GitOperations, hash: string): Effect.Effect<string, Error> =>
+  Effect.map(git.lastCommitSubject(hash), (subject) => `${hash.slice(0, 7)} ("${subject}")`)
+
 /**
  * Ends the process underway without completing it. Nothing is discarded: a
  * `git reset --mixed` to the process's start commit leaves every turn
@@ -776,10 +722,9 @@ const runAbandonCommand = (
     const initial = def.initial
     const run = yield* currentRun
     if (run.trace.length === 0) {
-      const required = emitScripts([
-        { kind: "outcome", command: abandonNoopOutcome(initial) },
-      ]).required
-      return yield* performScript(json, out, combinedScript(required, ""))
+      return yield* performSteps(json, out, [
+        note(`no gtd process is underway (resting at "${initial}") — nothing to abandon`),
+      ])
     }
     const restState = run.trace[run.trace.length - 1]!.state
 
@@ -799,39 +744,27 @@ const runAbandonCommand = (
     const { leaves, rewindTo } = yield* abandonTarget(current, tip, run.startParentHash)
     const remote = config.historyRemote
 
-    const steps: EmitStep[] = [
-      { kind: "gitWrite", command: updateRef(HISTORY_REF, tip) },
-      { kind: "gitWrite", command: updateRef(historyRef, tip) },
-      { kind: "gitWrite", command: mixedResetTo(rewindTo) },
-      { kind: "gitWrite", command: unpinScript(PIN_PATH) },
+    const at = yield* commitLine(git, rewindTo)
+    const steps: LandStep[] = [
+      write({ kind: "updateRef", ref: HISTORY_REF, target: tip }),
+      write({ kind: "updateRef", ref: historyRef, target: tip }),
+      write({ kind: "mixedReset", ref: rewindTo }),
+      { kind: "shell", script: unpinScript(PIN_PATH) },
       ...(leaves !== undefined
         ? [
-            { kind: "gitWrite", command: switchTo(leaves) } as const,
-            {
-              kind: "gitWrite",
-              command: deleteBranch(Option.getOrThrow(current)),
-            } as const,
-            {
-              kind: "gitWrite",
-              command: updateRef(RESUME_BRANCH_REF, tip),
-            } as const,
+            write({ kind: "switchTo", branch: leaves }),
+            write({ kind: "deleteBranch", branch: Option.getOrThrow(current) }),
+            write({ kind: "updateRef", ref: RESUME_BRANCH_REF, target: tip }),
           ]
-        : [
-            {
-              kind: "gitWrite",
-              command: deleteRef(RESUME_BRANCH_REF),
-            } as const,
-          ]),
-      {
-        kind: "outcome",
-        command: abandonedOutcome(restState, rewindTo, initial),
-      },
-      ...(remote !== undefined
-        ? [{ kind: "gitWrite", command: pushRef(remote, historyRef) } as const]
-        : []),
+        : [write({ kind: "deleteRef", ref: RESUME_BRANCH_REF })]),
+      note(
+        `abandoned the process resting at "${restState}" — HEAD is back at ${at}, resting at "${initial}".\n` +
+          "Everything the process produced is kept as uncommitted changes (`git status`); " +
+          "discard them with `git checkout -- . && git clean -fd .gtd` for a clean tree.",
+      ),
+      ...(remote !== undefined ? [write({ kind: "pushRef", remote, ref: historyRef })] : []),
     ]
-    const required = emitScripts(steps).required
-    yield* performScript(json, out, combinedScript(required, ""))
+    yield* performSteps(json, out, steps)
   })
 
 /**
@@ -905,17 +838,20 @@ const runRestoreCommand = (
     const after = yield* restAt(tip)
 
     const resumeOn = yield* resumeBranch(git, tip)
-    const steps: EmitStep[] = [
-      {
-        kind: "gitWrite",
-        command: resumeOn === undefined ? hardResetTo(tip) : switchBranchTo(resumeOn, tip),
-      },
-      { kind: "gitWrite", command: deleteRef(HISTORY_REF) },
-      { kind: "gitWrite", command: deleteRef(RESUME_BRANCH_REF) },
-      { kind: "outcome", command: restoredOutcome(tip, after.state) },
-    ]
-    const required = emitScripts(steps).required
-    yield* performScript(json, out, combinedScript(required, ""))
+    const at = yield* commitLine(git, tip)
+    yield* performSteps(json, out, [
+      write(
+        resumeOn === undefined
+          ? { kind: "hardReset", ref: tip }
+          : { kind: "switchBranch", branch: resumeOn, start: tip },
+      ),
+      write({ kind: "deleteRef", ref: HISTORY_REF }),
+      write({ kind: "deleteRef", ref: RESUME_BRANCH_REF }),
+      note(
+        `restored the retained history — HEAD is back at ${at}, resting at "${after.state}". Resume ` +
+          "with the loop, or `git reset` to any earlier turn to restart from there.",
+      ),
+    ])
   })
 
 /** The step an ordinary repin rests at — the one the process rests at now. */
@@ -953,12 +889,11 @@ const runRepinCommand = (
       pin: "add",
       ...(anchor !== undefined ? { anchor: anchor.at } : {}),
     })
-    const steps: EmitStep[] = [
-      { kind: "gitWrite", command: repinScript(PIN_PATH) },
-      { kind: "gitWrite", command: commitPath(PIN_PATH, message) },
-      { kind: "outcome", command: transitionOutcome(PIN_STATES.add, to) },
-    ]
-    yield* performScript(json, out, combinedScript(emitScripts(steps).required, ""))
+    yield* performSteps(json, out, [
+      { kind: "shell", script: repinScript(PIN_PATH) },
+      write({ kind: "commitPath", path: PIN_PATH, message }),
+      { kind: "outcome", outcome: { kind: "transition", from: PIN_STATES.add, to } },
+    ])
   })
 
 /** The driver-facing `BeatKind` for a currently-resolved rest, the one computation `gatherBeatDocument` reads — so a driver's `kind` field can never drift from what it assembled. */

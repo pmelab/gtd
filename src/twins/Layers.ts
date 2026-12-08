@@ -1,12 +1,8 @@
 // `testLayers` is the ONE layer-set builder every `@inmem` scenario and
-// `src/**/*.test.ts` unit test provides.
-//
-// gtd itself spawns no subprocess at all any more (`gtd renders; the driver
-// executes`) — a mode's `format:`/`validate:` command is emitted text, never
-// run in-process. `ScriptedCommand` below still exists for the world's own
-// fake-shell interpreter (`src/twins/EmittedScriptRecognizer.ts`), which
-// simulates a driver running gtd's emitted scripts against the in-memory
-// worktree — a wholly separate mechanism from any gtd-internal layer.
+// `src/**/*.test.ts` unit test provides. Git writes go through the fake
+// `GitService`; the few shell scripts gtd runs (a pin or unpin) and a run
+// step's commands go through the script recognizer, with `ScriptedCommand`
+// declaring what each command does.
 
 import { Effect, Layer, Path } from "effect"
 import {
@@ -315,7 +311,7 @@ export function testLayers(
     // Drivers and tools are unit-tested in their own folders; a call reaching
     // one of these is a test gap, not silence. A test opts into one via `tools`.
     Layer.succeed(ToolCommands, { ...missingToolCommands, ...opts.tools }),
-    // A write command makes its git write itself: in memory, the contract-tested script recognizers apply it.
+    // A pin or unpin script: in memory, the contract-tested script recognizers apply it.
     CommandRunner.layer((script) =>
       Effect.suspend(() => {
         const applied = applyEmittedScript(repo, opts.commands ?? new Map(), script)

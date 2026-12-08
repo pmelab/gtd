@@ -17,23 +17,10 @@ import { execFileSync, execSync, spawnSync } from "node:child_process"
 // loudly (`deps.alwaysBundle` in `vite.config.ts`), a guard alongside the
 // `TEST_DOUBLE_SENTINEL` check.
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { Effect, Exit, Option } from "effect"
+import { Cause, Effect, Exit, Option } from "effect"
 import { Narrator, GitService, Host, type GitOperations, NodeServices } from "../platform/index.js"
-import {
-  commitAll,
-  commitPath,
-  unpinScript,
-  commitAsIs,
-  commitClean,
-  softResetTo,
-  mixedResetTo,
-  hardResetTo,
-  discardPending,
-  updateRef,
-  fetchHistoryRefs,
-  deleteRef,
-  shellQuote,
-} from "../emit/index.js"
+import { recordExitScript, shellQuote } from "../emit/index.js"
+import type { GitWrite } from "../step/index.js"
 import { applyEmittedScript } from "./EmittedScriptRecognizer.js"
 import { InMemRepo } from "./InMemRepo.js"
 import { gitTestLayer, type ScriptedCommand } from "./Layers.js"
@@ -450,6 +437,7 @@ export const CONTRACT_COVERED_OPERATIONS: ReadonlySet<keyof GitOperations> = new
   "deleteRef",
   "mixedResetTo",
   "hardResetTo",
+  "applyWrites",
 ])
 
 /**
@@ -1348,17 +1336,38 @@ export const runGitServiceContract = (makeTier: () => GitTier): void => {
   })
 }
 
-/**
- * The SAME writer postconditions `runGitServiceContract` asserts against
- * `GitOperations`, asserted here against `GitScript.ts`'s builders as a driver
- * runs them: real `sh` on Live, the in-memory twin on InMemory.
- */
-const run = (t: GitTier, script: string): void => {
-  const result = t.runScript(script)
-  if (!result.ok) throw new Error(`script failed on ${t.name}: ${result.output}`)
+const applyExit = (t: GitTier, writes: ReadonlyArray<GitWrite>) =>
+  t.provideExit(Effect.flatMap(GitService, (g) => g.applyWrites(writes)))
+
+/** Applies `writes` on `t`'s tier; what gtd reported, or a throw naming the tier. */
+const apply = async (t: GitTier, ...writes: GitWrite[]): Promise<string> => {
+  const exit = await applyExit(t, writes)
+  if (Exit.isFailure(exit)) {
+    throw new Error(`writes failed on ${t.name}: ${String(Cause.squash(exit.cause))}`)
+  }
+  return exit.value
 }
 
-export const runGitScriptContract = (makeTier: () => GitTier): void => {
+/** The failure's message — what gtd prints — or a throw when the writes succeeded. */
+const refusal = async (t: GitTier, ...writes: GitWrite[]): Promise<string> => {
+  const exit = await applyExit(t, writes)
+  if (Exit.isSuccess(exit)) throw new Error(`writes succeeded on ${t.name}`)
+  const error = Cause.squash(exit.cause)
+  return error instanceof Error ? error.message : String(error)
+}
+
+const branchOf = async (t: GitTier): Promise<string> =>
+  Option.getOrThrow(await runGit(t, (g) => g.currentBranch()))
+
+const commitAll = (message: string, extra: { readonly noHooks?: true } = {}): GitWrite => ({
+  kind: "commitAll",
+  message,
+  ...extra,
+})
+const commitClean: GitWrite = { kind: "commitClean", message: "gtd(human): gate → again" }
+
+/** `GitService.applyWrites`: the same `GitWrite` values against both tiers, with the same postconditions. */
+export const runGitWritesContract = (makeTier: () => GitTier): void => {
   let t: GitTier
 
   beforeEach(() => {
@@ -1370,39 +1379,120 @@ export const runGitScriptContract = (makeTier: () => GitTier): void => {
   })
 
   describe("commitAll", () => {
-    it("stages (git add -A) before committing — a new untracked file lands in the commit", () => {
+    it("stages (git add -A) before committing — a new untracked file lands in the commit", async () => {
       t.seed.writeFile("new.ts", "export const x = 1")
       const headBefore = t.observe.resolveRef("HEAD")
-      run(t, commitAll("gtd: building"))
+      await apply(t, commitAll("gtd: building"))
       expect(t.observe.resolveRef("HEAD")).not.toBe(headBefore)
       expect(t.observe.headSubject()).toBe("gtd: building")
       expect(t.observe.headTouchedPaths()).toEqual(["new.ts"])
       expect(t.observe.statusPorcelain().trim()).toBe("")
     })
 
-    it("commits even on a clean tree (--allow-empty), never 'nothing to commit'", () => {
+    it("commits even on a clean tree (--allow-empty), never 'nothing to commit'", async () => {
       const headBefore = t.observe.resolveRef("HEAD")
-      run(t, commitAll("gtd: grilled"))
+      await apply(t, commitAll("gtd: grilled"))
       expect(t.observe.resolveRef("HEAD")).not.toBe(headBefore)
       expect(t.observe.headSubject()).toBe("gtd: grilled")
+    })
+
+    it("a rejecting hook fails it with the hook's output, HEAD unchanged", async () => {
+      t.seed.rejectingHook("lint failed")
+      const headBefore = t.observe.resolveRef("HEAD")
+      expect(await refusal(t, commitAll("gtd(agent): work"))).toContain("lint failed")
+      expect(t.observe.resolveRef("HEAD")).toBe(headBefore)
+    })
+
+    it("a hook rejecting only the empty commit is skipped on a retry", async () => {
+      t.seed.rejectingHook("empty git commit")
+      await apply(t, commitAll("gtd(agent): nothing"))
+      expect(t.observe.headSubject()).toBe("gtd(agent): nothing")
+    })
+
+    it("noHooks lands while a rejecting hook is installed", async () => {
+      t.seed.rejectingHook("lint failed")
+      t.seed.writeFile("work.txt", "work")
+      await apply(t, commitAll("gtd(agent): work", { noHooks: true }))
+      expect(t.observe.headSubject()).toBe("gtd(agent): work")
+    })
+
+    it("a working signer signs it", async () => {
+      t.seed.workingSigner()
+      await apply(t, commitAll("gtd(agent): signed"))
+      expect(t.observe.headSigned()).toBe(true)
+    })
+
+    it("a run body's exit status lands as Gtd-Exit, then is gone", async () => {
+      const trailers = async () =>
+        (await runGit(t, (g) => g.lastCommitMessage()))
+          .split("\n")
+          .filter((l) => l.startsWith("Gtd-Exit"))
+      const exit3 = new Map([["exit 3", { kind: "exit", status: 3, output: "" } as const]])
+      expect(t.runScript(recordExitScript("exit 3", ".gtd/run/step#1.log"), exit3).ok).toBe(false)
+      t.seed.writeFile("a.txt", "a\n")
+      await apply(t, { kind: "commitAll", message: "gtd(check): a → b", exit: true })
+      expect(await trailers()).toEqual(["Gtd-Exit: 3"])
+      t.seed.writeFile("b.txt", "b\n")
+      await apply(t, { kind: "commitAll", message: "gtd(check): b → c", exit: true })
+      expect(await trailers()).toEqual([])
+    })
+
+    it("a staging hook's edit lands in the commit", async () => {
+      t.seed.stagingHook("readme.txt", "hooked")
+      t.seed.writeFile("a.txt", "a\n")
+      await apply(t, commitAll("gtd(agent): building"))
+      expect(t.observe.headTouchedPaths().toSorted()).toEqual(["a.txt", "readme.txt"])
+      expect(t.observe.readWorktreeFile("readme.txt")).toBe("hooked")
+    })
+
+    it("hook output with shell metacharacters is reported verbatim", async () => {
+      const output = "bad $HOME $(echo x) `id`"
+      t.seed.rejectingHook(output)
+      t.seed.writeFile("a.txt", "a\n")
+      expect(await refusal(t, commitAll("gtd(agent): building"))).toContain(output)
+    })
+
+    it("fails, HEAD unchanged, when the commit cannot be written even without hooks", async () => {
+      const head = t.observe.resolveRef("HEAD")
+      t.seed.rejectingHook("rejected: empty git commit")
+      t.seed.failingSigner()
+      t.seed.writeFile("a.txt", "a\n")
+      expect(await refusal(t, commitAll("gtd(agent): building"))).toContain("failed to sign")
+      expect(t.observe.resolveRef("HEAD")).toBe(head)
+    })
+
+    it("fails, HEAD unchanged, when only the signer fails", async () => {
+      const head = t.observe.resolveRef("HEAD")
+      t.seed.failingSigner()
+      t.seed.writeFile("a.txt", "a\n")
+      expect(await refusal(t, commitAll("gtd(agent): building"))).toContain("failed to sign")
+      expect(t.observe.resolveRef("HEAD")).toBe(head)
     })
   })
 
   describe("commitPath", () => {
-    it("commits the one path; every other pending change stays pending", () => {
+    it("commits the one path; every other pending change stays pending", async () => {
       t.seed.writeFile(".gtd/process.gtdpin", "pin")
       t.seed.writeFile("other.ts", "export const y = 1")
-      run(t, commitPath(".gtd/process.gtdpin", "gtd(check): pin → building"))
+      await apply(t, {
+        kind: "commitPath",
+        path: ".gtd/process.gtdpin",
+        message: "gtd(check): pin → building",
+      })
       expect(t.observe.headSubject()).toBe("gtd(check): pin → building")
       expect(t.observe.headTouchedPaths()).toEqual([".gtd/process.gtdpin"])
       expect(t.observe.statusPorcelain()).toContain("other.ts")
       expect(t.observe.statusPorcelain()).not.toContain("process.gtdpin")
     })
 
-    it("commits the path's deletion", () => {
+    it("commits the path's deletion", async () => {
       t.seed.commit("feat: pinned", { ".gtd/process.gtdpin": "pin" })
-      run(t, unpinScript(".gtd/process.gtdpin"))
-      run(t, commitPath(".gtd/process.gtdpin", "gtd(check): unpin → idle"))
+      t.seed.deleteFile(".gtd/process.gtdpin")
+      await apply(t, {
+        kind: "commitPath",
+        path: ".gtd/process.gtdpin",
+        message: "gtd(check): unpin → idle",
+      })
       expect(t.observe.headTouchedPaths()).toEqual([".gtd/process.gtdpin"])
       expect(t.observe.existsPath(".gtd/process.gtdpin")).toBe(false)
       expect(t.observe.statusPorcelain().trim()).toBe("")
@@ -1410,59 +1500,54 @@ export const runGitScriptContract = (makeTier: () => GitTier): void => {
   })
 
   describe("commitClean", () => {
-    it("on a clean tree commits an empty commit with the message", () => {
+    it("on a clean tree commits an empty commit with the message", async () => {
       const headBefore = t.observe.resolveRef("HEAD")
-      run(t, commitClean("gtd(human): gate → again"))
+      await apply(t, commitClean)
       expect(t.observe.resolveRef("HEAD")).not.toBe(headBefore)
       expect(t.observe.headSubject()).toBe("gtd(human): gate → again")
       expect(t.observe.headTouchedPaths()).toEqual([])
     })
 
-    it("a staging hook never runs: nothing touched, nothing staged, file absent", () => {
+    it("a staging hook never runs: nothing touched, nothing staged, file absent", async () => {
       const headBefore = t.observe.resolveRef("HEAD")
       t.seed.stagingHook("hooked.txt", "hooked")
-      run(t, commitClean("gtd(human): gate → again"))
+      await apply(t, commitClean)
       expect(t.observe.headTouchedPaths()).toEqual([])
       expect(t.observe.resolveRef("HEAD^")).toBe(headBefore)
       expect(t.observe.statusPorcelain().trim()).toBe("")
       expect(t.observe.existsPath("hooked.txt")).toBe(false)
     })
 
-    it("a rejecting hook is never consulted", () => {
+    it("a rejecting hook is never consulted", async () => {
       t.seed.rejectingHook("rejected")
-      run(t, commitClean("gtd(human): gate → again"))
+      await apply(t, commitClean)
       expect(t.observe.headSubject()).toBe("gtd(human): gate → again")
     })
 
-    it("a working signer signs the approval", () => {
+    it("a working signer signs the approval", async () => {
       t.seed.workingSigner()
-      run(t, commitClean("gtd(human): gate → again"))
+      await apply(t, commitClean)
       expect(t.observe.headSigned()).toBe(true)
     })
 
-    it("no signing config: the approval does not try to sign", () => {
-      run(t, commitClean("gtd(human): gate → again"))
+    it("no signing config: the approval does not try to sign", async () => {
+      await apply(t, commitClean)
       expect(t.observe.headSigned()).toBe(false)
     })
 
-    it("a failing signer fails the approval: HEAD and status unchanged", () => {
+    it("a failing signer fails the approval: HEAD and status unchanged", async () => {
       t.seed.failingSigner()
       const headBefore = t.observe.resolveRef("HEAD")
-      const result = t.runScript(commitClean("gtd(human): gate → again"))
-      expect(result.ok).toBe(false)
-      expect(result.status).toBe(1)
-      expect(result.output).toContain("failed to sign")
+      expect(await refusal(t, commitClean)).toContain("failed to sign")
       expect(t.observe.resolveRef("HEAD")).toBe(headBefore)
       expect(t.observe.statusPorcelain().trim()).toBe("")
     })
 
     const refused = (name: string, dirty: () => void, pending: string): void => {
-      it(`${name}: fails, HEAD unchanged, edit still pending`, () => {
+      it(`${name}: fails, HEAD unchanged, edit still pending`, async () => {
         dirty()
         const headBefore = t.observe.resolveRef("HEAD")
-        const result = t.runScript(commitClean("gtd(human): gate → again"))
-        expect(result.ok).toBe(false)
-        expect(result.output).toContain("changed since `gtd land`")
+        expect(await refusal(t, commitClean)).toContain("changed since `gtd land`")
         expect(t.observe.resolveRef("HEAD")).toBe(headBefore)
         expect(t.observe.statusPorcelain()).toContain(pending)
       })
@@ -1496,94 +1581,191 @@ export const runGitScriptContract = (makeTier: () => GitTier): void => {
     )
   })
 
-  describe("commitAsIs", () => {
-    it("does NOT stage — a worktree write after staging is excluded (the squash mechanic)", () => {
-      t.seed.writeFile("a.txt", "a")
-      t.seed.stageAll()
-      t.seed.writeFile("b.txt", "b")
-      run(t, commitAsIs("feat: squash"))
-      expect(t.observe.headSubject()).toBe("feat: squash")
-      expect(t.observe.headTouchedPaths()).toEqual(["a.txt"])
+  describe("ship", () => {
+    const HISTORY = "refs/gtd/history/0123456789012345678901234567890123456789"
+    const ship = (branch: string, parent: string, shipMessage: string): GitWrite => ({
+      kind: "ship",
+      branch,
+      parent,
+      shipMessage,
+      historyRef: HISTORY,
+      message: "gtd(check): shipping → after\n\nGtd-Format: 6",
+    })
+    const git = <A>(f: (g: GitOperations) => Effect.Effect<A, Error>) => runGit(t, f)
+
+    it("squashes the staged tree minus .gtd/ onto the branch, then lands merging it", async () => {
+      const user = await branchOf(t)
+      const parent = t.observe.resolveRef("HEAD")
+      await apply(t, { kind: "switchBranch", branch: `gtd/${user}` })
+      t.seed.commit("chore: process", { "p.txt": "p\n" })
+      const before = t.observe.resolveRef("HEAD")
+      t.seed.writeFile("a.txt", "shipped\n")
+      t.seed.writeFile(".gtd/notes.md", "kept back\n")
+      await apply(t, ship(user, parent, "feat: it's shipped"))
+      const shipped = t.observe.resolveRef(user)
+      expect(shipped).not.toBe(parent)
+      expect(t.observe.resolveRef(`${shipped}~1`)).toBe(parent)
+      expect(await git((g) => g.readFileAtRef(shipped, "a.txt"))).toBe("shipped\n")
+      expect(await git((g) => g.diffPaths(parent, shipped))).toEqual(["a.txt", "p.txt"])
+      expect((await git((g) => g.lastCommitMessage(shipped))).trim()).toBe("feat: it's shipped")
+      expect(await git((g) => g.readRefOption("HEAD^2"))).toEqual(Option.some(shipped))
+      expect(t.observe.resolveRef("HEAD~1")).toBe(before)
+      expect(await git((g) => g.lastCommitMessage("HEAD"))).toContain("Gtd-Exit: 0")
+      expect(t.observe.statusPorcelain()).toBe("")
     })
 
-    it("commits even on a clean index (--allow-empty), never 'nothing to commit'", () => {
-      const headBefore = t.observe.resolveRef("HEAD")
-      run(t, commitAsIs("gtd: empty squash"))
-      expect(t.observe.resolveRef("HEAD")).not.toBe(headBefore)
-      expect(t.observe.headSubject()).toBe("gtd: empty squash")
+    it("keeps the .gtd/ files the branch tracks as it has them", async () => {
+      const user = await branchOf(t)
+      t.seed.commit("chore: track", { ".gtd/keep.md": "tracked\n" })
+      const parent = t.observe.resolveRef("HEAD")
+      await apply(t, { kind: "switchBranch", branch: `gtd/${user}` })
+      t.seed.writeFile("a.txt", "shipped\n")
+      t.seed.writeFile(".gtd/keep.md", "process\n")
+      await apply(t, ship(user, parent, "feat: x"))
+      const shipped = t.observe.resolveRef(user)
+      expect(await git((g) => g.readFileAtRef(shipped, ".gtd/keep.md"))).toBe("tracked\n")
+      expect(await git((g) => g.diffPaths(parent, shipped))).toEqual(["a.txt"])
+    })
+
+    it("fails before landing when the branch moved since the decision", async () => {
+      const head = t.observe.resolveRef("HEAD")
+      await apply(
+        t,
+        { kind: "switchBranch", branch: "gtd/x" },
+        { kind: "switchBranch", branch: "x" },
+      )
+      t.seed.commit("feat: moved", { "b.txt": "b\n" })
+      await apply(t, { kind: "switchTo", branch: "gtd/x" })
+      t.seed.writeFile("a.txt", "a\n")
+      await refusal(t, ship("x", head, "feat: x"))
+      expect(t.observe.resolveRef("HEAD")).toBe(head)
     })
   })
 
-  describe("softResetTo", () => {
-    it("moves HEAD back but keeps worktree changes from the second commit", () => {
-      const firstHash = t.observe.resolveRef("HEAD")
-      t.seed.commit("feat: second", { "second.txt": "second content" })
-      run(t, softResetTo(firstHash))
-      expect(t.observe.resolveRef("HEAD")).toBe(firstHash)
-      expect(t.observe.statusPorcelain()).toContain("second.txt")
-    })
-  })
-
-  describe("hardResetTo", () => {
-    it("moves HEAD, index, and working tree content back to the target ref", () => {
+  describe("mixedReset / hardReset / discardPending", () => {
+    it("hardReset moves HEAD, index, and working tree content back to the target ref", async () => {
       const firstHash = t.observe.resolveRef("HEAD")
       t.seed.commit("feat: second", { "readme.txt": "modified content" })
-      run(t, hardResetTo(firstHash))
+      await apply(t, { kind: "hardReset", ref: firstHash })
       expect(t.observe.resolveRef("HEAD")).toBe(firstHash)
       expect(t.observe.statusPorcelain()).toBe("")
       expect(t.observe.readWorktreeFile("readme.txt")).toBe("hello")
     })
-  })
 
-  describe("mixedResetTo", () => {
-    it("moves HEAD and index, leaving the working tree untouched", () => {
+    it("mixedReset moves HEAD and index, leaving the working tree untouched", async () => {
       const firstHash = t.observe.resolveRef("HEAD")
       t.seed.commit("feat: second", { "second.txt": "second content" })
-      run(t, mixedResetTo(firstHash))
+      await apply(t, { kind: "mixedReset", ref: firstHash })
       expect(t.observe.resolveRef("HEAD")).toBe(firstHash)
       expect(t.observe.statusPorcelain()).toContain("second.txt")
     })
-  })
 
-  describe("discardPending", () => {
-    it("drops both tracked modifications and untracked files", () => {
+    it("discardPending drops both tracked modifications and untracked files", async () => {
       t.seed.writeFile("readme.txt", "modified")
       t.seed.writeFile("untracked.txt", "new")
-      run(t, discardPending())
+      await apply(t, { kind: "discardPending" })
       expect(t.observe.statusPorcelain()).toBe("")
     })
   })
 
   describe("updateRef / deleteRef", () => {
-    it("updateRef points a ref at a commit", () => {
+    it("updateRef points a ref at a commit", async () => {
       const head = t.observe.resolveRef("HEAD")
-      run(t, updateRef("refs/gtd/marker", head))
-      expect(t.observe.refExists("refs/gtd/marker")).toBe(true)
+      await apply(t, { kind: "updateRef", ref: "refs/gtd/marker", target: head })
       expect(t.observe.resolveRef("refs/gtd/marker")).toBe(head)
     })
 
-    it("updateRef with HEAD points the ref at the commit just made", () => {
-      run(t, commitAll("feat: just made"))
-      run(t, updateRef("refs/gtd/history/x", "HEAD"))
+    it("updateRef with HEAD points the ref at the commit just made", async () => {
+      await apply(t, commitAll("feat: just made"), {
+        kind: "updateRef",
+        ref: "refs/gtd/history/x",
+        target: "HEAD",
+      })
       expect(t.observe.resolveRef("refs/gtd/history/x")).toBe(t.observe.resolveRef("HEAD"))
     })
 
-    it("deleteRef removes an existing ref, and tolerates deleting it again", () => {
+    it("deleteRef removes an existing ref, and tolerates deleting it again or one never made", async () => {
       const head = t.observe.resolveRef("HEAD")
-      run(t, updateRef("refs/gtd/marker", head))
-      run(t, deleteRef("refs/gtd/marker"))
-      run(t, deleteRef("refs/gtd/marker"))
+      await apply(
+        t,
+        { kind: "updateRef", ref: "refs/gtd/marker", target: head },
+        { kind: "deleteRef", ref: "refs/gtd/marker" },
+        { kind: "deleteRef", ref: "refs/gtd/marker" },
+        { kind: "deleteRef", ref: "refs/gtd/never-created" },
+      )
       expect(t.observe.refExists("refs/gtd/marker")).toBe(false)
-    })
-
-    it("deleteRef tolerates a ref that was never created", () => {
-      expect(() => run(t, deleteRef("refs/gtd/never-created"))).not.toThrow()
-      expect(t.observe.refExists("refs/gtd/never-created")).toBe(false)
     })
   })
 
-  describe("fetchHistoryRefs", () => {
-    it("pulls every refs/gtd/history/* from a bare remote and prints the count", (ctx) => {
+  describe("branches", () => {
+    const sw = (branch: string, start?: string): GitWrite => ({
+      kind: "switchBranch",
+      branch,
+      ...(start === undefined ? {} : { start }),
+    })
+    const read = (path: string) =>
+      t.observe.existsPath(path) ? t.observe.readWorktreeFile(path) : undefined
+
+    it("switchBranch creates the branch at HEAD and moves onto it", async () => {
+      const head = t.observe.resolveRef("HEAD")
+      await apply(t, sw("gtd/x"))
+      expect(await branchOf(t)).toBe("gtd/x")
+      expect(t.observe.resolveRef("gtd/x")).toBe(head)
+      t.seed.writeFile("a.txt", "a\n")
+      await apply(t, commitAll("gtd(agent): building"))
+      expect(t.observe.resolveRef("gtd/x")).toBe(t.observe.resolveRef("HEAD"))
+      expect(t.observe.resolveRef("gtd/x")).not.toBe(head)
+    })
+
+    it("switchBranch from a start resets the branch there", async () => {
+      const first = t.observe.resolveRef("HEAD")
+      t.seed.commit("feat: second")
+      await apply(t, sw("gtd/x", first))
+      expect(t.observe.resolveRef("HEAD")).toBe(first)
+      expect(await branchOf(t)).toBe("gtd/x")
+    })
+
+    it("switchTo moves onto an existing branch and fails for a missing one", async () => {
+      await apply(t, sw("gtd/x"))
+      await refusal(t, { kind: "switchTo", branch: "nope" })
+      await apply(t, sw("gtd/y"), { kind: "switchTo", branch: "gtd/x" })
+      expect(await branchOf(t)).toBe("gtd/x")
+    })
+
+    it("switchBack carries a change to a path both branches agree on", async () => {
+      await apply(t, sw("gtd/x"))
+      t.seed.commit("feat: on gtd/x", { "b.txt": "b\n" })
+      await apply(t, sw("x", "HEAD~1"), { kind: "switchTo", branch: "gtd/x" })
+      t.seed.writeFile("a.txt", "changed\n")
+      expect(await apply(t, { kind: "switchBack", branch: "x" })).toBe("")
+      expect(await branchOf(t)).toBe("x")
+      expect(read("a.txt")).toBe("changed\n")
+      expect(read("b.txt")).toBeUndefined()
+    })
+
+    it("switchBack stays put, saying so, when a change would be overwritten; switchTo fails", async () => {
+      await apply(t, sw("gtd/x"))
+      t.seed.commit("feat: on gtd/x", { "b.txt": "b\n" })
+      await apply(t, sw("x", "HEAD~1"), { kind: "switchTo", branch: "gtd/x" })
+      t.seed.writeFile("b.txt", "changed\n")
+      expect(await apply(t, { kind: "switchBack", branch: "x" })).toContain(
+        "pending changes keep HEAD off x",
+      )
+      await refusal(t, { kind: "switchTo", branch: "x" })
+      expect(await branchOf(t)).toBe("gtd/x")
+      expect(read("b.txt")).toBe("changed\n")
+    })
+
+    it("deleteBranch removes another branch and refuses the checked-out one", async () => {
+      await apply(t, sw("gtd/x"))
+      await refusal(t, { kind: "deleteBranch", branch: "gtd/x" })
+      await apply(t, sw("gtd/y"), { kind: "deleteBranch", branch: "gtd/x" })
+      expect(t.observe.refExists("refs/heads/gtd/x")).toBe(false)
+    })
+  })
+
+  describe("fetchHistory", () => {
+    it("pulls every refs/gtd/history/* from a bare remote and reports the count", async (ctx) => {
       if (!t.capabilities.remotes) ctx.skip()
       const bare = realpathSync(mkdtempSync(join(tmpdir(), "gtd-git-tier-bare-")))
       try {
@@ -1593,10 +1775,7 @@ export const runGitScriptContract = (makeTier: () => GitTier): void => {
         gitExecIn(t.root, "push", "-q", "origin", `${head}:refs/gtd/history/one`)
         gitExecIn(t.root, "push", "-q", "origin", `${head}:refs/gtd/history/two`)
         gitExecIn(t.root, "push", "-q", "origin", `${head}:refs/gtd/other/skip`)
-        const out = execFileSync("bash", ["-c", fetchHistoryRefs("origin")], {
-          cwd: t.root,
-          encoding: "utf8",
-        })
+        const out = await apply(t, { kind: "fetchHistory", remote: "origin" })
         expect(t.observe.refExists("refs/gtd/history/one")).toBe(true)
         expect(t.observe.refExists("refs/gtd/history/two")).toBe(true)
         expect(t.observe.refExists("refs/gtd/other/skip")).toBe(false)
@@ -1606,7 +1785,7 @@ export const runGitScriptContract = (makeTier: () => GitTier): void => {
       }
     })
 
-    it("fails loudly when a local history ref conflicts with the remote's", (ctx) => {
+    it("fails loudly when a local history ref conflicts with the remote's", async (ctx) => {
       if (!t.capabilities.remotes) ctx.skip()
       const bare = realpathSync(mkdtempSync(join(tmpdir(), "gtd-git-tier-bare-")))
       try {
@@ -1617,9 +1796,7 @@ export const runGitScriptContract = (makeTier: () => GitTier): void => {
         const second = t.observe.resolveRef("HEAD")
         gitExecIn(t.root, "push", "-q", "origin", `${first}:refs/gtd/history/one`)
         t.seed.updateRef("refs/gtd/history/one", second)
-        expect(() =>
-          execFileSync("bash", ["-c", fetchHistoryRefs("origin")], { cwd: t.root, stdio: "pipe" }),
-        ).toThrow()
+        await refusal(t, { kind: "fetchHistory", remote: "origin" })
         expect(t.observe.resolveRef("refs/gtd/history/one")).toBe(second)
       } finally {
         rmSync(bare, { recursive: true, force: true })

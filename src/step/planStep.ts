@@ -7,9 +7,8 @@ export type { JudgeVerdict }
 
 /**
  * Decide a step — WITHOUT performing it, and WITHOUT touching git: every
- * fact this needs already sits on the frozen `snapshot`. gtd never writes
- * git; the decision becomes `steps` (data), and only `ScriptSurface.render`
- * turns them into a runnable script.
+ * fact this needs already sits on the frozen `snapshot`. The decision
+ * becomes `steps` (data), which the caller then applies.
  */
 export type StepOutcome =
   | { readonly kind: "refusal"; readonly message: string }
@@ -107,7 +106,7 @@ const planCommit = (
         write: gitWriteOf(landing, message, snapshot.stepDef, snapshot.changes.length === 0),
       },
       ...writeIf(historyRef, (ref) => ({ kind: "updateRef", ref, target: "HEAD" })),
-      ...writeIf(landing.leaveBranch, (branch) => ({ kind: "switchTo", branch })),
+      ...writeIf(landing.leaveBranch, (branch) => ({ kind: "switchBack", branch })),
       outcome,
       ...(landing.note !== undefined
         ? [{ kind: "outcome", outcome: { kind: "note", text: landing.note } } as const]

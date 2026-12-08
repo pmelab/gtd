@@ -1,16 +1,8 @@
 @inmem
-Feature: Emitted required/optional scripts print their own outcome lines
+Feature: A write command prints its own outcome line
 
-  A `gtd land`/`gtd abandon`/`gtd restore` invocation no longer performs its
-  own git write, and the driver that DOES (this suite's own `world.ts`)
-  no longer re-derives the commit grammar or
-  re-prints the write commands' wording itself either: the emitted `required`
-  script prints its own human-facing outcome line (`src/emit/OutcomeScript.ts`'s
-  `printf` statements), so ANY driver — this suite, a real driver, or a human
-  pasting `required` into a terminal — sees the same feedback. In memory, the
-  emitted script runs through the testkit's twin, which recognizes each block
-  by re-rendering it and prints the same outcome lines; its contract test holds
-  that output equal to real `sh`.
+  `gtd land`, `gtd abandon` and `gtd restore` make their git writes and
+  print one human-facing outcome line, the same in memory and live.
 
   Background:
     Given a test project
@@ -26,7 +18,7 @@ Feature: Emitted required/optional scripts print their own outcome lines
       """
       # a project
       """
-  Scenario: a landed transition's required script prints the transition row
+  Scenario: a landed transition prints the transition row
     Given a file "src/a.ts" with:
       """
       export const a = 1
@@ -35,13 +27,13 @@ Feature: Emitted required/optional scripts print their own outcome lines
     Then it succeeds
     And the output contains "-> idle → working"
 
-  Scenario: a no-op step's required script is print-only, naming the resting state
+  Scenario: a no-op step prints a note naming the resting state
     When I run gtd land
     Then it succeeds
     And stdout contains "nothing to do at \"idle\""
     And the output contains "nothing to do at \"idle\""
 
-  Scenario: gtd abandon's script resolves the post-hoc short hash and subject from the resulting HEAD
+  Scenario: gtd abandon names the commit HEAD is back at
     Given a file "src/a.ts" with:
       """
       export const a = 1

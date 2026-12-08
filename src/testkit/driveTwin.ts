@@ -1,5 +1,4 @@
 import { fakeAgent, type FakeAgent } from "../agent/index.js"
-import { softResetTo } from "../emit/index.js"
 import type { DriveEvent, DrivePorts, Key, RanGtd } from "../drive/index.js"
 import type { TestRepo } from "./TestRepo.js"
 
@@ -84,7 +83,7 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
       const hashes = repo.hashes()
       const at = hashes.indexOf(since)
       const count = at < 0 ? 0 : hashes.length - 1 - at
-      if (count > 0) repo.sh(softResetTo(since))
+      if (count > 0) repo.softReset(since)
       return count
     },
     read: (path) => repo.read(path),
