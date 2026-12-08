@@ -23,13 +23,8 @@ import {
   type JudgeVerdict,
   type StepId,
   ENGINE_PREFIX,
-  pinStateIn,
 } from "./Trailers.js"
-
-const namesUnpin = (commit: ParsedCommit): boolean => {
-  const unpin = pinStateIn(commit.parsed.format, "remove")
-  return unpin !== undefined && commit.parsed.parsed?.to === unpin
-}
+import { namesUnpin } from "./Lifecycle.js"
 
 export interface EpisodeCommit {
   readonly hash: string
@@ -411,7 +406,7 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
       position = commit
       const to = commit.parsed.parsed?.to
       expectedNext =
-        to === undefined || namesUnpin(commit) ? undefined : { name: to, hash: commit.hash }
+        to === undefined || namesUnpin(commit.parsed) ? undefined : { name: to, hash: commit.hash }
       anchorPending = expectedNext !== undefined
     }
   }
@@ -605,7 +600,8 @@ export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   // A turn that ends a pinned process names the unpin, which is no step.
   const expectNextOf = (commit: ParsedCommit): void => {
     const to = commit.parsed.parsed?.to
-    if (to !== undefined && !namesUnpin(commit)) expectedNext = { name: to, hash: commit.hash }
+    if (to !== undefined && !namesUnpin(commit.parsed))
+      expectedNext = { name: to, hash: commit.hash }
   }
 
   const landPending = (step: ReachedStep, pending: NonNullable<typeof input.pending>): unknown => {

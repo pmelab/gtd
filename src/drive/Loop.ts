@@ -223,9 +223,11 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       return exit(1)
     }
     if (pinOf(io) !== before) {
-      // A run started with parameters needs no person at the gate after its opening pin.
-      const opening = doc.pin === "add" && doc.params !== undefined
-      return { kind: "restart", args: opening ? [`--proceed=${after}`] : ["--wait"] }
+      // The beat document carries `params` only where its driver passes the gate.
+      return {
+        kind: "restart",
+        args: doc.params !== undefined ? [`--proceed=${after}`] : ["--wait"],
+      }
     }
     gate = transition(gate, { kind: "pass" })
   }

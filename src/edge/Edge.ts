@@ -28,7 +28,6 @@ import {
   parseCommitMessage,
   replay,
   type CommitMessage,
-  formatCommitMessage,
   innermostCallOf,
   scopeCallOf,
   scopeRunStart,
@@ -37,18 +36,23 @@ import {
   treeFromRecord,
   type EpisodeCommit,
   type JudgeVerdict,
-  LEGACY_PIN_STATES,
   type PinChange,
-  PIN_STATES,
   flowWidgets,
   type ReachedStep,
   type ReplayOutcome,
   type TreeView,
+  bookendAt,
+  boundsEpisode,
+  isGtdActor,
+  isPinCommit,
+  repinAnchor as decideRepinAnchor,
+  subjectBoundsEpisode,
+  underwayAt,
 } from "../replay/index.js"
 import { serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import { describeSchema, schemaFindings } from "../flows/internal.js"
-import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
+import { recordExitScript } from "../emit/index.js"
 import {
   judgeJson,
   runLogPath,
@@ -70,15 +74,6 @@ export { UNATTRIBUTED_MODEL }
 // git's empty-tree object — the base when a process starts at the repository's
 // first commit.
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-
-const ACTORS: ReadonlySet<string> = new Set([
-  "agent",
-  "human",
-  "check",
-  "commit",
-  "judge",
-  "signal",
-])
 
 type History = ReadonlyArray<{
   readonly hash: string
@@ -105,10 +100,6 @@ const isOpening = ({ parsed, step }: CommitMessage): boolean =>
   parsed.from === undefined &&
   parsed.actor === "human"
 
-// A pin commit's subject may name the first step; it bounds nothing.
-const boundsEpisode = (def: WorkflowDefinition, { parsed, pin }: CommitMessage): boolean =>
-  pin !== "add" && (parsed === undefined || !ACTORS.has(parsed.actor) || parsed.to === def.initial)
-
 /**
  * Where the episode HEAD belongs to begins, read off subjects alone. Walking
  * back from HEAD: a bare `gtd(human): <step>` commit with no `Gtd-Step` is what
@@ -129,7 +120,7 @@ const locateEpisode = (def: WorkflowDefinition, history: History): EpisodeLocati
         processStart: i,
       }
     }
-    if (boundsEpisode(def, message)) {
+    if (boundsEpisode(def.initial, message)) {
       return {
         workflow: undefined,
         legacyOpening: false,
@@ -218,7 +209,7 @@ const headTurnOf = (head: History[number] | undefined): ProcessRun["headTurn"] =
   if (head === undefined) return undefined
   const message = parseCommitMessage(head.message)
   const subject = message.parsed
-  if (subject === undefined || !ACTORS.has(subject.actor) || message.pin !== undefined)
+  if (subject === undefined || !isGtdActor(subject.actor) || message.pin !== undefined)
     return undefined
   return {
     state: subject.to,
@@ -310,9 +301,9 @@ const buildRun = (
 ): ProcessRun => {
   const allProcessCommits = history.slice(location.processStart)
   const allParsed = allProcessCommits.map((c) => parseCommitMessage(c.message))
-  // A pin commit is no turn; the unpin commit stays, as the one that closes the process.
-  const processCommits = allProcessCommits.filter((_, i) => allParsed[i]!.pin !== "add")
-  const parsed = allParsed.filter((m) => m.pin !== "add")
+  // The unpin commit stays, as the one that closes the process.
+  const processCommits = allProcessCommits.filter((_, i) => !isPinCommit(allParsed[i]!))
+  const parsed = allParsed.filter((m) => !isPinCommit(m))
   const setAside = setAsideIn(history, location)
   const answering = parsed.filter((_, i) => !setAside.has(processCommits[i]!.hash))
   const answeringCommits = processCommits.filter((c) => !setAside.has(c.hash))
@@ -333,7 +324,7 @@ const buildRun = (
         : [],
     ),
     judgeVerdicts: answering.flatMap((m) => m.judge),
-    pinCommitted: allParsed.some((m) => m.pin === "add"),
+    pinCommitted: allParsed.some(isPinCommit),
     approvals: answeringCommits.flatMap((c, i) => approvalEntryOf(c.hash, answering[i]!)),
     pinnedVars: { ...first?.vars },
     headTurn: headTurnOf(head),
@@ -350,45 +341,13 @@ const buildRun = (
 // commits) resolves at the very first tier.
 const PAGE_TIERS: ReadonlyArray<number> = [32, 128, 512, Infinity]
 
-/**
- * `locateEpisode`'s own boundary test, subject-only: a commit that isn't a
- * gtd step commit, or one landing the flow's initial state, bounds an
- * episode from below — EXCEPT a bare `gtd(human): <x>` subject (no `→`),
- * which is NEVER a boundary here, whatever `<x>` is. That bare shape is
- * `locateEpisode`'s own `opening` branch (a started episode's first commit),
- * which takes priority there over the initial-state check no matter what the
- * workflow's first step is named — including one named after `def.initial`
- * itself, where the two branches would otherwise disagree. A bare human commit can
- * also be a self-loop step landing rather than a real opening (this
- * subject-only pass can't read the `Gtd-Step` trailer that would tell them
- * apart), so ruling it out here can only make `findBoundaryBase` walk a FEW
- * commits further back than strictly needed — never stop short of the
- * boundary `locateEpisode` would find once it has full commit bodies in
- * hand. That asymmetry is the only direction this approximation may err in;
- * it must never call a real boundary "not yet found".
- */
-const subjectIsBoundary = (def: WorkflowDefinition, subject: string): boolean => {
-  const parsed = parseCommitMessage(subject).parsed
-  if (parsed === undefined || !ACTORS.has(parsed.actor)) return true
-  if (parsed.actor === "human" && parsed.from === undefined) return false
-  // A pin commit's subject can name the first step; it bounds nothing. The
-  // subject alone carries no format, so either spelling counts.
-  if (
-    parsed.actor === "check" &&
-    (parsed.from === PIN_STATES.add || parsed.from === LEGACY_PIN_STATES.add)
-  ) {
-    return false
-  }
-  return parsed.to === def.initial
-}
-
 /** The last page index (walking newest→oldest, same direction as `locateEpisode`) whose subject is a boundary, or `undefined` if none in `page`. */
 const boundaryIndexIn = (
   def: WorkflowDefinition,
   page: ReadonlyArray<{ readonly subject: string }>,
 ): number | undefined => {
   for (let i = page.length - 1; i >= 0; i--) {
-    if (subjectIsBoundary(def, page[i]!.subject)) return i
+    if (subjectBoundsEpisode(def.initial, page[i]!.subject)) return i
   }
   return undefined
 }
@@ -1074,13 +1033,11 @@ export const restAt = (
     // steering file on every cache hit.
     const outcome = yield* Effect.promise(() => replayFor(setup))
     const pinned = headHasPin(repoFiles, run)
-    const pin = pinBeatAt(outcome, run, def, pinned)
-    const resting = restingOn(outcome, pin)
+    const resting = restingAt(outcome, run, def.initial, pinned)
     if (resting === undefined) {
       return yield* Effect.fail(replayError(outcome) ?? new Error("gtd: replay found no rest"))
     }
-    const { reached, step } = resting
-    const { stepDef, state, memory } = restFacts(pin, step, reached.trace, run)
+    const { pin, step, trace, stepDef, state, memory } = resting
     yield* (yield* Narrator).narrate(`rest resolved: ${state} (awaits ${stepDef.actor})`)
     const changes =
       ref === undefined
@@ -1109,7 +1066,7 @@ export const restAt = (
       pin,
       pinned,
       step,
-      trace: reached.trace,
+      trace,
       run,
       vars,
       envDefaults: resolved.env,
@@ -1124,6 +1081,27 @@ export const restAt = (
   })
 
 export const currentRest: Effect.Effect<Rest, Error, RestRequirements> = restAt(undefined)
+
+/** The step the process rests at: a bookend runs its own script, with no agent memory. */
+const restingAt = (
+  outcome: ReplayOutcome,
+  run: ProcessRun,
+  initial: StateName,
+  pinned: boolean,
+) => {
+  const bookend = bookendAt(outcome, run, initial, pinned)
+  if (bookend !== undefined) return { ...bookend, memory: { key: undefined, resumed: false } }
+  if (outcome.kind !== "rest") return undefined
+  const step = outcome.rest
+  return {
+    pin: undefined,
+    step,
+    trace: outcome.trace,
+    stepDef: stepDefOf(step),
+    state: step.name,
+    memory: memoryOf(outcome.trace, run),
+  }
+}
 
 /**
  * Where `gtd repin` anchors a pinned process the live workflow no longer
@@ -1142,100 +1120,28 @@ export const repinAnchor: Effect.Effect<
   const run = yield* computeProcessRun(git, config.workflow)
   const { def, setup } = yield* setupFor(config, run, repoFiles, yield* Host)
   const diverged = yield* Effect.promise(() => replayFor(setup))
-  if (diverged.kind !== "divergence" || !headHasPin(repoFiles, run)) return undefined
-  // A trial anchor naming the reserved pin state diverges at whatever step the
-  // flow reaches once it stands on HEAD's tree.
-  const trial: EpisodeCommit = {
-    hash: "",
-    message: formatCommitMessage({
-      actor: "check",
-      from: PIN_STATES.add,
-      to: PIN_STATES.add,
-      pin: "add",
-      anchor: diverged.at,
+  const anchor = yield* Effect.promise(() =>
+    decideRepinAnchor({
+      diverged,
+      pinned: headHasPin(repoFiles, run),
+      workflow: run.workflow,
+      initial: def.initial,
+      tree: setup.episode.at(-1)?.tree ?? setup.base.tree,
+      replayWith: (trial) => replayFor({ ...setup, episode: [...setup.episode, trial] }),
     }),
-    tree: setup.episode.at(-1)?.tree ?? setup.base.tree,
-  }
-  const outcome = yield* Effect.promise(() =>
-    replayFor({ ...setup, episode: [...setup.episode, trial] }),
   )
-  if (outcome.kind !== "divergence") {
-    return yield* Effect.fail(replayError(outcome) ?? new Error("gtd repin: replay found no step"))
-  }
-  const to = outcome.reached ?? PIN_STATES.remove
-  if (run.workflow === undefined && to === def.initial) {
-    return yield* Effect.fail(
-      new Error(
-        `gtd repin: the live workflow continues this process at "${to}", the default workflow's first step, where a finished process waits — run \`gtd abandon\` to start over`,
-      ),
-    )
-  }
-  return { at: diverged.at, to }
+  if (anchor === undefined || "at" in anchor) return anchor
+  return yield* Effect.fail(
+    "error" in anchor
+      ? new Error(anchor.error)
+      : (replayError(anchor.unreplayed) ?? new Error("gtd repin: replay found no step")),
+  )
 })
-
-/** The step the process rests at and the trace that reached it — at an unpin, the flow's last step. */
-const restingOn = (outcome: ReplayOutcome, pin: PinChange | undefined) => {
-  if (outcome.kind === "rest") return { reached: outcome, step: outcome.rest }
-  if (outcome.kind !== "ended" || pin !== "remove") return undefined
-  const step = outcome.trace.at(-1)
-  return step === undefined ? undefined : { reached: outcome, step }
-}
-
-/** A pin or unpin beat has its own script, no step's, and no agent memory. */
-const restFacts = (
-  pin: PinChange | undefined,
-  step: ReachedStep,
-  trace: readonly ReachedStep[],
-  run: ProcessRun,
-) =>
-  pin === undefined
-    ? {
-        stepDef: stepDefOf(step),
-        state: step.name,
-        memory: memoryOf(trace, run),
-      }
-    : {
-        stepDef: pinStepDef(pin),
-        state: PIN_STATES[pin],
-        memory: { key: undefined, resumed: false },
-      }
 
 const headHasPin = (repoFiles: RepoFilesOps, run: ProcessRun): boolean => {
   const head = run.episode.commits.at(-1)?.hash ?? run.episode.base
   return head !== undefined && repoFiles.treeSync(head).has(PIN_PATH)
 }
-
-const underwayAt = (run: ProcessRun, step: ReachedStep, def: WorkflowDefinition): boolean =>
-  run.workflow !== undefined || step.name !== def.initial || step.id.occurrence !== 1
-
-/**
- * A started process pins first — again, should a turn have deleted the pin;
- * a pinned flow that ended unpins before the closing commit.
- */
-const pinBeatAt = (
-  outcome: ReplayOutcome,
-  run: ProcessRun,
-  def: WorkflowDefinition,
-  pinned: boolean,
-): PinChange | undefined => {
-  if (flowEnded(outcome, run, def)) return pinned || run.pinCommitted ? "remove" : undefined
-  if (outcome.kind !== "rest" || pinned) return undefined
-  return underwayAt(run, outcome.rest, def) ? "add" : undefined
-}
-
-// A default-workflow process back at the first step has ended, as a returned flow has.
-const flowEnded = (outcome: ReplayOutcome, run: ProcessRun, def: WorkflowDefinition): boolean =>
-  outcome.kind === "ended" ||
-  (outcome.kind === "rest" &&
-    run.workflow === undefined &&
-    outcome.rest.name === def.initial &&
-    underwayAt(run, outcome.rest, def))
-
-const pinStepDef = (pin: PinChange): StepDef => ({
-  actor: "check",
-  kind: "script",
-  content: pin === "add" ? pinScript(PIN_PATH) : unpinScript(PIN_PATH),
-})
 
 type EndedOutcome = Extract<ReplayOutcome, { kind: "ended" }>
 type UnendedOutcome = Exclude<ReplayOutcome, { kind: "ended" }>
@@ -1381,7 +1287,7 @@ export const stalledAt = (rest: Rest): boolean => rest.shipBlocked !== undefined
 
 /** No process is underway: the default workflow's first step, first visit — a dirty tree there is a turn not yet landed, not a process. */
 export const noProcessUnderway = (rest: Rest): boolean =>
-  rest.pin === undefined && !underwayAt(rest.run, rest.step, rest.def)
+  rest.pin === undefined && !underwayAt(rest.run, rest.step, rest.def.initial)
 
 /** `idle` means exactly one thing: no process underway, clean tree. */
 export const restIsIdle = (rest: Rest): boolean =>
