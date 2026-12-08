@@ -25,6 +25,7 @@ import {
   type JudgeVerdict,
   type PinChange,
   type ReplayOutcome,
+  boundsEpisode,
 } from "../replay/index.js"
 import { formatFinding, landingFindings, serialize } from "../steering/index.js"
 import { noopText, parseSignal, PIN_PATH, SIGNAL_PATH } from "../wire/index.js"
@@ -164,7 +165,7 @@ const landingTarget = (
     return Effect.fail(new Error(outcome.message))
   }
   if (outcome.kind !== "rest") return Effect.succeed(rest.def.initial)
-  const reserved = initialStepRefusal(rest.run.workflow, outcome.rest.name, rest.def.initial)
+  const reserved = initialStepRefusal(rest, outcome.rest.name)
   return Effect.succeed(reserved === undefined ? outcome.rest.name : reserved)
 }
 
@@ -173,15 +174,12 @@ const landingTarget = (
  * a named workflow landing there would read back as finished. Its opening
  * commit may name that step: a bare opening is never read as a boundary.
  */
-const initialStepRefusal = (
-  workflow: string | undefined,
-  step: StateName,
-  initial: StateName,
-): Landing | undefined =>
-  workflow !== undefined && step === initial
+const initialStepRefusal = (rest: Rest, step: StateName): Landing | undefined =>
+  rest.run.workflow !== undefined &&
+  boundsEpisode(rest.def.initial, { parsed: { actor: rest.actor, to: step }, pin: undefined })
     ? {
         kind: "refusal",
-        message: `gtd: workflow "${workflow}" reaches step "${step}", the default workflow's first step — that is where a finished process waits, so a started process must never land there; rename the step`,
+        message: `gtd: workflow "${rest.run.workflow}" reaches step "${step}", the default workflow's first step — that is where a finished process waits, so a started process must never land there; rename the step`,
       }
     : undefined
 

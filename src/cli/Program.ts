@@ -61,7 +61,7 @@ import {
   stalledAt,
   type RenderedRest,
 } from "../edge/index.js"
-import { formatCommitMessage, PIN_STATES } from "../replay/index.js"
+import { formatCommitMessage, openingParams, PIN_STATES, repinTarget } from "../replay/index.js"
 import {
   GTD_BRANCH_PREFIX,
   userBranchOf,
@@ -817,21 +817,6 @@ const runRestoreCommand = (
     ])
   })
 
-/** The step an ordinary repin rests at — the one the process rests at now. */
-const repinTarget = Effect.gen(function* () {
-  const rest = yield* currentRest
-  const refusal =
-    rest.pin === "add"
-      ? "the next beat pins the process already — run it (`gtd next --json=content`), then land"
-      : rest.pin === "remove"
-        ? "the flow has ended — its unpin beat is next, so there is nothing to repin"
-        : noProcessUnderway(rest)
-          ? "no gtd process is underway — nothing to repin"
-          : undefined
-  if (refusal !== undefined) return yield* Effect.fail(new Error(`gtd repin: ${refusal}`))
-  return rest.step.name
-})
-
 /**
  * `gtd repin`: the pin beat's script and landing, on demand. It runs live: a
  * pinned process the live workflow no longer replays is anchored where it
@@ -844,7 +829,11 @@ const runRepinCommand = (
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
     const anchor = yield* repinAnchor
-    const to = anchor?.to ?? (yield* repinTarget)
+    const target =
+      anchor ??
+      (yield* Effect.map(currentRest, (rest) => repinTarget(rest, !noProcessUnderway(rest))))
+    if ("refusal" in target) return yield* Effect.fail(new Error(`gtd repin: ${target.refusal}`))
+    const { to } = target
     const message = formatCommitMessage({
       actor: "check",
       from: PIN_STATES.add,
@@ -1024,13 +1013,6 @@ const retryContent = (
   if (kind !== "prompt" || rendered.original === undefined) return { rendered }
   const joined = `${rendered.original}\n\n${rendered.content}`
   return resumes ? { rendered, fresh: joined } : { rendered: { ...rendered, content: joined } }
-}
-
-/** A run started with parameters has what it needs: its driver passes the gate after the opening pin. */
-const openingParams = (rest: Rest): Record<string, string> | undefined => {
-  if (rest.pin !== "add" || rest.run.pinCommitted) return undefined
-  const set = Object.entries(rest.run.pinnedVars).filter(([, value]) => value !== "")
-  return set.length > 0 ? Object.fromEntries(set) : undefined
 }
 
 /** Everything one beat needs beyond the resolved rest itself, gathered once so plain/`--json` can never describe different rests for the same beat — built as `wire`'s `Demand` (what to do) and `BeatStatus` (what no driver branches on), then flattened by `beatDocument` into the one wire-shaped object plain/`--json` both render from. */
