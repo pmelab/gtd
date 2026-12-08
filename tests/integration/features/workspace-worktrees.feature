@@ -296,6 +296,25 @@ Feature: the dashboard creates and removes worktrees
         | worktrees.remove (force) | portal/login |
       And the branch "portal/login" is gone
 
+    Scenario: an owned worktree made before the upgrade, its process moved to gtd/<b>, is removed
+      Given gtd owns the worktree "portal/login"
+      And the worktree "portal/login" moves to the branch "gtd/login"
+      When I start gtd workspace
+      And gtd next --json in "portal/gtd/login" prints:
+        """
+        { "idle": true, "label": "Closed" }
+        """
+      And the driver in "portal/gtd/login" exits 0
+      And the .gtd files of "portal/gtd/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call                     | worktree         |
+        | services.idle            | portal/gtd/login |
+        | services.down            | portal/gtd/login |
+        | terminal.close           | portal/gtd/login |
+        | worktrees.remove (force) | portal/gtd/login |
+      And the branch "portal/gtd/login" is gone
+
     Scenario: a worktree gtd does not own stays when its process ends
       When I start gtd workspace
       And gtd next --json in "portal/login" prints:

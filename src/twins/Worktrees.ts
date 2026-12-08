@@ -1,5 +1,6 @@
 import {
   AdapterError,
+  type BranchMarks,
   type Project,
   type RefreshResult,
   type WatchHint,
@@ -41,7 +42,10 @@ export interface InMemoryWorktrees {
   readonly dirty: (project: string, branch: string, dirty: boolean) => void
   /** A hint on every open watch stream. Each change above gives one, as a real tool's watch would. */
   readonly hint: (project?: string) => void
-  /** The worktree on `branch` is on `to` from now on, as a start action may leave it. */
+  /**
+   * The worktree on `branch` is on the new branch `to` from now on, as a
+   * start action may leave it; `branch` stays, with its marks, and no worktree.
+   */
   readonly rename: (project: string, branch: string, to: string) => void
   /** gtd owns the worktree on `branch`, as if gtd had made it. */
   readonly own: (project: string, branch: string) => void
@@ -206,6 +210,29 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
       found.claim = claim
       hint(id)
     },
+    own: async (id, branch) => {
+      const found = projectOf(id, "own").branches.get(branch)
+      if (found === undefined) throw failure("own", `no branch named ${branch}`)
+      found.owned = true
+      hint(id)
+    },
+    disown: async (id, branch) => {
+      const found = projectOf(id, "disown").branches.get(branch)
+      if (found !== undefined) delete found.owned
+    },
+    branches: async (id) =>
+      Object.fromEntries(
+        [...projectOf(id, "branches").branches].map(([name, branch]): [string, BranchMarks] => {
+          const claim = branch.claim ?? claims.get(`${id}/${name}`)
+          return [
+            name,
+            {
+              ...(claim !== undefined ? { claim } : {}),
+              ...(branch.owned === true ? { owned: true } : {}),
+            },
+          ]
+        }),
+      ),
     claims: async (id) =>
       [...projectOf(id, "claims").branches.values()].flatMap((b) =>
         b.bare !== true && b.claim !== undefined ? [b.claim] : [],
@@ -221,7 +248,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
     },
     remove: async (id, path, { force }) => {
       const project = projectOf(id, "remove")
-      const found = [...project.branches].find(([, branch]) => branch.path === path)
+      const found = [...project.branches].find(([, b]) => b.path === path && b.bare !== true)
       if (found === undefined) throw failure("remove", `no worktree at ${path}`)
       const [name, branch] = found
       if (name === project.defaultBranch) throw failure("remove", "the main checkout stays")
@@ -275,8 +302,13 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
     rename: (id, name, to) => {
       const project = projectOf(id, "rename")
       const branch = branchOf(project, name)
-      project.branches.delete(name)
-      project.branches.set(to, branch)
+      project.branches.set(to, {
+        path: branch.path,
+        head: branch.head,
+        own: [],
+        dirty: branch.dirty,
+      })
+      branch.bare = true
       hint(id)
     },
     own: (id, name) => {
@@ -332,6 +364,7 @@ export const inMemoryWorktreesHarness: WorktreesHarness = {
       makeDirty: async (branch) => twin.dirty("demo", branch, true),
       push: async (branch) => twin.push("demo", branch),
       leave: async (branch) => twin.leave("demo", branch),
+      moveTo: async (branch, to) => twin.rename("demo", branch, to),
       dispose: async () => {},
     }
   },

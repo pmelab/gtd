@@ -10,6 +10,7 @@ import type { AuditLog } from "./Audit.js"
 import { branchProblem } from "./Branch.js"
 import type { Drivers } from "./Drivers.js"
 import type { Lifecycle } from "./Lifecycle.js"
+import { disown, nameBy, ownedWorktree, worktreeOn } from "./OwnedWorktree.js"
 import type { OpenedPanes } from "./Panes.js"
 
 export type WorktreeRefusalReason = "invalid" | "notFound" | "protected" | "unsupported"
@@ -138,10 +139,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     const name = deps.nameWorktree?.()
     if (name === undefined) return { branch: requested, described: description }
     try {
-      const result = await name(description, { project })
-      if (typeof result?.branch !== "string" || typeof result.description !== "string") {
-        return refuse("invalid", "the nameWorktree hook returned no branch and description")
-      }
+      const result = await nameBy(name, description, project)
       return { branch: result.branch, described: result.description }
     } catch (error) {
       return refuse("invalid", messageOf(error))
@@ -170,37 +168,28 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     deps.drivers.forget(worktree.path)
     deps.panes.forget(worktree.path)
     await remove.call(deps.worktrees, project, worktree.path, { force })
+    await disown(deps.worktrees, project, worktree)
   }
 
   return {
     // fallow-ignore-next-line complexity
     create: async (project, requested, base, caller, description) => {
-      const create =
-        deps.worktrees.create ?? refuse("unsupported", "the worktrees adapter creates no worktrees")
+      if (deps.worktrees.create === undefined)
+        refuse("unsupported", "the worktrees adapter creates no worktrees")
       const { branch, described } = await named(project, requested, description)
       const problem = branchProblem(branch)
       if (problem !== undefined) refuse("invalid", problem)
       if (base !== undefined && (base === "" || base.startsWith("-"))) {
         refuse("invalid", 'a base is a ref that does not start with "-"')
       }
-      if ((await listed(project)).some((w) => w.branch === branch)) {
+      if (worktreeOn(await listed(project), branch) !== undefined) {
         refuse("invalid", `${project} has a worktree on ${branch} already`)
       }
-      const path = await create.call(
-        deps.worktrees,
-        project,
-        branch,
-        base,
-        described === undefined ? undefined : { description: described },
-      )
-      await deps.worktrees.own?.(project, branch)
+      const { path, failure } = await ownedWorktree(deps, project, branch, {
+        ...(base !== undefined ? { base } : {}),
+        ...(described !== undefined ? { description: described } : {}),
+      })
       audited(caller, project, branch, "createWorktree")
-      let failure: string | undefined
-      try {
-        await deps.services.up(project, path)
-      } catch (error) {
-        failure = messageOf(error)
-      }
       await deps.refresh(project)
       return failure === undefined ? { path } : { path, failure }
     },

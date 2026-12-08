@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { userBranch } from "./OwnedWorktree.js"
 import { join } from "node:path"
 import type { ExecResult, FeedSignal } from "../workspace/index.js"
 import type { Drivers } from "./Drivers.js"
@@ -55,8 +56,7 @@ export const timeoutMs = (timeout: string): number | undefined => {
   return match === null ? undefined : Number(match[1]) * UNITS[match[2]!]!
 }
 
-export const branchOf = (view: WorktreeView): string | undefined =>
-  view.branch?.replace(/^gtd\//, "")
+export const branchOf = (view: WorktreeView): string | undefined => userBranch(view.branch)
 
 interface Held {
   readonly project: string

@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises"
 import { join, resolve } from "node:path"
+import { partnerBranch } from "./OwnedWorktree.js"
 import { gateKind, widgetFormat } from "../steering/index.js"
 import {
   durationMs,
@@ -183,7 +184,7 @@ const tipOf = async (commonDir: string, ref: string): Promise<string> => {
   return line === undefined ? "-" : line.split(" ")[0]!
 }
 
-/** `gtd next` reads the partner branch's tip: `gtd/<b>` for `<b>` and the reverse. */
+/** `gtd next` reads the partner branch's tip. */
 const partnerTips = async (gitDir: string): Promise<string[]> => {
   const head = (await readText(join(gitDir, "HEAD"))) ?? ""
   const m = /^ref: refs\/heads\/(.+)$/m.exec(head)
@@ -191,7 +192,7 @@ const partnerTips = async (gitDir: string): Promise<string[]> => {
   const current = m[1]!.trim()
   const common = (await readText(join(gitDir, "commondir")))?.trim()
   const commonDir = common === undefined ? gitDir : resolve(gitDir, common)
-  const partner = current.startsWith("gtd/") ? current.slice(4) : `gtd/${current}`
+  const partner = partnerBranch(current)
   return [`partner:${partner}:${await tipOf(commonDir, `refs/heads/${partner}`)}`]
 }
 

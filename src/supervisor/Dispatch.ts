@@ -14,6 +14,7 @@ import type { FeedRunner } from "./Feeds.js"
 import type { Lifecycle } from "./Lifecycle.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
+import { nameBy, ownedWorktree, worktreeOn } from "./OwnedWorktree.js"
 import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
 
 export interface DispatchDeps {
@@ -158,32 +159,10 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       item.branch !== undefined
         ? { branch: item.branch, description: item.title }
         : hook !== undefined
-          ? await hook(item.title, { project: item.project })
+          ? await nameBy(hook, item.title, item.project)
           : { branch: branchOf(item), description: item.title }
-    if (typeof name.branch !== "string" || typeof name.description !== "string")
-      throw new Error("the nameWorktree hook returned no branch and description")
     names.set(id, name)
     return name
-  }
-
-  // A new worktree on the branch, or the branch's leftover when it holds no work of its own.
-  const create = async (item: InboxItem, branch: string, description: string): Promise<string> => {
-    if (deps.worktrees.create === undefined)
-      throw new Error("the worktrees adapter creates no worktrees")
-    const { switch: switchTo, unpushed } = deps.worktrees
-    const leftover =
-      switchTo !== undefined &&
-      unpushed !== undefined &&
-      (await unpushed.call(deps.worktrees, item.project, branch)) === false
-    const path = leftover
-      ? await switchTo.call(deps.worktrees, item.project, branch, {
-          description,
-        })
-      : await deps.worktrees.create(item.project, branch, undefined, {
-          description,
-        })
-    await deps.worktrees.own?.(item.project, branch)
-    return path
   }
 
   // The start command's exit settles the item: a failure leaves the worktree in error.
@@ -202,16 +181,21 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     ...Object.entries(item.params).flatMap(([k, v]) => ["--param", `${k}=${v}`]),
   ]
 
-  // Claims the item and runs `gtd start` in the worktree.
+  // Claims the item in its worktree and runs `gtd start` there.
   const begin = async (
     id: string,
     item: InboxItem,
     branch: string,
-    path: string,
+    reuse: string | undefined,
   ): Promise<void> => {
-    starts.set(id, { project: item.project, worktree: path })
+    starts.set(id, { project: item.project, ...(reuse !== undefined ? { worktree: reuse } : {}) })
+    let made: { path: string; failure?: string }
     try {
-      await deps.worktrees.claim!(item.project, branch, id)
+      made = await ownedWorktree(deps, item.project, branch, {
+        description: (await nameOf(item)).description,
+        claim: id,
+        ...(reuse !== undefined ? { reuse } : {}),
+      })
     } catch (error) {
       // No claim, no error note: the worktree stays free, and the next pass tries again.
       starts.delete(id)
@@ -219,10 +203,12 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       logFailure(id, messageOf(error))
       return
     }
+    const { path, failure } = made
+    starts.set(id, { project: item.project, worktree: path })
     logged.delete(id)
     try {
       await deps.refresh(item.project)
-      await deps.services.up(item.project, path)
+      if (failure !== undefined) throw new Error(failure)
       await deps.actions.launch(item.project, path, startArgv(item), ended(id, path))
     } catch (error) {
       starts.delete(id)
@@ -240,18 +226,18 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     ]
   }
 
-  // The worktree to start in: the one on the branch when it is free, else a new one.
+  // The free worktree on the branch to start in, `null` for a new one.
   // `undefined` holds the item, with its reason in `waits`.
-  const worktreeFor = async (item: InboxItem, branch: string): Promise<string | undefined> => {
+  const worktreeFor = async (
+    item: InboxItem,
+    branch: string,
+  ): Promise<string | null | undefined> => {
     const problem = branchProblem(branch)
     if (problem !== undefined) {
       hold(item, problem)
       return undefined
     }
-    // A run on the item's branch shows on its process branch.
-    const found = (await deps.worktrees.list(item.project)).find(
-      (w) => w.branch === branch || w.branch === `gtd/${branch}`,
-    )
+    const found = worktreeOn(await deps.worktrees.list(item.project), branch)
     if (found?.main === true) {
       hold(item, `${item.project}/${branch} is the project's main checkout`)
       return undefined
@@ -262,7 +248,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       return undefined
     }
     if (!claimable(item)) return undefined
-    return found?.path ?? create(item, branch, (await nameOf(item)).description)
+    return found?.path ?? null
   }
 
   // A failure before the worktree exists is a notice: the next pass tries again.
@@ -270,18 +256,15 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     const id = idOf(item.feed, item.key)
     if (deps.worktrees.claim === undefined)
       return hold(item, "the worktrees adapter writes no claims")
-    let path: string | undefined
     try {
       const { branch } = await nameOf(item)
-      path = await worktreeFor(item, branch)
-      if (path === undefined) return
+      const reuse = await worktreeFor(item, branch)
+      if (reuse === undefined) return
       waits.delete(id)
-      await begin(id, item, branch, path)
+      await begin(id, item, branch, reuse ?? undefined)
     } catch (error) {
-      if (path === undefined) {
-        hold(item, messageOf(error))
-        logFailure(id, messageOf(error))
-      } else deps.note(path, messageOf(error))
+      hold(item, messageOf(error))
+      logFailure(id, messageOf(error))
     }
   }
 

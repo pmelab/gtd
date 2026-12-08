@@ -69,6 +69,7 @@ const harness: WorktreesHarness = {
       makeDirty: async (branch) => writeFileSync(join(worktreeOf(branch), "untracked.txt"), "x"),
       push: async (branch) => void git(main, "push", "-q", "origin", branch),
       leave: async (branch) => void git(main, "worktree", "remove", worktreeOf(branch)),
+      moveTo: async (branch, to) => void git(worktreeOf(branch), "switch", "-q", "-c", to),
       dispose: async () => rmSync(workspace, { recursive: true, force: true }),
     }
   },
@@ -428,20 +429,15 @@ describe("worktrunk foreground branch", () => {
     }
   }
 
-  it("maps gtd/<b> to <b> and takes <b>'s description when gtd/<b> has none", async () => {
+  it("reports a worktree on gtd/<b> as it is: no foreground, none of <b>'s description", async () => {
     const w = await listOn("gtd/feat", (main) => {
       git(main, "branch", "feat")
       git(main, "branch", "gtd/feat")
       git(main, "config", "branch.feat.description", "Add feat")
     })
     expect(w.branch).toBe("gtd/feat")
-    expect(w.foreground).toBe("feat")
-    expect(w.description).toBe("Add feat")
-  })
-
-  it("keeps a gtd/<b> branch that has no <b>", async () => {
-    const w = await listOn("gtd/solo", (main) => git(main, "branch", "gtd/solo"))
     expect(w).not.toHaveProperty("foreground")
+    expect(w).not.toHaveProperty("description")
   })
 })
 
@@ -502,7 +498,13 @@ describe("worktrunk claims", () => {
 })
 
 describe("worktrunk ownership and removal", () => {
-  it("marks a branch owned, shares the mark with its gtd/ partner, and removes with the branch kept", async () => {
+  const withOwnFake = async (
+    body: (p: {
+      adapter: ReturnType<typeof worktrunk>
+      main: string
+      root: string
+    }) => Promise<void>,
+  ): Promise<void> => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-own-")))
     const oldPath = process.env["PATH"]
     try {
@@ -511,16 +513,8 @@ describe("worktrunk ownership and removal", () => {
       const items = JSON.stringify({
         schema: 2,
         items: [
-          {
-            branch: "gtd/work",
-            head: { sha: "a" },
-            worktree: { path: `${root}/w` },
-          },
-          {
-            branch: "other",
-            head: { sha: "b" },
-            worktree: { path: `${root}/o` },
-          },
+          { branch: "work", head: { sha: "a" }, worktree: { path: `${root}/w` } },
+          { branch: "other", head: { sha: "b" }, worktree: { path: `${root}/o` } },
         ],
       })
       writeFileSync(
@@ -528,30 +522,60 @@ describe("worktrunk ownership and removal", () => {
         `#!/bin/sh\necho "$@" >> "${root}/calls"\n[ "$3" = list ] && echo '${items}'\nexit 0\n`,
         { mode: 0o755 },
       )
-      execFileSync("git", ["init", "-q", "-b", "main", join(root, "demo")], {
-        env,
-      })
+      const main = join(root, "demo")
+      execFileSync("git", ["init", "-q", "-b", "main", main], { env })
+      git(main, "commit", "-q", "--allow-empty", "-m", "first")
       process.env["PATH"] = `${bin}:${oldPath}`
-      const adapter = worktrunk({ roots: [join(root, "*")] })
-      await adapter.own!("demo", "work")
-      const listed = await adapter.list("demo")
-      expect(listed.find((w) => w.branch === "gtd/work")?.owned).toBe(true)
-      expect(listed.find((w) => w.branch === "other")?.owned).toBeUndefined()
-      await adapter.remove!("demo", `${root}/w`, {
-        force: false,
-        keepBranch: true,
-      })
-      expect(readFileSync(join(root, "calls"), "utf8")).toMatch(
-        /remove --yes --foreground --no-delete-branch .*\/w/,
-      )
-      // The mark does not outlive the worktree: a later `wt switch` is a person's.
-      expect(
-        (await adapter.list("demo")).find((w) => w.branch === "gtd/work")?.owned,
-      ).toBeUndefined()
+      await body({ adapter: worktrunk({ roots: [join(root, "*")] }), main, root })
     } finally {
       process.env["PATH"] = oldPath
       rmSync(root, { recursive: true, force: true })
     }
+  }
+  const ownedOn = async (adapter: ReturnType<typeof worktrunk>, branch: string) =>
+    (await adapter.list("demo")).find((w) => w.branch === branch)?.owned
+
+  it("marks a branch owned, removes with the branch kept, and disown drops the mark", async () => {
+    await withOwnFake(async ({ adapter, root }) => {
+      await adapter.own!("demo", "work")
+      expect(await ownedOn(adapter, "work")).toBe(true)
+      expect(await ownedOn(adapter, "other")).toBeUndefined()
+      await adapter.remove!("demo", `${root}/w`, { force: false, keepBranch: true })
+      expect(readFileSync(join(root, "calls"), "utf8")).toMatch(
+        /remove --yes --foreground --no-delete-branch .*\/w/,
+      )
+      await adapter.disown!("demo", "work")
+      expect(await ownedOn(adapter, "work")).toBeUndefined()
+    })
+  })
+
+  it("moves an owned mark on gtd/<b> to <b> once", async () => {
+    await withOwnFake(async ({ adapter, main }) => {
+      git(main, "branch", "work")
+      git(main, "branch", "gtd/work")
+      git(main, "config", "branch.gtd/work.gtd-owned", "true")
+      expect(await ownedOn(adapter, "work")).toBe(true)
+      expect(await ownedOn(adapter, "work")).toBe(true)
+      expect(git(main, "config", "--get-regexp", "gtd-owned$").trim()).toBe(
+        "branch.work.gtd-owned true",
+      )
+      expect((await adapter.branches!("demo"))["work"]).toEqual({ owned: true })
+    })
+  })
+
+  it("branches() reports each branch's description, claim and owned mark, with or without a worktree", async () => {
+    await withOwnFake(async ({ adapter, main }) => {
+      git(main, "branch", "work")
+      git(main, "branch", "gtd/work")
+      git(main, "config", "branch.work.description", "Add work")
+      git(main, "config", "worktrunk.state.work.vars.gtd-item", "github/pmelab/gtd#1")
+      await adapter.own!("demo", "work")
+      expect(await adapter.branches!("demo")).toEqual({
+        main: {},
+        work: { description: "Add work", claim: "github/pmelab/gtd#1", owned: true },
+        "gtd/work": {},
+      })
+    })
   })
 })
 

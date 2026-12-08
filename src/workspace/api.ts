@@ -391,8 +391,8 @@ export interface Worktree {
    */
   readonly dirty?: boolean | undefined
   /**
-   * The branch the developer knows: `<b>` for a process on `gtd/<b>` while
-   * `refs/heads/<b>` exists. Absent when `branch` is already that.
+   * The branch the developer knows, when `branch` is not that. gtd sets it;
+   * an adapter leaves it out.
    */
   readonly foreground?: string | undefined
   /** The branch's description; absent when it has none or the HEAD is detached. */
@@ -416,6 +416,16 @@ export interface WatchHint {
 export type RefreshResult =
   | { readonly state: "ok" }
   | { readonly state: "stale"; readonly reason: string }
+
+/** What is written on one branch. */
+export interface BranchMarks {
+  /** The branch's description. */
+  readonly description?: string | undefined
+  /** The `<feed>/<key>` of the claim on the branch. */
+  readonly claim?: string | undefined
+  /** `own` marked the branch. */
+  readonly owned?: boolean | undefined
+}
 
 /** The worktrees adapter: which projects exist, and the worktrees of each. */
 export interface WorktreesAdapter {
@@ -454,6 +464,15 @@ export interface WorktreesAdapter {
   readonly claim?: (project: string, branch: string, claim: string) => Promise<void>
   /** Marks the worktree on `branch` as owned by gtd; it stays with the branch. Without it, gtd marks no worktree. */
   readonly own?: (project: string, branch: string) => Promise<void>
+  /** Drops the owned mark of `branch`. gtd calls it when it removes the branch's worktree. */
+  readonly disown?: (project: string, branch: string) => Promise<void>
+  /**
+   * What `claim`, `own` and the branch description wrote on each local branch,
+   * whether or not the branch has a worktree now. A worktree whose HEAD moved
+   * to another branch keeps the marks of the branch gtd made it on only
+   * through this. Without it, such a worktree holds no claim and is not owned.
+   */
+  readonly branches?: (project: string) => Promise<Readonly<Record<string, BranchMarks>>>
   /** The claims of the project's worktrees: a branch with a claim and no worktree claims nothing. */
   readonly claims?: (project: string) => Promise<readonly string[]>
   /**
@@ -521,12 +540,14 @@ export interface TerminalAdapter {
    * Opens a new pane in the worktree with `argv` as the pane's own top
    * process, in the person's login-shell environment, with `env` applied
    * after the shell's startup files. The pane stays open after `argv` exits.
+   * `options.title` is the worktree's name for the person, when it has one.
    */
   readonly run: (
     project: string,
     worktree: string,
     argv: readonly string[],
     env: Readonly<Record<string, string>>,
+    options?: { readonly title?: string },
   ) => Promise<string>
   /** `undefined` when the pane is gone: closed, or lost with its terminal. */
   readonly status: (handle: string) => Promise<PaneStatus | undefined>
