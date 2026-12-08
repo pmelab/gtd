@@ -4,5 +4,6 @@ export {
   type DriveEvent,
   type DrivePorts,
   type Key,
-  type RanGtd,
+  type DriveEngine,
+  type Landed,
 } from "./Loop.js"

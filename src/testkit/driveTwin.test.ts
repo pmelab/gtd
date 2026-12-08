@@ -205,7 +205,7 @@ describe("driveTwin: gtd drive in memory", () => {
       const made = setup({
         landing: () =>
           armed && left-- > 0
-            ? { exitCode: 1, stdout: "", stderr: "gtd land: refused — fix the file" }
+            ? { kind: "refused", reason: "gtd land: refused — fix the file" }
             : undefined,
       })
       made.repo.write(".gtd/NEXT.md", "build it\n")
@@ -235,8 +235,7 @@ describe("driveTwin: gtd drive in memory", () => {
   it("stops when a landing changes nothing", async () => {
     let armed = false
     const { repo, twin } = setup({
-      landing: () =>
-        armed ? { exitCode: 0, stdout: '{"settled":false,"idle":false}', stderr: "" } : undefined,
+      landing: () => (armed ? { kind: "landed", settled: false, idle: false } : undefined),
     })
     repo.write(".gtd/NEXT.md", "build it\n")
     twin.agent.enqueue({
@@ -354,5 +353,47 @@ describe("driveTwin: gtd drive in memory", () => {
       }
       expect(rests[0]).toBe(rests[1])
     })
+  })
+})
+
+describe("the engine the driver calls in-process", () => {
+  it("reads the beat gtd next --json prints", async () => {
+    const { repo } = setup()
+    repo.write(".gtd/NEXT.md", "build it\n")
+    const printed = JSON.parse((await repo.gtd("next", "--json")).stdout) as unknown
+    expect(JSON.parse(JSON.stringify(await repo.engine().next()))).toEqual(printed)
+  })
+
+  it("lands as gtd land --json reports it", async () => {
+    const { repo } = setup()
+    repo.write(".gtd/NEXT.md", "build it\n")
+    expect(await repo.engine().land({})).toEqual({
+      kind: "landed",
+      settled: false,
+      idle: false,
+    })
+  })
+
+  it("answers a refused landing with gtd land's reason", async () => {
+    const { repo } = setup()
+    const engine = repo.engine()
+    expect(await engine.land({ verdict: "[]" })).toEqual({
+      kind: "refused",
+      reason: 'gtd judge answer: refused — the resolved rest ("idle") declares no "judge:"',
+    })
+  })
+
+  it("moves the commits after a point back into the tree", async () => {
+    const { repo } = setup()
+    const engine = repo.engine()
+    const since = await engine.head()
+    repo.write("a.txt", "a\n")
+    repo.commit("a")
+    repo.write("b.txt", "b\n")
+    repo.commit("b")
+    expect(await engine.uncommit(since)).toBe(2)
+    expect(await engine.head()).toBe(since)
+    expect(repo.read("b.txt")).toBe("b\n")
+    expect(await engine.uncommit(since)).toBe(0)
   })
 })

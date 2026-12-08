@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Layer } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { nodeCliIo, runCli, ToolCommands, type LiveToolCommands } from "./cli/index.js"
-import { Readable } from "node:stream"
+import { driveEngine, nodeCliIo, ToolCommands, type LiveToolCommands } from "./cli/index.js"
+import type { DriveEngine } from "./drive/index.js"
 import { CommandRunner, GtdError, GtdUsageError, runLiveDrive } from "./platform/index.js"
 
 // Each tool is imported only when its subcommand runs, so `gtd next` never
@@ -43,32 +43,8 @@ export const liveToolCommands = Layer.effect(
       )
       return runJudge({ ...request, io })
     }
-    // The loop calls the engine in this process: one captured invocation at a time, its stdin swapped in.
-    const engine = async (args: readonly string[], stdin = "") => {
-      let stdout = ""
-      let stderr = ""
-      let exitCode = 0
-      const live = nodeCliIo(liveToolCommands)
-      const original = Object.getOwnPropertyDescriptor(process, "stdin")
-      Object.defineProperty(process, "stdin", {
-        value: Readable.from([stdin]),
-        configurable: true,
-      })
-      try {
-        await Effect.runPromise(
-          runCli(["node", "gtd", ...args], {
-            ...live,
-            stdout: (chunk) => void (stdout += Buffer.from(chunk).toString("utf8")),
-            stderr: (chunk) => void (stderr += chunk),
-            exit: (code) => void (exitCode = code),
-            layers: live.layers,
-          }),
-        )
-      } finally {
-        if (original !== undefined) Object.defineProperty(process, "stdin", original)
-      }
-      return { exitCode, stdout, stderr }
-    }
+    // The loop calls the engine in this process.
+    const engine = (): DriveEngine => driveEngine(nodeCliIo(liveToolCommands))
     return {
       workspace: (request, out) =>
         lazy("workspace", async () => {
@@ -136,7 +112,7 @@ export const liveToolCommands = Layer.effect(
               throw loadFailure("drive")(error)
             })
           ).claude()
-        return runLiveDrive({ ...request, agent }, engine, (document) =>
+        return runLiveDrive({ ...request, agent }, engine(), (document) =>
           judge({
             provider: undefined,
             cwd: request.cwd,

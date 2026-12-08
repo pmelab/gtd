@@ -1,10 +1,16 @@
-import { spawn, spawnSync } from "node:child_process"
+import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, unlinkSync } from "node:fs"
 import { connect, createServer, type Server, type Socket } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve as resolvePath } from "node:path"
-import { drive, type DriveEvent, type DrivePorts, type Key, type RanGtd } from "../drive/index.js"
+import {
+  drive,
+  type DriveEngine,
+  type DriveEvent,
+  type DrivePorts,
+  type Key,
+} from "../drive/index.js"
 import type { AgentAdapter } from "../flows/index.js"
 import { DRIVE_PROTOCOL } from "../wire/index.js"
 
@@ -29,9 +35,6 @@ export interface LiveDriveOutcome {
   readonly stdout: string
   readonly stderr?: string
 }
-
-/** The engine the loop calls, in this process. */
-export type Engine = (args: readonly string[], stdin?: string) => Promise<RanGtd>
 
 interface Reply {
   readonly ok: boolean
@@ -155,7 +158,7 @@ export const runScript = (
 
 const livePorts = (
   request: LiveDriveRequest,
-  engine: Engine,
+  engine: DriveEngine,
   judge: (document: string) => Promise<string>,
 ): DrivePorts => {
   const path = controlPath(request.cwd)
@@ -230,18 +233,9 @@ const livePorts = (
   }
 
   return {
-    gtd: engine,
+    engine,
     env: request.env,
     sh: (script, log, env) => runScript(request.cwd, { ...request.env, ...env }, script, log),
-    head: async () =>
-      spawnSync("git", ["rev-parse", "HEAD"], { cwd: request.cwd, encoding: "utf8" }).stdout.trim(),
-    uncommit: async (since) => {
-      const git = (...args: string[]): string =>
-        spawnSync("git", args, { cwd: request.cwd, encoding: "utf8" }).stdout.trim()
-      const count = Number(git("rev-list", "--count", `${since}..HEAD`)) || 0
-      if (count > 0) git("reset", "--soft", since)
-      return count
-    },
     read: (file) => {
       try {
         return readFileSync(join(request.cwd, file), "utf8")
@@ -324,7 +318,7 @@ const livePorts = (
 /** The live `gtd drive`: the loop with real keys, a real terminal and the control socket, or a one-shot command to a running driver. */
 export const runLiveDrive = async (
   request: LiveDriveRequest,
-  engine: Engine,
+  engine: DriveEngine,
   judge: (document: string) => Promise<string>,
 ): Promise<LiveDriveOutcome> => {
   if (request.action !== "run") return oneShot(request)

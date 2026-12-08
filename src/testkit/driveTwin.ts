@@ -1,5 +1,5 @@
 import { fakeAgent, type FakeAgent } from "../agent/index.js"
-import type { DriveEvent, DrivePorts, Key, RanGtd } from "../drive/index.js"
+import type { DriveEvent, DrivePorts, Key, Landed } from "../drive/index.js"
 import type { TestRepo } from "./TestRepo.js"
 
 /** The keys, the terminal and the control channel in memory, over a `testRepo`: the loop's ports, driven by a test. */
@@ -34,11 +34,11 @@ export interface DriveTwinOptions {
   /** The exit status a restart in the same pane reports. */
   readonly restarted?: number
   /**
-   * Stands in for `gtd land` after an agent turn, which a repository in memory
-   * cannot refuse on its own: `undefined` lets the engine land; a result is
-   * what the landing answered instead, with nothing landed.
+   * Stands in for a landing, which a repository in memory cannot refuse on its
+   * own: `undefined` lets the engine land; a result is what the landing
+   * answered instead, with nothing landed.
    */
-  readonly landing?: (call: number) => RanGtd | undefined
+  readonly landing?: (call: number) => Landed | undefined
   /** What a script beat's script does in memory; the repository's own run otherwise. */
   readonly scripts?: (script: string, env: Readonly<Record<string, string>>) => number | undefined
   /** The host environment the driver reads `GTD_<NAME>` from. */
@@ -60,15 +60,12 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
   let published: { phase: string; commit: string } | undefined
   const logs = new Map<string, string>()
 
+  const engine = repo.engine()
   const ports: DrivePorts = {
-    gtd: async (args, stdin) => {
-      if (args[0] === "land") {
-        const standIn = options.landing?.(++lands)
-        if (standIn !== undefined) return standIn
-      }
-      const done =
-        stdin === undefined ? await repo.gtd(...args) : await repo.gtdStdin(stdin, ...args)
-      return { exitCode: done.exitCode, stdout: done.stdout, stderr: done.stderr }
+    engine: {
+      ...engine,
+      land: async (turn) =>
+        (turn.verdict === undefined ? options.landing?.(++lands) : undefined) ?? engine.land(turn),
     },
     env: options.env ?? {},
     sh: async (script, log, env) => {
@@ -77,14 +74,6 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
       const ran = repo.sh(script)
       logs.set(log, (logs.get(log) ?? "") + ran.output)
       return ran.status
-    },
-    head: async () => repo.hashes().at(-1) ?? "",
-    uncommit: async (since) => {
-      const hashes = repo.hashes()
-      const at = hashes.indexOf(since)
-      const count = at < 0 ? 0 : hashes.length - 1 - at
-      if (count > 0) repo.softReset(since)
-      return count
     },
     read: (path) => repo.read(path),
     agent,
