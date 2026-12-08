@@ -1,5 +1,6 @@
 import { Effect } from "effect"
-import { runCli } from "../cli/index.js"
+import { driveEngine, runCli } from "../cli/index.js"
+import type { DriveEngine } from "../drive/index.js"
 import { EXIT_OK, type BeatDocument } from "../wire/index.js"
 import {
   applyEmittedScript,
@@ -139,6 +140,8 @@ export interface TestRepo {
   gtd(...args: string[]): Promise<CapturedCliResult>
   /** Like {@link TestRepo.gtd}, with `stdin` for the command to read. */
   gtdStdin(stdin: string, ...args: string[]): Promise<CapturedCliResult>
+  /** The engine as the bundled driver calls it, in-process. */
+  engine(): DriveEngine
   /** Runs an emitted script against the tree as `sh` would: the exit status and what it printed. */
   sh(script: string): { readonly status: number; readonly output: string }
   /** `git reset --soft <ref>`. */
@@ -452,17 +455,30 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
 
   // The modules are registered only while gtd runs, so nothing outlives the
   // call that loads them and no test can reach another's module.
-  const gtdWithStdin = async (stdin: string, ...args: string[]): Promise<CapturedCliResult> => {
-    const { io, result } = makeCapturingCliIo(repo, seenEnv(), {}, stdin, undefined, commands)
+  const withModules = async <A>(run: () => Promise<A>): Promise<A> => {
     if (typeof workflow !== "string") registry().set(id, workflow)
     for (const [specifier, module] of modules) registry().set(moduleKey(specifier), module)
     try {
-      await Effect.runPromise(runCli(["node", "gtd", ...args], io))
+      return await run()
     } finally {
       registry().delete(id)
       for (const [specifier] of modules) registry().delete(moduleKey(specifier))
     }
+  }
+  const gtdWithStdin = async (stdin: string, ...args: string[]): Promise<CapturedCliResult> => {
+    const { io, result } = makeCapturingCliIo(repo, seenEnv(), {}, stdin, undefined, commands)
+    await withModules(() => Effect.runPromise(runCli(["node", "gtd", ...args], io)))
     return result()
+  }
+  const engine = (): DriveEngine => {
+    const live = (): DriveEngine =>
+      driveEngine(makeCapturingCliIo(repo, seenEnv(), {}, "", undefined, commands).io)
+    return {
+      next: () => withModules(() => live().next()),
+      land: (turn) => withModules(() => live().land(turn)),
+      head: () => withModules(() => live().head()),
+      uncommit: (since) => withModules(() => live().uncommit(since)),
+    }
   }
   const gtd = (...args: string[]): Promise<CapturedCliResult> => gtdWithStdin("", ...args)
 
@@ -566,6 +582,7 @@ export const testRepo = (options: TestRepoOptions): TestRepo => {
     },
     gtd,
     gtdStdin: (stdin, ...args) => gtdWithStdin(stdin, ...args),
+    engine,
     sh: (script) => {
       const applied = applyEmittedScript(repo, commands, script)
       return { status: applied.status, output: applied.output }

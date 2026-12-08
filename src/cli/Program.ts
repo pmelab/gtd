@@ -345,16 +345,32 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 /** `gtd land`'s flags; `judge` is `gtd judge answer`'s, which lands through the same path. */
 type LandOptions = Turn
 
+/**
+ * Lands the pending turn: `gtd land`, or with `verdict` (a judge's answer as
+ * JSON) `gtd judge answer`. The bundled driver calls this in-process.
+ */
+export const landBeat = (
+  opts: LandOptions,
+  verdict?: string,
+  beforeWrite?: (outcome: LandOutcome) => Effect.Effect<void, Error>,
+): Effect.Effect<LandOutcome, Error, CommandRequirements> =>
+  Effect.gen(function* () {
+    if (verdict === undefined) yield* refuseHugeUntracked
+    const rest = yield* currentRest
+    if (verdict === undefined) return yield* land(rest, opts, beforeWrite)
+    const judge = yield* decodeVerdict(rest, verdict)
+    yield* refuseHugeUntracked
+    return yield* land(rest, { ...opts, judge }, beforeWrite)
+  })
+
 /** Lands the pending turn and reports it: its outcome lines, or the `--json` fields. A refusal fails with its reason. */
 const landTurn = (
   opts: LandOptions,
   json: JsonMode,
   out: ArtifactOut,
-  current?: Rest,
+  verdict?: string,
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
-    yield* refuseHugeUntracked
-    const rest = current ?? (yield* currentRest)
     const fieldsOf = (outcome: Exclude<LandOutcome, { kind: "refused" }>) =>
       landFields({
         state: outcome.target,
@@ -364,7 +380,7 @@ const landTurn = (
         settled: outcome.kind === "landed" && outcome.settled,
         idle: outcome.idle,
       })
-    const outcome = yield* land(rest, opts, (planned) =>
+    const outcome = yield* landBeat(opts, verdict, (planned) =>
       planned.kind === "refused" ? Effect.void : refuseUnknownSelector(json, fieldsOf(planned)),
     )
     if (outcome.kind === "refused") return yield* Effect.fail(new Error(outcome.reason))
@@ -474,7 +490,11 @@ const runJudgeAnswerCommand = (
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
-    const rest = yield* currentRest
+    yield* landTurn({}, json, out, yield* (yield* Host).stdin)
+  })
+
+const decodeVerdict = (rest: Rest, raw: string) =>
+  Effect.gen(function* () {
     const rendered = yield* renderRest(rest)
     if (rendered.judge === undefined) {
       return yield* Effect.fail(
@@ -485,13 +505,11 @@ const runJudgeAnswerCommand = (
     }
     const document = yield* parseJudgeDocument(rendered.judge)
     const ids = document.questions.map((q) => q.id)
-
-    const raw = yield* (yield* Host).stdin
     const parsed = yield* Effect.try({
       try: () => JSON.parse(raw) as unknown,
       catch: () => new SelectorUsageError("gtd judge answer: stdin is not valid JSON"),
     })
-    const verdict = yield* Schema.decodeUnknownEffect(verdictSchemaFor(ids))(parsed).pipe(
+    return yield* Schema.decodeUnknownEffect(verdictSchemaFor(ids))(parsed).pipe(
       Effect.mapError(
         (e) =>
           new SelectorUsageError(
@@ -499,8 +517,6 @@ const runJudgeAnswerCommand = (
           ),
       ),
     )
-
-    yield* landTurn({ judge: verdict }, json, out, rest)
   })
 
 /**
@@ -851,6 +867,15 @@ const restBeatKind = (rest: Rest): BeatKind =>
     stalled: stalledAt(rest),
   })
 
+/** The beat `gtd next` describes. The bundled driver calls this in-process. */
+export const nextBeat: Effect.Effect<BeatDocument, Error, CommandRequirements> = Effect.gen(
+  function* () {
+    yield* refuseHugeUntracked
+    const rest = yield* currentRest
+    return yield* gatherBeatDocument(rest, yield* renderRest(rest))
+  },
+)
+
 /**
  * `gtd next`: pure emitter of the resolved rest's beat, in two encodings —
  * `--json` and plain (the default). No mutation: nothing is written,
@@ -863,10 +888,7 @@ const runNextCommand = (
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
-    yield* refuseHugeUntracked
-    const rest = yield* currentRest
-    const rendered = yield* renderRest(rest)
-    const fields = yield* gatherBeatDocument(rest, rendered)
+    const fields = yield* nextBeat
     const narrator = yield* Narrator
     for (const change of fields.changes) {
       yield* narrator.narrate(`pending: ${change.status} ${change.path}`)
@@ -1317,29 +1339,39 @@ export const runCommand = (
 ): Effect.Effect<SuccessExit, Error, CommandRequirements> => {
   const dispatch = dispatchCommand(command, json, out)
   if (needsOf(command.kind) !== "state") return dispatch
-  return Effect.gen(function* () {
+  return inRepository(
+    Effect.gen(function* () {
+      // One extra load here, own to this block, just to read `.warnings` ahead
+      // of `dispatch`'s own (unrelated) load(s) — `ConfigService.load` isn't
+      // memoized, and `load` (`src/workflow/load.ts`) narrates a "config: module ..."
+      // line on EVERY call, so a second bare load under --verbose
+      // would double that output. Silence narration on this one call only (a
+      // scoped Narrator override, never touching the outer context `dispatch`
+      // runs under) — this load exists purely to surface `.warnings`, not to
+      // narrate again.
+      const narrator = yield* Narrator
+      const config = yield* (yield* ConfigService).load.pipe(
+        Effect.provideService(Narrator, {
+          narrate: () => Effect.void,
+          warn: () => Effect.void,
+        }),
+      )
+      for (const warning of config.warnings) {
+        yield* narrator.warn(`gtd: warning: ${formatDiagnostic(warning)}`)
+      }
+      return yield* dispatch
+    }),
+  )
+}
+
+/** Refuses outside a repository's root, or in one with no commits: a command that derives workflow state needs both. */
+export const inRepository = <A, R>(
+  effect: Effect.Effect<A, Error, R>,
+): Effect.Effect<A, Error, R | GitService | Host> =>
+  Effect.gen(function* () {
     const git = yield* GitService
     const host = yield* Host
     yield* assertRunningFromRepoRoot(git, host)
     yield* assertRepositoryHasCommits(git)
-    // One extra load here, own to this block, just to read `.warnings` ahead
-    // of `dispatch`'s own (unrelated) load(s) — `ConfigService.load` isn't
-    // memoized, and `load` (`src/workflow/load.ts`) narrates a "config: module ..."
-    // line on EVERY call, so a second bare load under --verbose
-    // would double that output. Silence narration on this one call only (a
-    // scoped Narrator override, never touching the outer context `dispatch`
-    // runs under) — this load exists purely to surface `.warnings`, not to
-    // narrate again.
-    const narrator = yield* Narrator
-    const config = yield* (yield* ConfigService).load.pipe(
-      Effect.provideService(Narrator, {
-        narrate: () => Effect.void,
-        warn: () => Effect.void,
-      }),
-    )
-    for (const warning of config.warnings) {
-      yield* narrator.warn(`gtd: warning: ${formatDiagnostic(warning)}`)
-    }
-    return yield* dispatch
+    return yield* effect
   })
-}

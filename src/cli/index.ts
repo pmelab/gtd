@@ -1,5 +1,6 @@
 export {
   runCli,
+  driveEngine,
   nodeCliIo,
   renderHelp,
   parseArgv,

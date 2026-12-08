@@ -30,6 +30,9 @@ import {
 // The shared command types live in `Program.ts`, which imports nothing from
 // here, so this dependency stays one-directional.
 import {
+  inRepository,
+  landBeat,
+  nextBeat,
   runCommand,
   SelectorUsageError,
   type ArtifactOut,
@@ -40,6 +43,7 @@ import {
 import type { ToolCommands } from "./ToolCommands.js"
 import { closest, definition, wrap } from "./Help.js"
 import { EXIT_RUNTIME_ERROR, EXIT_USAGE_ERROR } from "../wire/index.js"
+import type { DriveEngine } from "../drive/index.js"
 
 export type { Command, CommandRequirements } from "./Program.js"
 export { needsOf, standaloneKinds } from "./Program.js"
@@ -1807,17 +1811,7 @@ export const runCli = (argv: readonly string[], io: CliIo): Effect.Effect<void, 
   }
 
   const out = bufferedArtifactOut(io)
-  return Effect.flatMap(Host, ({ env }) =>
-    Effect.try({
-      try: () => resolveFlags(env, io.flags),
-      catch: (e) => new GtdError((e as Error).message),
-    }),
-  ).pipe(
-    Effect.flatMap((flags) =>
-      runCommand(plan.command, plan.json, out).pipe(
-        Effect.provideService(StartFlags, flagSettings(flags)),
-      ),
-    ),
+  return withFlags(io, runCommand(plan.command, plan.json, out)).pipe(
     // `flush()` fires here, on success, BEFORE `io.exit` — the one point
     // where the whole buffered artifact is known-complete and safe to hand
     // to stdout (a failure discards the buffer instead — see
@@ -1839,4 +1833,55 @@ export const runCli = (argv: readonly string[], io: CliIo): Effect.Effect<void, 
         : report(io, plan.json.kind !== "off")(cause),
     ),
   )
+}
+
+const withFlags = <A>(
+  io: CliIo,
+  effect: Effect.Effect<A, Error, CommandRequirements>,
+): Effect.Effect<A, Error, CommandRequirements> =>
+  Effect.flatMap(Host, ({ env }) =>
+    Effect.try({
+      try: () => resolveFlags(env, io.flags),
+      catch: (e) => new GtdError((e as Error).message),
+    }),
+  ).pipe(
+    Effect.flatMap((flags) => effect.pipe(Effect.provideService(StartFlags, flagSettings(flags)))),
+  )
+
+/** The engine the bundled driver calls in-process: `gtd next` and `gtd land` without their encodings. */
+export const driveEngine = (io: CliIo): DriveEngine => {
+  const run = async <A>(effect: Effect.Effect<A, Error, CommandRequirements>): Promise<A> => {
+    const result = await Effect.runPromise(
+      Effect.result(withFlags(io, inRepository(effect))).pipe(Effect.provide(io.layers(false))),
+    )
+    if (result._tag === "Failure") throw result.failure
+    return result.success
+  }
+  return {
+    next: () => run(nextBeat),
+    land: async ({ verdict, ...turn }) => {
+      try {
+        const outcome = await run(landBeat(turn, verdict))
+        return outcome.kind === "refused"
+          ? outcome
+          : {
+              kind: "landed",
+              settled: outcome.kind === "landed" && outcome.settled,
+              idle: outcome.idle,
+            }
+      } catch (error) {
+        return { kind: "refused", reason: error instanceof Error ? error.message : String(error) }
+      }
+    },
+    head: () => run(Effect.flatMap(GitService, (git) => git.resolveRef("HEAD"))),
+    uncommit: (since) =>
+      run(
+        Effect.gen(function* () {
+          const git = yield* GitService
+          const count = (yield* git.commitHistory(since)).length
+          if (count > 0) yield* git.softResetTo(since)
+          return count
+        }),
+      ),
+  }
 }
