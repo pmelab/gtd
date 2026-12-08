@@ -12,7 +12,7 @@
     "src/steering/Serialize.ts",
     "src/steering/widget.ts",
     "src/steering/index.ts",
-    "src/step/planStep.ts",
+    "src/step/Lander.ts",
     "src/workflow/load.ts",
     "src/workflow/compile.ts",
     "src/platform/Git.ts",

@@ -24,7 +24,6 @@ import {
   evaluateModule,
   formatDiagnostic,
   type PendingChange,
-  type StateName,
 } from "../workflow/index.js"
 import {
   resolveSession,
@@ -32,7 +31,6 @@ import {
   beatKindOf,
   demandOf,
   landFields,
-  noopText,
   renderBeatJson,
   DEMAND_BRIEFING,
   renderBeatPlain,
@@ -56,12 +54,10 @@ import {
   currentRun,
   renderRest,
   restAt,
-  previewLanding,
   noProcessUnderway,
   restIsIdle,
   reviewBaseFor,
   shipLinked,
-  snapshotFromRest,
   stalledAt,
   type RenderedRest,
 } from "../edge/index.js"
@@ -70,8 +66,10 @@ import {
   GTD_BRANCH_PREFIX,
   userBranchOf,
   planStart,
-  planStep as planStepPure,
-  type JudgeVerdict,
+  land,
+  previewLanding,
+  type LandOutcome,
+  type Turn,
   type GitWrite,
   type LandStep,
 } from "../step/index.js"
@@ -82,7 +80,6 @@ import { ToolCommands, type WorkspaceControlRequest } from "./ToolCommands.js"
 import {
   SelectorUsageError,
   writeJson,
-  applySteps,
   performSteps,
   writeSelection,
   refuseUnknownSelector,
@@ -341,74 +338,39 @@ const runBundleCommand = (
     out.write(yield* pin(module, host.root, GTD_VERSION))
   })
 
-/** `planLanding`'s result: what `gtd land` will do, and the `steps` that do it. */
-interface LandResult {
-  readonly state: StateName
-  readonly subject: string | null
-  readonly cost: number | null
-  readonly model: string | null
-  readonly steps: ReadonlyArray<LandStep>
-  /** True for the one terminal shape: a no-op at a `script` rest. */
-  readonly settled: boolean
-  readonly idle: boolean
-}
-
 // git's empty-tree object — recognizes a process starting at the repository's
 // very first commit (no earlier commit to rewind to).
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-/**
- * `gtd land`'s own flags, threaded as one bag rather than growing
- * `planLanding`/`runLandCommand`'s positional list. `judge` is `gtd judge
- * answer`'s own extra: `planLanding({ judge })` is the ONE landing path both
- * commands share — `runJudgeAnswerCommand` supplies verdicts, plain
- * `gtd land` never does.
- */
-interface LandOptions {
-  readonly cost?: number
-  readonly duration?: number
-  readonly model?: string
-  readonly judge?: readonly JudgeVerdict[]
-}
+/** `gtd land`'s flags; `judge` is `gtd judge answer`'s, which lands through the same path. */
+type LandOptions = Turn
 
-/** Decides `gtd land`'s one transition without performing it. Refusals fail the Effect; a no-op returns `subject: null` and empty scripts. */
-const planLanding = (
-  opts: LandOptions = {},
+/** Lands the pending turn and reports it: its outcome lines, or the `--json` fields. A refusal fails with its reason. */
+const landTurn = (
+  opts: LandOptions,
+  json: JsonMode,
+  out: ArtifactOut,
   current?: Rest,
-): Effect.Effect<LandResult, Error, CommandRequirements> =>
+): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
     yield* refuseHugeUntracked
     const rest = current ?? (yield* currentRest)
-    const snapshot = yield* snapshotFromRest(rest, opts.judge, {
-      ...(opts.cost !== undefined ? { cost: opts.cost } : {}),
-      ...(opts.duration !== undefined ? { seconds: opts.duration } : {}),
-    })
-    const outcome = planStepPure(snapshot, opts)
-
-    if (outcome.kind === "refusal") {
-      return yield* Effect.fail(new Error(outcome.message))
-    }
-    if (outcome.kind === "noop") {
-      return {
-        state: outcome.state,
-        subject: null,
-        cost: null,
-        model: null,
-        steps: [{ kind: "outcome", outcome: { kind: "note", text: noopText(outcome.state) } }],
-        settled: outcome.settled,
-        idle: outcome.state === rest.def.initial,
-      }
-    }
-
-    return {
-      state: outcome.to,
-      subject: outcome.subject,
-      cost: opts.cost ?? null,
-      model: opts.model ?? null,
-      steps: outcome.steps,
-      settled: false,
-      idle: outcome.to === rest.def.initial,
-    }
+    const fieldsOf = (outcome: Exclude<LandOutcome, { kind: "refused" }>) =>
+      landFields({
+        state: outcome.target,
+        subject: outcome.subject,
+        cost: outcome.subject === null ? null : (opts.cost ?? null),
+        model: outcome.subject === null ? null : (opts.model ?? null),
+        settled: outcome.kind === "landed" && outcome.settled,
+        idle: outcome.idle,
+      })
+    const outcome = yield* land(rest, opts, (planned) =>
+      planned.kind === "refused" ? Effect.void : refuseUnknownSelector(json, fieldsOf(planned)),
+    )
+    if (outcome.kind === "refused") return yield* Effect.fail(new Error(outcome.reason))
+    if (json.kind === "document") out.write(renderLandJson(fieldsOf(outcome)))
+    else if (json.kind === "select") yield* writeSelection(out, fieldsOf(outcome), json.path)
+    else out.write(outcome.report)
   })
 
 /** Prints the review anchor hash bare, so an external tool can be pointed at the range under review. Nothing is written. Refuses when the run has no commits, where the hash would name a range with no review. */
@@ -503,7 +465,7 @@ const verdictSchemaFor = (ids: readonly string[]) =>
 
 /**
  * Decodes a verdict off stdin against the pending judgment's question ids,
- * then lands through the SAME `planLanding` path `gtd land` uses, so the two
+ * then lands through the SAME `landTurn` path `gtd land` uses, so the two
  * can never drift on the script contract, `settled`/`idle`, or the
  * `Gtd-Judge:` trailer. `--json` emits the same `LandFields`.
  */
@@ -538,7 +500,7 @@ const runJudgeAnswerCommand = (
       ),
     )
 
-    yield* performLanding(yield* planLanding({ judge: verdict }, rest), json, out)
+    yield* landTurn({ judge: verdict }, json, out, rest)
   })
 
 /**
@@ -553,22 +515,7 @@ const runLandCommand = (
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> =>
   Effect.gen(function* () {
-    yield* performLanding(yield* planLanding(opts), json, out)
-  })
-
-/** Makes the landing's git write, then reports it: its outcome line, or the `--json` fields. */
-const performLanding = (
-  result: LandResult,
-  json: JsonMode,
-  out: ArtifactOut,
-): Effect.Effect<void, Error, CommandRequirements> =>
-  Effect.gen(function* () {
-    const built = landFields(result)
-    yield* refuseUnknownSelector(json, built)
-    const outcome = yield* applySteps(result.steps)
-    if (json.kind === "document") out.write(renderLandJson(built))
-    else if (json.kind === "select") yield* writeSelection(out, built, json.path)
-    else out.write(outcome)
+    yield* landTurn(opts, json, out)
   })
 
 /**

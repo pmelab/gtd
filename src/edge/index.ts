@@ -13,8 +13,9 @@ export {
   noProcessUnderway,
   restIsIdle,
   shipLinked,
-  previewLanding,
-  snapshotFromRest,
+  decidePendingShip,
+  replayPendingTurn,
+  type RestRequirements,
   historyTrail,
   type HistoryStep,
 } from "./Edge.js"

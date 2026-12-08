@@ -48,6 +48,8 @@ export {
   readRetainedHistory,
   restorability,
   shippedRef,
+  GTD_BRANCH_PREFIX,
+  userBranchOf,
 } from "./RetainedHistory.js"
 export { livePinFile, runPinModule } from "./NodePinFile.js"
 export type { PinFile } from "./PinFile.js"

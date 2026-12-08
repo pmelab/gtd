@@ -4,7 +4,6 @@ import {
   GitService,
   Host,
   RepoFiles,
-  type AuthorIdent,
   type GitOperations,
   type HostOps,
   type RepoFilesOps,
@@ -12,7 +11,6 @@ import {
 import {
   ConfigDiscovery,
   ConfigService,
-  multilineSetting,
   resolveStartVars,
   StartFlags,
   type ConfigFingerprint,
@@ -27,7 +25,6 @@ import {
 import {
   formatFault,
   formatStepId,
-  isRecordableApproval,
   parseCommitMessage,
   replay,
   type CommitMessage,
@@ -48,7 +45,7 @@ import {
   type ReplayOutcome,
   type TreeView,
 } from "../replay/index.js"
-import { formatFinding, landingFindings, serialize } from "../steering/index.js"
+import { serialize } from "../steering/index.js"
 import { personEditNote, steeringPreamble } from "../steering/internal.js"
 import { describeSchema, schemaFindings } from "../flows/internal.js"
 import { pinScript, recordExitScript, unpinScript } from "../emit/index.js"
@@ -66,9 +63,7 @@ import {
 } from "../wire/index.js"
 
 import { GTD_VERSION } from "../install/index.js"
-import { processHistoryRef, shippedRef } from "../platform/index.js"
-import { startBranchFor, userBranchOf } from "../step/index.js"
-import { type Landing, type RepoSnapshot } from "../step/index.js"
+import { shippedRef, userBranchOf } from "../platform/index.js"
 
 export { UNATTRIBUTED_MODEL }
 
@@ -1392,51 +1387,6 @@ export const noProcessUnderway = (rest: Rest): boolean =>
 export const restIsIdle = (rest: Rest): boolean =>
   noProcessUnderway(rest) && rest.changes.length === 0
 
-// ── Landing ─────────────────────────────────────────────────────────────────
-
-/** The landing a clean tree decides before any replay, if it decides one. */
-const cleanLanding = (rest: Rest): Landing | undefined => {
-  if (rest.changes.length > 0) return undefined
-  if (rest.actor === "signal") return { kind: "noop", settled: false }
-  // Idle: a clean landing has no process to complete and starts none.
-  if (rest.actor === "human" && restIsIdle(rest)) return { kind: "noop", settled: false }
-  return undefined
-}
-
-const isWidgetStep = (def: StepDef): def is StepDef & { readonly file: string } =>
-  def.file !== undefined
-
-/** A steering file lands serialized. */
-const landingRewrite = (def: StepDef): Rewrite | undefined =>
-  isWidgetStep(def) ? { path: def.file, apply: serialize } : undefined
-
-/** A turn whose only change to the steering file is what serializing it undoes changed nothing. */
-const formattingOnly = (rest: Rest): boolean => {
-  const def = rest.stepDef
-  if (!isWidgetStep(def) || rest.changes.some((c) => c.path !== def.file)) return false
-  const pending = rest.setup.repoFiles.readSync(def.file)
-  const committed = rest.setup.repoFiles.readCommittedSync(def.file)
-  return pending !== undefined && committed !== undefined && serialize(pending) === committed
-}
-
-/** A person's landing on a widget file: a missing file, broken widgets, then unanswered required ones, refuse it. */
-const humanWidgetRefusal = (rest: Rest): Landing | undefined => {
-  const def = rest.stepDef
-  if (rest.actor !== "human" || !isWidgetStep(def)) return undefined
-  const pending = rest.setup.repoFiles.readSync(def.file)
-  if (pending === undefined)
-    return {
-      kind: "refusal",
-      message: `gtd land: ${def.file} is missing; restore it before landing.`,
-    }
-  const findings = landingFindings(pending, rest.setup.repoFiles.readCommittedSync(def.file))
-  if (findings.length === 0) return undefined
-  return {
-    kind: "refusal",
-    message: `gtd land: ${def.file} is not ready to land:\n${findings.map((f) => formatFinding(def.file, f)).join("\n")}`,
-  }
-}
-
 /** Whether a signal with this fingerprint landed at any wait of this process, read from history. */
 export const signalLanded = (rest: Rest, fingerprint: string): boolean =>
   rest.run.episode.commits.some(({ hash, message }) => {
@@ -1447,296 +1397,9 @@ export const signalLanded = (rest: Rest, fingerprint: string): boolean =>
     )
   })
 
-/** A wait step lands only a delivered signal of a kind it accepts. */
-const signalRefusal = (rest: Rest): Landing | undefined => {
-  const kinds = rest.stepDef.signal?.kinds
-  if (rest.actor !== "signal" || kinds === undefined) return undefined
-  const refuse = (why: string): Landing => ({
-    kind: "refusal",
-    message: `gtd land: ${rest.step.name} waits for a signal (${kinds.join(", ")}): ${why} — deliver one with \`gtd signal\``,
-  })
-  if (!rest.changes.some((c) => c.path === SIGNAL_PATH && c.status !== "D"))
-    return refuse(`${SIGNAL_PATH} is not written`)
-  const kind = parseSignal(rest.setup.repoFiles.readSync(SIGNAL_PATH))?.kind
-  return kind !== undefined && kinds.includes(kind)
-    ? undefined
-    : refuse(`${SIGNAL_PATH} holds no signal of those kinds`)
-}
-
-const multilineRefusal = (vars: Record<string, string>): Landing | undefined => {
-  const multiline = multilineSetting(vars)
-  return multiline === undefined
-    ? undefined
-    : {
-        kind: "refusal",
-        message: `gtd: process setting "${multiline}" spans several lines — a process setting is pinned in a commit trailer and must be a single line`,
-      }
-}
-
-const landingTarget = (
-  outcome: ReplayOutcome,
-  rest: Rest,
-): Effect.Effect<StateName | Landing, Error> => {
-  if (outcome.kind === "divergence" || outcome.kind === "failed") {
-    return Effect.fail(new Error(outcome.message))
-  }
-  if (outcome.kind !== "rest") return Effect.succeed(rest.def.initial)
-  const reserved = initialStepRefusal(rest.run.workflow, outcome.rest.name, rest.def.initial)
-  return Effect.succeed(reserved === undefined ? outcome.rest.name : reserved)
-}
-
-/**
- * A step commit entering the default's first step is what ends an episode, so
- * a named workflow landing there would read back as finished. Its opening
- * commit may name that step: a bare opening is never read as a boundary.
- */
-const initialStepRefusal = (
-  workflow: string | undefined,
-  step: StateName,
-  initial: StateName,
-): Landing | undefined =>
-  workflow !== undefined && step === initial
-    ? {
-        kind: "refusal",
-        message: `gtd: workflow "${workflow}" reaches step "${step}", the default workflow's first step — that is where a finished process waits, so a started process must never land there; rename the step`,
-      }
-    : undefined
-
-const closingTrailers = (branch: Option.Option<string>) => ({
-  version: GTD_VERSION,
-  ...(Option.isSome(branch) ? { branch: branch.value } : {}),
-})
-
-const isSettledNoop = (rest: Rest, to: StateName): boolean =>
-  rest.changes.length === 0 && rest.stepDef.kind === "script" && to === rest.state
-
-const approvedTrailer = (rest: Rest, approver: Option.Option<AuthorIdent>) =>
-  Option.isSome(approver) && isRecordableApproval({ step: rest.step.id, ...approver.value })
-    ? { approved: { step: rest.step.id, ...approver.value } }
-    : {}
-
-const landingTo = (
-  rest: Rest,
-  to: StateName,
-  branch: Option.Option<string>,
-  approver: Option.Option<AuthorIdent>,
-): Landing => {
-  if (isSettledNoop(rest, to)) return { kind: "noop", settled: true }
-  // The landing that leaves the flow's first step starts the process: it
-  // pins the process settings every later invocation reads back.
-  const underway = !noProcessUnderway(rest)
-  const starts = !underway && to !== rest.def.initial
-  const refused = starts ? multilineRefusal(rest.vars) : undefined
-  if (refused !== undefined) return refused
-  // Landing on the first step while a process is underway ends it (flow
-  // return and `restart()` alike); the script then points the history ref at
-  // that very commit. A pinned process ends one beat later, at the unpin.
-  const { finishes, landsAt } = endingOf(rest, to, underway)
-  return {
-    kind: "commit",
-    to: landsAt,
-    spec: {
-      actor: rest.actor,
-      from: rest.state,
-      to: landsAt,
-      step: rest.step.id,
-      ...approvedTrailer(rest, approver),
-      ...startTrailers(rest, starts),
-      ...(finishes ? closingTrailers(branch) : {}),
-    },
-    ...(finishes ? { keepHistory: processHistoryRef(rest.run.startHash) } : {}),
-  }
-}
-
-const endingOf = (rest: Rest, to: StateName, underway: boolean) => {
-  const ends = underway && to === rest.def.initial
-  return {
-    finishes: ends && !rest.pinned,
-    landsAt: ends && rest.pinned ? PIN_STATES.remove : to,
-  }
-}
-
-/** A pin or unpin commit carries the pin alone; the unpin commit closes the process. */
-const pinLanding = (rest: Rest, pin: PinChange, branch: Option.Option<string>): Landing => {
-  const change = rest.changes.find((c) => c.path === PIN_PATH)?.status
-  return pin === "add" ? pinCommit(rest, change) : unpinCommit(rest, change, branch)
-}
-
-const pinCommit = (rest: Rest, change: string | undefined): Landing => {
-  if (change === undefined || change === "D") return pinRefusal("add")
-  const to = rest.step.name
-  return {
-    kind: "commit",
-    to,
-    spec: { actor: rest.actor, from: rest.state, to, pin: "add" },
-    only: PIN_PATH,
-  }
-}
-
-const unpinCommit = (
-  rest: Rest,
-  change: string | undefined,
-  branch: Option.Option<string>,
-): Landing => {
-  if (change !== "D" && rest.pinned) return pinRefusal("remove")
-  const to = rest.def.initial
-  return {
-    kind: "commit",
-    to,
-    spec: {
-      actor: rest.actor,
-      from: rest.state,
-      to,
-      pin: "remove",
-      ...closingTrailers(branch),
-    },
-    keepHistory: processHistoryRef(rest.run.startHash),
-    // A turn already deleted the pin: the closing commit has no path of its own.
-    ...(rest.pinned ? { only: PIN_PATH } : {}),
-  }
-}
-
-const pinRefusal = (pin: PinChange): Landing => ({
-  kind: "refusal",
-  message:
-    pin === "add"
-      ? `gtd land: ${PIN_PATH} is missing — run the pin beat's script (\`gtd next --json=content\`); if its \`gtd bundle\` fails, fix what it reports, or run \`gtd abandon\``
-      : `gtd land: ${PIN_PATH} is still there — run the unpin beat's script (\`gtd next --json=content\`), then land`,
-})
-
-const startTrailers = (rest: Rest, starts: boolean) => (starts ? { vars: rest.vars } : {})
-
-/** What `gtd land --cost --duration` records for the turn. */
-export interface TurnMetrics {
-  readonly cost?: number
-  readonly seconds?: number
-}
-
-/**
- * What landing the pending turn at `rest` does — a pure decision from a
- * replay with the working tree as the pending turn. The target step is
- * computed by replaying, never matched.
- */
-const decideLanding = (
-  rest: Rest,
-  verdicts: readonly JudgeVerdict[] | undefined,
-  branch: Option.Option<string>,
-  approver: Option.Option<AuthorIdent>,
-  shipped?: string,
-  turn: TurnMetrics = {},
-): Effect.Effect<Landing, Error> =>
-  // fallow-ignore-next-line complexity
-  Effect.gen(function* () {
-    if (rest.pin !== undefined) return pinLanding(rest, rest.pin, branch)
-    const early = cleanLanding(rest)
-    if (early !== undefined) return early
-    const unchanged = formattingOnly(rest) ? cleanLanding({ ...rest, changes: [] }) : undefined
-    if (unchanged !== undefined) return unchanged
-    const unready = humanWidgetRefusal(rest)
-    if (unready !== undefined) return unready
-    const unsignalled = signalRefusal(rest)
-    if (unsignalled !== undefined) return unsignalled
-    const landing = pendingTree(
-      rest.setup.repoFiles,
-      rest.setup.pendingWorktree(),
-      landingRewrite(rest.stepDef),
-    )
-    const outcome = yield* Effect.promise(() =>
-      replayFor(rest.setup, {
-        tree: landing,
-        ...(verdicts !== undefined ? { verdicts } : {}),
-        ...(shipped !== undefined ? { shipped } : {}),
-        ...(turn.cost !== undefined ? { cost: turn.cost } : {}),
-        ...(turn.seconds !== undefined ? { seconds: turn.seconds } : {}),
-      }),
-    )
-    const to = yield* landingTarget(outcome, rest)
-    if (typeof to !== "string") return to
-    return landingTo(rest, to, branch, approver)
-  })
-
-/** The user's branch: `<b>` for a process on `gtd/<b>` while `<b>` still exists; any other branch as is. */
-const userBranch = (git: GitOperations): Effect.Effect<Option.Option<string>, Error> =>
-  Effect.gen(function* () {
-    const current = yield* git.currentBranch()
-    const name = Option.isSome(current) ? userBranchOf(current.value) : undefined
-    if (name === undefined) return current
-    const there = yield* git.readRefOption(`refs/heads/${name}`)
-    return Option.isSome(there) ? Option.some(name) : current
-  })
-
-/** `<b>` for a process on `gtd/<b>` while `<b>` exists: where a finishing landing leaves HEAD. */
-const returnBranch = Effect.gen(function* () {
-  const git = yield* GitService
-  const current = yield* git.currentBranch()
-  const name = Option.isSome(current) ? userBranchOf(current.value) : undefined
-  if (name === undefined) return undefined
-  return Option.isSome(yield* git.readRefOption(`refs/heads/${name}`)) ? name : undefined
-})
-
-/** A starting landing moves onto `gtd/<b>` first. */
-const withBranchAndPush = (landing: Landing) =>
-  Effect.gen(function* () {
-    if (landing.kind !== "commit") return landing
-    let out = landing
-    if (landing.spec.vars !== undefined) {
-      const start = yield* startBranchFor("gtd land")
-      if (start.kind === "refusal") return { kind: "refusal", message: start.message } as Landing
-      if (start.kind === "switch") out = { ...out, startBranch: start.branch }
-    }
-    return yield* withHistory(out)
-  })
-
-/** A closing landing switches back to `<b>`; it and a shipping one push their history ref. */
-const withHistory = (landing: Landing & { kind: "commit" }) =>
-  Effect.gen(function* () {
-    let out = landing
-    const back = landing.keepHistory === undefined ? undefined : yield* returnBranch
-    if (back !== undefined) out = { ...out, leaveBranch: back }
-    if (
-      landing.keepHistory === undefined &&
-      landing.ship === undefined &&
-      landing.recordedHistory === undefined
-    ) {
-      return out
-    }
-    const remote = (yield* (yield* ConfigService).load).historyRemote
-    return remote === undefined ? out : { ...out, pushHistory: remote }
-  })
-
-/** Where landing the pending turn would leave the process, or `undefined` when it would land nothing. */
-export const previewLanding = (rest: Rest): Effect.Effect<StateName | undefined> =>
-  decideLanding(
-    rest,
-    undefined,
-    Option.none(),
-    Option.none(),
-    // Assumes the ship ships: deciding that needs git, and a preview reads none.
-    rest.step.request.kind === "commit" ? SHIPPED_STAND_IN : undefined,
-  ).pipe(
-    Effect.map((landing) => (landing.kind === "commit" ? landing.to : undefined)),
-    Effect.catch(() => Effect.succeed(undefined)),
-  )
-
-const snapshotOf = (rest: Rest, landing: Landing): RepoSnapshot => ({
-  stepDef: rest.stepDef,
-  state: rest.state,
-  actor: rest.actor,
-  changes: rest.changes,
-  file: rest.hints.file,
-  landing,
-})
-
-const refusedSnapshot = (rest: Rest, message: string): RepoSnapshot =>
-  snapshotOf(rest, { kind: "refusal", message })
-
-// The squash's hash exists only once the landing script ran; the flow deciding
-// the landing's target sees this instead, and every later replay the real one.
-const SHIPPED_STAND_IN = "0".repeat(40)
-
 const SHIP_EXCLUDED = ".gtd/"
 
-type ShipDecision =
+export type ShipDecision =
   | { readonly kind: "ship"; readonly branch: string; readonly parent: string }
   | { readonly kind: "recorded"; readonly hash: string }
   | { readonly kind: "skip"; readonly note: string }
@@ -1861,6 +1524,38 @@ const decideShip = (
       : target
   })
 
+const isWidgetStep = (def: StepDef): def is StepDef & { readonly file: string } =>
+  def.file !== undefined
+
+/** Whether landing the working tree at a ship step would ship, and onto what. */
+export const decidePendingShip = (rest: Rest): Effect.Effect<ShipDecision, Error, GitService> =>
+  decideShip(
+    rest.setup.repoFiles,
+    pendingTree(rest.setup.repoFiles, rest.setup.pendingWorktree(), undefined),
+    undefined,
+  )
+
+/** Replays the episode with the working tree as the pending turn, `serialized` naming a steering file that lands in its canonical form. */
+export const replayPendingTurn = (
+  rest: Rest,
+  pending: {
+    readonly serialized?: string
+    readonly verdicts?: readonly JudgeVerdict[]
+    readonly shipped?: string
+    readonly cost?: number
+    readonly seconds?: number
+  },
+): Effect.Effect<ReplayOutcome> => {
+  const { serialized, ...replayed } = pending
+  const rewrite = serialized === undefined ? undefined : { path: serialized, apply: serialize }
+  return Effect.promise(() =>
+    replayFor(rest.setup, {
+      tree: pendingTree(rest.setup.repoFiles, rest.setup.pendingWorktree(), rewrite),
+      ...replayed,
+    }),
+  )
+}
+
 const shipBlockedAt = (
   setup: ReplaySetup,
   pin: PinChange | undefined,
@@ -1873,68 +1568,6 @@ const shipBlockedAt = (
     const decision = yield* decideShip(setup.repoFiles, commitTree(setup.repoFiles, head), head)
     return decision.kind === "blocked" ? decision.message : undefined
   })
-
-const shipSnapshot = (
-  rest: Rest,
-  message: string,
-  verdicts: readonly JudgeVerdict[] | undefined,
-  branch: Option.Option<string>,
-  approver: Option.Option<AuthorIdent>,
-  turn: TurnMetrics,
-) =>
-  Effect.gen(function* () {
-    const tree = pendingTree(rest.setup.repoFiles, rest.setup.pendingWorktree(), undefined)
-    const decision = yield* decideShip(rest.setup.repoFiles, tree, undefined)
-    if (decision.kind === "blocked") return refusedSnapshot(rest, decision.message)
-    const shipping = decision.kind === "ship"
-    const decided = yield* decideLanding(
-      rest,
-      verdicts,
-      branch,
-      approver,
-      decision.kind === "recorded" ? decision.hash : shipping ? SHIPPED_STAND_IN : undefined,
-      turn,
-    )
-    if (decided.kind !== "commit") return snapshotOf(rest, decided)
-    if (decision.kind === "recorded") {
-      const recorded = {
-        ...decided,
-        recordedHistory: processHistoryRef(rest.run.startHash),
-      }
-      return snapshotOf(rest, yield* withBranchAndPush(recorded))
-    }
-    const landing: Landing = shipping
-      ? {
-          ...decided,
-          ship: {
-            branch: decision.branch,
-            parent: decision.parent,
-            shipMessage: message,
-            historyRef: processHistoryRef(rest.run.startHash),
-          },
-        }
-      : { ...decided, note: decision.note }
-    return snapshotOf(rest, yield* withBranchAndPush(landing))
-  })
-
-/** Every fact the pure landing planner needs, read once: the rest, its steering file, and the landing decision. */
-export const snapshotFromRest = (
-  rest: Rest,
-  verdicts?: readonly JudgeVerdict[],
-  turn: TurnMetrics = {},
-): Effect.Effect<RepoSnapshot, Error, RepoFiles | GitService | RestRequirements> =>
-  Effect.gen(function* () {
-    const git = yield* GitService
-    const branch = yield* userBranch(git)
-    const approver = rest.actor === "human" ? yield* git.authorIdent() : Option.none()
-    const request = rest.step.request
-    if (rest.pin === undefined && request.kind === "commit") {
-      return yield* shipSnapshot(rest, request.message, verdicts, branch, approver, turn)
-    }
-    const decided = yield* decideLanding(rest, verdicts, branch, approver, undefined, turn)
-    return snapshotOf(rest, yield* withBranchAndPush(decided))
-  })
-
 export interface HistoryStep {
   readonly hash: string
   readonly subject: string
