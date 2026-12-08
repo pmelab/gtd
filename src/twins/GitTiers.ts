@@ -671,6 +671,11 @@ export const runGitServiceContract = (makeTier: () => GitTier): void => {
       expect(result[2]?.message).toBe("feat: third")
     })
 
+    it("dates each commit with its ISO 8601 committer date", async () => {
+      const [first] = await runGit(t, (g) => g.commitHistory())
+      expect(first?.date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/)
+    })
+
     it("limits to base..HEAD range when base is provided", async () => {
       t.seed.commit("feat: second", { "b.txt": "b" })
       const base = t.observe.resolveRef("HEAD")

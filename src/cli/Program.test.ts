@@ -956,6 +956,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
     judge: { kind: "judge" },
     judgeAnswer: { kind: "judgeAnswer" },
     historyList: { kind: "historyList" },
+    historyBranch: { kind: "historyBranch" },
     historyShow: { kind: "historyShow", ref: "x" },
     historyFetch: { kind: "historyFetch", remote: "origin" },
     strays: { kind: "strays", base: "HEAD", tip: "HEAD", globs: [] },
@@ -968,7 +969,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
   const NO_COMMITS_MESSAGE =
     "gtd: the repository has no commits yet — make an initial commit, then run gtd again"
 
-  it("derives exactly the sixteen non-standalone kinds — a canary for the table-driven cases below", () => {
+  it("derives exactly the seventeen non-standalone kinds — a canary for the table-driven cases below", () => {
     expect(stateKinds.sort()).toEqual(
       [
         "abandon",
@@ -985,6 +986,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
         "judge",
         "judgeAnswer",
         "historyList",
+        "historyBranch",
         "historyShow",
         "historyFetch",
       ].sort(),

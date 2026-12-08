@@ -1,6 +1,6 @@
 import { initTRPC, TRPCError } from "@trpc/server"
-import { parseFootnotes, parseWidgets } from "../steering/index.js"
 import { ActionRefusal, type ActionRuns } from "./Actions.js"
+import type { SpawnOutcome } from "../ui/index.js"
 import type { PushSubscription } from "../workspace/index.js"
 import type { PressAction, PressOutcome } from "./Controls.js"
 import type { Dispatcher } from "./Dispatch.js"
@@ -30,8 +30,8 @@ interface WorkspaceRouterContext {
   readonly dispatch: Dispatcher
   readonly pauses: Pauses
   readonly worktreeChanges: WorktreeChanges
-  /** Runs `git <args>` in `cwd`; rejects when git fails. */
-  readonly git: (cwd: string, args: readonly string[]) => Promise<string>
+  /** `gtd history branch --json`, run in the worktree. */
+  readonly branchHistory: (worktree: string) => Promise<SpawnOutcome>
   /** Who sent the request, and where, for the audit log. */
   readonly caller: Caller
   /** The supervisor's gtd version. */
@@ -242,362 +242,16 @@ export interface Retrospective {
   readonly byModel: Readonly<Record<string, number>>
 }
 
-type Git = WorkspaceRouterContext["git"]
+const NO_PROCESSES: Retrospective = { processes: [], total: 0, byModel: {} }
 
-const PROCESS_HISTORY_PREFIX = "refs/gtd/history/"
-
-// The supervisor may not import the engine's commit codec, so it reads the few
-// trailers the tab shows itself; a malformed line is skipped.
-interface Message {
-  readonly parsed: { actor: string; to: string; from?: string } | undefined
-  readonly workflow: string | undefined
-  readonly branch: string | undefined
-  readonly pin: boolean
-  readonly exit: number | undefined
-  readonly approvedBy: string | undefined
-  readonly shipped: string | undefined
-  readonly cost: RetroCost[]
-  readonly judge: {
-    id: string
-    answer: string | number | boolean
-    p: number
-  }[]
-}
-
-const SUBJECT = /^gtd\(([^()]+)\): (.+)$/
-
-const json = (raw: string): unknown => {
+// The tab has no error state: a failed read shows no processes.
+const retrospective = async (outcome: Promise<SpawnOutcome>): Promise<Retrospective> => {
+  const { status, stdout } = await outcome
+  if (status !== 0) return NO_PROCESSES
   try {
-    return JSON.parse(raw) as unknown
+    return JSON.parse(stdout) as Retrospective
   } catch {
-    return undefined
-  }
-}
-
-// fallow-ignore-next-line complexity
-const parseCommitMessage = (message: string): Message => {
-  const [subject = "", ...rest] = message.split("\n")
-  const match = SUBJECT.exec(subject.trim())
-  const arrow = match?.[2]?.lastIndexOf(" → ") ?? -1
-  const parsed =
-    match === null
-      ? undefined
-      : arrow === -1
-        ? { actor: match[1]!, to: match[2]! }
-        : {
-            actor: match[1]!,
-            from: match[2]!.slice(0, arrow),
-            to: match[2]!.slice(arrow + 3),
-          }
-  const out: {
-    workflow?: string
-    branch?: string
-    pin: boolean
-    exit?: number
-    approvedBy?: string
-    shipped?: string
-    cost: RetroCost[]
-    judge: Message["judge"]
-  } = { pin: false, cost: [], judge: [] }
-  for (const line of rest) {
-    const t = /^(Gtd-[A-Za-z-]+):[ \t]*(.*?)[ \t]*$/.exec(line)
-    if (t === null) continue
-    const [, key, value = ""] = t
-    if (key === "Gtd-Workflow" && value !== "") out.workflow ??= value
-    else if (key === "Gtd-Branch" && value !== "") out.branch ??= value
-    else if (key === "Gtd-Pin") out.pin = true
-    else if (key === "Gtd-Shipped" && /^[0-9a-f]{40}$/.test(value)) out.shipped ??= value
-    else if (key === "Gtd-Exit" && /^[0-9]{1,3}$/.test(value)) out.exit ??= Number(value)
-    else if (key === "Gtd-Cost") {
-      const c = /^([0-9]+(?:\.[0-9]+)?)(?:[ \t]+(.+))?$/.exec(value)
-      if (c !== null) out.cost.push({ cost: Number(c[1]), model: c[2]?.trim() || undefined })
-    } else if (key === "Gtd-Judge") {
-      const v = json(value) as Message["judge"][number] | undefined
-      if (typeof v?.id === "string" && typeof v.p === "number") out.judge.push(v)
-    } else if (key === "Gtd-Approved") {
-      const a = json(value) as { name?: unknown } | undefined
-      if (typeof a?.name === "string") out.approvedBy ??= a.name
-    }
-  }
-  return { parsed, ...out } as Message
-}
-
-const RECORD = "\x1e"
-const FIELD = "\x1f"
-const ENTRY_HASH = /^[0-9a-f]{40}([0-9a-f]{24})?$/
-
-interface RawCommit {
-  readonly hash: string
-  readonly time: string
-  readonly message: string
-}
-
-const logOf = async (
-  git: Git,
-  cwd: string,
-  rev: string,
-  extra: readonly string[] = [],
-): Promise<readonly RawCommit[]> => {
-  const out = await git(cwd, [
-    "log",
-    "--first-parent",
-    "--reverse",
-    ...extra,
-    `--format=%H${FIELD}%cI${FIELD}%B${RECORD}`,
-    rev,
-  ])
-  return out
-    .split(RECORD)
-    .map((r) => r.replace(/^\n/, ""))
-    .filter((r) => r !== "")
-    .map((r) => {
-      const [hash = "", time = "", message = ""] = r.split(FIELD)
-      return { hash, time, message }
-    })
-}
-
-const tryGit = async (git: Git, cwd: string, args: readonly string[]): Promise<string> => {
-  try {
-    return await git(cwd, args)
-  } catch {
-    return ""
-  }
-}
-
-// fallow-ignore-next-line complexity
-const inputsOf = (before: string, after: string) => {
-  const was = parseWidgets(before).widgets
-  const ticked: string[] = []
-  const written: string[] = []
-  for (const w of parseWidgets(after).widgets) {
-    const old = was.find((o) => o.kind === w.kind && o.title === w.title)
-    if (w.kind === "boolean") {
-      if (w.checked && !(old?.kind === "boolean" && old.checked)) ticked.push(w.label)
-    } else if (w.kind === "single-select" || w.kind === "multi-select") {
-      const prev = old?.kind === w.kind ? old : undefined
-      for (const o of w.options) {
-        if (o.checked && !prev?.options.some((p) => p.label === o.label && p.checked))
-          ticked.push(o.label)
-      }
-      if (w.custom !== undefined && w.custom.text !== "" && w.custom.text !== prev?.custom?.text)
-        written.push(w.custom.text)
-    }
-  }
-  const notes = parseFootnotes(after).definitions.filter(
-    (d) => !parseFootnotes(before).definitions.some((p) => p.name === d.name && p.body === d.body),
-  )
-  return { ticked, written, notes: notes.map((d) => d.body) }
-}
-
-const changedMarkdown = async (git: Git, cwd: string, hash: string): Promise<string[]> =>
-  (await tryGit(git, cwd, ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", hash]))
-    .split("\n")
-    .filter((f) => /\.md$/i.test(f) && f.startsWith(".gtd/"))
-
-const TODO_LIMIT = 4000
-
-const todoOf = async (git: Git, cwd: string, hash: string): Promise<string | undefined> => {
-  const files = (
-    await tryGit(git, cwd, ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", hash])
-  )
-    .split("\n")
-    .filter((f) => /\.(md|txt)$/i.test(f))
-  const texts = await Promise.all(files.map((f) => tryGit(git, cwd, ["show", `${hash}:${f}`])))
-  const text = texts.join("\n").trim()
-  return text === "" ? undefined : text.slice(0, TODO_LIMIT)
-}
-
-const addTo = (into: Record<string, number>, costs: readonly RetroCost[]): number => {
-  let sum = 0
-  for (const c of costs) {
-    into[c.model ?? "unknown"] = (into[c.model ?? "unknown"] ?? 0) + c.cost
-    sum += c.cost
-  }
-  return sum
-}
-
-/** A landing's ship: its second parent, or the trailer an older gtd wrote. */
-const shippedOf = async (git: Git, cwd: string, hash: string, trailer: string | undefined) => {
-  const ship =
-    (await tryGit(git, cwd, ["rev-parse", "--verify", "-q", `${hash}^2`])).trim() || trailer
-  if (ship === undefined || ship === "") return undefined
-  const subject = (await tryGit(git, cwd, ["log", "-1", "--format=%s", ship])).trim()
-  return { hash: ship, subject: subject === "" ? undefined : subject }
-}
-
-// fallow-ignore-next-line complexity
-const processOf = async (
-  git: Git,
-  cwd: string,
-  commits: readonly RawCommit[],
-): Promise<RetroProcess | undefined> => {
-  const visited = new Set<string>()
-  const steps: RetroStep[] = []
-  const byModel: Record<string, number> = {}
-  let total = 0
-  let previous: number | undefined
-  let finished = false
-  for (const [index, commit] of commits.entries()) {
-    const m = parseCommitMessage(commit.message)
-    // The closing unpin carries `Gtd-Branch` too.
-    if (m.branch !== undefined) finished = true
-    if (m.parsed === undefined || m.pin) continue
-    const { actor, to, from } = m.parsed
-    const time = Date.parse(commit.time)
-    const sentBack = visited.has(to)
-    let ticked: string[] = []
-    let written: string[] = []
-    let notes: string[] = []
-    if (actor === "human") {
-      for (const file of await changedMarkdown(git, cwd, commit.hash)) {
-        const before = await tryGit(git, cwd, ["show", `${commit.hash}^:${file}`])
-        const after = await tryGit(git, cwd, ["show", `${commit.hash}:${file}`])
-        const read = inputsOf(before, after)
-        ticked = [...ticked, ...read.ticked]
-        written = [...written, ...read.written]
-        notes = [...notes, ...read.notes]
-      }
-    }
-    total += addTo(byModel, m.cost)
-    steps.push({
-      hash: commit.hash,
-      actor,
-      from,
-      to,
-      time: commit.time,
-      gap: previous === undefined ? undefined : Math.max(0, Math.round((time - previous) / 1000)),
-      costs: m.cost,
-      verdicts: m.judge.map((v) => ({ ...v, sentBack })),
-      approvedBy: m.approvedBy,
-      committed: await shippedOf(git, cwd, commit.hash, m.shipped),
-      exit: m.exit,
-      ticked,
-      written,
-      notes,
-      todo: index === 0 ? await todoOf(git, cwd, commit.hash) : undefined,
-    })
-    if (from !== undefined) visited.add(from)
-    visited.add(to)
-    previous = time
-  }
-  const first = commits[0]
-  return first === undefined || steps.length === 0
-    ? undefined
-    : { entry: first.hash, finished, steps, total, byModel }
-}
-
-/**
- * The commits of the process that ends at `rev`. A finished process starts at
- * the entry hash of its ref name; the live one starts at a bare `gtd(human)`
- * opening, or right after a commit that is not a step commit or that finished
- * an earlier process (`Gtd-Branch`).
- */
-// fallow-ignore-next-line complexity
-const lastProcess = async (
-  git: Git,
-  cwd: string,
-  rev: string,
-  entry?: string,
-): Promise<RawCommit[]> => {
-  if (entry !== undefined) {
-    const hasParent = (await tryGit(git, cwd, ["rev-parse", "--verify", "-q", `${entry}^`])) !== ""
-    if (
-      !hasParent &&
-      (await tryGit(git, cwd, ["rev-parse", "--verify", "-q", `${entry}^{commit}`])) === ""
-    )
-      return []
-    const log = await logOf(git, cwd, hasParent ? `${entry}^..${rev}` : rev)
-    return log[0]?.hash === entry ? [...log] : []
-  }
-  const PAGE = 50
-  let collected: RawCommit[] = []
-  let from = rev
-  for (;;) {
-    const page = await logOf(git, cwd, from, ["-n", String(PAGE)])
-    collected = [...page, ...collected]
-    for (let i = page.length - 1; i >= 0; i--) {
-      const m = parseCommitMessage(page[i]!.message)
-      if (m.parsed?.from === undefined && m.parsed?.actor === "human") return collected.slice(i)
-      if (m.parsed === undefined || m.branch !== undefined) return collected.slice(i + 1)
-    }
-    const oldest = page[0]
-    if (oldest === undefined || page.length < PAGE) return collected
-    if ((await tryGit(git, cwd, ["rev-parse", "--verify", "-q", `${oldest.hash}^`])) === "")
-      return collected
-    from = `${oldest.hash}^`
-  }
-}
-
-const isAncestor = async (git: Git, cwd: string, tip: string): Promise<boolean> => {
-  try {
-    await git(cwd, ["merge-base", "--is-ancestor", tip, "HEAD"])
-    return true
-  } catch {
-    return false
-  }
-}
-
-// A kept process never changes, so its read is reused per entry and tip.
-const finishedCache = new Map<string, RetroProcess | undefined>()
-const finishedProcess = async (git: Git, cwd: string, tip: string, entry: string) => {
-  const key = `${cwd}\0${entry}\0${tip}`
-  if (finishedCache.has(key)) return finishedCache.get(key)
-  const process = await processOf(git, cwd, await tryLast(git, cwd, tip, entry))
-  finishedCache.set(key, process)
-  return process
-}
-
-// fallow-ignore-next-line complexity
-const retrospective = async (
-  git: Git,
-  cwd: string,
-  branch: string | undefined,
-): Promise<Retrospective> => {
-  const found: RetroProcess[] = []
-  const user = branch?.replace(/^gtd\//, "")
-  const live = await processOf(git, cwd, await tryLast(git, cwd, "HEAD"))
-  if (live !== undefined) found.push(live)
-  const refs = (
-    await tryGit(git, cwd, [
-      "for-each-ref",
-      "--format=%(refname)%09%(objectname)",
-      PROCESS_HISTORY_PREFIX,
-    ])
-  )
-    .split("\n")
-    .map((l) => l.split("\t") as [string, string])
-    .filter(([ref]) => ENTRY_HASH.test((ref ?? "").slice(PROCESS_HISTORY_PREFIX.length)))
-  for (const [ref, tip] of refs) {
-    if (branch === undefined) break
-    const tipMessage = parseCommitMessage(await tryGit(git, cwd, ["log", "-1", "--format=%B", tip]))
-    // A finished tip names the user's branch; a stopped one has no landing, so
-    // it belongs to the worktree when it is an ancestor of its HEAD.
-    if (tipMessage.branch !== user && !(await isAncestor(git, cwd, tip))) continue
-    const entry = ref.slice(PROCESS_HISTORY_PREFIX.length)
-    const process = await finishedProcess(git, cwd, tip, entry)
-    if (process !== undefined && !found.some((p) => p.entry === process.entry)) found.push(process)
-  }
-  found.sort((a, b) => Date.parse(b.steps[0]!.time) - Date.parse(a.steps[0]!.time))
-  const byModel: Record<string, number> = {}
-  let total = 0
-  for (const p of found) {
-    total += p.total
-    for (const [model, cost] of Object.entries(p.byModel))
-      byModel[model] = (byModel[model] ?? 0) + cost
-  }
-  return { processes: found, total, byModel }
-}
-
-const tryLast = async (
-  git: Git,
-  cwd: string,
-  rev: string,
-  entry?: string,
-): Promise<RawCommit[]> => {
-  try {
-    return await lastProcess(git, cwd, rev, entry)
-  } catch {
-    return []
+    return NO_PROCESSES
   }
 }
 
@@ -652,7 +306,7 @@ export const workspaceRouter = t.router({
   actions: t.procedure
     .input(worktreeInput)
     .query(({ ctx, input }) => refusals(() => ctx.actions.offered(input.project, input.worktree))),
-  /** Every process on the worktree's branch, read from git alone. */
+  /** Every process on the worktree's branch, as gtd reads it. */
   // fallow-ignore-next-line complexity
   retrospective: t.procedure.input(retrospectiveInput).query(({ ctx, input }) => {
     const found = ctx
@@ -664,7 +318,7 @@ export const workspaceRouter = t.router({
         code: "NOT_FOUND",
         message: `no worktree ${input.project}/${input.worktree}`,
       })
-    return retrospective(ctx.git, found.path, found.branch)
+    return retrospective(ctx.branchHistory(found.path))
   }),
   runAction: t.procedure.input(runActionInput).mutation(({ ctx, input }) =>
     refusals(async () => {

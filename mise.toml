@@ -7,6 +7,8 @@ shellcheck = "latest"
 pitchfork = "2.33.1"
 # The notifications adapter's contract test runs a private ntfy server.
 "aqua:binwiederhier/ntfy" = "2.37.2"
+# The pty test harness (tests/tooling/support/run-in-pty.py) runs under python3.
+python = "3.12"
 
 [env]
 _.path = ["dist"]

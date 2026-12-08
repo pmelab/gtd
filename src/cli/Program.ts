@@ -120,6 +120,7 @@ export {
 } from "./Output.js"
 import { runStraysCommand } from "./Strays.js"
 import { runSkillsCommand, skillsPreparation } from "./Skills.js"
+import { runHistoryBranchCommand } from "./BranchHistory.js"
 import { runHistoryFetchCommand, runHistoryListCommand, runHistoryShowCommand } from "./History.js"
 
 /**
@@ -244,6 +245,7 @@ export type Command =
   | { readonly kind: "judge" }
   | { readonly kind: "judgeAnswer" }
   | { readonly kind: "historyList" }
+  | { readonly kind: "historyBranch" }
   | { readonly kind: "historyShow"; readonly ref: string }
   | { readonly kind: "historyFetch"; readonly remote: string }
   | {
@@ -1410,6 +1412,8 @@ const dispatchVoidCommand = (
       return runJudgeAnswerCommand(json, out)
     case "historyList":
       return runHistoryListCommand(json, out)
+    case "historyBranch":
+      return runHistoryBranchCommand(json, out)
     case "historyShow":
       return runHistoryShowCommand(command.ref, json, out)
     case "historyFetch":

@@ -258,3 +258,93 @@ Feature: gtd history — every finished process keeps its turns behind refs/gtd/
     And stdout contains "gtd(human): idle → building"
     And stdout contains "gtd(agent): building → gtd:unpin"
     And stdout contains "ended (return)"
+
+  @inmem
+  Scenario: history branch reads the process underway as its commits recorded it
+    Given a file "NOTE.md" with:
+      """
+      Build a thing.
+      """
+    And the working tree is committed with message:
+      """
+      gtd(human): idle → building
+      """
+    And the working tree is committed with message:
+      """
+      gtd(agent): building → checking
+
+      Gtd-Cost: 0.25 opus
+      """
+    And the working tree is committed with message:
+      """
+      gtd(check): checking → building
+
+      Gtd-Exit: 2
+      """
+    When I run gtd with args "history branch --json=processes.0.steps.0.todo"
+    Then it succeeds
+    And stdout is:
+      """
+      Build a thing.
+      """
+    When I run gtd with args "history branch --json=processes.0.steps.1.costs.0.model"
+    Then stdout is:
+      """
+      opus
+      """
+    When I run gtd with args "history branch --json=total"
+    Then stdout is:
+      """
+      0.25
+      """
+    When I run gtd with args "history branch --json=processes.0.steps.2.exit"
+    Then stdout is:
+      """
+      2
+      """
+    When I run gtd with args "history branch --json=processes.0.finished"
+    Then stdout is:
+      """
+      false
+      """
+
+  @inmem
+  Scenario: history branch adds the finished process kept for this branch, newest first
+    Given a file "NOTE.md" with:
+      """
+      Build a thing.
+      """
+    And gtd lands "gtd(human): idle → building"
+    And I mark the current commit as "first"
+    And I run the pin beat
+    And a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And a file "NOTE.md" with:
+      """
+      Build another thing.
+      """
+    And the working tree is committed with message:
+      """
+      gtd(human): idle → building
+      """
+    And I mark the current commit as "second"
+    When I run gtd with args "history branch --json=processes.1.finished"
+    Then it succeeds
+    And stdout is:
+      """
+      true
+      """
+    When I run gtd with args "history branch --json=processes.1.entry"
+    Then stdout contains the hash of "first"
+    When I run gtd with args "history branch --json=processes.0.entry"
+    Then stdout contains the hash of "second"
+
+  @inmem
+  Scenario: history branch with no process says so
+    When I run gtd with args "history branch"
+    Then it succeeds
+    And stdout contains "no process on this branch"
