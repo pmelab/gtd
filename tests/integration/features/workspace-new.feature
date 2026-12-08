@@ -93,6 +93,7 @@ Feature: New worktree from the command line
       export const workspace = defineWorkspace({})
       """
     And the worktrees adapter adds the worktree "portal/signup"
+    And "portal/signup" has a commit that is on no remote
     And the worktree "portal/signup" is gone but its branch stays
     When I start gtd workspace
     And I run "gtd workspace new portal signup" in the workspace

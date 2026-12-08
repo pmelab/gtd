@@ -38,6 +38,8 @@ export interface WorktreesFixture {
   readonly push: (branch: string) => Promise<void>
   /** The branch's worktree gone, the branch kept: what a failed dispatch may leave. */
   readonly leave: (branch: string) => Promise<void>
+  /** The branch's worktree switched to the new branch `to`, made at its HEAD, as a process moves to its own branch. */
+  readonly moveTo: (branch: string, to: string) => Promise<void>
   readonly dispose: () => Promise<void>
 }
 
@@ -370,6 +372,52 @@ export const worktreesContract = (harness: WorktreesHarness): readonly ContractC
         (result.state === "stale" && typeof result.reason === "string" && result.reason !== "")
       if (!answered) fail(`refresh() answered ${JSON.stringify(result)}`)
       if ((await main()) !== before) fail("refresh() moved the main checkout's HEAD")
+    }),
+  },
+  {
+    name: "own(), when the adapter has it, marks only the branch's worktree owned, and disown() drops the mark",
+    run: withFixture(harness, async (fixture) => {
+      const { own, disown } = fixture.adapter
+      if (own === undefined) return
+      await fixture.addWorktree("mine")
+      await fixture.addWorktree("theirs")
+      await own(fixture.project, "mine")
+      if ((await worktreeOf(fixture, "mine")).owned !== true) fail('own("mine") left it not owned')
+      if ((await worktreeOf(fixture, "theirs")).owned === true) fail('own("mine") owned "theirs"')
+      if (disown === undefined) return
+      await disown(fixture.project, "mine")
+      if ((await worktreeOf(fixture, "mine")).owned === true) fail('disown("mine") kept the mark')
+    }),
+  },
+  {
+    name: "claim(), when the adapter has it, writes a claim that list() and claims() report",
+    run: withFixture(harness, async (fixture) => {
+      const { claim } = fixture.adapter
+      if (claim === undefined) return
+      await fixture.addWorktree("work")
+      await claim(fixture.project, "work", "feed/1")
+      const { claim: listed } = await worktreeOf(fixture, "work")
+      if (listed !== "feed/1") fail(`list() reports the claim ${String(listed)}, not "feed/1"`)
+      const claims = (await fixture.adapter.claims?.(fixture.project)) ?? ["feed/1"]
+      if (!claims.includes("feed/1"))
+        fail(`claims() is ${JSON.stringify(claims)}, without "feed/1"`)
+    }),
+  },
+  {
+    name: "branches(), when the adapter has it, keeps the claim and owned mark of a branch whose worktree moved to another branch",
+    run: withFixture(harness, async (fixture) => {
+      const { branches, own, claim } = fixture.adapter
+      if (branches === undefined) return
+      await fixture.addWorktree("work")
+      await own?.(fixture.project, "work")
+      await claim?.(fixture.project, "work", "feed/1")
+      await fixture.moveTo("work", "gtd/work")
+      await worktreeOf(fixture, "gtd/work")
+      const marks = (await branches(fixture.project))["work"] ?? fail('branches() has no "work"')
+      if (own !== undefined && marks.owned !== true)
+        fail('branches() lost the owned mark of "work"')
+      if (claim !== undefined && marks.claim !== "feed/1")
+        fail(`branches() reports the claim ${String(marks.claim)} on "work", not "feed/1"`)
     }),
   },
   {

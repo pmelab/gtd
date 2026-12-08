@@ -34,6 +34,7 @@ import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
 import { branchOf, signals } from "./Signals.js"
+import { titledTerminal, userView } from "./OwnedWorktree.js"
 import { workspaceRouter } from "./Router.js"
 import type { ProjectView } from "./Scan.js"
 import { liveSnapshot, type Banner } from "./Snapshot.js"
@@ -197,8 +198,11 @@ export const runWorkspaceCommand = (
       const { settings } = loaded
       let current = settings
       const config = () => current
-      const worktrees = settings.adapters?.worktrees ?? host.defaultWorktrees(root)
-      const terminal = settings.adapters?.terminal ?? host.defaultTerminal()
+      const worktrees = userView(settings.adapters?.worktrees ?? host.defaultWorktrees(root))
+      const terminal = titledTerminal(
+        settings.adapters?.terminal ?? host.defaultTerminal(),
+        worktrees,
+      )
       const services = settings.adapters?.services ?? host.defaultServices()
       const panes = driverPanes(directory)
       const opened = openedPanes(directory)
@@ -250,6 +254,7 @@ export const runWorkspaceCommand = (
         drivers: driverRuns,
         panes: opened,
         exec: tools.exec,
+        refreshDriver: (path) => snapshot.refreshDriver(path),
         status: async (worktree) =>
           noted.withNote(
             worktree.path,

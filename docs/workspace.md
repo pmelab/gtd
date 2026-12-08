@@ -704,9 +704,11 @@ the branch with
 git config branch.<b>.gtd-owned true
 ```
 
-(or the worktrees adapter's `own(project, branch)`). The mark covers `<b>` and
-`gtd/<b>`. A worktree without the mark is never removed: a person made it, for
-example with `wt switch`.
+(or the worktrees adapter's `own(project, branch)`). A worktree on `gtd/<b>` has
+the mark of `<b>`. A worktree without the mark is never removed: a person made
+it, for example with `wt switch`. Earlier gtd versions could leave the mark on
+`branch.gtd/<b>.gtd-owned`; worktrunk moves it to `<b>` the first time it lists
+the project.
 
 gtd closes every pane it opened for the process: the pane of each driver run
 (each run keeps its own tab until the process ends, also when the driver
@@ -871,13 +873,14 @@ has it.
 - **`projects()`**: every project, as `{ id, path }`. Project settings are keyed
   by the id.
 - **`list(project)`**: the project's worktrees, as
-  `{ path, branch, head, main, integrated, dirty, description, claim }`.
-  `description` is the branch's description, and absent when it has none.
-  `integrated` is `true` when the branch has commits of its own and all of them
-  are on the default branch (squash merges count), and `undefined` when the
-  adapter cannot tell. `dirty` is `true` when the tree has uncommitted changes
-  (untracked files count), and `undefined` or absent when the adapter cannot
-  tell.
+  `{ path, branch, head, main, integrated, dirty, description, claim, owned }`.
+  `branch` is the branch the worktree is on; `description`, `claim` and `owned`
+  are what is written on that branch. `description` is the branch's description,
+  and absent when it has none. `integrated` is `true` when the branch has
+  commits of its own and all of them are on the default branch (squash merges
+  count), and `undefined` when the adapter cannot tell. `dirty` is `true` when
+  the tree has uncommitted changes (untracked files count), and `undefined` or
+  absent when the adapter cannot tell.
 - **`create(project, branch, base, { description })`** (optional): a new
   worktree on the new branch `branch`, made from `base` (default: the default
   branch). Returns the worktree's path. `description` is the branch's
@@ -885,16 +888,30 @@ has it.
   refused.
 - **`switch(project, branch, { description })`** (optional): a new worktree on
   the existing branch. Returns its path. `description` is written as the
-  branch's description only when the branch has none. Dispatch uses it on a
-  leftover branch that holds no work of its own.
+  branch's description only when the branch has none. Dispatch and New worktree
+  use it on a leftover branch that holds no work of its own.
 - **`unpushed(project, branch)`** (optional): whether the branch has commits on
-  no remote; `undefined` for no such branch. Dispatch uses it to tell a leftover
-  branch that holds work.
+  no remote; `undefined` for no such branch. Dispatch and New worktree use it to
+  tell a leftover branch that holds work.
 - **`claim(project, branch, claim)`** (optional): writes the claim
   `<feed>/<key>` on the branch. It stays with the branch. `list` reports it as
   `claim` on the worktree. Without it, gtd starts no item.
 - **`claims(project)`** (optional): the claims of the project's worktrees. A
   branch with a claim and no worktree claims nothing.
+- **`own(project, branch)`** (optional): marks the branch as owned by gtd. It
+  stays with the branch. `list` reports it as `owned` on the worktree. Without
+  it, gtd removes no worktree when its process ends.
+- **`disown(project, branch)`** (optional): drops the owned mark. gtd calls it
+  after it removes the branch's worktree.
+- **`branches(project)`** (optional): every local branch, with or without a
+  worktree, as `{ [branch]: { description, claim, owned } }`. A process moves
+  its worktree from `<b>` to `gtd/<b>`; gtd reads the marks of `<b>` here.
+  Without it, a worktree on `gtd/<b>` holds no claim and is not owned.
+
+An adapter only ever gets the branch the worktree was made on (`<b>`) in
+`create`, `switch`, `unpushed`, `claim` and `own`. gtd alone knows that `<b>`
+and `gtd/<b>` are one branch.
+
 - **`remove(project, worktree, { force, keepBranch })`** (optional): removes the
   worktree at the path `worktree` and, unless `keepBranch`, deletes its branch,
   and returns when the removal is complete. Without `force` it fails on a dirty
@@ -930,10 +947,12 @@ checkouts. A project added after the supervisor started is found by the next
 
 ### `terminal`
 
-- **`run(project, worktree, argv, env)`**: opens a new pane in the worktree with
-  `argv` as the pane's own top process, and returns a handle (a string). `argv`
-  gets the environment of your login shell, with `env` applied after the shell's
-  startup files. The pane stays open after `argv` exits.
+- **`run(project, worktree, argv, env, { title })`**: opens a new pane in the
+  worktree with `argv` as the pane's own top process, and returns a handle (a
+  string). `argv` gets the environment of your login shell, with `env` applied
+  after the shell's startup files. The pane stays open after `argv` exits.
+  `title` is the worktree's description (that of `<b>` for a worktree on
+  `gtd/<b>`), when it has one.
 - **`status(handle)`**: `{ record, alive, busy, exit }`, or `undefined` when the
   pane is gone. `record` is the root OSC 7501 record (`state`, `kind`, `title`,
   `msg`). `exit` is `{ code }` once `argv` has ended (`128 + n` for signal `n`),

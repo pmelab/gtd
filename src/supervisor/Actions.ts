@@ -48,6 +48,8 @@ export interface ActionRunsDeps {
   readonly status: (worktree: Worktree) => Promise<WorktreeStatus>
   /** Runs Triage and Resolve, which need no pane: their answer is shown on the dashboard. */
   readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
+  /** Reads the worktree's driver again, so the Projects view shows the driver a start action started. */
+  readonly refreshDriver?: (worktree: string) => Promise<void>
 }
 
 export interface ActionRuns {
@@ -300,6 +302,7 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
           head === undefined ? ["--wait"] : ["--proceed", head],
           env,
         )
+        await deps.refreshDriver?.(path)
       }
       set({ exit: code })
     } catch (error) {

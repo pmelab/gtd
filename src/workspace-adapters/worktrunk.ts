@@ -4,6 +4,7 @@ import { homedir } from "node:os"
 import { basename, isAbsolute, join } from "node:path"
 import {
   AdapterError,
+  type BranchMarks,
   type Project,
   type RefreshResult,
   type WatchHint,
@@ -206,8 +207,11 @@ const descriptionsOf = async (path: string): Promise<ReadonlyMap<string, string>
   return found
 }
 
-// The mark is git config on the branch, so `gtd/<b>` and `<b>` share it.
 const OWNED_KEY = (branch: string): string => `branch.${branch}.gtd-owned`
+
+// Before gtd mapped `gtd/<b>` to `<b>` itself, a mark could sit on `gtd/<b>`.
+// Moved to `<b>` once: idempotent, the old key is gone after.
+const LEGACY_OWNED = /^gtd\/(.+)$/
 
 const ownedOf = async (path: string): Promise<ReadonlySet<string>> => {
   const got = await read("git", ["config", "-z", "--get-regexp", "^branch\\..*\\.gtd-owned$"], path)
@@ -215,40 +219,51 @@ const ownedOf = async (path: string): Promise<ReadonlySet<string>> => {
   if (got.status !== 0) return found
   for (const entry of got.stdout.split("\0")) {
     const match = /^branch\.(.+)\.gtd-owned\ntrue$/s.exec(entry)
-    if (match !== null) found.add(match[1]!)
+    if (match === null) continue
+    const legacy = LEGACY_OWNED.exec(match[1]!)?.[1]
+    if (legacy !== undefined) {
+      await run("git", ["config", OWNED_KEY(legacy), "true"], path)
+      await run("git", ["config", "--unset-all", OWNED_KEY(match[1]!)], path)
+    }
+    found.add(legacy ?? match[1]!)
   }
   return found
 }
 
-const pairOf = (branch: string): string[] => [
-  branch.startsWith("gtd/") ? branch.slice(4) : `gtd/${branch}`,
-]
-
-const isOwned = (owned: ReadonlySet<string>, branch: string | undefined): boolean =>
-  branch !== undefined &&
-  (owned.has(branch) || owned.has(branch.startsWith("gtd/") ? branch.slice(4) : `gtd/${branch}`))
-
-const headsOf = async (path: string): Promise<ReadonlySet<string>> => {
-  const got = await read("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads"], path)
-  return new Set(got.status === 0 ? got.stdout.split("\n").filter((l) => l !== "") : [])
+// `wt config state vars` keeps the claim as git config on the branch.
+const claimsOf = async (path: string): Promise<ReadonlyMap<string, string>> => {
+  const got = await read(
+    "git",
+    ["config", "-z", "--get-regexp", `^worktrunk\\.state\\..*\\.vars\\.${CLAIM_VAR}$`],
+    path,
+  )
+  const found = new Map<string, string>()
+  if (got.status !== 0) return found
+  for (const entry of got.stdout.split("\0")) {
+    const match = /^worktrunk\.state\.(.+)\.vars\.[^.\n]+\n(.+)$/s.exec(entry)
+    if (match !== null) found.set(match[1]!, match[2]!)
+  }
+  return found
 }
 
-/** `gtd/<b>` shows as `<b>` when `<b>` is a branch of its own. */
-const foregroundOf = (
-  branch: string | undefined,
-  heads: ReadonlySet<string>,
-): string | undefined => {
-  const name = branch?.startsWith("gtd/") ? branch.slice(4) : undefined
-  return name !== undefined && heads.has(name) ? name : undefined
-}
-
-const describe = (
-  descriptions: ReadonlyMap<string, string>,
-  branch: string | undefined,
-  shown: string | undefined,
-): string | undefined => {
-  if (branch === undefined) return undefined
-  return descriptions.get(branch) ?? (shown === undefined ? undefined : descriptions.get(shown))
+const branchesOf = async (path: string): Promise<Record<string, BranchMarks>> => {
+  const heads = await read("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads"], path)
+  const [descriptions, claims, owned] = await Promise.all([
+    descriptionsOf(path),
+    claimsOf(path),
+    ownedOf(path),
+  ])
+  const found: Record<string, BranchMarks> = {}
+  for (const name of heads.status === 0 ? heads.stdout.split("\n").filter((l) => l !== "") : []) {
+    const description = descriptions.get(name)
+    const claim = claims.get(name)
+    found[name] = {
+      ...(description !== undefined ? { description } : {}),
+      ...(claim !== undefined ? { claim } : {}),
+      ...(owned.has(name) ? { owned: true } : {}),
+    }
+  }
+  return found
 }
 
 const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
@@ -267,13 +282,11 @@ const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
   }
   const items = parsed.items.filter((item) => typeof item.worktree?.path === "string")
   const descriptions = await descriptionsOf(project.path)
-  const heads = await headsOf(project.path)
   const owned = await ownedOf(project.path)
   return Promise.all(
     items.map(async (item) => {
       const branch = typeof item.branch === "string" ? item.branch : undefined
-      const shown = foregroundOf(branch, heads)
-      const description = describe(descriptions, branch, shown)
+      const description = branch === undefined ? undefined : descriptions.get(branch)
       return {
         path: item.worktree!.path!,
         branch: typeof item.branch === "string" ? item.branch : undefined,
@@ -281,21 +294,15 @@ const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
         main: item.worktree!.main === true,
         integrated: await integratedOf(item, item.worktree!.path!),
         dirty: dirtyOf(item),
-        ...optionalFields(item, isOwned(owned, branch), shown, description),
+        ...optionalFields(item, branch !== undefined && owned.has(branch), description),
       }
     }),
   )
 }
 
-const optionalFields = (
-  item: ListItem,
-  owned: boolean,
-  foreground: string | undefined,
-  description: string | undefined,
-) => ({
+const optionalFields = (item: ListItem, owned: boolean, description: string | undefined) => ({
   ...(item.vars?.[CLAIM_VAR] ? { claim: item.vars[CLAIM_VAR] } : {}),
   ...(owned ? { owned: true as const } : {}),
-  ...(foreground !== undefined ? { foreground } : {}),
   ...(description !== undefined ? { description } : {}),
 })
 
@@ -506,6 +513,11 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
       if (set.status !== 0)
         throw failure("own", `git config failed for ${branch}`, set.stderr.trim())
     },
+    disown: async (id, branch) => {
+      const project = await projectOf(id, "disown")
+      await run("git", ["config", "--unset-all", OWNED_KEY(branch)], project.path)
+    },
+    branches: async (id) => branchesOf((await projectOf(id, "branches")).path),
     claims: async (id) =>
       (await worktreesOf(await projectOf(id, "claims"))).flatMap((w) =>
         w.claim === undefined ? [] : [w.claim],
@@ -580,7 +592,6 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
     },
     remove: async (id, path, { force, keepBranch }) => {
       const project = await projectOf(id, "remove")
-      const branch = (await worktreesOf(project)).find((w) => w.path === path)?.branch
       const removed = await run("wt", [
         "-C",
         project.path,
@@ -593,12 +604,6 @@ export const worktrunk = (options: WorktrunkOptions): WorktreesAdapter => {
       ])
       if (removed.status !== 0) {
         throw failure("remove", `wt remove ${path} failed`, removed.stderr.trim())
-      }
-      // The mark is on the branch, which may stay: a later `wt switch` is a person's worktree.
-      if (branch !== undefined) {
-        for (const name of new Set([branch, ...pairOf(branch)])) {
-          await run("git", ["config", "--unset-all", OWNED_KEY(name)], project.path)
-        }
       }
     },
   }

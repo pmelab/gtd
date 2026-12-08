@@ -200,8 +200,13 @@ const clientsToSwitch = (
   return latest === undefined ? [] : [latest]
 }
 
-// Line 1 of the branch description (the dashboard's name; or that of <b> on gtd/<b>), else the directory name.
-const displayName = async (worktree: string): Promise<string> => {
+// Line 1 of the title gtd gives, else of the branch description, else the directory name.
+const displayName = async (
+  worktree: string,
+  options: { readonly title?: string } | undefined,
+): Promise<string> => {
+  const given = options?.title?.split("\n")[0]?.trim()
+  if (given !== undefined && given !== "") return given
   const git = (...args: string[]): Promise<string> =>
     new Promise((resolve) =>
       execFile("git", ["-C", worktree, ...args], { encoding: "utf8" }, (error, stdout) =>
@@ -209,13 +214,11 @@ const displayName = async (worktree: string): Promise<string> => {
       ),
     )
   const branch = await git("branch", "--show-current")
-  const describe = async (name: string): Promise<string> =>
-    name === "" ? "" : ((await git("config", `branch.${name}.description`)).split("\n")[0] ?? "")
-  // gtd works on `gtd/<b>`; the description lives on `<b>`.
   const first =
-    (await describe(branch)).trim() ||
-    (branch.startsWith("gtd/") ? (await describe(branch.slice(4))).trim() : "")
-  return first || basename(worktree)
+    branch === ""
+      ? ""
+      : ((await git("config", `branch.${branch}.description`)).split("\n")[0] ?? "")
+  return first.trim() || basename(worktree)
 }
 
 export const rex = (options: RexOptions = {}): TerminalAdapter => {
@@ -267,9 +270,9 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   ]
 
   return {
-    run: async (project, worktree, argv, env) => {
+    run: async (project, worktree, argv, env, options) => {
       const command = ["--", ...withEnv(argv, env)]
-      const label = await displayName(worktree)
+      const label = await displayName(worktree, options)
       const { sessions } = json<{ sessions: readonly { label: string }[] }>(
         "run",
         await call(["session", "ls", "--json"], true),

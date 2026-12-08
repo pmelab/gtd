@@ -499,9 +499,9 @@ exit 0
     expect(rename(f.log)).toBe("--autostart=false window rename -s proj W1 Mail safe links")
   })
 
-  it("uses the description of <b> when the worktree is on gtd/<b>", async () => {
-    const f = setup(false, "Mail safe links", "gtd/feat/x", "feat/x")
-    await rex({ bin: f.bin }).run("proj", f.worktree, ["true"], {})
+  it("takes the title gtd gives over the branch description", async () => {
+    const f = setup(false, "Branch text")
+    await rex({ bin: f.bin }).run("proj", f.worktree, ["true"], {}, { title: "Mail safe links" })
     expect(rename(f.log)).toBe("--autostart=false window rename -s proj W1 Mail safe links")
   })
 
