@@ -45,7 +45,7 @@ export interface ActionRunsDeps {
   readonly drivers: Drivers
   readonly panes: Pick<OpenedPanes, "add" | "of">
   /** The worktree's status as of now. */
-  readonly status: (worktree: string) => Promise<WorktreeStatus>
+  readonly status: (worktree: Worktree) => Promise<WorktreeStatus>
   /** Runs Triage and Resolve, which need no pane: their answer is shown on the dashboard. */
   readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
 }
@@ -233,8 +233,9 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
     )
   }
 
-  const offered = async (path: string) => {
-    const status = await deps.status(path)
+  const offered = async (worktree: Worktree) => {
+    const path = worktree.path
+    const status = await deps.status(worktree)
     const actions = [
       ...BUILT_INS.filter((b) => b.offered(status)).map((b) => builtInAction(b, status)),
       ...(await deps.actions.list(path)).filter((a) => isOffered(a, status.status)),
@@ -308,13 +309,12 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
 
   return {
     offered: async (project, path) => {
-      await worktreeOf(project, path)
-      const { status, actions } = await offered(path)
+      const { status, actions } = await offered(await worktreeOf(project, path))
       return { status: status.status, actions }
     },
     run: async (project, path, id, values, env = {}, ended = () => {}) => {
       const worktree = await worktreeOf(project, path)
-      const { status, actions } = await offered(path)
+      const { status, actions } = await offered(worktree)
       const action =
         actions.find((a) => a.id === id) ??
         refuse("notOffered", `${id} is not offered while the worktree is ${status.status}`)
@@ -340,7 +340,7 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
     },
     launch: async (project, path, argv, ended) => {
       const worktree = await worktreeOf(project, path)
-      const status = await deps.status(path)
+      const status = await deps.status(worktree)
       const action = { id: "start", label: argv.join(" "), status: "idle" } as const
       const handle = await deps.terminal.run(project, path, argv, {
         GTD_WORKSPACE_STATUS: statusVariable(status, worktree),

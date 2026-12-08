@@ -1,42 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { PaneStatus, Worktree, WorktreesAdapter } from "../workspace/index.js"
 import { driverPanes, drivers } from "./index.js"
-import {
-  worktreeChanges,
-  confirmations,
-  protections,
-  type RemovalFacts,
-} from "./WorktreeChanges.js"
+import { lifecycle } from "./index.js"
+import { worktreeChanges, confirmations } from "./WorktreeChanges.js"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-
-const free: RemovalFacts = {
-  main: false,
-  processEnded: true,
-  driverRuns: false,
-  paneBusy: false,
-  starting: false,
-  errorNote: false,
-  errored: false,
-}
-
-describe("protections", () => {
-  it("lets a free worktree go", () => {
-    expect(protections(free)).toEqual([])
-  })
-
-  it.each([
-    [{ main: true }, "it is the main checkout"],
-    [{ processEnded: false }, "its process has not ended"],
-    [{ driverRuns: true }, "its driver runs"],
-    [{ paneBusy: true }, "a pane runs a command"],
-    [{ starting: true }, "an item is starting in it"],
-    [{ errorNote: true }, "it has an error note"],
-  ])("keeps a worktree when %j", (fact, reason) => {
-    expect(protections({ ...free, ...fact })).toEqual([reason])
-  })
-})
 
 describe("confirmations", () => {
   const worktree = { path: "/w", branch: "b", head: "h", main: false }
@@ -101,10 +70,15 @@ describe("the end of a process", () => {
       },
       terminal,
       drivers: driverRuns,
-      next: async () => ({
-        status: 0,
-        stdout: JSON.stringify({ idle, initial: true }),
-        stderr: "",
+      lifecycle: lifecycle({
+        next: async () => ({
+          status: 0,
+          stdout: JSON.stringify({ idle, initial: true }),
+          stderr: "",
+        }),
+        drivers: driverRuns,
+        terminal,
+        panes: opened,
       }),
       panes: opened,
       noteError: (_path, message) => void notes.push(message),

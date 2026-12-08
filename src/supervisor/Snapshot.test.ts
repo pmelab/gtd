@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Worktree, WorktreesAdapter } from "../workspace/index.js"
+import { lifecycle } from "./index.js"
 import { liveSnapshot } from "./Snapshot.js"
 
 const worktree = (path: string, claim?: string): Worktree => ({
@@ -19,7 +20,12 @@ const snapshotOf = (worktrees: readonly Worktree[]) =>
       projects: async () => [{ id: "p", path: "/p" }],
       list: async () => worktrees,
     } as unknown as WorktreesAdapter,
-    next: async () => ({ status: 0, stdout: "{}", stderr: "" }),
+    lifecycle: lifecycle({
+      next: async () => ({ status: 0, stdout: "{}", stderr: "" }),
+      drivers: { state: async () => ({ kind: "none" }), panes: () => [] },
+      terminal: { status: async () => undefined },
+      panes: { of: () => [] },
+    }),
     settings: () => ({}),
     drivers: {
       state: async () => ({ kind: "none" }),

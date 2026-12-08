@@ -6,12 +6,11 @@ import {
   type Worktree,
   type WorktreesAdapter,
 } from "../workspace/index.js"
-import type { SpawnOutcome } from "../ui/index.js"
 import type { AuditLog } from "./Audit.js"
 import { branchProblem } from "./Branch.js"
 import type { Drivers } from "./Drivers.js"
+import type { Lifecycle } from "./Lifecycle.js"
 import type { OpenedPanes } from "./Panes.js"
-import { processEnded, worktreeStatus } from "./Status.js"
 
 export type WorktreeRefusalReason = "invalid" | "notFound" | "protected" | "unsupported"
 
@@ -26,30 +25,6 @@ export class WorktreeRefusal extends Error {
   }
 }
 
-/** What gtd knows of a worktree when it decides whether it may remove it. */
-export interface RemovalFacts {
-  readonly main: boolean
-  readonly processEnded: boolean
-  readonly driverRuns: boolean
-  /** A pane of the worktree runs a command: a person's, or an action's. */
-  readonly paneBusy: boolean
-  readonly starting: boolean
-  readonly errorNote: boolean
-  /** The worktree's status is error: a stalled process or a driver that failed. */
-  readonly errored: boolean
-}
-
-/** Why gtd keeps the worktree, whoever asks; none when it may go. A dirty tree only asks. */
-export const protections = (facts: RemovalFacts): readonly string[] =>
-  [
-    facts.main && "it is the main checkout",
-    !facts.processEnded && "its process has not ended",
-    facts.driverRuns && "its driver runs",
-    facts.paneBusy && "a pane runs a command",
-    facts.starting && "an item is starting in it",
-    facts.errorNote && "it has an error note",
-  ].filter((reason): reason is string => reason !== false)
-
 /** What a person must confirm before Remove throws work away. */
 export const confirmations = (worktree: Worktree): readonly string[] =>
   [
@@ -60,15 +35,12 @@ export const confirmations = (worktree: Worktree): readonly string[] =>
 export interface WorktreeChangesDeps {
   readonly worktrees: WorktreesAdapter
   readonly services: ServicesAdapter
-  readonly terminal: TerminalAdapter
-  readonly drivers: Drivers
-  readonly next: (worktree: string) => Promise<SpawnOutcome>
+  readonly terminal: Pick<TerminalAdapter, "close">
+  readonly drivers: Pick<Drivers, "forget">
+  /** Why gtd keeps a worktree, and its live panes. */
+  readonly lifecycle: Pick<Lifecycle, "removable" | "panes" | "starting">
   /** The action and shell panes gtd opened in the worktree. */
-  readonly panes: Pick<OpenedPanes, "of" | "forget">
-  /** An item is starting in the worktree. */
-  readonly starting?: (worktree: string) => boolean
-  /** The worktree has an error note. */
-  readonly errorNote?: (worktree: string) => boolean
+  readonly panes: Pick<OpenedPanes, "forget">
   /** Puts an error note on the worktree. */
   readonly noteError?: (worktree: string, message: string) => void
   /** Reads the project again, so the Projects view shows the change at once. */
@@ -128,9 +100,9 @@ export interface WorktreeChanges {
    * The end of a process: removes the worktree and its branch if gtd owns it,
    * whatever the branch's merge state, and closes every pane gtd opened in it.
    * Uncommitted changes keep the worktree and its panes and put an error note
-   * on it. Does nothing while the process runs.
+   * on it. Does nothing while the process runs: false then, so a later call tries again.
    */
-  readonly end: (project: string, worktree: string) => Promise<void>
+  readonly end: (project: string, worktree: string) => Promise<boolean>
   /** Holds the worktree's services up, or releases the hold. */
   readonly hold: (project: string, worktree: string, held: boolean, caller: Caller) => Promise<void>
 }
@@ -176,41 +148,6 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     }
   }
 
-  const paneStates = async (path: string) => {
-    const driver = deps.drivers.panes(path)
-    const opened = deps.panes.of(path)
-    const handles = [...driver, ...opened.map((p) => p.handle)]
-    const states = await Promise.all(
-      handles.map(async (handle) => ({
-        handle,
-        pane: await deps.terminal.status(handle),
-      })),
-    )
-    // A shell keeps the worktree only while it runs a command; an action while it runs.
-    const shell = (handle: string): boolean =>
-      opened.some((p) => p.handle === handle && p.action === undefined)
-    return states.flatMap(({ handle, pane }) =>
-      pane === undefined ? [] : [{ handle, pane, quiet: driver.includes(handle) || shell(handle) }],
-    )
-  }
-
-  const factsOf = async (worktree: Worktree): Promise<RemovalFacts> => {
-    const [outcome, driver, panes] = await Promise.all([
-      deps.next(worktree.path),
-      deps.drivers.state(worktree.path),
-      paneStates(worktree.path),
-    ])
-    return {
-      main: worktree.main,
-      processEnded: processEnded(outcome),
-      driverRuns: driver.kind === "unknown" || (driver.kind === "pane" && driver.pane.alive),
-      paneBusy: panes.some(({ pane, quiet }) => pane.busy || (!quiet && pane.alive)),
-      starting: deps.starting?.(worktree.path) ?? false,
-      errorNote: deps.errorNote?.(worktree.path) ?? false,
-      errored: worktreeStatus(outcome, driver).status === "error",
-    }
-  }
-
   const audited = (caller: Caller, project: string, worktree: string, action: string): void =>
     deps.audit.write({
       time: new Date(deps.now()).toISOString(),
@@ -228,7 +165,8 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     force: boolean,
   ): Promise<void> => {
     await deps.services.down(project, worktree.path)
-    for (const { handle } of await paneStates(worktree.path)) await deps.terminal.close(handle)
+    for (const { handle } of await deps.lifecycle.panes(worktree.path))
+      await deps.terminal.close(handle)
     deps.drivers.forget(worktree.path)
     deps.panes.forget(worktree.path)
     await remove.call(deps.worktrees, project, worktree.path, { force })
@@ -284,7 +222,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       const worktree =
         (await listed(project)).find((w) => w.path === path) ??
         refuse("notFound", `no worktree ${path} in ${project}`)
-      const kept = protections(await factsOf(worktree))
+      const kept = await deps.lifecycle.removable(worktree)
       if (kept.length > 0) {
         refuse("protected", `gtd keeps ${project}/${nameOf(worktree)}: ${kept.join(", ")}`)
       }
@@ -307,7 +245,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       }
       const kept = [
         worktree.main && "it is the main checkout",
-        deps.starting?.(worktree.path) === true && "an item is starting in it",
+        deps.lifecycle.starting(worktree.path) && "an item is starting in it",
       ].filter((reason): reason is string => reason !== false)
       if (kept.length > 0) {
         refuse("protected", `gtd keeps ${project}/${nameOf(worktree)}: ${kept.join(", ")}`)
@@ -322,14 +260,14 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
     end: async (project, path) => {
       const remove = deps.worktrees.remove
       const worktree = (await deps.worktrees.list(project)).find((w) => w.path === path)
-      if (remove === undefined || worktree?.owned !== true || worktree.main) return
-      if (protections(await factsOf(worktree)).length > 0) return
+      if (remove === undefined || worktree?.owned !== true || worktree.main) return true
+      if ((await deps.lifecycle.removable(worktree)).length > 0) return false
       if (worktree.dirty !== false) {
         deps.noteError?.(
           path,
           `gtd keeps ${nameOf(worktree)} after its process ended: the tree has uncommitted changes`,
         )
-        return
+        return true
       }
       // Forced for the branch, whatever its merge state: a squash merge or a closed PR
       // often leaves it unmerged. The tree is clean, so no change is lost.
@@ -337,6 +275,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       audited(ENDED, project, nameOf(worktree), "end")
       deps.cleaned?.(project, worktree)
       await deps.refresh(project)
+      return true
     },
   }
 }

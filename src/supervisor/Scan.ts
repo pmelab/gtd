@@ -6,7 +6,6 @@ import {
   type WorktreesAdapter,
   type WorkspaceSettings,
 } from "../workspace/index.js"
-import type { SpawnOutcome } from "../ui/index.js"
 import type { ActionRun } from "./Actions.js"
 import type { Drivers } from "./Drivers.js"
 import type { Note } from "./Notes.js"
@@ -61,13 +60,9 @@ export interface ProjectView {
 
 export interface ScanDeps {
   readonly worktrees: WorktreesAdapter
-  /** `gtd next --json`, run in the worktree. */
-  readonly next: (worktree: string) => Promise<SpawnOutcome>
   /** The config as last loaded: a reload changes it. */
   readonly settings: () => WorkspaceSettings
   readonly drivers: Drivers
-  /** Names, sizes and mtimes of the worktree's `.gtd/`, its index and its partner branch tip, read in-process. */
-  readonly fingerprint?: (worktree: string) => Promise<string>
   /** A file's text, or `undefined` when it cannot be read. */
   readonly readFile?: (path: string) => Promise<string | undefined>
 }
