@@ -180,7 +180,7 @@ export default defineConfig({
       "lint:boundaries": { command: "depcruise src tests", cache: check },
       analyze: { command: "fallow --summary --quiet", cache: check },
       "test:unit": {
-        command: "vitest run --project unit",
+        command: "vitest run --project unit --project unit-isolated",
         dependsOn: ["build"],
         cache: flagged,
       },

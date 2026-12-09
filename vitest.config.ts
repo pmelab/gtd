@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react"
 import { playwright } from "@vitest/browser-playwright"
 import { rawMd } from "./tests/vitest.rawMd.js"
 import { debarrel } from "./tests/vitest.debarrel.js"
+import { MOCKING_TESTS } from "./tests/vitest.mocking.js"
 import { ensureWebClient } from "./tests/vitest.ensureWebClient.js"
 import { isolateGitConfig } from "./tests/vitest.gitConfig.js"
 import { CORE_SETUP_FILES, SETUP_FILES } from "./tests/integration/support/setup-files.js"
@@ -39,7 +40,20 @@ export default defineConfig({
         plugins: [rawMd(), debarrel(), ensureWebClient()],
         test: {
           name: "unit",
+          // Files share a worker's loaded modules; one that mocks a module
+          // runs in unit-isolated, as a mock cannot reach a module loaded first.
+          isolate: false,
           include: ["src/**/*.test.ts", "claude/**/*.test.ts"],
+          exclude: ["**/*.integration.test.ts", ...MOCKING_TESTS],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        plugins: [rawMd(), debarrel(), ensureWebClient()],
+        test: {
+          name: "unit-isolated",
+          include: [...MOCKING_TESTS],
           exclude: ["**/*.integration.test.ts"],
           testTimeout: 30_000,
           hookTimeout: 30_000,
