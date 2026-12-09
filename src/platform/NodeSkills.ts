@@ -12,6 +12,7 @@ import {
   readlinkSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -236,6 +237,14 @@ const notStored = (skill: PinnedSkill, store: string): string | undefined =>
     ? undefined
     : `skill ${skill.name}: ${skill.commit} is not in the store — run gtd skills install`
 
+const isLinkTo = (link: string, target: string): boolean => {
+  try {
+    return lstatSync(link).isSymbolicLink() && readlinkSync(link) === target
+  } catch {
+    return false
+  }
+}
+
 /** Lists each pattern not yet in the worktree's `info/exclude` there. */
 const excludeFromGit = (worktree: string, patterns: readonly string[]): void => {
   const exclude = resolve(worktree, git(worktree, ["rev-parse", "--git-path", "info/exclude"]).out)
@@ -249,8 +258,10 @@ const excludeFromGit = (worktree: string, patterns: readonly string[]): void => 
 }
 
 /**
- * Copies the workflow's pinned skills from the store into the worktree's
- * `.claude/skills`, excluded from git. A reason when the agent may not start.
+ * Copies the workflow's pinned skills from the store into the worktree's git
+ * dir and links each into `.claude/skills`, excluded from git. Tools that walk
+ * the tree without following symlinks (prettier) skip them. A reason when the
+ * agent may not start.
  */
 export const prepareSkills = (
   skills: readonly PinnedSkill[],
@@ -263,15 +274,25 @@ export const prepareSkills = (
     if (refusal !== undefined) return refusal
   }
   for (const skill of skills) {
-    const copy = join(worktree, ".claude", "skills", skill.name)
-    if (sameTree(copy, skill.installed)) continue
-    rmSync(copy, { recursive: true, force: true })
-    mkdirSync(dirname(copy), { recursive: true })
-    cpSync(join(store, skill.installed), copy, { recursive: true, verbatimSymlinks: true })
+    const copy = resolve(
+      worktree,
+      git(worktree, ["rev-parse", "--git-path", `gtd/skills/${skill.name}`]).out,
+    )
+    if (!sameTree(copy, skill.installed)) {
+      rmSync(copy, { recursive: true, force: true })
+      mkdirSync(dirname(copy), { recursive: true })
+      cpSync(join(store, skill.installed), copy, { recursive: true, verbatimSymlinks: true })
+    }
+    const link = join(worktree, ".claude", "skills", skill.name)
+    if (!isLinkTo(link, copy)) {
+      rmSync(link, { recursive: true, force: true })
+      mkdirSync(dirname(link), { recursive: true })
+      symlinkSync(copy, link)
+    }
   }
   excludeFromGit(
     worktree,
-    skills.map((skill) => `/.claude/skills/${skill.name}/`),
+    skills.map((skill) => `/.claude/skills/${skill.name}`),
   )
   return undefined
 }

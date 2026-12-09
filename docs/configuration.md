@@ -649,10 +649,12 @@ per tree hash, so two workflows can pin different versions of one skill.
 
 Skills are scoped to the workflow, not installed globally. Before each agent
 turn, `gtd drive` copies the skills the workflow pins from the store into the
-worktree's `.claude/skills/<name>`, where Claude Code loads them as project
-skills, and lists them in `.git/info/exclude`, so they never show in
-`git status` or a commit. It refuses to start the agent, and names the skill,
-when:
+worktree's git directory (`gtd/skills/<name>` there) and links each to
+`.claude/skills/<name>`, where Claude Code loads them as project skills. It
+lists the links in `.git/info/exclude`, so they never show in `git status` or a
+commit. Tools that walk the tree without following symlinks, such as
+`prettier --check .`, do not see them, so a project's format check needs no
+ignore entry for them. It refuses to start the agent, and names the skill, when:
 
 - `~/.claude/skills/<name>` exists: that copy would shadow the pinned one. The
   message names the path to remove.
