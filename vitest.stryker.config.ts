@@ -10,6 +10,9 @@ isolateGitConfig()
 
 // Two projects, as in vitest.config.ts: the scenarios' setup files load the
 // engine, and a unit test's vi.mock does not reach a module loaded before it.
+// Unlike there, every file runs isolated: without isolation Stryker records
+// no per-test coverage for a file, and its mutants score as survived or
+// uncovered although tests kill them.
 export default defineConfig({
   test: {
     projects: [
@@ -34,7 +37,6 @@ export default defineConfig({
           name: "scenarios",
           include: ["tests/integration/features/**/*.feature"],
           setupFiles: [...SETUP_FILES],
-          isolate: false,
           testTimeout: 300_000,
           hookTimeout: 30_000,
         },
