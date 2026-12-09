@@ -13,6 +13,7 @@ npx vp run test:workflows       # each workflow's .feature files, in memory
 npx vp run test:e2e:live        # builds first (dependsOn), then @live
 npm run test:changed # local pre-flight: unit/@inmem tests git says changed, plus the cached tooling task
 npm run test:mutation # StrykerJS mutation testing (manual only, ~10 min)
+npm run test:mutation:diff # mutation testing of the lines changed since main (--base <ref> to pick another)
 npx vp run check     # format, lint and type check
 npx vp run build && npm run bench:replay # git-history replay timing (manual only, not gated; ~90s + a 50k-commit fixture build)
 ```

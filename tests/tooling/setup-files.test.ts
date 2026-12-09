@@ -12,7 +12,10 @@ describe("setup-files invariants", () => {
   })
 
   it("vitest.stryker.config.ts uses the shared SETUP_FILES list", () => {
-    expect(strykerVitestConfig.test?.setupFiles).toEqual(SETUP_FILES)
+    const projects = (strykerVitestConfig.test?.projects ?? []) as {
+      test?: { setupFiles?: unknown }
+    }[]
+    expect(projects.map((p) => p.test?.setupFiles)).toEqual([undefined, SETUP_FILES])
   })
 
   it("registers every step file once: workspace steps in all.setup.ts, the rest in core.setup.ts", () => {

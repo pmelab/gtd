@@ -8,18 +8,37 @@ import { SETUP_FILES } from "./tests/integration/support/setup-files.js"
 
 isolateGitConfig()
 
+// Two projects, as in vitest.config.ts: the scenarios' setup files load the
+// engine, and a unit test's vi.mock does not reach a module loaded before it.
 export default defineConfig({
-  plugins: [
-    rawMd(),
-    debarrel(),
-    ensureWebClient(),
-    quickpickle({ stepTimeout: 30_000, skipTags: ["@skip", "@live"] }),
-  ],
   test: {
-    include: ["src/**/*.test.ts", "tests/integration/features/**/*.feature"],
-    exclude: ["**/*.integration.test.ts"],
-    setupFiles: [...SETUP_FILES],
-    testTimeout: 300_000,
-    hookTimeout: 30_000,
+    projects: [
+      {
+        plugins: [rawMd(), debarrel(), ensureWebClient()],
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.ts"],
+          exclude: ["**/*.integration.test.ts"],
+          testTimeout: 300_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        plugins: [
+          rawMd(),
+          debarrel(),
+          ensureWebClient(),
+          quickpickle({ stepTimeout: 30_000, skipTags: ["@skip", "@live"] }),
+        ],
+        test: {
+          name: "scenarios",
+          include: ["tests/integration/features/**/*.feature"],
+          setupFiles: [...SETUP_FILES],
+          isolate: false,
+          testTimeout: 300_000,
+          hookTimeout: 30_000,
+        },
+      },
+    ],
   },
 })
