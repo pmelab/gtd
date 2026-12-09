@@ -78,6 +78,9 @@ export default defineConfig({
         ],
         test: {
           name: "e2e-inmem",
+          // Steps register once per worker (see core.setup.ts) and each scenario
+          // builds its own world, so files share a worker's loaded modules.
+          isolate: false,
           // quickpickle bakes skipTags into the rendered module; a shared cache
           // would let one project's render decide the other's skips.
           fsModuleCachePath: "node_modules/.vitest-cache-e2e-inmem",
@@ -96,6 +99,9 @@ export default defineConfig({
         ],
         test: {
           name: "e2e-inmem-workspace",
+          // Steps register once per worker (see core.setup.ts) and each scenario
+          // builds its own world, so files share a worker's loaded modules.
+          isolate: false,
           // quickpickle bakes skipTags into the rendered module; a shared cache
           // would let one project's render decide the other's skips.
           fsModuleCachePath: "node_modules/.vitest-cache-e2e-inmem-workspace",

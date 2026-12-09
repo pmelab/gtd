@@ -1,0 +1,23 @@
+// The engine scenarios' steps. One setup file that imports them, not a list of
+// setup files: vitest re-runs each setup file before every test file, which
+// without isolation would register every step again.
+import "./world.js"
+import "./hooks.js"
+import "./steps/bundle.steps.js"
+import "./steps/common.steps.js"
+import "./steps/config.steps.js"
+import "./steps/formatting.steps.js"
+import "./steps/history.steps.js"
+import "./steps/shipping.steps.js"
+import "./steps/doc-paste.steps.js"
+import "./steps/drive.steps.js"
+import "./steps/lsp.steps.js"
+import "./steps/package.steps.js"
+import "./steps/rest.steps.js"
+import "./steps/review-signoff.steps.js"
+import "./steps/review-window.steps.js"
+import "./steps/steering.steps.js"
+import "./steps/testing-doc.steps.js"
+import "./steps/repo-snapshot.steps.js"
+import "./steps/signal-exit.steps.js"
+import "./steps/tmpdir-gitdir.steps.js"

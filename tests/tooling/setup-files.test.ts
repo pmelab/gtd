@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { CORE_SETUP_FILES, SETUP_FILES } from "../../tests/integration/support/setup-files.js"
 import vitestConfig from "../../vitest.config.js"
@@ -15,10 +15,20 @@ describe("setup-files invariants", () => {
     expect(strykerVitestConfig.test?.setupFiles).toEqual(SETUP_FILES)
   })
 
-  it("the core list is the full list without the workspace steps", () => {
-    expect(SETUP_FILES.filter((path) => !/steps\/workspace[-.]/.test(path))).toEqual(
-      CORE_SETUP_FILES,
+  it("registers every step file once: workspace steps in all.setup.ts, the rest in core.setup.ts", () => {
+    const imports = (file: string) =>
+      [
+        ...readFileSync(
+          new URL(`../integration/support/${file}`, import.meta.url),
+          "utf8",
+        ).matchAll(/^import "\.\/steps\/(.+)\.js"$/gm),
+      ].map((m) => `${m[1]}.ts`)
+    const steps = readdirSync(new URL("../integration/support/steps/", import.meta.url)).filter(
+      (f) => f.endsWith(".steps.ts"),
     )
+    const workspace = (f: string) => /^workspace[-.]/.test(f)
+    expect(imports("core.setup.ts").sort()).toEqual(steps.filter((f) => !workspace(f)).sort())
+    expect(imports("all.setup.ts").sort()).toEqual(steps.filter(workspace).sort())
   })
 
   it("every e2e-* project in vitest.config.ts uses one of the shared lists", () => {

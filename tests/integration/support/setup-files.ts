@@ -1,43 +1,5 @@
 // The engine scenarios load only the core steps, so a change to the workspace
 // side (supervisor, ui, adapters) does not select them.
-export const CORE_SETUP_FILES: readonly string[] = [
-  "./tests/integration/support/world.ts",
-  "./tests/integration/support/hooks.ts",
-  "./tests/integration/support/steps/bundle.steps.ts",
-  "./tests/integration/support/steps/common.steps.ts",
-  "./tests/integration/support/steps/config.steps.ts",
-  "./tests/integration/support/steps/formatting.steps.ts",
-  "./tests/integration/support/steps/history.steps.ts",
-  "./tests/integration/support/steps/shipping.steps.ts",
-  "./tests/integration/support/steps/doc-paste.steps.ts",
-  "./tests/integration/support/steps/drive.steps.ts",
-  "./tests/integration/support/steps/lsp.steps.ts",
-  "./tests/integration/support/steps/package.steps.ts",
-  "./tests/integration/support/steps/rest.steps.ts",
-  "./tests/integration/support/steps/review-signoff.steps.ts",
-  "./tests/integration/support/steps/review-window.steps.ts",
-  "./tests/integration/support/steps/steering.steps.ts",
-  "./tests/integration/support/steps/testing-doc.steps.ts",
-  "./tests/integration/support/steps/repo-snapshot.steps.ts",
-  "./tests/integration/support/steps/signal-exit.steps.ts",
-  "./tests/integration/support/steps/tmpdir-gitdir.steps.ts",
-]
+export const CORE_SETUP_FILES: readonly string[] = ["./tests/integration/support/core.setup.ts"]
 
-export const SETUP_FILES: readonly string[] = [
-  ...CORE_SETUP_FILES,
-  "./tests/integration/support/steps/workspace.steps.ts",
-  "./tests/integration/support/steps/workspace-driver.steps.ts",
-  "./tests/integration/support/steps/workspace-now.steps.ts",
-  "./tests/integration/support/steps/workspace-services.steps.ts",
-  "./tests/integration/support/steps/workspace-actions.steps.ts",
-  "./tests/integration/support/steps/workspace-reload.steps.ts",
-  "./tests/integration/support/steps/workspace-worktrees.steps.ts",
-  "./tests/integration/support/steps/workspace-dispatch.steps.ts",
-  "./tests/integration/support/steps/workspace-proceed.steps.ts",
-  "./tests/integration/support/steps/workspace-cli.steps.ts",
-  "./tests/integration/support/steps/workspace-dashboard.steps.ts",
-  "./tests/integration/support/steps/workspace-notes.steps.ts",
-  "./tests/integration/support/steps/workspace-notify.steps.ts",
-  "./tests/integration/support/steps/workspace-pause.steps.ts",
-  "./tests/integration/support/steps/workspace-reactions.steps.ts",
-]
+export const SETUP_FILES: readonly string[] = ["./tests/integration/support/all.setup.ts"]
