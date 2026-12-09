@@ -1,4 +1,6 @@
-export const SETUP_FILES: readonly string[] = [
+// The engine scenarios load only the core steps, so a change to the workspace
+// side (supervisor, ui, adapters) does not select them.
+export const CORE_SETUP_FILES: readonly string[] = [
   "./tests/integration/support/world.ts",
   "./tests/integration/support/hooks.ts",
   "./tests/integration/support/steps/bundle.steps.ts",
@@ -19,6 +21,10 @@ export const SETUP_FILES: readonly string[] = [
   "./tests/integration/support/steps/repo-snapshot.steps.ts",
   "./tests/integration/support/steps/signal-exit.steps.ts",
   "./tests/integration/support/steps/tmpdir-gitdir.steps.ts",
+]
+
+export const SETUP_FILES: readonly string[] = [
+  ...CORE_SETUP_FILES,
   "./tests/integration/support/steps/workspace.steps.ts",
   "./tests/integration/support/steps/workspace-driver.steps.ts",
   "./tests/integration/support/steps/workspace-now.steps.ts",

@@ -1,13 +1,13 @@
 export { InMemRepo } from "./InMemRepo.js"
+export { testLayers } from "./Layers.js"
 export {
   gitTestLayer,
   inMemPath,
   inMemoryHost,
   makeInMemoryRepoFilesOps,
-  testLayers,
   type CommandTable,
   type ScriptedCommand,
-} from "./Layers.js"
+} from "./Ports.js"
 export { makeCapturingCliIo, type CapturedCliResult } from "./cliIo.js"
 export { applyEmittedScript } from "./EmittedScriptRecognizer.js"
 export { applyFlowScript } from "./FlowScripts.js"

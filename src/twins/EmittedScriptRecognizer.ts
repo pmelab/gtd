@@ -15,7 +15,7 @@ import {
 import { PIN_PATH } from "../wire/index.js"
 import { applyFlowScript, rewritten } from "./FlowScripts.js"
 import type { InMemRepo } from "./InMemRepo.js"
-import type { CommandTable } from "./Layers.js"
+import type { CommandTable } from "./Ports.js"
 
 export interface AppliedScriptResult {
   readonly ok: boolean

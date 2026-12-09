@@ -1,6 +1,7 @@
 import type { CliIo, ToolCommands } from "../cli/index.js"
 import type { InMemRepo } from "./InMemRepo.js"
-import { testLayers, type CommandTable } from "./Layers.js"
+import { testLayers } from "./Layers.js"
+import type { CommandTable } from "./Ports.js"
 
 export interface CapturedCliResult {
   readonly stdout: string

@@ -151,7 +151,7 @@ const npmAllowList = [
     units: ["^src/lsp/"],
   },
   { packages: ["promptfoo"], units: ["^evals/"] },
-  { packages: ["typescript"], units: ["^tests/tooling/"] },
+  { packages: ["typescript"], units: ["^tests/tooling/", "^tests/vitest\\.debarrel\\.ts$"] },
   {
     packages: [
       "vitest",

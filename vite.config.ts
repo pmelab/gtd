@@ -184,13 +184,22 @@ export default defineConfig({
         dependsOn: ["build"],
         cache: flagged,
       },
+      "test:tooling": {
+        command: "vitest run --project tooling",
+        dependsOn: ["build"],
+        cache: flagged,
+      },
+      "test:tooling:slow": {
+        command: "vitest run --project tooling-slow",
+        cache: flagged,
+      },
       "test:workflows": {
         command: "vitest run --project workflows",
         dependsOn: ["build"],
         cache: flagged,
       },
       "test:e2e:inmem": {
-        command: "vitest run --project e2e-inmem",
+        command: "vitest run --project e2e-inmem --project e2e-inmem-workspace",
         dependsOn: ["build"],
         cache: flagged,
       },
