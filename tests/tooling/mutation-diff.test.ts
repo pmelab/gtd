@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addedRanges, inScope, mutateEntries } from "../../scripts/mutation-diff.ts"
+import { addedRanges, inScope, mutateEntries, survivors } from "../../scripts/mutation-diff.ts"
 
 const diff = `diff --git a/src/a/One.ts b/src/a/One.ts
 index 1..2 100644
@@ -60,5 +60,34 @@ describe("mutation-diff", () => {
       "src/web/App.tsx",
     ])
       expect(inScope(file)).toBe(false)
+  })
+})
+
+describe("survivors", () => {
+  const mutant = (status: string, line: number, replacement?: string) => ({
+    mutatorName: "ConditionalExpression",
+    status,
+    location: { start: { line } },
+    ...(replacement === undefined ? {} : { replacement }),
+  })
+
+  it("lists the survived and uncovered mutants, never the killed, timed-out or ignored", () => {
+    const report = {
+      files: {
+        "src/a.ts": {
+          mutants: [
+            mutant("Killed", 1),
+            mutant("Survived", 2, "true\n&& x"),
+            mutant("Timeout", 3),
+            mutant("Ignored", 4),
+          ],
+        },
+        "src/b.ts": { mutants: [mutant("NoCoverage", 9), mutant("CompileError", 10)] },
+      },
+    }
+    expect(survivors(report)).toEqual([
+      "src/a.ts:2 ConditionalExpression (Survived) → true",
+      "src/b.ts:9 ConditionalExpression (NoCoverage)",
+    ])
   })
 })

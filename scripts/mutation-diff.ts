@@ -44,3 +44,24 @@ export const mutateEntries = (diff: string, untracked: readonly string[] = []): 
     .flatMap(([file, ranges]) => merged(ranges).map((r) => `${file}:${r.start}-${r.end}`)),
   ...untracked.filter(inScope),
 ]
+
+interface ReportMutant {
+  readonly mutatorName: string
+  readonly status: string
+  readonly replacement?: string
+  readonly location: { readonly start: { readonly line: number } }
+}
+
+/** The mutants no test kills, from Stryker's JSON report: `file:line mutator → replacement`. */
+export const survivors = (report: {
+  readonly files: Readonly<Record<string, { readonly mutants: readonly ReportMutant[] }>>
+}): string[] =>
+  Object.entries(report.files).flatMap(([file, { mutants }]) =>
+    mutants
+      .filter((m) => m.status === "Survived" || m.status === "NoCoverage")
+      .map(
+        (m) =>
+          `${file}:${m.location.start.line} ${m.mutatorName} (${m.status})` +
+          (m.replacement === undefined ? "" : ` → ${m.replacement.split("\n")[0]}`),
+      ),
+  )
