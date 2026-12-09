@@ -1007,6 +1007,47 @@ const pendingChanges = (git: GitOperations, withIndex: boolean) =>
     return [...worktree, ...(yield* git.stagedPaths()).filter((e) => !seen.has(e.path))]
   })
 
+// Only one page back: a process buried deeper under plain commits stays buried.
+const HIDDEN_PROCESS_PAGE = 32
+
+const isForeignSubject = (subject: string): boolean => {
+  const { parsed } = parseCommitMessage(subject)
+  return parsed === undefined || !isGtdActor(parsed.actor)
+}
+
+/**
+ * Commits gtd did not write on top of an unfinished process hide it: replay
+ * would read a fresh process at the first step, and a workspace would end the
+ * run and delete its branch. So gtd refuses instead.
+ */
+const refuseHiddenProcess = (
+  git: GitOperations,
+  def: WorkflowDefinition,
+  ref: string | undefined,
+  run: ProcessRun,
+): Effect.Effect<void, Error> =>
+  Effect.gen(function* () {
+    if (run.headTurn !== undefined) return
+    const page = yield* git.subjectHistory(HIDDEN_PROCESS_PAGE, 0, ref)
+    let last = page.length - 1
+    while (last >= 0 && isForeignSubject(page[last]!.subject)) last--
+    if (last < 0 || last === page.length - 1) return
+    const { hash } = page[last]!
+    const message = parseCommitMessage(yield* git.lastCommitMessage(hash))
+    if (!isOpening(message) && boundsEpisode(def.initial, message)) return
+    const count = page.length - 1 - last
+    const commits =
+      count === 1
+        ? "a commit without gtd trailers sits"
+        : `${count} commits without gtd trailers sit`
+    return yield* Effect.fail(
+      new Error(
+        `gtd: ${commits} on top of an unfinished process — gtd commits each step itself. ` +
+          `Leave your change uncommitted: run \`git reset --soft ${hash}\`, then land.`,
+      ),
+    )
+  })
+
 /** Resolve the rest at `ref`, or at HEAD when `ref` is `undefined`. */
 export const restAt = (
   ref: string | undefined,
@@ -1018,6 +1059,7 @@ export const restAt = (
     const repoFiles = yield* RepoFiles
     const host = yield* Host
     const run = yield* computeProcessRun(git, config.workflow, ref)
+    yield* refuseHiddenProcess(git, config.workflow, ref, run)
     const { resolved, def, vars, setup } = yield* setupFor(
       config,
       run,
