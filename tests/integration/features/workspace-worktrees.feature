@@ -315,6 +315,20 @@ Feature: the dashboard creates and removes worktrees
         | worktrees.remove (force) | portal/gtd/login |
       And the branch "portal/gtd/login" is gone
 
+    Scenario: an owned worktree stays when a commit hides its unfinished process
+      Given gtd owns the worktree "portal/login"
+      When I start gtd workspace
+      And gtd next in "portal/login" fails with:
+        """
+        gtd: a commit without gtd trailers sits on top of an unfinished process
+        """
+      And the driver in "portal/login" exits 0
+      And the .gtd files of "portal/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call          | worktree     |
+        | services.idle | portal/login |
+
     Scenario: a worktree gtd does not own stays when its process ends
       When I start gtd workspace
       And gtd next --json in "portal/login" prints:
