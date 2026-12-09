@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import {
   chmodSync,
   existsSync,
@@ -11,6 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
+import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -185,7 +186,39 @@ describe("the worktree's copy", () => {
     // Again: the exclude line is written once.
     expect(prepareSkills(skills, store, home, root)).toBeUndefined()
     const exclude = readFileSync(join(root, ".git/info/exclude"), "utf8")
-    expect(exclude.split("\n").filter((l) => l === "/.claude/skills/review/")).toHaveLength(1)
+    expect(exclude.split("\n").filter((l) => l === "/.claude/skills/review")).toHaveLength(1)
+  })
+
+  it("passes a prettier check over the whole tree, replacing a copy that did not", () => {
+    const { home, store } = setup()
+    const repo = temp()
+    git(repo, "init", "-q")
+    const pin = commit(repo, { "skills/review/SKILL.md": "# Review\n\n\n\nx  *y*\n" })
+    const src = { commit: pin, tree: git(repo, "rev-parse", `${pin}:skills/review`) }
+    const { root, skills } = workflow([entry(repo, src)])
+    const prettier = (...args: string[]) =>
+      spawnSync(
+        process.execPath,
+        [createRequire(import.meta.url).resolve("prettier/bin/prettier.cjs"), ...args],
+        { cwd: root, encoding: "utf8" },
+      )
+    prettier("--write", ".")
+    git(root, "commit", "-qam", "format")
+    installSkills(skills, store)
+    // A plain copy in the tree, as gtd used to make it, fails the check.
+    write(root, {
+      ".claude/skills/review/SKILL.md": readFileSync(join(store, src.tree, "SKILL.md"), "utf8"),
+    })
+    const before = prettier("--check", ".")
+    expect(before.status).toBe(1)
+    expect(before.stderr).toContain(".claude/skills/review/SKILL.md")
+    expect(prepareSkills(skills, store, home, root)).toBeUndefined()
+    const check = prettier("--check", ".")
+    expect(check.stderr).toBe("")
+    expect(check.status).toBe(0)
+    expect(git(root, "status", "--porcelain", "--untracked-files=all")).toBe("")
+    expect(treeHash(join(root, ".claude/skills/review"))).toBe(src.tree)
+    expect(checkSkills(skills, store, home, root)).toEqual([])
   })
 
   it("gives two workflows that pin different versions each their own", () => {
