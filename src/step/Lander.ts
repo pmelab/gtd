@@ -56,6 +56,8 @@ type Landing =
       readonly ship?: ShipSpec
       /** The history ref of a landing that only records an earlier ship (`ship` is unset). */
       readonly recordedHistory?: string
+      /** The steering file of the step the landing rests at: it lands in its canonical form too. */
+      readonly nextFile?: string
       /** Printed after the landing: why a ship step shipped nothing. */
       readonly note?: string
       /** The one path this landing commits; every other pending change stays pending. */
@@ -104,13 +106,18 @@ const cleanLanding = (rest: Rest): Landing | undefined => {
 const isWidgetStep = (def: StepDef): def is StepDef & { readonly file: string } =>
   def.file !== undefined
 
-/** A turn whose only change to the steering file is what serializing it undoes changed nothing. */
+const canonical = (content: string | undefined): string | undefined =>
+  content === undefined ? undefined : serialize(content)
+
+/** A turn that only rewraps the steering file changed nothing. */
 const formattingOnly = (rest: Rest): boolean => {
   const def = rest.stepDef
   if (!isWidgetStep(def) || rest.changes.some((c) => c.path !== def.file)) return false
-  const pending = rest.setup.repoFiles.readSync(def.file)
-  const committed = rest.setup.repoFiles.readCommittedSync(def.file)
-  return pending !== undefined && committed !== undefined && serialize(pending) === committed
+  // A change to the file means it exists on one side at least, so both are never undefined.
+  return (
+    canonical(rest.setup.repoFiles.readSync(def.file)) ===
+    canonical(rest.setup.repoFiles.readCommittedSync(def.file))
+  )
 }
 
 /** A person's landing on a widget file: a missing file, broken widgets, then unanswered required ones, refuse it. */
@@ -326,7 +333,10 @@ const decideLanding = (
     })
     const to = yield* landingTarget(outcome, rest)
     if (typeof to !== "string") return to
-    return landingTo(rest, to, branch, approver)
+    const landing = landingTo(rest, to, branch, approver)
+    const nextFile = outcome.kind === "rest" ? outcome.rest.request.options.file : undefined
+    // Stryker disable next-line ConditionalExpression: only a commit landing reads nextFile
+    return landing.kind === "commit" && nextFile !== undefined ? { ...landing, nextFile } : landing
   })
 
 /** The user's branch: `<b>` for a process on `gtd/<b>` while `<b>` still exists; any other branch as is. */
@@ -464,9 +474,23 @@ const decide = (
 const noHooksOf = (stepDef: { readonly noHooks?: boolean }): { readonly noHooks?: true } =>
   stepDef.noHooks === true ? { noHooks: true } : {}
 
-/** A steering file lands in its canonical form. */
-const formatStep = (rest: Rest): readonly LandStep[] =>
-  rest.hints.file !== undefined ? [{ kind: "format", file: rest.hints.file }] : []
+/** The steering files a landing writes in canonical form: the rest's own and the next step's. */
+const steeringFiles = (rest: Rest, landing: Committed): readonly string[] => [
+  ...new Set([rest.hints.file, landing.nextFile].filter((f) => f !== undefined)),
+]
+
+/** A clean tree's steering files in canonical form: rewriting one already canonical changes nothing. */
+const rewrites = (rest: Rest, landing: Committed) =>
+  steeringFiles(rest, landing).flatMap((path) => {
+    const content = canonical(rest.setup.repoFiles.readSync(path))
+    return content === undefined ? [] : [{ path, content }]
+  })
+
+/** A clean commit writes its own rewrites: a format step ahead of it would dirty the tree it checks. */
+const formatSteps = (rest: Rest, landing: Committed, write: GitWrite): readonly LandStep[] =>
+  write.kind === "commitClean"
+    ? []
+    : steeringFiles(rest, landing).map((file) => ({ kind: "format", file }) as const)
 
 const writeIf = (value: string | undefined, write: (value: string) => GitWrite): LandStep[] =>
   value === undefined ? [] : [{ kind: "gitWrite", write: write(value) }]
@@ -475,7 +499,7 @@ const commitWrite = (rest: Rest, landing: Committed, message: string): GitWrite 
   if (landing.ship !== undefined) return { kind: "ship", message, ...landing.ship }
   if (landing.only !== undefined) return { kind: "commitPath", path: landing.only, message }
   if (landing.spec.approved !== undefined && rest.changes.length === 0) {
-    return { kind: "commitClean", message }
+    return { kind: "commitClean", message, files: rewrites(rest, landing) }
   }
   const exit = landing.spec.actor === "check" ? { exit: true as const } : {}
   return { kind: "commitAll", message, ...exit, ...noHooksOf(rest.stepDef) }
@@ -501,6 +525,7 @@ const costOf = (turn: Turn): CostPart => ({
 
 const commitSteps = (rest: Rest, landing: Committed, message: string): readonly LandStep[] => {
   const subject = message.split("\n")[0]!
+  const write = commitWrite(rest, landing, message)
   const historyRef = landing.keepHistory ?? landing.ship?.historyRef ?? landing.recordedHistory
   const outcome: Outcome =
     landing.to === rest.state
@@ -511,8 +536,8 @@ const commitSteps = (rest: Rest, landing: Committed, message: string): readonly 
       kind: "switchBranch",
       branch,
     })),
-    ...formatStep(rest),
-    { kind: "gitWrite", write: commitWrite(rest, landing, message) },
+    ...formatSteps(rest, landing, write),
+    { kind: "gitWrite", write },
     ...writeIf(historyRef, (ref) => ({
       kind: "updateRef",
       ref,

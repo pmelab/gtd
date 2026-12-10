@@ -1508,6 +1508,19 @@ export const runGitWritesContract = (makeTier: () => GitTier): void => {
       expect(t.observe.headTouchedPaths()).toEqual([])
     })
 
+    // Stryker disable all: test code; no test can kill a mutant in it
+    it("writes and commits its files, leaving the tree clean", async () => {
+      t.seed.commit("feat: doc", { ".gtd/DOC.md": "long line\n" })
+      await apply(t, {
+        ...commitClean,
+        files: [{ path: ".gtd/DOC.md", content: "long\nline\n" }],
+      })
+      expect(t.observe.headTouchedPaths()).toEqual([".gtd/DOC.md"])
+      expect(await runGit(t, (g) => g.readFileAtRef("HEAD", ".gtd/DOC.md"))).toBe("long\nline\n")
+      expect(t.observe.statusPorcelain().trim()).toBe("")
+    })
+    // Stryker restore all
+
     it("a staging hook never runs: nothing touched, nothing staged, file absent", async () => {
       const headBefore = t.observe.resolveRef("HEAD")
       t.seed.stagingHook("hooked.txt", "hooked")

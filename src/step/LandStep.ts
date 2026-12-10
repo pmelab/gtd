@@ -13,7 +13,12 @@ export type GitWrite =
     }
   | { readonly kind: "discardPending" }
   | { readonly kind: "commitPath"; readonly path: string; readonly message: string }
-  | { readonly kind: "commitClean"; readonly message: string }
+  | {
+      readonly kind: "commitClean"
+      readonly message: string
+      /** Contents written into the clean tree and committed with it: a steering file's canonical form. */
+      readonly files?: readonly { readonly path: string; readonly content: string }[]
+    }
   | { readonly kind: "updateRef"; readonly ref: string; readonly target: string }
   | { readonly kind: "deleteRef"; readonly ref: string }
   | { readonly kind: "mixedReset"; readonly ref: string }

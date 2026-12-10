@@ -22,6 +22,16 @@ describe("onlyAnswers", () => {
     ).toBe(true)
   })
 
+  it("is true for a rewrap: whitespace alone is no edit", () => {
+    const long = doc.replace("Prose.", "Some prose that runs on.")
+    expect(only(long, long.replace("prose that runs", "prose\nthat  runs"))).toBe(true)
+    expect(only(long, long.replace("runs on.", "runs on.  "))).toBe(true)
+  })
+
+  it("is false when a space between words goes: that is an edit, not a rewrap", () => {
+    expect(only(doc, doc.replace("- [ ] Yes", "- [ ] Y es"))).toBe(false)
+  })
+
   it("is false for a footnote, a prose edit, a renamed or deleted option, or a footnote in an own answer", () => {
     expect(only(doc, doc.replace("Prose.", "Prose.[^1]") + "\n[^1]: note\n")).toBe(false)
     expect(only(doc, doc + "\n[^1]: a note without a marker\n")).toBe(false)

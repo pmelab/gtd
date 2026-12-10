@@ -142,6 +142,21 @@ describe("land — nothing to land", () => {
     })
     expect(repo.resolveRef("HEAD")).toBe(head)
   })
+
+  it("rewrapping the idle step's steering file lands nothing", async () => {
+    const repo = repoWith(`
+export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+  await human("idle", "m", { file: "NOTE.md" })
+  await agent("building", "b")
+})
+`)
+    repo.writeFile("NOTE.md", "Build a thing that runs.\n")
+    repo.seedCommit("docs: note")
+    const head = repo.resolveRef("HEAD")
+    repo.writeFile("NOTE.md", "Build a thing\nthat runs.\n")
+    expect(await landAt(repo)).toMatchObject({ kind: "landed", target: "idle", subject: null })
+    expect(repo.resolveRef("HEAD")).toBe(head)
+  })
 })
 
 describe("land — a turn the step takes again", () => {
