@@ -741,6 +741,51 @@ export const ABlockquoteKeepsItsParagraphs: Story = {
   },
 }
 
+const GATE_TABLE = [
+  "# Review",
+  "",
+  "| Package | Change | Note |",
+  "| :--- | :---: | ---: |",
+  "| `a\\|b` | **major** | [docs](https://example.com) |",
+  "| `" + "wide-package-name-".repeat(6) + "` | minor | " + "a long note ".repeat(12) + "|",
+  "",
+].join("\n")
+
+/** A pipe table renders as a table: header row, alignment, inline markdown, a literal escaped pipe. */
+export const APipeTableRendersAsATable: Story = {
+  args: {
+    filePath: ".gtd/REVIEW.md",
+    context: CONTEXT,
+    isLoading: false,
+    view: widgetFormat.view(GATE_TABLE),
+  },
+  play: async ({ canvasElement }) => {
+    const table = canvasElement.querySelector("table")!
+    const headers = [...table.querySelectorAll("thead th")]
+    await expect(headers.map((th) => th.textContent)).toEqual(["Package", "Change", "Note"])
+    await expect(headers.map((th) => getComputedStyle(th).textAlign)).toEqual([
+      "left",
+      "center",
+      "right",
+    ])
+    const cells = table.querySelectorAll("tbody tr")[0]!.querySelectorAll("td")
+    await expect(cells[0]!.querySelector("code")).toHaveTextContent("a|b")
+    await expect(cells[1]!.querySelector("strong")).toHaveTextContent("major")
+    await expect(cells[2]!.querySelector("a")).toHaveAttribute("href", "https://example.com")
+  },
+}
+
+/** A table wider than a phone scrolls inside its own box; the page never widens. */
+export const AWideTableScrollsInsideItsBox: Story = {
+  args: APipeTableRendersAsATable.args!,
+  play: async ({ canvasElement }) => {
+    await viewport(390, 844)
+    const scroller = canvasElement.querySelector("table")!.parentElement!
+    await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth)
+    await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+  },
+}
+
 const CHANGES = [
   "# Changes",
   "",

@@ -153,7 +153,7 @@ export interface SteeringViewNode {
    * client that ignores this field entirely still has `title` to render.
    */
   readonly block?: {
-    readonly kind: "paragraph" | "heading" | "list" | "code" | "blockquote"
+    readonly kind: "paragraph" | "heading" | "list" | "code" | "blockquote" | "table"
     /** Heading level, 1–6. Set only for `kind: "heading"`. */
     readonly depth?: number
     /** Set only for `kind: "list"`. */
@@ -175,6 +175,10 @@ export interface SteeringViewNode {
     readonly inline?: readonly InlineNode[]
     /** A `blockquote`'s child blocks, one inline run each, so its paragraphs stay apart. `inline` still holds them joined. */
     readonly paragraphs?: readonly (readonly InlineNode[])[]
+    /** A table's rows, the header row first, one inline run per cell. Set only for `kind: "table"`. */
+    readonly rows?: readonly (readonly (readonly InlineNode[])[])[]
+    /** A table's column alignments, in column order. Set only for `kind: "table"`. */
+    readonly align?: readonly ("left" | "center" | "right" | null)[]
   }
 }
 

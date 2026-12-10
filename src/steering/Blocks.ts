@@ -1,4 +1,4 @@
-import type { List, ListItem, RootContent, Root } from "mdast"
+import type { List, ListItem, RootContent, Root, Table } from "mdast"
 import { noteCountLookup, noteLookup, orphanDefinitions, parseFootnotes } from "./Footnotes.js"
 import type { Footnotes } from "./Footnotes.js"
 import { definitionsOf, joinInlineRuns, projectInline, type InlineNode } from "./Inline.js"
@@ -202,6 +202,14 @@ const blockTitle = (content: string, node: RootContent, options?: BlockWalkOptio
   return stripMarkerText(sourceText(content, node)).replace(/\s+/g, " ").trim()
 }
 
+const tableOf = (content: string, node: Table): SteeringViewNode["block"] => ({
+  kind: "table",
+  align: node.align ?? [],
+  rows: node.children.map((row) =>
+    row.children.map((cell) => projectInline(cell.children, definitionsOf(content))),
+  ),
+})
+
 /**
  * `SteeringViewNode.block` for one top-level node — `undefined` for a kind
  * with no projected structure (`thematicBreak`, `html`, …), which still
@@ -248,6 +256,8 @@ const blockOf = (
         kind: "paragraph",
         inline: projectInline(node.children, definitionsOf(content)),
       }
+    case "table":
+      return tableOf(content, node)
     default:
       return undefined
   }

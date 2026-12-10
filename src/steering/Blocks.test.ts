@@ -210,3 +210,38 @@ describe("blockNodesOf — footnote marker anywhere in a block", () => {
     expect(nodes.map((n) => n.note)).toEqual([undefined, "orphan body"])
   })
 })
+
+describe("blockNodesOf — a GFM pipe table", () => {
+  const content = [
+    "| Name | Kind | Size |",
+    "| :--- | :---: | ---: |",
+    "| `a\\|b` | [docs](https://example.com) | *big* |",
+    "",
+  ].join("\n")
+
+  it("projects a header row, the body rows and each column's alignment", () => {
+    const block = blockNodesOf(content, parseMarkdown(content))[0]?.block
+    expect(block?.kind).toBe("table")
+    expect(block?.align).toEqual(["left", "center", "right"])
+    expect(block?.rows?.[0]).toEqual([
+      [{ kind: "text", value: "Name" }],
+      [{ kind: "text", value: "Kind" }],
+      [{ kind: "text", value: "Size" }],
+    ])
+  })
+
+  it("keeps inline markdown in a cell, and an escaped pipe as a literal pipe", () => {
+    const block = blockNodesOf(content, parseMarkdown(content))[0]?.block
+    expect(block?.rows?.[1]).toEqual([
+      [{ kind: "code", value: "a|b" }],
+      [
+        {
+          kind: "link",
+          href: "https://example.com",
+          children: [{ kind: "text", value: "docs" }],
+        },
+      ],
+      [{ kind: "emphasis", children: [{ kind: "text", value: "big" }] }],
+    ])
+  })
+})

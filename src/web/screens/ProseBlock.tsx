@@ -106,6 +106,50 @@ const BlockquoteBlock = ({ node }: { readonly node: SteeringViewNode }) => {
   )
 }
 
+const ALIGN_CLASSES = {
+  left: "text-left",
+  center: "text-center",
+  right: "text-right",
+} as const
+
+/** Scrolls inside its own box, so a wide table never widens the page. */
+const TableBlock = ({ node }: { readonly node: SteeringViewNode }) => {
+  const [header = [], ...body] = node.block?.rows ?? []
+  const align = (column: number) => {
+    const a = node.block?.align?.[column]
+    return a === null || a === undefined ? "text-left" : ALIGN_CLASSES[a]
+  }
+  return (
+    <div className="scrollbar-thin my-1 overflow-x-auto rounded-md border border-border">
+      <table className="w-max min-w-full border-collapse text-sm">
+        <thead className="bg-muted">
+          <tr>
+            {header.map((cell, column) => (
+              <th
+                key={column}
+                className={`border-b border-border px-3 py-2 font-semibold text-heading ${align(column)}`}
+              >
+                <Inline inline={cell} fallback="" />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((row, index) => (
+            <tr key={index} className="border-t border-border first:border-t-0">
+              {row.map((cell, column) => (
+                <td key={column} className={`px-3 py-2 align-top ${align(column)}`}>
+                  <Inline inline={cell} fallback="" />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /** The fallback when `block` is absent or of a kind without its own renderer: `title` still shows. */
 const ParagraphBlock = ({ node }: { readonly node: SteeringViewNode }) => (
   <p className="m-0 py-1 leading-relaxed">
@@ -121,6 +165,7 @@ const BLOCK_RENDERERS: Record<
   list: ListBlock,
   code: CodeBlock,
   blockquote: BlockquoteBlock,
+  table: TableBlock,
 }
 
 const BlockBody = ({ node }: { readonly node: SteeringViewNode }) => {
