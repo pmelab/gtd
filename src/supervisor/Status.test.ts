@@ -38,6 +38,25 @@ describe("worktreeStatus", () => {
     })
   })
 
+  it.each([
+    [{ idle: false }, "lean"],
+    [{ idle: true }, undefined],
+    [{ idle: false, initial: true }, undefined],
+  ])("names the workflow of a running process only (%o)", (fields, workflow) => {
+    const outcome = {
+      status: 0,
+      stdout: JSON.stringify({
+        kind: "prompt",
+        actor: "agent",
+        label: "Build",
+        workflow: "lean",
+        ...fields,
+      }),
+      stderr: "",
+    }
+    expect(worktreeStatus(outcome, { kind: "none" }).workflow).toBe(workflow)
+  })
+
   it("flags a human rest only", () => {
     const humanRest = {
       status: 0,

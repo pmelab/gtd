@@ -25,7 +25,12 @@ export const workspace: readonly ProjectView[] = [
         label: "Driver crashed",
         message: "the driver exited with 1",
       }),
-      worktree("api", "build", { status: "working", label: "Building" }),
+      worktree("api", "build", {
+        status: "working",
+        label: "Building",
+        workflow: "build",
+        workflowLabel: "build",
+      }),
     ],
   },
   {
@@ -40,6 +45,9 @@ export const workspace: readonly ProjectView[] = [
         humanRest: true,
         kind: "question",
         label: "Answer the plan",
+        workflow: "lean",
+        workflowLabel: "Lean",
+        workflowColor: "#2e7d32",
         gated: true,
         refusal: "busy: still answering the last question",
       }),

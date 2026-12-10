@@ -606,3 +606,32 @@ export const WaitingRowIsReadable: Story = {
     await viewport(1440, 900)
   },
 }
+
+/** A running process's workflow shows beside its title in the lists and in the detail's header; an idle worktree shows none. */
+export const WorktreesNameTheirWorkflow: Story = {
+  play: async ({ canvasElement }) => {
+    await viewport(1440, 900)
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole("button", { name: "Projects" }))
+    const badges = (await canvas.findAllByTestId("worktree-row")).map((row) => [
+      row.querySelector(".font-semibold")!.textContent,
+      within(row).queryByTestId("workflow-badge")?.textContent ?? "",
+    ])
+    await expect(badges).toEqual([
+      ["main", ""],
+      ["broken", ""],
+      ["build", "build"],
+      ["main", ""],
+      ["plan", "Lean"],
+      ["login", ""],
+    ])
+    await userEvent.click(canvas.getByRole("button", { name: /^Now/ }))
+    const card = (await canvas.findAllByTestId("now-card")).find((c) =>
+      c.textContent.includes("plan"),
+    )!
+    await expect(within(card).getByTestId("workflow-badge").textContent).toBe("Lean")
+    await userEvent.click(card)
+    const header = canvas.getByTestId("detail").querySelector("header")!
+    await expect(within(header).getByTestId("workflow-badge").textContent).toBe("Lean")
+  },
+}

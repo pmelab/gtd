@@ -55,7 +55,13 @@ The dashboard has three views:
   (see [Proceed and Retry](#proceed-and-retry)). The worktrees that work fold
   into one line each, under "N working".
 - **Projects**: every worktree, grouped by project, with its status, its label
-  and the reason of a refused press. The worktree detail shows its services.
+  and the reason of a refused press.
+
+Beside its title, each worktree with a running process shows a badge with the
+workflow the process was started with, in the lists and in the header of its
+detail. An idle worktree shows none. See [`workflows`](#workspace). The worktree
+detail shows its services.
+
 - **Inbox**: the items no worktree claims yet (see [Inbox](#inbox)).
 
 Banners above each view show problems with the workspace itself.
@@ -132,11 +138,11 @@ code 1.
 
 The supervisor reloads the file each time you save it. A reload with a bad file
 keeps the last good config, and a banner above the projects shows the findings
-until a reload succeeds. A reload changes `limits`, `projects`, `notify`,
-`priority`, the feeds and the reactions, and polls each feed at once. A poll
-that was running drops its result. A feed the file no longer exports offers no
-item. `adapters`, `pollEvery` and `ui` change only when the supervisor starts
-again.
+until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
+`notify`, `priority`, the feeds and the reactions, and polls each feed at once.
+A poll that was running drops its result. A feed the file no longer exports
+offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
+starts again.
 
 ### `workspace`
 
@@ -156,6 +162,10 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
   `notify` (as below, for this project). An id that no project has shows a
   banner.
+- **`workflows`**: how the dashboard shows each workflow, keyed by the name a
+  process was started with: `label` (shown on its badge instead of the name) and
+  `color` (any CSS colour, a dot on the badge), such as
+  `{ lean: { label: "Lean", color: "#2e7d32" } }`.
 - **`priority`**: an ordered list of rules that rank the Inbox, such as
   `[{ feed: "*Reviews" }, { tag: "bug" }, { project: "portal" }]`. A rule sets
   `project`, `feed` (a glob) and/or `tag` (one of the item's `tags`), and

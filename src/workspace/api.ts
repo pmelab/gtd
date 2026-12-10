@@ -31,6 +31,14 @@ export interface ProjectSettings {
   readonly notify?: NotifySettings
 }
 
+/** How the dashboard shows one workflow. */
+export interface WorkflowSettings {
+  /** Shown on the dashboard instead of the workflow name. */
+  readonly label?: string
+  /** The badge colour: any CSS colour. */
+  readonly color?: string
+}
+
 /** How the dashboard is served. */
 export interface WorkspaceUiSettings {
   /** The port to listen on. */
@@ -90,6 +98,8 @@ export interface WorkspaceSettings {
   readonly projects?: Readonly<Record<string, ProjectSettings>>
   /** Which conditions send a notification, for every project. */
   readonly notify?: NotifySettings
+  /** How the dashboard shows each workflow, by the name a process was started with. */
+  readonly workflows?: Readonly<Record<string, WorkflowSettings>>
   /** How the dashboard is served. */
   readonly ui?: WorkspaceUiSettings
   /**

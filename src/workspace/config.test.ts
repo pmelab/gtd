@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { defineWorkspace, durationMs, workspaceProblems } from "./config.js"
 
 const worktrees = { projects: async () => [], list: async () => [] }
@@ -15,13 +15,17 @@ const notifications = {
 }
 
 describe("workspaceProblems", () => {
-  it("accepts every documented key", () => {
+  // The schema is built at import: a fresh import lets mutation testing see this test cover it.
+  it("accepts every documented key", async () => {
+    vi.resetModules()
+    const fresh = await import("./config.js")
     expect(
-      workspaceProblems({
+      fresh.workspaceProblems({
         adapters: { worktrees, terminal, services, actions, notifications },
         limits: { maxDrives: 3, wip: 2 },
         pollEvery: "30s",
         autotriage: 2,
+        workflows: { lean: { label: "Lean", color: "#2e7d32" } },
         projects: {
           portal: { name: "Portal", wip: 4, notify: { error: false } },
         },
@@ -50,9 +54,16 @@ describe("workspaceProblems", () => {
         drivr: [],
         limits: { maxDrive: 1 },
         projects: { portal: { notify: { needYou: true } } },
+        workflows: { lean: { colour: "red" } },
         ui: { user: [] },
       }).map((p) => p.path.join(".")),
-    ).toEqual(["drivr", "limits.maxDrive", "projects.portal.notify.needYou", "ui.user"])
+    ).toEqual([
+      "drivr",
+      "limits.maxDrive",
+      "projects.portal.notify.needYou",
+      "workflows.lean.colour",
+      "ui.user",
+    ])
   })
 
   it("names the path and the rule of a wrong value", () => {

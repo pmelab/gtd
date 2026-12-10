@@ -145,6 +145,17 @@ Then(
   },
 )
 
+Then("the Projects view shows these workflows:", async (world: GtdWorld, table: DataTable) => {
+  const rows = (await bench(world).projects()).flatMap((project) =>
+    project.worktrees.map((w) => [
+      project.name,
+      w.branch ?? w.path,
+      ...[w.workflow, w.workflowLabel, w.workflowColor].map((v) => v ?? ""),
+    ]),
+  )
+  assert.deepStrictEqual(rows, table.rows())
+})
+
 Given("the command {string} prints:", (world: GtdWorld, argv: string, stdout: string) => {
   bench(world).commands.set(argv, { status: 0, stdout, stderr: "" })
 })

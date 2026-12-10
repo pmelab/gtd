@@ -55,3 +55,31 @@ Feature: the dashboard
     And the dashboard serves a service worker that caches only the app shell under the gtd version
     And the dashboard page carries the supervisor's version
     And the dashboard tells its version
+
+  Scenario: each worktree with a running process names its workflow, labelled and coloured by the workspace config
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        workflows: { lean: { label: "Lean", color: "#2e7d32" } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "workflow": "lean" }
+      """
+    And gtd next --json in "portal/build" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Building", "workflow": "build" }
+      """
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "idle", "idle": true, "label": "Idle", "workflow": "default" }
+      """
+    When I start gtd workspace
+    Then the Projects view shows these workflows:
+      | project | worktree | workflow | label | color   |
+      | portal  | main     |          |       |         |
+      | portal  | build    | build    | build |         |
+      | portal  | plan     | lean     | Lean  | #2e7d32 |
