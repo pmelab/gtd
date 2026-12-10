@@ -6,6 +6,8 @@ export const TASKS = [
   "lint:sh",
   "lint:boundaries",
   "test:unit",
+  "test:tooling",
+  "test:tooling:slow",
   "test:workflows",
   "test:e2e:inmem",
   "test:e2e:live",

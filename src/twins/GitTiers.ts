@@ -23,7 +23,7 @@ import { recordExitScript, shellQuote } from "../emit/index.js"
 import type { GitWrite } from "../step/index.js"
 import { applyEmittedScript } from "./EmittedScriptRecognizer.js"
 import { InMemRepo } from "./InMemRepo.js"
-import { gitTestLayer, type ScriptedCommand } from "./Layers.js"
+import { gitTestLayer, type ScriptedCommand } from "./Ports.js"
 
 export interface GitTierCapabilities {
   /** Assert file BYTES on disk, not just index/HEAD state (`hardResetTo`) — only the Live tier has a real working-tree file to read back. */

@@ -7,10 +7,13 @@ npx vp run build     # vp pack → dist/gtd.bundle.mjs, dist/gtd.core.mjs (minif
 npm test             # the whole gate, via vp run — cached and parallel
 npm test -- --no-cache          # bypass the cache; vp run options after -- reach every run
 npx vp run test:unit            # one task, cached (add --no-cache before the task name to bypass)
+npx vp run test:tooling         # tests that read repository files or start processes
+npx vp run test:tooling:slow    # the slow ones that read no source file: commit lint, boundary rules
 npx vp run test:workflows       # each workflow's .feature files, in memory
 npx vp run test:e2e:live        # builds first (dependsOn), then @live
-npm run test:changed # local pre-flight: only unit/@inmem tests git says changed
+npm run test:changed # local pre-flight: unit/@inmem tests git says changed, plus the cached tooling task
 npm run test:mutation # StrykerJS mutation testing (manual only, ~10 min)
+npm run test:mutation:diff # mutation testing of the lines changed since main (--base <ref> to pick another; --strict fails while a mutant survives)
 npx vp run check     # format, lint and type check
 npx vp run build && npm run bench:replay # git-history replay timing (manual only, not gated; ~90s + a 50k-commit fixture build)
 ```

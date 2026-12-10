@@ -180,8 +180,17 @@ export default defineConfig({
       "lint:boundaries": { command: "depcruise src tests", cache: check },
       analyze: { command: "fallow --summary --quiet", cache: check },
       "test:unit": {
-        command: "vitest run --project unit",
+        command: "vitest run --project unit --project unit-isolated",
         dependsOn: ["build"],
+        cache: flagged,
+      },
+      "test:tooling": {
+        command: "vitest run --project tooling",
+        dependsOn: ["build"],
+        cache: flagged,
+      },
+      "test:tooling:slow": {
+        command: "vitest run --project tooling-slow",
         cache: flagged,
       },
       "test:workflows": {
@@ -190,7 +199,7 @@ export default defineConfig({
         cache: flagged,
       },
       "test:e2e:inmem": {
-        command: "vitest run --project e2e-inmem",
+        command: "vitest run --project e2e-inmem --project e2e-inmem-workspace",
         dependsOn: ["build"],
         cache: flagged,
       },

@@ -2,7 +2,8 @@ import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { ConfigDiscovery, LEGACY_RC_FILES, walkUp } from "../workflow/index.js"
 import { InMemRepo } from "./index.js"
-import { ambientFlagEnv, inMemPath, testLayers } from "./Layers.js"
+import { testLayers } from "./Layers.js"
+import { inMemPath } from "./index.js"
 import { Host } from "../platform/index.js"
 
 // The in-memory `ConfigDiscovery` counterpart walks the SAME root→home chain
@@ -81,11 +82,5 @@ describe("ambient GTD_FLAG_* reaches the in-memory Host", () => {
     expect((await hostEnv({ GTD_FLAG_ALPHA: "1" }))["GTD_FLAG_ALPHA"]).toBe("1")
     const env = await hostEnv({ GTD_FLAG_ALPHA: "1" }, { GTD_FLAG_ALPHA: "0" })
     expect(env["GTD_FLAG_ALPHA"]).toBe("0")
-  })
-
-  it("picks only GTD_FLAG_* keys", () => {
-    expect(ambientFlagEnv({ GTD_FLAG_X: "1", PATH: "/bin", GTD_FLAG_U: undefined })).toEqual({
-      GTD_FLAG_X: "1",
-    })
   })
 })

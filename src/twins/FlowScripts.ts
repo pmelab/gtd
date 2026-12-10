@@ -15,7 +15,7 @@ import {
   writeScript,
 } from "../flows/internal.js"
 import type { InMemRepo } from "./InMemRepo.js"
-import type { CommandTable, ScriptedCommand } from "./Layers.js"
+import type { CommandTable, ScriptedCommand } from "./Ports.js"
 
 export interface FlowScriptResult {
   readonly ok: boolean

@@ -31,7 +31,8 @@ describe("vite.config.ts run tasks", () => {
   })
 
   it("builds before every test task that loads the bundle", () => {
-    for (const key of VITEST_TASKS.filter((t) => t !== "test:web")) {
+    const bundleFree = ["test:web", "test:tooling:slow"]
+    for (const key of VITEST_TASKS.filter((t) => !bundleFree.includes(t))) {
       expect(tasks[key]!.dependsOn, key).toContain("build")
     }
   })

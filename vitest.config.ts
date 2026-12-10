@@ -6,9 +6,11 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { playwright } from "@vitest/browser-playwright"
 import { rawMd } from "./tests/vitest.rawMd.js"
+import { debarrel } from "./tests/vitest.debarrel.js"
+import { MOCKING_TESTS } from "./tests/vitest.mocking.js"
 import { ensureWebClient } from "./tests/vitest.ensureWebClient.js"
 import { isolateGitConfig } from "./tests/vitest.gitConfig.js"
-import { SETUP_FILES } from "./tests/integration/support/setup-files.js"
+import { CORE_SETUP_FILES, SETUP_FILES } from "./tests/integration/support/setup-files.js"
 
 // Reuses stryker.config.json's `mutate` array as the coverage `include` list
 // so the coverage scope can't drift from the mutation scope.
@@ -21,6 +23,10 @@ const featuresTagged = (tag: string): string[] =>
     new RegExp(`^\\s*${tag}\\b`, "m").test(readFileSync(path, "utf8")),
   )
 
+const TOOLING_SLOW = ["tests/tooling/commits.test.ts", "tests/tooling/boundaries.test.ts"]
+
+const isWorkspaceFeature = (path: string): boolean => /\/workspace[^/]*\.feature$/.test(path)
+
 export default defineConfig({
   test: {
     reporters: ["./tests/vitest.reporter.ts"],
@@ -31,11 +37,48 @@ export default defineConfig({
     },
     projects: [
       {
-        plugins: [rawMd(), ensureWebClient()],
+        plugins: [rawMd(), debarrel(), ensureWebClient()],
         test: {
           name: "unit",
-          include: ["src/**/*.test.ts", "tests/tooling/*.test.ts", "claude/**/*.test.ts"],
+          // Files share a worker's loaded modules; one that mocks a module
+          // runs in unit-isolated, as a mock cannot reach a module loaded first.
+          isolate: false,
+          include: ["src/**/*.test.ts", "claude/**/*.test.ts"],
+          exclude: ["**/*.integration.test.ts", ...MOCKING_TESTS],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        plugins: [rawMd(), debarrel(), ensureWebClient()],
+        test: {
+          name: "unit-isolated",
+          include: [...MOCKING_TESTS],
           exclude: ["**/*.integration.test.ts"],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        // Tests that read repository files or start processes: vitest's import
+        // graph cannot see what they depend on, so `--changed` must not pick
+        // them. Their own vp task reruns when a file they read changes.
+        plugins: [rawMd(), debarrel(), ensureWebClient()],
+        test: {
+          name: "tooling",
+          include: ["tests/tooling/*.test.ts"],
+          exclude: TOOLING_SLOW,
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        // The slow tooling tests read no source file, so their own task's cache
+        // survives a source change.
+        plugins: [rawMd()],
+        test: {
+          name: "tooling-slow",
+          include: TOOLING_SLOW,
           testTimeout: 30_000,
           hookTimeout: 30_000,
         },
@@ -43,16 +86,41 @@ export default defineConfig({
       {
         plugins: [
           rawMd(),
+          debarrel(),
           ensureWebClient(),
           quickpickle({ stepTimeout: 30_000, skipTags: ["@skip", "@live"] }),
         ],
         test: {
           name: "e2e-inmem",
+          // Steps register once per worker (see core.setup.ts) and each scenario
+          // builds its own world, so files share a worker's loaded modules.
+          isolate: false,
           // quickpickle bakes skipTags into the rendered module; a shared cache
           // would let one project's render decide the other's skips.
           fsModuleCachePath: "node_modules/.vitest-cache-e2e-inmem",
           pool: "threads",
-          include: featuresTagged("@inmem"),
+          include: featuresTagged("@inmem").filter((path) => !isWorkspaceFeature(path)),
+          setupFiles: [...CORE_SETUP_FILES],
+          testTimeout: 300_000,
+        },
+      },
+      {
+        plugins: [
+          rawMd(),
+          debarrel(),
+          ensureWebClient(),
+          quickpickle({ stepTimeout: 30_000, skipTags: ["@skip", "@live"] }),
+        ],
+        test: {
+          name: "e2e-inmem-workspace",
+          // Steps register once per worker (see core.setup.ts) and each scenario
+          // builds its own world, so files share a worker's loaded modules.
+          isolate: false,
+          // quickpickle bakes skipTags into the rendered module; a shared cache
+          // would let one project's render decide the other's skips.
+          fsModuleCachePath: "node_modules/.vitest-cache-e2e-inmem-workspace",
+          pool: "threads",
+          include: featuresTagged("@inmem").filter(isWorkspaceFeature),
           setupFiles: [...SETUP_FILES],
           testTimeout: 300_000,
         },
@@ -62,6 +130,7 @@ export default defineConfig({
         // run in-process against an in-memory repository: no build needed.
         plugins: [
           rawMd(),
+          debarrel(),
           ensureWebClient(),
           quickpickle({ stepTimeout: 30_000, skipTags: ["@skip"] }),
         ],
@@ -83,6 +152,7 @@ export default defineConfig({
         // below `testTimeout`, so a slow step fails as a step, not a test.
         plugins: [
           rawMd(),
+          debarrel(),
           ensureWebClient(),
           quickpickle({ stepTimeout: 120_000, skipTags: ["@skip", "@inmem"] }),
         ],

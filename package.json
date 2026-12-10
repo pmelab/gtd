@@ -101,12 +101,13 @@
     "bench:replay": "node scripts/bench-replay.mjs",
     "test": "jiti scripts/test-states.main.ts",
     "test:watch": "vitest",
-    "test:changed": "vitest run --project unit --project e2e-inmem --project workflows --changed HEAD",
+    "test:changed": "vp run test:tooling:slow && vp run test:tooling && vitest run --project unit --project unit-isolated --project e2e-inmem --project e2e-inmem-workspace --project workflows --changed HEAD",
     "test:e2e": "vp run test:e2e:inmem && vp run test:e2e:live",
     "format": "vp fmt",
     "test:mutation": "stryker run",
+    "test:mutation:diff": "jiti scripts/mutation-diff.main.ts",
     "storybook": "storybook dev --host 0.0.0.0",
-    "coverage": "vitest run --project unit --coverage"
+    "coverage": "vitest run --project unit --project unit-isolated --coverage"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.3",
@@ -119,9 +120,9 @@
     "@storybook/addon-vitest": "^10.6.5",
     "@storybook/react-dom-shim": "^10.6.5",
     "@storybook/react-vite": "^10.6.5",
-    "@stryker-mutator/core": "^9.6.1",
-    "@stryker-mutator/typescript-checker": "^9.6.1",
-    "@stryker-mutator/vitest-runner": "^9.6.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/cli": "^4.3.3",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.102.8",
