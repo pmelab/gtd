@@ -105,6 +105,29 @@ Feature: steering steps — an agent step with a file writes widgets and nothing
     Then it succeeds
     And the last commit subject is "gtd(human): answer → done"
 
+  Scenario: landing a steering file unchanged keeps its table source byte for byte
+    Given a file ".gtd/PLAN.md" with:
+      """
+      # Plan
+
+      Package | Change | Why this package needs to change before the release can ship at all
+      :--- | :---: | ---:
+      `a\|b` | **major** | a long cell that runs well past the eighty column line width of the file
+      """
+    And gtd lands "gtd(agent): plan → answer"
+    And I run gtd next
+    When I run gtd land
+    Then it succeeds
+    And the last commit subject is "gtd(human): answer → done"
+    And the file ".gtd/PLAN.md" reads:
+      """
+      # Plan
+
+      Package | Change | Why this package needs to change before the release can ship at all
+      :--- | :---: | ---:
+      `a\|b` | **major** | a long cell that runs well past the eighty column line width of the file
+      """
+
   Scenario: a person cannot land with a single select unanswered
     Given a file ".gtd/PLAN.md" with:
       """

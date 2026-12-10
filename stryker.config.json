@@ -24,5 +24,6 @@
   "tsconfigFile": "tsconfig.json",
   "ignoreStatic": true,
   "reporters": ["html", "clear-text", "progress"],
-  "dryRunTimeoutMinutes": 20
+  "dryRunTimeoutMinutes": 20,
+  "ignorePatterns": ["/.claude/skills/*", "!/.claude/skills/run-gtd"]
 }

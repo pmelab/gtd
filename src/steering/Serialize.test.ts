@@ -89,6 +89,11 @@ describe("serialize", () => {
     expect(serialize(content)).toBe(content)
   })
 
+  it("leaves a table without outer pipes as written", () => {
+    const content = lines(`Name | ${long(20)}`, ":--- | ---:", "`a\\|b` | **x**")
+    expect(serialize(content)).toBe(content)
+  })
+
   it("never breaks a hunk pointer", () => {
     const pointer = `./src/${"deep/".repeat(15)}file.ts#10-20`
     expect(serialize(lines(`- [ ] ${pointer} — note`))).toBe(

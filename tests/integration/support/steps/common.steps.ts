@@ -718,3 +718,7 @@ Then("the file {string} contains {string}", (world: GtdWorld, path: string, text
 When("I run in the shell:", async (world: GtdWorld, command: string) => {
   await world.runShell(String(command))
 })
+
+Then("the file {string} reads:", (world: GtdWorld, path: string, expected: string) => {
+  assert.strictEqual(world.readRepoFile(path), `${expected}\n`)
+})
