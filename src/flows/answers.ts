@@ -22,8 +22,14 @@ export const onlyAnswers = (
 
 const hunkKey = ({ checked: _, ...hunk }: WidgetHunk): string => JSON.stringify(hunk)
 
+// Rewrapping a paragraph is no edit: whitespace runs compare equal.
+const unwrapped = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    typeof v === "string" ? v.replace(/\s+/g, " ").trim() : v,
+  )
+
 const sameButAnswers = (before: Widget, after: Widget): boolean => {
-  if (JSON.stringify(blankAnswers(before)) !== JSON.stringify(blankAnswers(after))) return false
+  if (unwrapped(blankAnswers(before)) !== unwrapped(blankAnswers(after))) return false
   if (before.kind !== "review-checklist" || after.kind !== "review-checklist") return true
   // Deleting a pointer drops the finding, which answers it too.
   const kept = before.hunks.map(hunkKey)

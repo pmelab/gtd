@@ -580,12 +580,19 @@ export class InMemRepo {
   }
 
   /** Twin of the `commitClean` write: no hook runs, HEAD's tree is recorded; `undefined` on success, else the stderr text. */
-  commitClean(message: string): string | undefined {
+  commitClean(
+    message: string,
+    files: readonly { readonly path: string; readonly content: string }[] = [],
+  ): string | undefined {
     if (this.head === null) return "fatal: Needed a single revision"
     if (this.statusPorcelain().trim() !== "") return CHANGED_SINCE_LAND
     if (this.signingFails) return "error: gpg failed to sign the data"
     this.removeDir(RUN_LOG_DIR)
     this.index = this.headTreeWithoutRunLogs()
+    for (const { path, content } of files) {
+      this.worktree.set(path, content)
+      this.index.set(path, content)
+    }
     this.writeCommit(message)
     return undefined
   }

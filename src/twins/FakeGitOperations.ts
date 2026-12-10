@@ -150,7 +150,7 @@ const applyOne = (
     case "commitPath":
       return repo.commitPath(w.path, w.message)
     case "commitClean":
-      return repo.commitClean(w.message)
+      return repo.commitClean(w.message, w.files)
     case "discardPending":
       repo.discardPending()
       return undefined

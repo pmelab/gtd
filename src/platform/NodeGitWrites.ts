@@ -160,7 +160,7 @@ export const applyGitWrites = (
    * clean check and the commit is built with `commit-tree`, so no hook runs
    * and none can add to it. A HEAD that moved fails the guarded `update-ref`.
    */
-  const commitClean = (message: string) =>
+  const commitClean = (w: Extract<GitWrite, { kind: "commitClean" }>) =>
     Effect.gen(function* () {
       const at = yield* head
       const status = yield* git([
@@ -171,16 +171,22 @@ export const applyGitWrites = (
         "--ignore-submodules=none",
       ])
       if (status.length > 0) return yield* fail(CHANGED_SINCE_LAND)
+      const files = (w.files ?? []).map((f) => f.path)
+      for (const f of w.files ?? []) writeFileSync(abs(f.path), f.content)
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: `git add --` with no paths is a no-op; this only saves a spawn
+      if (files.length > 0) yield* git(["add", "-f", "--", ...files])
       const sign = yield* signFlag
       yield* dropRunLogs
       const tree = yield* scratchTree("gtd-scratch-index", (env) =>
         Effect.gen(function* () {
           yield* git(["read-tree", at], { env })
           yield* git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", RUN_LOG_DIR], { env })
+          // Stryker disable next-line ConditionalExpression,EqualityOperator: `git add --` with no paths is a no-op; this only saves a spawn
+          if (files.length > 0) yield* git(["add", "-f", "--", ...files], { env })
         }),
       )
-      const tip = (yield* git(["commit-tree", sign, tree, "-p", at, "-m", message])).trim()
-      yield* git(["update-ref", "-m", `commit: ${message}`, "HEAD", tip, at])
+      const tip = (yield* git(["commit-tree", sign, tree, "-p", at, "-m", w.message])).trim()
+      yield* git(["update-ref", "-m", `commit: ${w.message}`, "HEAD", tip, at])
     })
 
   /**
@@ -245,7 +251,7 @@ export const applyGitWrites = (
           yield* commit(w.message, [w.path, ...logs])
         })
       case "commitClean":
-        return commitClean(w.message)
+        return commitClean(w)
       case "discardPending":
         return Effect.andThen(git(["add", "-A"]), git(["reset", "--hard", "HEAD"]))
       case "updateRef":
