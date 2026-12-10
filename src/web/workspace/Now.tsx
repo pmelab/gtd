@@ -4,7 +4,7 @@ import { cn } from "../cn.js"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible.js"
 import { NoteLine } from "./NoteLine.js"
 import { Refused } from "./Press.js"
-import { StatusBadge } from "./Status.js"
+import { StatusBadge, WorkflowBadge } from "./Status.js"
 import {
   detailText,
   nowView,
@@ -63,8 +63,11 @@ const EntryLines = ({
       >
         {entry.project.name}
       </Project>
-      <span className="block break-words text-foreground" data-testid="now-entry-title">
-        {worktreeTitle(worktree)}
+      <span className="flex flex-wrap items-center gap-x-2">
+        <span className="break-words text-foreground" data-testid="now-entry-title">
+          {worktreeTitle(worktree)}
+        </span>
+        <WorkflowBadge worktree={worktree} />
       </span>
       {subtitle !== "" && <span className="block text-muted-foreground">{subtitle}</span>}
       {facts.length > 0 && (

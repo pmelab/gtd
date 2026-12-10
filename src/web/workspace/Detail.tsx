@@ -13,7 +13,7 @@ import { NoteLine } from "./NoteLine.js"
 import { Retrospective } from "./Retrospective.js"
 import { PressButton, Refused, Waiting } from "./Press.js"
 import { ServiceChips } from "./ServiceChips.js"
-import { StatusBadge } from "./Status.js"
+import { StatusBadge, WorkflowBadge } from "./Status.js"
 import { HoldButton, RemoveButton, RestartButton } from "./WorktreeChanges.js"
 import { reasonText, worktreeBranch, worktreeSubtitle, worktreeTitle, type Entry } from "./view.js"
 
@@ -103,6 +103,7 @@ const DetailHeader = ({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <WorkflowBadge worktree={worktree} />
         {worktree.gateKind !== undefined && (
           <span className="text-base font-medium" data-testid="detail-gate-kind">
             {worktree.gateKind}

@@ -96,6 +96,7 @@ const settings = object({
     }),
   ),
   notify,
+  workflows: recordOf(object({ label: text, color: text })),
   autotriage: positiveInt,
   nameWorktree: rule((v) => typeof v === "function", "must be a function"),
   ui: object({

@@ -43,6 +43,10 @@ export interface WorktreeView extends WorktreeStatus {
   readonly action?: ActionRun
   /** The last `gtd workspace note` on this worktree. */
   readonly note?: Note
+  /** With `workflow`: its `workflows.<name>.label`, else the name. */
+  readonly workflowLabel?: string
+  /** With `workflow`: its `workflows.<name>.color`, when set. */
+  readonly workflowColor?: string
 }
 
 export interface ProjectView {

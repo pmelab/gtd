@@ -8,6 +8,7 @@ import {
   type ServicesAdapter,
   type WatchHint,
   type Worktree,
+  type WorkspaceSettings,
 } from "../workspace/index.js"
 import type { SpawnOutcome } from "../ui/index.js"
 import type { ActionRun } from "./Actions.js"
@@ -226,6 +227,18 @@ const isWaiting = (next: SpawnOutcome): boolean => {
 }
 
 const statusOf = ({ next, driver }: Seen) => worktreeStatus(next, driver)
+
+/** The status, with the workflow as the dashboard shows it. */
+const shownStatus = (seen: Seen, settings: WorkspaceSettings) => {
+  const status = statusOf(seen)
+  if (status.workflow === undefined) return status
+  const shown = settings.workflows?.[status.workflow]
+  return {
+    ...status,
+    workflowLabel: shown?.label ?? status.workflow,
+    ...(shown?.color !== undefined ? { workflowColor: shown.color } : {}),
+  }
+}
 
 export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   const kept = new Map<string, Kept>()
@@ -553,7 +566,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
               main: w.main,
               gate: gatePath(id, w),
               ...project.seen.get(w.path)!.gate,
-              ...statusOf(project.seen.get(w.path)!),
+              ...shownStatus(project.seen.get(w.path)!, deps.settings()),
               ...servicesOf.get(w.path),
               ...lastAction(w.path),
               ...(unavailable !== undefined ? { unavailable } : {}),

@@ -80,9 +80,9 @@ export const ListsEveryWorktreeGroupedByProject: Story = {
     await expect(rowTexts(canvasElement)).toEqual([
       "main idle",
       "broken error (crashed) Driver crashed — the driver exited with 1",
-      "build working Building",
+      "buildbuild working Building",
       "main idle",
-      "plan needs you (question) Answer the plan",
+      "planLean needs you (question) Answer the plan",
       "login idle",
     ])
   },

@@ -24,6 +24,8 @@ export interface WorktreeStatus {
     readonly kinds: readonly string[]
     readonly timeout?: string
   }
+  /** The workflow the running process was started with; absent when none runs. */
+  readonly workflow?: string
 }
 
 /** What gtd knows of a worktree's driver pane. */
@@ -45,6 +47,7 @@ interface NextFields {
   readonly content?: unknown
   readonly signal?: unknown
   readonly changes?: unknown
+  readonly workflow?: unknown
 }
 
 type Next =
@@ -113,7 +116,11 @@ export const atHumanGate = (status: WorktreeStatus): boolean =>
 export const worktreeStatus = (outcome: SpawnOutcome, driver: DriverState): WorktreeStatus => {
   const next = parseNext(outcome)
   if (!next.ok) return next.status
-  const status = restStatus(next, driver)
+  const rest = restStatus(next, driver)
+  const status =
+    next.idle !== true && next.initial !== true && typeof next.workflow === "string"
+      ? { ...rest, workflow: next.workflow }
+      : rest
   return next.actor === "human" && typeof next.file === "string"
     ? { ...status, gated: true }
     : status
