@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { OPENING, needOf, transition, type Gate, type GateEvent } from "./Gate.js"
 
+const noFile = { file: undefined, changes: [] }
+const gateFile = ".gtd/REVIEW.md"
+const edited = { file: gateFile, changes: [{ status: "M", path: gateFile }] }
+const elsewhere = { file: gateFile, changes: [{ status: "M", path: "pnpm-lock.yaml" }] }
+
 const at = (gate: Partial<Gate>): Gate => ({ ...OPENING, ...gate })
 
 describe("transition", () => {
@@ -39,62 +44,107 @@ describe("transition", () => {
 
 describe("needOf", () => {
   it.each<[string, Gate, Parameters<typeof needOf>[1], string, ReturnType<typeof needOf>]>([
-    ["a script runs", at({}), { kind: "script", judge: undefined, signal: undefined }, "h", "run"],
-    ["a prompt runs", at({}), { kind: "prompt", judge: undefined, signal: undefined }, "h", "run"],
-    ["a commit runs", at({}), { kind: "commit", judge: undefined, signal: undefined }, "h", "run"],
     [
-      "a capture lands",
+      "a script runs",
       at({}),
-      { kind: "capture", judge: undefined, signal: undefined },
+      { kind: "script", judge: undefined, signal: undefined, ...noFile },
+      "h",
+      "run",
+    ],
+    [
+      "a prompt runs",
+      at({}),
+      { kind: "prompt", judge: undefined, signal: undefined, ...noFile },
+      "h",
+      "run",
+    ],
+    [
+      "a commit runs",
+      at({}),
+      { kind: "commit", judge: undefined, signal: undefined, ...noFile },
+      "h",
+      "run",
+    ],
+    [
+      "a capture that edits the gate file lands",
+      at({}),
+      { kind: "capture", judge: undefined, signal: undefined, ...edited },
+      "h",
+      "run",
+    ],
+    [
+      "a capture outside the gate file waits for a person",
+      at({}),
+      { kind: "capture", judge: undefined, signal: undefined, ...elsewhere },
+      "h",
+      "person",
+    ],
+    [
+      "a capture at a gate with no file waits for a person",
+      at({}),
+      { kind: "capture", judge: undefined, signal: undefined, ...noFile },
+      "h",
+      "person",
+    ],
+    [
+      "a capture that edits the gate file and more lands",
+      at({}),
+      {
+        kind: "capture",
+        judge: undefined,
+        signal: undefined,
+        ...edited,
+        changes: [...edited.changes, ...elsewhere.changes],
+      },
       "h",
       "run",
     ],
     [
       "a refused capture waits for a person",
       at({ refusal: "r" }),
-      { kind: "capture", judge: undefined, signal: undefined },
+      { kind: "capture", judge: undefined, signal: undefined, ...edited },
       "h",
       "person",
     ],
     [
       "a gate waits for a person",
       at({}),
-      { kind: "message", judge: undefined, signal: undefined },
+      { kind: "message", judge: undefined, signal: undefined, ...noFile },
       "h",
       "person",
     ],
     [
       "a wait step ends the driver",
       at({}),
-      { kind: "message", judge: undefined, signal: { kinds: ["ci"] } },
+      { kind: "message", judge: undefined, signal: { kinds: ["ci"] }, ...noFile },
       "h",
       "signal",
     ],
     [
       "a judge gate asks the judge",
       at({}),
-      { kind: "message", judge: "{}", signal: undefined },
+      { kind: "message", judge: "{}", signal: undefined, ...noFile },
       "h",
       "judge",
     ],
     [
       "a judge gate already answered at HEAD waits for a person",
       at({ judged: "h" }),
-      { kind: "message", judge: "{}", signal: undefined },
+      { kind: "message", judge: "{}", signal: undefined, ...noFile },
       "h",
       "person",
     ],
     [
       "a judge gate answered at another HEAD asks again",
       at({ judged: "old" }),
-      { kind: "message", judge: "{}", signal: undefined },
+      { kind: "message", judge: "{}", signal: undefined, ...noFile },
       "h",
       "judge",
     ],
     [
       "an empty judge waits for a person",
       at({}),
-      { kind: "message", judge: "", signal: undefined },
+      { kind: "message", judge: "", signal: undefined, ...noFile },
       "h",
       "person",
     ],

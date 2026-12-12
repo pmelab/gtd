@@ -171,6 +171,14 @@ Then("the drive screen shows {string}", (world: GtdWorld, text: string) => {
   )
 })
 
+Then(
+  "the drive screen shows {string} {int} time(s)",
+  (world: GtdWorld, text: string, n: number) => {
+    const screen = project(world).twin.screen.join("\n")
+    assert.strictEqual(screen.split(text).length - 1, n, screen)
+  },
+)
+
 Then("the drive screen does not show {string}", (world: GtdWorld, text: string) => {
   const screen = project(world).twin.screen.join("\n")
   assert.ok(
