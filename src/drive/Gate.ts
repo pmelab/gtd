@@ -38,13 +38,21 @@ export const transition = (gate: Gate, event: GateEvent): Gate => {
  */
 export type Need = "run" | "person" | "judge" | "signal"
 
+/**
+ * A dirty tree answers a gate only when it touches the gate's file: any other change (a tool
+ * rewriting a lockfile) is no answer, so a person must proceed to land it.
+ */
+export const answersGate = (beat: Pick<BeatDocument, "file" | "changes">): boolean =>
+  beat.changes.some((change) => change.path === beat.file)
+
 export const needOf = (
   gate: Gate,
-  beat: Pick<BeatDocument, "kind" | "judge" | "signal">,
+  beat: Pick<BeatDocument, "kind" | "judge" | "signal" | "file" | "changes">,
   head: string,
 ): Need => {
   // A refused edit waits at the gate: landing it again would repeat the refusal.
-  if (beat.kind === "capture") return gate.refusal === undefined ? "run" : "person"
+  if (beat.kind === "capture")
+    return gate.refusal === undefined && answersGate(beat) ? "run" : "person"
   if (beat.kind !== "message") return "run"
   if (beat.signal !== undefined) return "signal"
   if (beat.judge !== undefined && beat.judge !== "" && head !== gate.judged) return "judge"
