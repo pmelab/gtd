@@ -1,4 +1,4 @@
-import type { BeatDocument } from "../wire/index.js"
+import { SIGNAL_PATH, type BeatDocument } from "../wire/index.js"
 
 /** Where the driver stands: which beat this is, the HEAD a judge last answered at, and a refused edit still to show. */
 export interface Gate {
@@ -38,12 +38,16 @@ export const transition = (gate: Gate, event: GateEvent): Gate => {
  */
 export type Need = "run" | "person" | "judge" | "signal"
 
+/** The file whose change answers a gate: its steering file, or at a wait step the delivered signal. */
+export const answerFile = (beat: Pick<BeatDocument, "file" | "signal">): string | undefined =>
+  beat.file ?? (beat.signal === undefined ? undefined : SIGNAL_PATH)
+
 /**
  * A dirty tree answers a gate only when it touches the gate's file: any other change (a tool
  * rewriting a lockfile) is no answer, so a person must proceed to land it.
  */
-export const answersGate = (beat: Pick<BeatDocument, "file" | "changes">): boolean =>
-  beat.changes.some((change) => change.path === beat.file)
+export const answersGate = (beat: Pick<BeatDocument, "file" | "signal" | "changes">): boolean =>
+  beat.changes.some((change) => change.path === answerFile(beat))
 
 export const needOf = (
   gate: Gate,

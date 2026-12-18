@@ -100,6 +100,32 @@ describe("needOf", () => {
       "run",
     ],
     [
+      "a delivered signal at a wait step lands",
+      at({}),
+      {
+        kind: "capture",
+        judge: undefined,
+        signal: { kinds: ["checks"] },
+        file: undefined,
+        changes: [{ status: "A", path: ".gtd/SIGNAL.json" }],
+      },
+      "h",
+      "run",
+    ],
+    [
+      "a stray change at a wait step waits for a person",
+      at({}),
+      {
+        kind: "capture",
+        judge: undefined,
+        signal: { kinds: ["checks"] },
+        ...elsewhere,
+        file: undefined,
+      },
+      "h",
+      "person",
+    ],
+    [
       "a refused capture waits for a person",
       at({ refusal: "r" }),
       { kind: "capture", judge: undefined, signal: undefined, ...edited },
