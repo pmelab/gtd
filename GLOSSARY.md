@@ -56,8 +56,9 @@ closed.
 
 **Capture**: The beat kind of a [message](#message) rest on a dirty tree: the
 person may already have acted. `gtd drive` lands at once only when the change
-touches the gate's steering file; any other change waits for a person to
-proceed. Making the commit is [landing](#land), never capturing.
+touches the gate's steering file (at a wait step: the delivered signal); any
+other change waits for a person to proceed. Making the commit is
+[landing](#land), never capturing.
 
 **Stall**: The beat kind of a rest that dispatching again cannot move on — a
 [commit step](#commit-step) whose user branch has moved. The driver stops until

@@ -7,7 +7,7 @@ import {
   type BeatDocument,
 } from "../wire/index.js"
 import type { AgentAdapter } from "../flows/index.js"
-import { OPENING, answersGate, needOf, transition, type Gate } from "./Gate.js"
+import { OPENING, answerFile, answersGate, needOf, transition, type Gate } from "./Gate.js"
 
 export type Key = "p" | "e" | "s" | "r" | "q" | "ctrl-c"
 
@@ -309,7 +309,7 @@ const atGate = async (
   io.terminal.print(doc.content.trimEnd())
   if (doc.kind === "capture" && refusal === undefined && !answersGate(doc))
     io.terminal.print(
-      `gtd drive: the tree changed outside ${doc.file ?? "a steering file"} — not landed as an answer; p lands it`,
+      `gtd drive: the tree changed outside ${answerFile(doc) ?? "a steering file"} — not landed as an answer; p lands it`,
     )
   io.terminal.print("p proceed · e edit · s shell · r retry · q quit")
   io.publish("gate", head)
