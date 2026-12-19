@@ -2,6 +2,7 @@ import { Context } from "effect"
 import type { Effect } from "effect"
 import type { HostOps } from "../platform/index.js"
 import type { AgentAdapter } from "../flows/index.js"
+import type { WorktreeFilter } from "../workspace/internal.js"
 
 interface WorkspaceRequest {
   readonly flags: {
@@ -68,6 +69,7 @@ export interface WorkspaceControlRequest {
 
 interface WorkspaceNowRequest {
   readonly config?: string
+  readonly filter?: WorktreeFilter
   readonly cwd: string
   readonly stateHome: string
   readonly loadModule: (path: string) => Promise<Readonly<Record<string, unknown>>>

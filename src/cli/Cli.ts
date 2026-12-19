@@ -370,6 +370,25 @@ const FLAGS: readonly FlagRow[] = [
     help: "Pin one of the workflow's declared parameters for the new process (repeatable)",
   },
 
+  ...(
+    [
+      ["--project", "<id>", "Show only the worktrees of this project"],
+      ["--workflow", "<name>", "Show only the worktrees whose process runs this workflow, or none"],
+      ["--kind", "<kind>", "Show only the worktrees whose workflow is of this kind, or none"],
+    ] as const
+  ).map(
+    ([name, valueHint, help]): FlagRow => ({
+      name,
+      arity: 1,
+      repeatable: true,
+      scope: (_kind, token) => token === "workspace now",
+      decode: (raws) => Result.succeed(raws),
+      scopeError: `gtd: ${name} is only valid for \`gtd workspace now\``,
+      valueHint,
+      help: `${help} (repeatable)`,
+    }),
+  ),
+
   {
     name: "--write",
     arity: 0,
@@ -706,6 +725,8 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
     group: "Inspect",
     summary: "Show the Now view in the terminal",
     details: `Show every worktree that needs you or is in error, across all projects, as the dashboard's Now view does, and how many worktrees are working. The screen redraws as statuses change. Up, down, j and k move the selection; Enter, or a number key 1 to 9, brings the driver pane of that worktree to the front through the terminal adapter. q or Ctrl-C quits.
+
+--project, --workflow and --kind narrow the view as the dashboard's filter bar does: each is repeatable and keeps a worktree that matches any of its values, and together they keep a worktree that matches all of them. none matches a worktree without a running process, which has no workflow and no kind.
 
 It reads the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. It exits 1 when no supervisor is running or when stdin or stdout is not a terminal.`,
   },
@@ -1415,6 +1436,9 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     readonly "--self-signed"?: boolean
     readonly "--http"?: boolean
     readonly "--config"?: string
+    readonly "--project"?: readonly string[]
+    readonly "--workflow"?: readonly string[]
+    readonly "--kind"?: readonly string[]
     readonly "--error"?: boolean
     readonly "--notify"?: boolean
     readonly "--clear"?: boolean
@@ -1506,6 +1530,11 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         kind: "workspaceControl",
         command: "now",
         ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
+        filter: {
+          project: bag["--project"] ?? [],
+          workflow: bag["--workflow"] ?? [],
+          kind: bag["--kind"] ?? [],
+        },
       },
       json,
       verbose,

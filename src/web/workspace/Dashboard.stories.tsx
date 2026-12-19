@@ -635,3 +635,152 @@ export const WorktreesNameTheirWorkflow: Story = {
     await expect(within(header).getByTestId("workflow-badge").textContent).toBe("Lean")
   },
 }
+
+/** The chips of one dimension, as `[value, count, pressed]`. */
+const chips = (canvas: ReturnType<typeof within>, dimension: string) =>
+  canvas
+    .getAllByTestId("filter-chip")
+    .filter((chip: HTMLElement) => chip.dataset.dimension === dimension)
+    .map((chip: HTMLElement): [string | undefined, number, boolean] => [
+      chip.dataset.value,
+      Number(within(chip).getByTestId("filter-count").textContent),
+      chip.getAttribute("aria-pressed") === "true",
+    ])
+
+const chip = (canvas: ReturnType<typeof within>, dimension: string, value: string) =>
+  canvas
+    .getAllByTestId("filter-chip")
+    .find((c: HTMLElement) => c.dataset.dimension === dimension && c.dataset.value === value)!
+
+const resetAddress = () => {
+  window.history.replaceState(null, "", "/")
+  window.dispatchEvent(new PopStateEvent("popstate"))
+}
+
+/** Projects on a desktop, from an address without a filter. */
+const openProjects = async (canvasElement: HTMLElement) => {
+  await viewport(1440, 900)
+  resetAddress()
+  const canvas = within(canvasElement)
+  await userEvent.click(await canvas.findByRole("button", { name: "Projects" }))
+  return canvas
+}
+
+const nowTitles = (canvas: ReturnType<typeof within>) =>
+  canvas
+    .queryAllByTestId("now-card")
+    .map((c: HTMLElement) => within(c).getByTestId("now-entry-title").textContent)
+
+const rowTitles = (canvas: ReturnType<typeof within>) =>
+  canvas
+    .queryAllByTestId("worktree-row")
+    .map((r: HTMLElement) => r.querySelector(".font-semibold")!.textContent)
+
+/** Each chip row narrows Now; a count says how many worktrees the chip matches under the other rows; one tap clears. */
+export const ChipsFilterNow: Story = {
+  play: async ({ canvasElement }) => {
+    await viewport(1440, 900)
+    resetAddress()
+    const canvas = within(canvasElement)
+    await canvas.findAllByTestId("now-card")
+    await expect(chips(canvas, "project")).toEqual([
+      ["api", 3, false],
+      ["portal", 3, false],
+    ])
+    await expect(chips(canvas, "workflow")).toEqual([
+      ["build", 1, false],
+      ["lean", 1, false],
+      ["none", 4, false],
+    ])
+    await expect(chips(canvas, "kind")).toEqual([
+      ["own", 1, false],
+      ["planning", 1, false],
+      ["none", 4, false],
+    ])
+    await expect(chip(canvas, "project", "portal").textContent).toBe("Portal3")
+    await expect(chip(canvas, "workflow", "lean").textContent).toBe("Lean1")
+
+    await userEvent.click(chip(canvas, "project", "portal"))
+    await expect(nowTitles(canvas)).toEqual(["plan"])
+    await expect(chips(canvas, "kind")).toEqual([
+      ["own", 0, false],
+      ["planning", 1, false],
+      ["none", 2, false],
+    ])
+    await userEvent.click(canvas.getByTestId("filter-clear"))
+    await expect(nowTitles(canvas)).toEqual(["broken", "plan"])
+    await expect(canvas.queryByTestId("filter-clear")).toBeNull()
+
+    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await expect(nowTitles(canvas)).toEqual(["plan"])
+    await userEvent.click(chip(canvas, "workflow", "lean"))
+
+    await userEvent.click(chip(canvas, "kind", "none"))
+    await expect(nowTitles(canvas)).toEqual(["broken"])
+    resetAddress()
+  },
+}
+
+/** The same chips narrow Projects: any value within a row, all rows together; "none" matches the idle worktrees. */
+export const ChipsFilterProjects: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await openProjects(canvasElement)
+    await userEvent.click(chip(canvas, "workflow", "none"))
+    await expect(rowTitles(canvas)).toEqual(["main", "broken", "main", "login"])
+    await userEvent.click(chip(canvas, "project", "api"))
+    await expect(rowTitles(canvas)).toEqual(["main", "broken"])
+    await expect(canvas.getAllByTestId("project")).toHaveLength(1)
+    await userEvent.click(canvas.getByTestId("filter-clear"))
+
+    await userEvent.click(chip(canvas, "kind", "own"))
+    await userEvent.click(chip(canvas, "kind", "planning"))
+    await expect(rowTitles(canvas)).toEqual(["build", "plan"])
+    await userEvent.click(chip(canvas, "project", "portal"))
+    await expect(rowTitles(canvas)).toEqual(["plan"])
+    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await expect(rowTitles(canvas)).toEqual(["plan"])
+    await expect(chips(canvas, "project")).toEqual([
+      ["api", 0, false],
+      ["portal", 1, true],
+    ])
+    resetAddress()
+  },
+}
+
+/** The filter is in the address, so a bookmark or a reload shows the same filtered view. */
+export const FilterLivesInTheAddress: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await openProjects(canvasElement)
+    await userEvent.click(chip(canvas, "project", "portal"))
+    await userEvent.click(chip(canvas, "kind", "planning"))
+    await userEvent.click(chip(canvas, "kind", "none"))
+    await expect(window.location.search).toBe(
+      "?view=projects&project=portal&kind=planning&kind=none",
+    )
+    await userEvent.click(canvas.getByRole("button", { name: /^Now/ }))
+    await expect(window.location.search).toBe("?project=portal&kind=planning&kind=none")
+
+    resetAddress()
+    await waitFor(() => expect(canvas.queryByTestId("filter-clear")).toBeNull())
+    window.history.replaceState(null, "", "/?view=projects&workflow=build&kind=own")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(["build"]))
+    await expect(
+      chips(canvas, "workflow").filter(([, , on]: readonly unknown[]) => on === true),
+    ).toEqual([["build", 1, true]])
+    await expect(
+      chips(canvas, "kind").filter(([, , on]: readonly unknown[]) => on === true),
+    ).toEqual([["own", 1, true]])
+    resetAddress()
+  },
+}
+
+/** The detail names the workflow's kind beside its badge. */
+export const DetailNamesTheWorkflowKind: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await openProjects(canvasElement)
+    await userEvent.click(canvas.getByText("plan"))
+    await expect(await canvas.findByTestId("detail-workflow-kind")).toHaveTextContent("planning")
+    resetAddress()
+  },
+}

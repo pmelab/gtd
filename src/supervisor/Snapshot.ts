@@ -238,6 +238,7 @@ const shownStatus = (seen: Seen, settings: WorkspaceSettings) => {
     ...status,
     workflowLabel: shown?.label ?? status.workflow,
     ...(shown?.color !== undefined ? { workflowColor: shown.color } : {}),
+    ...(shown?.kind !== undefined ? { workflowKind: shown.kind } : {}),
   }
 }
 

@@ -104,6 +104,11 @@ const DetailHeader = ({
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <WorkflowBadge worktree={worktree} />
+        {worktree.workflowKind !== undefined && (
+          <span className="text-sm text-muted-foreground" data-testid="detail-workflow-kind">
+            {worktree.workflowKind}
+          </span>
+        )}
         {worktree.gateKind !== undefined && (
           <span className="text-base font-medium" data-testid="detail-gate-kind">
             {worktree.gateKind}

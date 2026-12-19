@@ -61,6 +61,8 @@ export interface WorkflowSettings {
   readonly label?: string
   /** The badge colour: any CSS colour. */
   readonly color?: string
+  /** A free-text category, such as "own" or "review", the dashboard shows and filters by. */
+  readonly kind?: string
 }
 
 /** How the dashboard is served. */

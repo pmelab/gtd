@@ -228,11 +228,12 @@ describe("parseArgv — scope", () => {
     }
   })
 
-  it("--workflow is gone: an unknown option on its own and after any command", () => {
+  it("--workflow is a usage error on its own and after any command but `gtd workspace now`", () => {
     for (const args of [["--workflow", "e"], ["--workflow=e"], ["land", "--workflow", "e"]]) {
       const plan = parseArgv(["node", "gtd.js", ...args])
       expect(plan.kind).toBe("usage")
-      if (plan.kind === "usage") expect(plan.message).toContain("unknown option '--workflow")
+      if (plan.kind === "usage")
+        expect(plan.message).toContain("only valid for `gtd workspace now`")
     }
   })
 
@@ -1422,6 +1423,33 @@ describe("gtd workspace now", () => {
     expect(parseArgv(["node", "gtd.js", "workspace", "now", "--config", "w.ts"])).toMatchObject({
       kind: "command",
       command: { kind: "workspaceControl", command: "now", config: "w.ts" },
+    })
+  })
+
+  it("takes --project, --workflow and --kind, each repeatable", () => {
+    expect(
+      parseArgv([
+        "node",
+        "gtd.js",
+        "workspace",
+        "now",
+        "--project",
+        "portal",
+        "--kind=review",
+        "--kind",
+        "none",
+      ]),
+    ).toMatchObject({
+      command: {
+        command: "now",
+        filter: { project: ["portal"], workflow: [], kind: ["review", "none"] },
+      },
+    })
+  })
+
+  it("refuses the filter flags on another command", () => {
+    expect(parseArgv(["node", "gtd.js", "workspace", "paused", "--kind", "review"])).toMatchObject({
+      kind: "usage",
     })
   })
 })
