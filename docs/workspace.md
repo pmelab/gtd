@@ -143,7 +143,8 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 `notify`, `priority`, the feeds and the reactions, and polls each feed at once.
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
-starts again.
+starts again. A reload that moves a project to another host, or changes the
+`ssh` or `roots` of a project's host, is refused under the banner until then.
 
 ### `workspace`
 
@@ -1155,6 +1156,8 @@ projects through that one process. It runs, on the host:
   only the projects with no ssh host.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
+- the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
+  data, the time a wait began), and the reads and writes of its gate page.
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 
@@ -1162,9 +1165,11 @@ Driver and action panes still open on the host's `rex` server. Install the same
 gtd on the host, on the ssh user's `PATH`.
 
 A host is online from the host process's answer to `hello` until the process
-ends. While it is offline, the dashboard shows a banner, its projects show their
-worktrees adapter as unavailable, and the supervisor starts the process again
-after 1s, then after twice the wait before, up to one minute.
+ends. A host that does not answer `hello`, or list its projects, within 10s is
+offline, and the supervisor starts without its projects; any other request fails
+after 10 minutes. While it is offline, the dashboard shows a banner, its
+projects show their worktrees adapter as unavailable, and the supervisor starts
+the process again after 1s, then after twice the wait before, up to one minute.
 
 ### The host protocol
 
@@ -1174,9 +1179,11 @@ JSON message per line on stdout:
 - **request**: `{ "id": 1, "kind": "worktrees.list", "args": ["portal"] }`.
   `kind` is `hello`, `<adapter>.<operation>` for an operation of the
   `worktrees`, `services` or `actions` adapter, one of the reads `next`,
-  `branchHistory`, `fingerprint`, `readFile`, `isPidAlive` and `oneShot`, or one
-  of the subscriptions `worktrees.watch` and `watchFile`. `unwatch` with a
-  subscription's request id ends that subscription.
+  `branchHistory`, `fingerprint`, `readFile`, `isPidAlive` and `oneShot`,
+  `signal` (`[worktree, { kind, fingerprint?, data? }]`), a gate page's
+  `ui.run`, `ui.headSha`, `ui.readLocalGtdVersion`, `ui.readFile` and
+  `ui.writeFile`, or one of the subscriptions `worktrees.watch` and `watchFile`.
+  `unwatch` with a subscription's request id ends that subscription.
 - **reply**: `{ "id": 1, "ok": true, "value": … }` or
   `{ "id": 1, "ok": false, "error": { "message": "…", "adapter": "…", "op": "…" } }`.
   A line that is no request gets a reply with `"id": null`.

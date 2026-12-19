@@ -1,9 +1,10 @@
 Feature: a project on a host is served by that host's gtd workspace host
 
   A host with an `ssh` target runs `gtd workspace host` there. The supervisor
-  reads the worktrees, services, actions, `gtd next`, the branch history and the
-  files of the host's projects through that one process, and the host process
-  sends a change in a worktree's `.gtd/` as an event. A host is online from the
+  reads the worktrees, services, actions, `gtd next`, the branch history, the
+  files and the gate pages of the host's projects through that one process, and
+  runs their commands and signals there. The host process sends a change in a
+  worktree's `.gtd/` as an event. A host is online from the
   host process's reply to `hello` until the process ends; gtd starts it again
   with a backoff. Scenarios run the supervisor in-process, and the host process
   in-process too, on the same twins. The live scenario runs the bundled host
@@ -38,7 +39,8 @@ Feature: a project on a host is served by that host's gtd workspace host
     And I press Proceed on "portal/plan"
     And I run the action "any:shell" in "portal/plan"
     And I read the branch history of "portal/plan"
-    Then the Projects view lists:
+    Then the gate page of "portal/plan" shows the rest "Answer the plan"
+    And the Projects view lists:
       | project | worktree | status   | label           |
       | portal  | main     | idle     | Idle            |
       | portal  | plan     | needsYou | Answer the plan |
@@ -56,6 +58,7 @@ Feature: a project on a host is served by that host's gtd workspace host
       | actions.list       | portal/plan |
       | actions.argv       | portal/plan |
       | branchHistory      | portal/plan |
+      | ui.run             | portal/plan |
     And the host process on "me@mbp" got no request about "shop"
     And the host "mbp" is online
     When I stop gtd workspace
@@ -144,3 +147,36 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the host is offline
     When the box connects again after the backoff
     Then the host is online
+
+  @inmem
+  Scenario: a reload that moves a project to another host waits for a restart under a banner
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, box: { ssh: "me@box", rex: "unix:///box" } },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    When I start gtd workspace
+    And the workspace file "gtd.workspace.ts" changes to:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, box: { ssh: "me@box", rex: "unix:///box" } },
+        projects: { portal: { host: "box", name: "Portal" } },
+      })
+      """
+    Then the dashboard shows the banner:
+      """
+      gtd.workspace.ts not reloaded: a change to a project's host takes a restart of gtd workspace
+      """
+    And the Projects view lists:
+      | project | worktree | status | label |
+      | portal  | main     | idle   | Idle  |
+    And the host process on "me@box" got no request about "portal"

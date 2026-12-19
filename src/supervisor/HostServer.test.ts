@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { PassThrough } from "node:stream"
 import { setImmediate as settle } from "node:timers/promises"
 import { Effect, Layer } from "effect"
@@ -12,6 +13,7 @@ import {
   type HostSide,
 } from "./HostServer.js"
 import { SupervisorHost } from "./index.js"
+import { UiHost } from "../ui/index.js"
 
 const worktree = (path: string) => ({ path, branch: "b", head: "0", main: false })
 
@@ -112,6 +114,134 @@ describe("serveHost", () => {
     expect(host.messages.at(-1)).toEqual({ id: 1, event: { project: "p" } })
   })
 
+  describe("prunes the .gtd watches", () => {
+    const pruning = () => {
+      const stops: string[] = []
+      const watchGtd = vi.fn((path: string) => () => void stops.push(path))
+      let listed = [worktree("/p/a"), worktree("/p/b")]
+      const host = serve({
+        watchGtd,
+        worktrees: {
+          list: async () => listed,
+          remove: async () => {},
+        } as unknown as HostSide["worktrees"],
+      })
+      return {
+        host,
+        watchGtd,
+        stops,
+        list: (paths: string[]) => (listed = paths.map(worktree)),
+      }
+    }
+
+    it("of a worktree gone from its project's list, and watches it afresh when it is back", async () => {
+      const { host, watchGtd, stops, list } = pruning()
+      await host.hello()
+      await host.send({ id: 1, kind: "worktrees.list", args: ["p"] })
+      list(["/p/a"])
+      await host.send({ id: 2, kind: "worktrees.list", args: ["p"] })
+      expect(stops).toEqual(["/p/b"])
+      list(["/p/a", "/p/b"])
+      await host.send({ id: 3, kind: "worktrees.list", args: ["p"] })
+      expect(watchGtd.mock.calls.map(([path]) => path)).toEqual(["/p/a", "/p/b", "/p/b"])
+    })
+
+    it("of a worktree it removed, and watches one made again at its path afresh", async () => {
+      const { host, watchGtd, stops } = pruning()
+      await host.hello()
+      await host.send({ id: 1, kind: "worktrees.list", args: ["p"] })
+      await host.send({
+        id: 2,
+        kind: "worktrees.remove",
+        args: ["p", "/p/b", { force: false }],
+      })
+      expect(stops).toEqual(["/p/b"])
+      await host.send({ id: 3, kind: "worktrees.list", args: ["p"] })
+      expect(watchGtd.mock.calls.map(([path]) => path)).toEqual(["/p/a", "/p/b", "/p/b"])
+    })
+
+    it("of another project never", async () => {
+      const { host, stops, list } = pruning()
+      await host.hello()
+      await host.send({ id: 1, kind: "worktrees.list", args: ["p"] })
+      list([])
+      await host.send({ id: 2, kind: "worktrees.list", args: ["q"] })
+      expect(stops).toEqual([])
+    })
+  })
+
+  it("runs gtd signal with the signal's data in a file on the host", async () => {
+    const runs: { argv: readonly string[]; data?: string }[] = []
+    const host = serve({
+      reads: {
+        oneShot: async (argv: readonly string[]) => {
+          const at = argv.indexOf("--data")
+          runs.push({
+            argv,
+            ...(at < 0 ? {} : { data: readFileSync(argv[at + 1]!, "utf8") }),
+          })
+          return { status: 0, stdout: "written", stderr: "" }
+        },
+      } as unknown as HostSide["reads"],
+    })
+    await host.hello()
+    const delivery = { kind: "person", fingerprint: "f", data: { note: "go" } }
+    expect((await host.send({ id: 1, kind: "signal", args: ["/p/a", delivery] })).at(-1)).toEqual({
+      id: 1,
+      ok: true,
+      value: { status: 0, stdout: "written", stderr: "" },
+    })
+    expect(runs).toEqual([
+      {
+        argv: [
+          "gtd",
+          "signal",
+          "/p/a",
+          "person",
+          "--data",
+          expect.any(String),
+          "--fingerprint",
+          "f",
+        ],
+        data: '{"note":"go"}',
+      },
+    ])
+  })
+
+  it("serves a gate page's reads and writes", async () => {
+    const writes: string[][] = []
+    const host = serve({
+      ui: {
+        run: async (cwd: string, command: string) => ({
+          status: 0,
+          stdout: `${cwd} ${command}`,
+          stderr: "",
+        }),
+        writeFile: async (path: string, content: string) => void writes.push([path, content]),
+      } as unknown as HostSide["ui"],
+    })
+    await host.hello()
+    await host.send({
+      id: 1,
+      kind: "ui.run",
+      args: ["/p/a", "gtd next --json"],
+    })
+    await host.send({
+      id: 2,
+      kind: "ui.writeFile",
+      args: ["/p/a/.gtd/f", "x"],
+    })
+    expect(host.messages.slice(1)).toEqual([
+      {
+        id: 1,
+        ok: true,
+        value: { status: 0, stdout: "/p/a gtd next --json", stderr: "" },
+      },
+      { id: 2, ok: true },
+    ])
+    expect(writes).toEqual([["/p/a/.gtd/f", "x"]])
+  })
+
   it("sends the hints of the adapter's watch as events", async () => {
     const host = serve({
       worktrees: {
@@ -133,9 +263,7 @@ describe("serveHost", () => {
         changed.push(onChange)
         return () => {}
       },
-      worktrees: {
-        list: async () => [worktree("/p/a")],
-      } as unknown as HostSide["worktrees"],
+      worktrees: { list: async () => [worktree("/p/a")] } as unknown as HostSide["worktrees"],
     })
     await host.hello()
     await host.send({ id: 1, kind: "worktrees.watch" })
@@ -171,7 +299,9 @@ describe("serveHost", () => {
     const stopGtd = vi.fn()
     const host = serve({
       watchGtd: () => stopGtd,
-      worktrees: { list: async () => [worktree("/p/a")] } as unknown as HostSide["worktrees"],
+      worktrees: {
+        list: async () => [worktree("/p/a")],
+      } as unknown as HostSide["worktrees"],
       reads: { watchFile: () => stopFile } as unknown as HostSide["reads"],
     })
     await host.hello()
@@ -198,9 +328,9 @@ describe("runHostCommand", () => {
     const input = new PassThrough()
     let output = ""
     const run = Effect.runPromise(
-      runHostCommand(input, { write: (s: string) => (output += s) } as never).pipe(
-        Effect.provide(host),
-      ),
+      runHostCommand(input, {
+        write: (s: string) => (output += s),
+      } as never).pipe(Effect.provide(host), Effect.provide(Layer.succeed(UiHost, {} as never))),
     )
     input.write(
       `${JSON.stringify({ id: 0, kind: "hello", args: [{ version: HOST_PROTOCOL, roots: ["/r"] }] })}\n`,
