@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { inMemoryServices, inMemoryWorktrees } from "../twins/index.js"
-import { ownedWorktree, userView, worktreeOn } from "./OwnedWorktree.js"
+import type { TerminalAdapter, WorktreesAdapter } from "../workspace/index.js"
+import { ownedWorktree, titledTerminal, userView, worktreeOn } from "./OwnedWorktree.js"
 
 const world = () => {
   const twin = inMemoryWorktrees()
@@ -83,5 +84,52 @@ describe("userView", () => {
     const { on, twin } = world()
     twin.addWorktree("demo", "gtd/solo")
     expect(await on("gtd/solo")).not.toHaveProperty("foreground")
+  })
+})
+
+describe("titledTerminal", () => {
+  const opened = async (
+    settings: Parameters<typeof titledTerminal>[2],
+    description?: string,
+  ): Promise<unknown> => {
+    const path = "/w/demo.wt/feat"
+    const worktrees: WorktreesAdapter = {
+      projects: async () => [],
+      list: async () => [
+        {
+          path,
+          branch: "feat",
+          head: "abc",
+          main: false,
+          integrated: false,
+          ...(description === undefined ? {} : { description }),
+        },
+      ],
+    }
+    const given: unknown[] = []
+    const terminal: TerminalAdapter = {
+      run: async (...args) => {
+        given.push(args[4])
+        return "pane"
+      },
+      status: async () => undefined,
+      close: async () => {},
+    }
+    await titledTerminal(terminal, worktrees, settings).run("demo", path, ["true"], {})
+    return given[0]
+  }
+
+  it("titles the pane with the worktree's description and opens it on the project's host", async () => {
+    const hosts = { mbp: { rex: "unix:///mbp", maxDrives: 2 } }
+    expect(
+      await opened(() => ({ hosts, projects: { demo: { host: "mbp" } } }), "Add signup"),
+    ).toEqual({
+      title: "Add signup",
+      host: { name: "mbp", rex: "unix:///mbp", maxDrives: 2 },
+    })
+  })
+
+  it("gives neither without a description or a host", async () => {
+    expect(await opened(() => ({}))).toEqual({})
   })
 })

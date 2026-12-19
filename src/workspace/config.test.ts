@@ -23,11 +23,12 @@ describe("workspaceProblems", () => {
       fresh.workspaceProblems({
         adapters: { worktrees, terminal, services, actions, notifications },
         limits: { maxDrives: 3, wip: 2 },
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } },
         pollEvery: "30s",
         autotriage: 2,
         workflows: { lean: { label: "Lean", color: "#2e7d32" } },
         projects: {
-          portal: { name: "Portal", wip: 4, notify: { error: false } },
+          portal: { name: "Portal", wip: 4, host: "mbp", notify: { error: false } },
         },
         notify: {
           needsYou: true,
@@ -88,6 +89,21 @@ describe("workspaceProblems", () => {
       { path: ["projects", "portal", "wip"], message: "must be a positive integer" },
       { path: ["autotriage"], message: "must be a positive integer" },
       { path: ["ui", "publicUrl"], message: "must be an http: or https: URL" },
+    ])
+  })
+
+  it("rejects an unknown host, a host with no rex server and a non-positive maxDrives", async () => {
+    vi.resetModules()
+    const fresh = await import("./config.js")
+    expect(
+      fresh.workspaceProblems({
+        hosts: { mbp: { ssh: "me@mbp", maxDrives: 0 } },
+        projects: { portal: { host: "leyden" }, shop: { host: "mbp" } },
+      }),
+    ).toEqual([
+      { path: ["hosts", "mbp", "rex"], message: "is required" },
+      { path: ["hosts", "mbp", "maxDrives"], message: "must be a positive integer" },
+      { path: ["projects", "portal", "host"], message: "names no entry of `hosts`: leyden" },
     ])
   })
 

@@ -5,6 +5,7 @@ import {
   type TerminalAdapter,
   type Worktree,
   type WorktreesAdapter,
+  type WorkspaceSettings,
 } from "../workspace/index.js"
 
 // The one place that knows `<b>` and `gtd/<b>` are one branch: adapters only ever see `<b>`.
@@ -124,10 +125,14 @@ export const ownedWorktree = async (
   }
 }
 
-/** The terminal with each pane titled by its worktree's description, `<b>`'s on `gtd/<b>`. */
+/**
+ * The terminal with each pane titled by its worktree's description, `<b>`'s
+ * on `gtd/<b>`, and opened on the project's host when it has one.
+ */
 export const titledTerminal = (
   terminal: TerminalAdapter,
   worktrees: WorktreesAdapter,
+  settings: () => WorkspaceSettings = () => ({}),
 ): TerminalAdapter =>
   Object.assign(Object.create(terminal) as TerminalAdapter, {
     run: async (
@@ -138,6 +143,12 @@ export const titledTerminal = (
     ) => {
       const listed = await worktrees.list(project).catch(() => [])
       const title = listed.find((w) => w.path === worktree)?.description
-      return terminal.run(project, worktree, argv, env, title === undefined ? undefined : { title })
+      const { hosts, projects } = settings()
+      const name = projects?.[project]?.host
+      const host = name === undefined ? undefined : hosts?.[name]
+      return terminal.run(project, worktree, argv, env, {
+        ...(title === undefined ? {} : { title }),
+        ...(name === undefined || host === undefined ? {} : { host: { ...host, name } }),
+      })
     },
   })

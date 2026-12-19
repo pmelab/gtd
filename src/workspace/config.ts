@@ -88,10 +88,12 @@ const settings = object({
           object({ project: text, feed: text, tag: text })(rule, [...path, String(i)]),
         )
       : [{ path, message: "must be an array of rules" }],
+  hosts: recordOf(object({ ssh: text, rex: text, maxDrives: positiveInt }, ["rex"])),
   projects: recordOf(
     object({
       name: text,
       wip: positiveInt,
+      host: text,
       notify,
     }),
   ),
@@ -113,12 +115,29 @@ const settings = object({
 })
 
 /** Every way `value` is not `WorkspaceSettings`, at any depth. */
-export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] =>
-  settings(value, []).map((problem) =>
+export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] => [
+  ...settings(value, []).map((problem) =>
     problem.path.at(-1) === "driver" && problem.message === "is not a known key"
       ? { ...problem, message: REMOVED_DRIVER }
       : problem,
+  ),
+  ...unknownHosts(value),
+]
+
+const unknownHosts = (value: unknown): WorkspaceProblem[] => {
+  if (!isRecord(value) || !isRecord(value.projects)) return []
+  const hosts = isRecord(value.hosts) ? value.hosts : {}
+  return Object.entries(value.projects).flatMap(([id, project]) =>
+    isRecord(project) && typeof project.host === "string" && !Object.hasOwn(hosts, project.host)
+      ? [
+          {
+            path: ["projects", id, "host"],
+            message: `names no entry of \`hosts\`: ${project.host}`,
+          },
+        ]
+      : [],
   )
+}
 
 const REMOVED_DRIVER =
   "was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts"

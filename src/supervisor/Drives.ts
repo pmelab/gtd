@@ -33,12 +33,26 @@ export const drivesIn = (
   return ofFeed === undefined ? worktrees.length : worktrees.filter((w) => ofFeed.has(w)).length
 }
 
-/** Whether `limits.maxDrives` or a `wip` limit applies to the project at all. */
+const hostOf = (settings: WorkspaceSettings, project: string): string | undefined =>
+  settings.projects?.[project]?.host
+
+const hostLimit = (
+  settings: WorkspaceSettings,
+  project: string,
+): { readonly host: string; readonly max: number } | undefined => {
+  const host = hostOf(settings, project)
+  if (host === undefined) return undefined
+  const max = settings.hosts?.[host]?.maxDrives
+  return max === undefined ? undefined : { host, max }
+}
+
+/** Whether `limits.maxDrives`, the project's host's `maxDrives` or a `wip` limit applies to the project at all. */
 export const limitedAtAll = (settings: WorkspaceSettings, project: string): boolean =>
   settings.limits?.maxDrives !== undefined ||
+  hostLimit(settings, project) !== undefined ||
   (settings.projects?.[project]?.wip ?? settings.limits?.wip) !== undefined
 
-/** Why `limits.maxDrives` or the project's `wip` holds a new drive now; none when it may start. */
+/** Why `limits.maxDrives`, the project's host or its `wip` holds a new drive now; none when it may start. */
 export const limitReason = (
   settings: WorkspaceSettings,
   project: string,
@@ -48,6 +62,15 @@ export const limitReason = (
   const used = total(inUse)
   const max = limits?.maxDrives
   if (max !== undefined && used >= max) return `${used} of ${max} drives in use (limits.maxDrives)`
+  const onHostLimit = hostLimit(settings, project)
+  if (onHostLimit !== undefined) {
+    const { host, max: hostMax } = onHostLimit
+    const onHost = [...inUse]
+      .filter(([p]) => hostOf(settings, p) === host)
+      .reduce((n, [, worktrees]) => n + worktrees.size, 0)
+    if (onHost >= hostMax)
+      return `${host}: ${onHost} of ${hostMax} drives in use (hosts.${host}.maxDrives)`
+  }
   const own = projects?.[project]?.wip
   const wip = own ?? limits?.wip
   const inProject = inUse.get(project)?.size ?? 0

@@ -8,6 +8,8 @@ export interface InMemoryPane {
   readonly argv: readonly string[]
   /** The environment the command sees: the login shell's, then gtd's on top. */
   readonly env: Readonly<Record<string, string>>
+  /** The rex server of the project's host that `run` was given. */
+  readonly rex?: string
   readonly pid: number
   record: StatusRecord | undefined
   exit: { readonly code: number } | null
@@ -82,7 +84,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
   }
 
   const adapter: TerminalAdapter = {
-    run: async (project, worktree, argv, env) => {
+    run: async (project, worktree, argv, env, runOptions) => {
       const handle = `pane-${++opened}`
       const pane: InMemoryPane = {
         handle,
@@ -90,6 +92,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
         worktree,
         argv: [...argv],
         env: { ...options.loginEnv, ...env },
+        ...(runOptions?.host === undefined ? {} : { rex: runOptions.host.rex }),
         pid: 1000 + opened,
         record: undefined,
         exit: null,

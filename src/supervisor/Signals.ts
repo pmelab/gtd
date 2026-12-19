@@ -20,7 +20,7 @@ export interface SignalDeps {
   readonly refreshDriver: (worktree: string) => Promise<void>
   /** Why a pause holds signals of the feed; none when no pause does. */
   readonly holds: (scope: { readonly project: string; readonly feed: string }) => string | undefined
-  /** Why `limits.maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
+  /** Why `limits.maxDrives`, a host's `maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
   readonly limited: (project: string) => Promise<string | undefined>
   readonly now: () => number
   readonly log: (line: string) => void

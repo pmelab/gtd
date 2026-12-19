@@ -202,6 +202,7 @@ export const runWorkspaceCommand = (
       const terminal = titledTerminal(
         settings.adapters?.terminal ?? host.defaultTerminal(),
         worktrees,
+        config,
       )
       const services = settings.adapters?.services ?? host.defaultServices()
       const panes = driverPanes(directory)
