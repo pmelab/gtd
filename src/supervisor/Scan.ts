@@ -39,6 +39,8 @@ export interface WorktreeView extends WorktreeStatus {
   readonly refusal?: string
   /** The adapter read that failed: the status is the last one known, shown greyed. */
   readonly unavailable?: AdapterFailure
+  /** The offline host the worktree is on: the status is the last one known. */
+  readonly offline?: string
   /** The last action gtd ran here while this supervisor runs. */
   readonly action?: ActionRun
   /** The last `gtd workspace note` on this worktree. */
@@ -58,6 +60,8 @@ export interface ProjectView {
   readonly worktrees: readonly WorktreeView[]
   /** The worktrees adapter could not list this project. */
   readonly failure?: AdapterFailure
+  /** The offline host the project is on: its worktrees are the last ones known. */
+  readonly offline?: string
   /** Why the last clean pass could not bring the main checkout up to date. */
   readonly mainStale?: string
 }
@@ -69,6 +73,8 @@ export interface ScanDeps {
   readonly drivers: Drivers
   /** A file's text, or `undefined` when it cannot be read. */
   readonly readFile?: (path: string) => Promise<string | undefined>
+  /** The name of the project's host while that host is offline. */
+  readonly offline?: (project: string) => string | undefined
 }
 
 /** A plain object: an `AdapterError`'s message would not survive JSON. */

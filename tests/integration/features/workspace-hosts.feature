@@ -144,3 +144,164 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the host is offline
     When the box connects again after the backoff
     Then the host is online
+
+  @inmem
+  Scenario: an offline host's projects show offline with their last worktrees, and its items wait
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, nuc: { ssh: "me@nuc", rex: "unix:///nuc" } },
+        projects: { portal: { host: "mbp" }, api: { host: "nuc" } },
+      })
+
+      const issues = (project: string) =>
+        feed({
+          project,
+          every: "5m",
+          poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", project])).stdout),
+        })
+      export const portalBoard = issues("portal")
+      export const apiBoard = issues("api")
+      export const shopBoard = issues("shop")
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | api     | main   |
+      | portal  | main   |
+      | portal  | plan   |
+      | shop    | main   |
+    And the command "gh issue list portal" prints:
+      """
+      []
+      """
+    And the command "gh issue list api" prints:
+      """
+      []
+      """
+    And the command "gh issue list shop" prints:
+      """
+      []
+      """
+    When I start gtd workspace
+    And the host on "me@mbp" drops off
+    Then the host "mbp" is offline
+    And the Projects view shows these offline badges:
+      | project | worktree | project_offline | worktree_offline | failure |
+      | api     | main     |                 |                  |         |
+      | portal  | main     | mbp             | mbp              |         |
+      | portal  | plan     | mbp             | mbp              |         |
+      | shop    | main     |                 |                  |         |
+    Given the command "gh issue list portal" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    And the command "gh issue list api" prints:
+      """
+      [{ "key": "8", "title": "Add search", "workflow": "feature", "params": {} }]
+      """
+    And the command "gh issue list shop" prints:
+      """
+      [{ "key": "9", "title": "Add cart", "workflow": "feature", "params": {} }]
+      """
+    When the clock advances "5m"
+    Then the Inbox lists:
+      | feed        | key | title      | message             |
+      | portalBoard | 7   | Add signup | host mbp is offline |
+    And the dispatches logged:
+      """
+      """
+    And gtd opened these action panes:
+      | worktree             | argv                      |
+      | api/apiBoard/8       | ["gtd","start","feature"] |
+      | shop/shopBoard/9     | ["gtd","start","feature"] |
+    And the Projects view shows these offline badges:
+      | project | worktree      | project_offline | worktree_offline | failure |
+      | api     | main          |                 |                  |         |
+      | api     | apiBoard/8    |                 |                  |         |
+      | portal  | main          | mbp             | mbp              |         |
+      | portal  | plan          | mbp             | mbp              |         |
+      | shop    | main          |                 |                  |         |
+      | shop    | shopBoard/9   |                 |                  |         |
+
+  @inmem
+  Scenario: a drive on a host that drops off is pushed once and picked up again on the reconnect
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+      | shop    | fix    |
+      | shop    | docs   |
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "shop/fix" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "shop/docs" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/plan"
+    And a driver that an earlier supervisor started runs in "shop/fix"
+    And a driver that an earlier supervisor started runs in "shop/docs"
+    When I start gtd workspace
+    And the host on "me@mbp" drops off
+    And 30 seconds pass
+    Then gtd sent these notifications:
+      | kind   | title                             | priority | link |
+      | notice | mbp is offline: 1 drive running   | high     | /    |
+    When the host on "me@mbp" is back
+    And 60 seconds pass
+    Then the host "mbp" is online
+    And the Projects view lists:
+      | project | worktree | status  | label |
+      | portal  | main     | idle    | Idle  |
+      | portal  | plan     | working | Build |
+      | shop    | main     | idle    | Idle  |
+      | shop    | docs     | working | Build |
+      | shop    | fix      | working | Build |
+    And these driver panes are open:
+      | worktree    | argv      |
+      | portal/plan | drive |
+      | shop/fix    | drive |
+      | shop/docs   | drive |
+    And gtd opened these driver panes:
+      | worktree | argv |
+    When the host on "me@mbp" drops off
+    Then gtd sent these notifications:
+      | kind   | title                             |
+      | notice | mbp is offline: 1 drive running   |
+      | notice | mbp is offline: 1 drive running   |
+
+  @inmem
+  Scenario: a host that drops off with no drive running sends no push
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    When I start gtd workspace
+    And the host on "me@mbp" drops off
+    And 30 seconds pass
+    Then the host "mbp" is offline
+    And gtd sent no notification

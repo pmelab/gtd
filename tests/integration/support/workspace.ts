@@ -474,8 +474,18 @@ export class WorkspaceBench {
   /** Ends the running host process of each ssh target. */
   private readonly hostEnds = new Map<string, (reason: string) => void>()
 
+  /** The ssh targets that do not answer: each connect ends at once. */
+  readonly downHosts = new Set<string>()
+
   /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` would reach it. */
   private connectHost(ssh: string): HostLink {
+    if (this.downHosts.has(ssh)) {
+      return {
+        send: () => {},
+        listen: (_line, ended) => queueMicrotask(() => ended("connection refused")),
+        close: () => {},
+      }
+    }
     let onLine = (_text: string): void => {}
     let onEnd = (_reason: string): void => {}
     let ended = false
@@ -515,6 +525,12 @@ export class WorkspaceBench {
         end("closed")
       },
     }
+  }
+
+  /** The host of `ssh` drops off: its process ends, and no reconnect answers until it is back. */
+  async dropHost(ssh: string): Promise<void> {
+    this.downHosts.add(ssh)
+    await this.endHost(ssh)
   }
 
   /** The host process of `ssh` ends, as a dropped connection ends it. */

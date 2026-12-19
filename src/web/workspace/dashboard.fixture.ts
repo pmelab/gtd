@@ -82,6 +82,24 @@ export const outage: readonly ProjectView[] = [
   },
 ]
 
+/** A project on the host mbp while mbp is offline: its last known worktrees. */
+export const offlineHost: readonly ProjectView[] = [
+  {
+    id: "portal",
+    name: "Portal",
+    offline: "mbp",
+    worktrees: [
+      worktree("portal", "main", { offline: "mbp" }),
+      worktree("portal", "plan", {
+        offline: "mbp",
+        status: "working",
+        label: "Build",
+      }),
+    ],
+  },
+  { id: "shop", name: "shop", worktrees: [worktree("shop", "main", {})] },
+]
+
 export const nothingNeedsYou: readonly ProjectView[] = [
   { id: "api", name: "api", worktrees: [worktree("api", "main", {})] },
 ]

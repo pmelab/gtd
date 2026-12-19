@@ -321,3 +321,28 @@ When("the box connects again after the backoff", async (world: GtdWorld) => {
 Then("the host process on {string} was closed", (world: GtdWorld, ssh: string) => {
   assert.ok(bench(world).closedHosts.has(ssh), `host process on ${ssh} still open`)
 })
+
+When("the host on {string} drops off", async (world: GtdWorld, ssh: string) => {
+  await bench(world).dropHost(ssh)
+})
+
+When("the host on {string} is back", (world: GtdWorld, ssh: string) => {
+  bench(world).downHosts.delete(ssh)
+})
+
+/** The first value given, else "". */
+const cell = (...values: readonly (string | undefined)[]): string =>
+  values.find((v) => v !== undefined) ?? ""
+
+Then("the Projects view shows these offline badges:", async (world: GtdWorld, table: DataTable) => {
+  const rows = (await bench(world).projects()).flatMap((project) =>
+    project.worktrees.map((w) => ({
+      project: project.name,
+      worktree: cell(w.branch, w.path),
+      project_offline: cell(project.offline),
+      worktree_offline: cell(w.offline),
+      failure: cell(project.failure?.message, w.unavailable?.message),
+    })),
+  )
+  assert.deepStrictEqual(rows, table.hashes())
+})

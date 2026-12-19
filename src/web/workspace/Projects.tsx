@@ -42,6 +42,18 @@ const Problem = ({
   )
 }
 
+const OfflineBadge = ({
+  host,
+  className,
+}: {
+  readonly host: string
+  readonly className?: string
+}) => (
+  <Badge variant="outline" className={className} data-testid="offline">
+    {host} offline
+  </Badge>
+)
+
 // fallow-ignore-next-line complexity
 const Row = ({
   worktree,
@@ -80,6 +92,9 @@ const Row = ({
         <span>
           <span className="font-semibold">{worktreeTitle(worktree)}</span>
           <WorkflowBadge worktree={worktree} className="ml-2" />
+          {worktree.offline !== undefined && (
+            <OfflineBadge host={worktree.offline} className="ml-2" />
+          )}
           {worktreeBranch(worktree) !== undefined && (
             <span className="pl-2 text-xs text-muted-foreground">{worktreeBranch(worktree)}</span>
           )}
@@ -143,6 +158,7 @@ const Group = ({
               {project.name}
             </CollapsibleTrigger>
           </h2>
+          {project.offline !== undefined && <OfflineBadge host={project.offline} />}
           {!expanded && attention > 0 && (
             <Badge data-testid="project-attention">{attention} need you</Badge>
           )}

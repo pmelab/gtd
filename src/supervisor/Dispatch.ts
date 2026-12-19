@@ -33,6 +33,8 @@ export interface DispatchDeps {
   readonly settings: () => WorkspaceSettings
   /** The worktrees that hold a drive, by project, as the snapshot last read them. */
   readonly driving: () => ReadonlyMap<string, readonly string[]>
+  /** The name of the project's host while that host is offline. */
+  readonly offline?: (project: string) => string | undefined
   /** Why a pause holds an item now; none when no pause does. */
   readonly paused?: (item: InboxItem) => string | undefined
   /** `nameWorktree` from the config as last loaded. */
@@ -272,8 +274,10 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   let queue: Promise<void> = Promise.resolve()
   const heldReason = async (item: InboxItem): Promise<string | undefined> => {
     const listed = deps.projects().find((p) => p.id === item.project)
+    const host = deps.offline?.(item.project)
     return (
       deps.paused?.(item) ??
+      (host !== undefined ? `host ${host} is offline` : undefined) ??
       (listed === undefined || listed.failure !== undefined
         ? `${item.project} lists no worktrees`
         : undefined) ??

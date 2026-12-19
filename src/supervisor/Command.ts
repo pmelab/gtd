@@ -316,6 +316,7 @@ export const runWorkspaceCommand = (
         configName: basename(file),
         drivers: driverRuns,
         readFile: reads.readFile,
+        offline: hosted.offline,
         committedAt: async (worktree) => {
           const out = await tools.exec(["git", "log", "-1", "--format=%ct"], worktree)
           const at = Number(out.stdout.trim()) * 1000
@@ -333,6 +334,14 @@ export const runWorkspaceCommand = (
         },
       })
       closeSnapshot = snapshot.close
+      // The drives as last read: the snapshot reads the host again only once it is back.
+      hosted.onHostChange((name, online) => {
+        if (online) return
+        const drives = [...snapshot.driving()]
+          .filter(([project]) => current.projects?.[project]?.host === name)
+          .reduce((n, [, paths]) => n + paths.length, 0)
+        if (drives > 0) notify.hostOffline(name, drives)
+      })
       yield* Effect.tryPromise({ try: snapshot.start, catch: asUiError })
       const control = controls({
         worktrees,
@@ -386,6 +395,7 @@ export const runWorkspaceCommand = (
         driving: snapshot.driving,
         refresh: snapshot.refresh,
         settings: config,
+        offline: hosted.offline,
         paused: (item) => paused.holds(item),
         nameWorktree: () => current.nameWorktree,
         note: (path, message) => {

@@ -41,6 +41,8 @@ export interface Notifier {
     path: string,
     note: { readonly message: string; readonly error: boolean },
   ) => void
+  /** A host went offline while `drives` drives ran on it. */
+  readonly hostOffline: (host: string, drives: number) => void
   /** A notification a reaction sends; `link` is a path on the dashboard. */
   readonly message: (message: {
     readonly key: string
@@ -261,6 +263,17 @@ export const notifier = (deps: NotifierDeps): Notifier => {
         else deliver()
         return
       }
+    },
+    hostOffline: (host, drives) => {
+      if (url === undefined) return
+      publish(
+        "notice",
+        `hostOffline:${host}:${deps.now()}`,
+        `${host} is offline: ${drives} ${drives === 1 ? "drive" : "drives"} running`,
+        "Its drives keep running in its rex windows; gtd picks them up when it is back.",
+        "/",
+        "high",
+      )
     },
     message: (m) => {
       const deliver = (): void => publish("reaction", m.key, m.title, m.body, m.link, m.priority)

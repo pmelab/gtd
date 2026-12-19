@@ -3,7 +3,13 @@ import { expect, userEvent, waitFor, within } from "storybook/test"
 import { viewport } from "../testing/browserContext.js"
 import { WorkspaceTrpcTestProvider } from "../testing/TrpcTestProvider.js"
 import { Dashboard } from "./Dashboard.js"
-import { fullInbox, fullWorkspace, waitingRow, workspace } from "./dashboard.fixture.js"
+import {
+  fullInbox,
+  fullWorkspace,
+  offlineHost,
+  waitingRow,
+  workspace,
+} from "./dashboard.fixture.js"
 
 const pressed: unknown[] = []
 
@@ -633,5 +639,44 @@ export const WorktreesNameTheirWorkflow: Story = {
     await userEvent.click(card)
     const header = canvas.getByTestId("detail").querySelector("header")!
     await expect(within(header).getByTestId("workflow-badge").textContent).toBe("Lean")
+  },
+}
+
+/** An offline host's project and its last known worktrees carry an offline badge; a local project does not. */
+export const ShowsAnOfflineHost: Story = {
+  decorators: [
+    (Story) => (
+      <WorkspaceTrpcTestProvider
+        resolvers={{
+          projects: () => offlineHost,
+          banners: () => [
+            {
+              kind: "hostOffline",
+              message: "host mbp is offline: ssh me@mbp gtd workspace host does not answer",
+            },
+          ],
+          inbox: () => ({ items: [], feeds: [], drives: { inUse: 0 } }),
+        }}
+      >
+        <Story />
+      </WorkspaceTrpcTestProvider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await viewport(1440, 900)
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole("button", { name: "Projects" }))
+    const [portal, shop] = await canvas.findAllByTestId("project")
+    for (const header of within(portal!).queryAllByRole("button", { expanded: false })) {
+      await userEvent.click(header)
+    }
+    await expect(
+      within(portal!)
+        .getAllByTestId("offline")
+        .map((b) => b.textContent),
+    ).toEqual(["mbp offline", "mbp offline", "mbp offline"])
+    await expect(within(portal!).getByText("plan")).toBeInTheDocument()
+    await expect(within(shop!).queryByTestId("offline")).not.toBeInTheDocument()
+    await expect(canvas.getByText(/host mbp is offline/)).toBeInTheDocument()
   },
 }

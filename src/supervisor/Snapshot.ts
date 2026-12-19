@@ -549,12 +549,16 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       [...kept]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, project]) => {
-          const unavailable = project.failure ?? projectsFailure
+          const offline = deps.offline?.(id)
+          // An offline host is no failure: its last known worktrees show with the badge.
+          const failure = offline === undefined ? project.failure : undefined
+          const unavailable = failure ?? projectsFailure
           return {
             id,
             name: deps.settings().projects?.[id]?.name ?? id,
             namesWorktrees: deps.settings().nameWorktree !== undefined,
-            ...(project.failure !== undefined ? { failure: project.failure } : {}),
+            ...(failure !== undefined ? { failure } : {}),
+            ...(offline !== undefined ? { offline } : {}),
             worktrees: project.worktrees.map((w) => ({
               path: w.path,
               ...((w.foreground ?? w.branch) !== undefined
@@ -571,11 +575,15 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
               ...servicesOf.get(w.path),
               ...lastAction(w.path),
               ...(unavailable !== undefined ? { unavailable } : {}),
+              ...(offline !== undefined ? { offline } : {}),
             })),
           }
         }),
     banners: () => {
-      const failures = [projectsFailure, ...[...kept.values()].map((p) => p.failure)]
+      const failures = [
+        projectsFailure,
+        ...[...kept].map(([id, p]) => (deps.offline?.(id) === undefined ? p.failure : undefined)),
+      ]
       const messages = new Set(
         failures.flatMap((f) =>
           f === undefined ? [] : [`${f.adapter} unavailable: ${f.message}`],
@@ -588,7 +596,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       // Without a read of the projects, an id may only seem unknown.
       if (projectsFailure !== undefined) return unavailable
       const unknown = Object.keys(deps.settings().projects ?? {})
-        .filter((id) => !kept.has(id))
+        .filter((id) => !kept.has(id) && deps.offline?.(id) === undefined)
         .map((id) => ({
           kind: "unknownProject" as const,
           message: `${deps.configName}: workspace.projects.${id}: no project has this id`,

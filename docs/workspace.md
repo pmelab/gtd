@@ -491,6 +491,7 @@ An item waits in the Inbox, with the reason, when:
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
 - `hosts.<h>.maxDrives` drives are in use in the projects on its project's host,
+- its project's host is offline ([Hosts](#hosts)),
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
@@ -789,6 +790,7 @@ The supervisor sends a notification through the notifications adapter when:
 | note          | `gtd workspace note --notify` (high with `--error`) | the worktree's detail | default  |
 | reaction      | a reaction's `ctx.notify`                           | the worktree's detail | default  |
 | notice        | a job returns a new notice                          | the notice's `url`    | default  |
+| notice        | a host goes offline while drives run on it          | the dashboard         | high     |
 
 The detail opens on its Gate tab when the process waits for a person.
 
@@ -1162,9 +1164,20 @@ Driver and action panes still open on the host's `rex` server. Install the same
 gtd on the host, on the ssh user's `PATH`.
 
 A host is online from the host process's answer to `hello` until the process
-ends. While it is offline, the dashboard shows a banner, its projects show their
-worktrees adapter as unavailable, and the supervisor starts the process again
-after 1s, then after twice the wait before, up to one minute.
+ends. While it is offline:
+
+- the dashboard shows a banner, and an offline badge on each of its projects and
+  their worktrees, with the worktrees as last read;
+- no item of its projects starts: it waits in the Inbox with
+  `host <h> is offline`;
+- its drives keep running in their `rex` windows. When the host is back, the
+  supervisor reads their panes and worktrees again; nothing restarts them;
+- the supervisor starts the process again after 1s, then after twice the wait
+  before, up to one minute.
+
+When a host goes offline while drives run on it, one notification goes out:
+`<h> is offline: <n> drive(s) running`. None goes out when no drive runs, and
+none again until the host was online once more.
 
 ### The host protocol
 
