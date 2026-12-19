@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest"
 
 const loaded = vi.hoisted(() => new Set<string>())
 vi.mock("./ui/index.js", async (importOriginal) => (loaded.add("ui"), importOriginal()))
-// lsp and judges stand in for a broken install: importing either fails. Vitest
+// lsp, judges and supervisor stand in for a broken install: importing any of them fails. Vitest
 // replaces a factory's own message, so the tests below read only that a cause
 // follows gtd's prefix.
 vi.mock("./lsp/index.js", () => {
@@ -14,6 +14,10 @@ vi.mock("./lsp/index.js", () => {
 })
 vi.mock("./judges/index.js", () => {
   loaded.add("judges")
+  throw new Error("missing")
+})
+vi.mock("./supervisor/index.js", () => {
+  loaded.add("supervisor")
   throw new Error("missing")
 })
 
@@ -65,4 +69,14 @@ it("a tool that fails to load fails its command as a GtdError, exit 1", async ()
   const judged = live.judge({ provider: "fixed", cwd: tmpdir(), env: {}, input: "" })
   await expect(judged).rejects.toBeInstanceOf(GtdError)
   await expect(judged).rejects.toThrow(/^gtd judge: could not load — \S/)
+})
+
+it("gtd workspace host fails as a GtdError when the supervisor fails to load", async () => {
+  const live = await Effect.runPromise(Effect.provide(ToolCommands, tools))
+  const { io, result } = makeCapturingCliIo(new InMemRepo(), {}, live)
+
+  await Effect.runPromise(runCli(["node", "gtd.js", "workspace", "host"], io))
+
+  expect(result().exitCode).toBe(EXIT_RUNTIME_ERROR)
+  expect(result().stderr).toMatch(/gtd workspace: could not load — \S/)
 })

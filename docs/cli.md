@@ -44,6 +44,7 @@ Inspect:
                             Resume dispatch
   workspace paused          List the dispatch pauses
   workspace now             Show the Now view in the terminal
+  workspace host            Serve a supervisor on another machine
 
 Driver plumbing:
   bundle                    Print the pin of the current workflow
@@ -829,6 +830,23 @@ or stdout is not a terminal.
 Options:
   --config=<path>     Use this gtd.workspace.ts instead of the innermost one
                       from the current directory
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd workspace host`
+
+```
+Usage: gtd workspace host
+
+Serve the supervisor of a workspace with a project on this machine, as
+`hosts.<name>.ssh` reaches it: the supervisor runs
+`ssh <target> gtd workspace host`. It reads one JSON request per line on stdin
+and writes one reply or event per line on stdout, and runs the worktrees,
+services and actions adapters and the reads of gtd next, the branch history and
+the files of each worktree here, with this machine's paths. It ends when stdin
+ends.
+
+Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 

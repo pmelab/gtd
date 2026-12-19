@@ -30,6 +30,7 @@ import { gateOf, isGatePath } from "./Gate.js"
 import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner } from "./Feeds.js"
+import { hostedWorkspace } from "./Hosts.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
@@ -189,6 +190,7 @@ export const runWorkspaceCommand = (
     let closeLifecycle = (): void => {}
     let closeReload = (): void => {}
     let closeSocket = async (): Promise<void> => {}
+    let closeHosts = (): void => {}
     yield* Effect.gen(function* () {
       const loaded = yield* Effect.tryPromise({
         try: () => loadWorkspace(file, command.loadModule),
@@ -198,26 +200,39 @@ export const runWorkspaceCommand = (
       const { settings } = loaded
       let current = settings
       const config = () => current
-      const worktrees = userView(settings.adapters?.worktrees ?? host.defaultWorktrees(root))
+      const log = (line: string): void => {
+        out.write(line)
+        out.flush()
+      }
+      const hosted = hostedWorkspace({
+        settings,
+        root,
+        connect: host.connectHost,
+        after: host.after,
+        log,
+        worktrees: settings.adapters?.worktrees ?? host.defaultWorktrees([`${root}/*`]),
+        services: settings.adapters?.services ?? host.defaultServices(),
+        actions: settings.adapters?.actions ?? host.defaultActions(),
+        reads: host,
+      })
+      closeHosts = hosted.close
+      const reads = hosted.reads
+      const worktrees = userView(hosted.worktrees)
       const terminal = titledTerminal(
         settings.adapters?.terminal ?? host.defaultTerminal(),
         worktrees,
         config,
       )
-      const services = settings.adapters?.services ?? host.defaultServices()
+      const services = hosted.services
       const panes = driverPanes(directory)
       const opened = openedPanes(directory)
       const driverRuns = drivers(terminal, panes)
       const store = openStore(directory)
       const audit = auditLog(directory)
-      const log = (line: string): void => {
-        out.write(line)
-        out.flush()
-      }
       // `changes` and `dispatch` are built later; the lifecycle asks them only once it runs.
       const facts = lifecycle({
-        next: host.next,
-        fingerprint: host.fingerprint,
+        next: reads.next,
+        fingerprint: reads.fingerprint,
         drivers: driverRuns,
         terminal,
         panes: opened,
@@ -250,7 +265,7 @@ export const runWorkspaceCommand = (
       })
       const actions = actionRuns({
         worktrees,
-        actions: settings.adapters?.actions ?? host.defaultActions(),
+        actions: hosted.actions,
         terminal,
         drivers: driverRuns,
         panes: opened,
@@ -300,7 +315,7 @@ export const runWorkspaceCommand = (
         settings: config,
         configName: basename(file),
         drivers: driverRuns,
-        readFile: host.readFile,
+        readFile: reads.readFile,
         committedAt: async (worktree) => {
           const out = await tools.exec(["git", "log", "-1", "--format=%ct"], worktree)
           const at = Number(out.stdout.trim()) * 1000
@@ -324,7 +339,7 @@ export const runWorkspaceCommand = (
         drivers: driverRuns,
         projects: () => noted.withNotes(snapshot.projects()),
         discover: snapshot.discover,
-        oneShot: host.oneShot,
+        oneShot: reads.oneShot,
         after: host.after,
         refreshDriver: snapshot.refreshDriver,
         audit,
@@ -507,6 +522,7 @@ export const runWorkspaceCommand = (
               ]
             : []),
           ...snapshot.banners(),
+          ...hosted.banners(),
           ...reactions.banners(),
         ]
       }
@@ -580,7 +596,7 @@ export const runWorkspaceCommand = (
               },
               pauses: paused,
               worktreeChanges: changes,
-              branchHistory: host.branchHistory,
+              branchHistory: reads.branchHistory,
               caller,
             }),
           })
@@ -642,6 +658,7 @@ export const runWorkspaceCommand = (
           closeReload()
           closeLifecycle()
           closeSnapshot()
+          closeHosts()
           await closeSocket()
           lock.release()
         }),

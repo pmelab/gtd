@@ -508,3 +508,11 @@ Then("the dispatches logged:", async (world: GtdWorld, expected: string) => {
   const text = expected.trim()
   assert.deepStrictEqual(logged, text === "" ? [] : text.split("\n"))
 })
+
+Then(
+  "the default worktrees adapter looks for repositories at {string} in the workspace root",
+  (world: GtdWorld, glob: string) => {
+    const b = bench(world)
+    assert.deepStrictEqual(b.defaultRoots, [`${b.root}/${glob}`])
+  },
+)

@@ -1,0 +1,224 @@
+import { PassThrough } from "node:stream"
+import { setImmediate as settle } from "node:timers/promises"
+import { Effect, Layer } from "effect"
+import { describe, expect, it, vi } from "vitest"
+import type { WatchHint } from "../workspace/index.js"
+import {
+  HOST_PROTOCOL,
+  runHostCommand,
+  serveHost,
+  type HostHello,
+  type HostMessage,
+  type HostSide,
+} from "./HostServer.js"
+import { SupervisorHost } from "./index.js"
+
+const worktree = (path: string) => ({ path, branch: "b", head: "0", main: false })
+
+const serve = (side: Partial<HostSide> = {}) => {
+  const messages: HostMessage[] = []
+  const opened: HostHello[] = []
+  const served = serveHost(
+    (hello) => {
+      opened.push(hello)
+      return { watchGtd: () => () => {}, ...side } as HostSide
+    },
+    (message) => messages.push(message),
+  )
+  const send = async (request: unknown): Promise<HostMessage[]> => {
+    served.line(typeof request === "string" ? request : JSON.stringify(request))
+    await settle()
+    return messages
+  }
+  const hello = () => send({ id: 0, kind: "hello", args: [{ version: HOST_PROTOCOL }] })
+  return { messages, opened, send, hello, close: served.close }
+}
+
+const failing = async (error: unknown) => {
+  const host = serve({
+    reads: {
+      readFile: () => Promise.reject(error),
+    } as unknown as HostSide["reads"],
+  })
+  await host.hello()
+  return (await host.send({ id: 1, kind: "readFile", args: ["/f"] })).at(-1)
+}
+
+describe("serveHost", () => {
+  it("opens the side with no roots when hello names none", async () => {
+    const host = serve()
+    expect(await host.hello()).toEqual([{ id: 0, ok: true, value: { version: HOST_PROTOCOL } }])
+    expect(host.opened).toEqual([{ version: HOST_PROTOCOL, roots: [] }])
+  })
+
+  it("calls a method with no arguments when the request has none", async () => {
+    const projects = vi.fn(async () => [])
+    const host = serve({ worktrees: { projects } as unknown as HostSide["worktrees"] })
+    await host.hello()
+    await host.send({ id: 1, kind: "worktrees.projects" })
+    expect(projects).toHaveBeenCalledWith()
+  })
+
+  it.each([
+    ['{"kind":"hello"}', "without an id"],
+    ['{"id":1}', "without a kind"],
+  ])("refuses %s as a request %s", async (text) => {
+    const host = serve()
+    expect(await host.send(text)).toEqual([
+      { id: null, ok: false, error: { message: `not a request: ${text}` } },
+    ])
+  })
+
+  it.each(["nope.list", ".readFile"])("answers the unknown kind %s with an error", async (kind) => {
+    const host = serve({ reads: { readFile: async () => "text" } as unknown as HostSide["reads"] })
+    await host.hello()
+    expect((await host.send({ id: 1, kind, args: ["/f"] })).at(-1)).toEqual({
+      id: 1,
+      ok: false,
+      error: { message: `unknown request kind: ${kind}` },
+    })
+  })
+
+  it.each([
+    ["boom", { message: "boom" }],
+    [null, { message: "null" }],
+    [
+      { message: "gone", adapter: "worktrunk", op: "list" },
+      { message: "gone", adapter: "worktrunk", op: "list" },
+    ],
+  ])("replies to the failure %j with %j", async (error, failure) => {
+    expect(await failing(error)).toEqual({ id: 1, ok: false, error: failure })
+  })
+
+  it("watches each listed worktree's .gtd once and hints its project", async () => {
+    const changed: (() => void)[] = []
+    const watchGtd = vi.fn((_path: string, onChange: () => void) => {
+      changed.push(onChange)
+      return () => {}
+    })
+    const host = serve({
+      watchGtd,
+      worktrees: {
+        list: async () => [worktree("/p/a")],
+        watch: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) }),
+      } as unknown as HostSide["worktrees"],
+    })
+    await host.hello()
+    await host.send({ id: 1, kind: "worktrees.watch" })
+    await host.send({ id: 2, kind: "worktrees.list", args: ["p"] })
+    await host.send({ id: 3, kind: "worktrees.list", args: ["p"] })
+    expect(watchGtd).toHaveBeenCalledTimes(1)
+    changed[0]!()
+    expect(host.messages.at(-1)).toEqual({ id: 1, event: { project: "p" } })
+  })
+
+  it("sends the hints of the adapter's watch as events", async () => {
+    const host = serve({
+      worktrees: {
+        watch: async function* (): AsyncGenerator<WatchHint> {
+          yield { project: "p" }
+        },
+      } as unknown as HostSide["worktrees"],
+    })
+    await host.hello()
+    await host.send({ id: 1, kind: "worktrees.watch" })
+    await settle()
+    expect(host.messages).toContainEqual({ id: 1, event: { project: "p" } })
+  })
+
+  it("sends no hint to a watch after unwatch", async () => {
+    const changed: (() => void)[] = []
+    const host = serve({
+      watchGtd: (_path, onChange) => {
+        changed.push(onChange)
+        return () => {}
+      },
+      worktrees: {
+        list: async () => [worktree("/p/a")],
+      } as unknown as HostSide["worktrees"],
+    })
+    await host.hello()
+    await host.send({ id: 1, kind: "worktrees.watch" })
+    await host.send({ id: 2, kind: "worktrees.list", args: ["p"] })
+    await host.send({ id: 3, kind: "unwatch", args: [1] })
+    const before = host.messages.length
+    changed[0]!()
+    expect(host.messages.length).toBe(before)
+  })
+
+  it("sends an event when a watched file changes and stops it once on unwatch", async () => {
+    const stop = vi.fn()
+    let changed = async (): Promise<void> => {}
+    const host = serve({
+      reads: {
+        watchFile: (_file: string, onChange: () => Promise<void>) => {
+          changed = onChange
+          return stop
+        },
+      } as unknown as HostSide["reads"],
+    })
+    await host.hello()
+    await host.send({ id: 1, kind: "watchFile", args: ["/f"] })
+    await changed()
+    expect(host.messages.at(-1)).toEqual({ id: 1, event: null })
+    await host.send({ id: 2, kind: "unwatch", args: [1] })
+    host.close()
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it("stops every subscription and .gtd watch on close", async () => {
+    const stopFile = vi.fn()
+    const stopGtd = vi.fn()
+    const host = serve({
+      watchGtd: () => stopGtd,
+      worktrees: { list: async () => [worktree("/p/a")] } as unknown as HostSide["worktrees"],
+      reads: { watchFile: () => stopFile } as unknown as HostSide["reads"],
+    })
+    await host.hello()
+    await host.send({ id: 1, kind: "watchFile", args: ["/f"] })
+    await host.send({ id: 2, kind: "worktrees.list", args: ["p"] })
+    host.close()
+    expect(stopFile).toHaveBeenCalledTimes(1)
+    expect(stopGtd).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("runHostCommand", () => {
+  it("serves stdin's requests on stdout and stops watching when stdin ends", async () => {
+    const stopGtd = vi.fn()
+    const defaultWorktrees = vi.fn((_roots: readonly string[]) => ({
+      list: async () => [worktree("/p/a")],
+    }))
+    const host = Layer.succeed(SupervisorHost, {
+      defaultWorktrees,
+      defaultServices: () => ({}),
+      defaultActions: () => ({}),
+      watchGtd: () => stopGtd,
+    } as never)
+    const input = new PassThrough()
+    let output = ""
+    const run = Effect.runPromise(
+      runHostCommand(input, { write: (s: string) => (output += s) } as never).pipe(
+        Effect.provide(host),
+      ),
+    )
+    input.write(
+      `${JSON.stringify({ id: 0, kind: "hello", args: [{ version: HOST_PROTOCOL, roots: ["/r"] }] })}\n`,
+    )
+    input.write(`${JSON.stringify({ id: 1, kind: "worktrees.list", args: ["p"] })}\n`)
+    await vi.waitFor(() => expect(output.split("\n")).toHaveLength(3))
+    input.end()
+    await run
+    expect(defaultWorktrees).toHaveBeenCalledWith(["/r"])
+    expect(
+      output
+        .split("\n")
+        .slice(0, 2)
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      { id: 0, ok: true, value: { version: HOST_PROTOCOL } },
+      { id: 1, ok: true, value: [worktree("/p/a")] },
+    ])
+    expect(stopGtd).toHaveBeenCalledTimes(1)
+  })
+})

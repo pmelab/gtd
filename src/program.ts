@@ -84,6 +84,12 @@ export const liveToolCommands = Layer.effect(
               Effect.mapError((error) => new GtdError(error.message, error.detail)),
             )
         }),
+      workspaceHost: () =>
+        lazy("workspace", async () => {
+          const { runHostCommand, SupervisorHost } = await import("./supervisor/index.js")
+          return () =>
+            runHostCommand(process.stdin, process.stdout).pipe(Effect.provide(SupervisorHost.Live))
+        }),
       lsp: (gtd) =>
         lazy("lsp", async () => {
           const { startLspServer } = await import("./lsp/index.js")

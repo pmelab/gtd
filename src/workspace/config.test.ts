@@ -23,7 +23,9 @@ describe("workspaceProblems", () => {
       fresh.workspaceProblems({
         adapters: { worktrees, terminal, services, actions, notifications },
         limits: { maxDrives: 3, wip: 2 },
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } },
+        hosts: {
+          mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2, roots: ["~/Workbench/*/main"] },
+        },
         pollEvery: "30s",
         autotriage: 2,
         workflows: { lean: { label: "Lean", color: "#2e7d32" } },
@@ -92,17 +94,18 @@ describe("workspaceProblems", () => {
     ])
   })
 
-  it("rejects an unknown host, a host with no rex server and a non-positive maxDrives", async () => {
+  it("rejects an unknown host, a host with no rex server, a non-positive maxDrives and empty roots", async () => {
     vi.resetModules()
     const fresh = await import("./config.js")
     expect(
       fresh.workspaceProblems({
-        hosts: { mbp: { ssh: "me@mbp", maxDrives: 0 } },
+        hosts: { mbp: { ssh: "me@mbp", maxDrives: 0, roots: [] } },
         projects: { portal: { host: "leyden" }, shop: { host: "mbp" } },
       }),
     ).toEqual([
       { path: ["hosts", "mbp", "rex"], message: "is required" },
       { path: ["hosts", "mbp", "maxDrives"], message: "must be a positive integer" },
+      { path: ["hosts", "mbp", "roots"], message: "must be a non-empty array of paths" },
       { path: ["projects", "portal", "host"], message: "names no entry of `hosts`: leyden" },
     ])
   })

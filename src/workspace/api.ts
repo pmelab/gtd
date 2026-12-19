@@ -38,8 +38,17 @@ export interface ProjectSettings {
 
 /** A machine that projects run on. */
 export interface HostSettings {
-  /** The ssh target that reaches the host, such as `user@mbp`. */
+  /**
+   * The ssh target that reaches the host, such as `user@mbp`. With it, the
+   * worktrees, services, actions and files of the host's projects are read
+   * on the host, through `gtd workspace host`.
+   */
   readonly ssh?: string
+  /**
+   * Where the host's projects are, as the bundled worktrees adapter takes
+   * its `roots` (on the host). Default: the workspace root's `*` on the box.
+   */
+  readonly roots?: readonly string[]
   /** The host's rex server, as `rex -S` takes it. */
   readonly rex: string
   /** The most drivers that run at once in the projects on this host. */

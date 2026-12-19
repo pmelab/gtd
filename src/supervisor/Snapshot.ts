@@ -27,6 +27,7 @@ export interface Banner {
     | "unknownProject"
     | "mainStale"
     | "reactionFailed"
+    | "hostOffline"
   readonly message: string
 }
 

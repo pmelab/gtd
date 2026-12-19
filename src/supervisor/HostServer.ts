@@ -1,0 +1,224 @@
+import { Effect } from "effect"
+import type {
+  ActionsAdapter,
+  ExecResult,
+  ServicesAdapter,
+  WatchHint,
+  Worktree,
+  WorktreesAdapter,
+} from "../workspace/index.js"
+import type { SpawnOutcome } from "../ui/index.js"
+import { eachLine } from "./Lines.js"
+import { SupervisorHost } from "./Ports.js"
+
+/** Bumped when a message changes shape; `hello` refuses any other version. */
+export const HOST_PROTOCOL = 1
+
+/** The first request: the protocol version and where the host's projects are. */
+export interface HostHello {
+  readonly version: number
+  readonly roots: readonly string[]
+}
+
+/** The reads the supervisor makes beside the adapters, run on the host. */
+export interface HostReads {
+  readonly next: (worktree: string) => Promise<SpawnOutcome>
+  readonly branchHistory: (worktree: string) => Promise<SpawnOutcome>
+  readonly fingerprint: (worktree: string) => Promise<string>
+  readonly readFile: (path: string) => Promise<string | undefined>
+  readonly isPidAlive: (pid: number) => boolean
+  readonly oneShot: (argv: readonly string[], worktree: string) => Promise<ExecResult>
+  readonly watchFile: (file: string, changed: () => Promise<void>) => () => void
+}
+
+/** What `gtd workspace host` serves, made once `hello` names the roots. */
+export interface HostSide {
+  readonly worktrees: WorktreesAdapter
+  readonly services: ServicesAdapter
+  readonly actions: ActionsAdapter
+  readonly reads: HostReads
+  /** Calls `changed` when the worktree's `.gtd/` changes; the result stops watching. */
+  readonly watchGtd: (worktree: string, changed: () => void) => () => void
+}
+
+/** A request; `args` are the arguments of the adapter method or read that `kind` names. */
+interface HostRequest {
+  readonly id: number
+  readonly kind: string
+  readonly args?: readonly unknown[]
+}
+
+export interface HostFailure {
+  readonly message: string
+  readonly adapter?: string
+  readonly op?: string
+}
+
+/** A reply ends a request; an event belongs to the subscription its request opened. */
+export type HostMessage =
+  | { readonly id: number | null; readonly ok: true; readonly value?: unknown }
+  | { readonly id: number | null; readonly ok: false; readonly error: HostFailure }
+  | { readonly id: number; readonly event: unknown }
+
+const failureOf = (error: unknown): HostFailure => {
+  if (typeof error !== "object" || error === null) return { message: String(error) }
+  const { message, adapter, op } = error as Partial<Record<string, unknown>>
+  return {
+    message: typeof message === "string" ? message : JSON.stringify(error),
+    ...(typeof adapter === "string" ? { adapter } : {}),
+    ...(typeof op === "string" ? { op } : {}),
+  }
+}
+
+const GROUPS = ["worktrees", "services", "actions"] as const
+
+const methodOf = (
+  side: HostSide,
+  kind: string,
+): ((...args: readonly unknown[]) => unknown) | undefined => {
+  const dot = kind.indexOf(".")
+  const group = dot < 0 ? "reads" : kind.slice(0, dot)
+  const name = kind.slice(dot + 1)
+  if (group !== "reads" && !(GROUPS as readonly string[]).includes(group)) return undefined
+  const target = side[group as (typeof GROUPS)[number] | "reads"] as unknown as Record<
+    string,
+    unknown
+  >
+  // Own members only: `constructor` and the like are no request kinds.
+  const method = Object.hasOwn(target, name) ? target[name] : undefined
+  return typeof method === "function"
+    ? (...args) => (method as (...a: unknown[]) => unknown).apply(target, [...args])
+    : undefined
+}
+
+/**
+ * One connection's requests, one JSON line each. `open` makes the adapters once
+ * `hello` names the roots; a bad line, an unknown kind or another protocol
+ * version gets an error reply, never an exception.
+ */
+export const serveHost = (
+  open: (hello: HostHello) => HostSide,
+  write: (message: HostMessage) => void,
+): { readonly line: (text: string) => void; readonly close: () => void } => {
+  let side: HostSide | undefined
+  const subscriptions = new Map<number, () => void>()
+  const gtdWatches = new Map<string, () => void>()
+  const hinted = new Set<(hint: WatchHint) => void>()
+
+  const watchListed = (project: string, worktrees: readonly Worktree[]): void => {
+    for (const w of worktrees) {
+      if (gtdWatches.has(w.path)) continue
+      gtdWatches.set(
+        w.path,
+        side!.watchGtd(w.path, () => {
+          for (const hint of hinted) hint({ project })
+        }),
+      )
+    }
+  }
+
+  const watchHints = (id: number): (() => void) => {
+    const send = (hint: WatchHint): void => write({ id, event: hint })
+    hinted.add(send)
+    const stream = side!.worktrees.watch?.()[Symbol.asyncIterator]()
+    void (async () => {
+      try {
+        for (let r = await stream?.next(); r !== undefined && !r.done; r = await stream!.next())
+          send(r.value)
+      } catch {
+        // The box watches again once the stream it reads ends.
+      }
+    })()
+    return () => {
+      hinted.delete(send)
+      void stream?.return?.()
+    }
+  }
+
+  const hello = (args: readonly unknown[]): unknown => {
+    const asked = args[0] as Partial<HostHello> | undefined
+    if (asked?.version !== HOST_PROTOCOL) {
+      throw new Error(
+        `protocol version ${String(asked?.version)} is not this host's ${HOST_PROTOCOL}: install the same gtd on both`,
+      )
+    }
+    side ??= open({ version: HOST_PROTOCOL, roots: asked.roots ?? [] })
+    return { version: HOST_PROTOCOL }
+  }
+
+  /** The requests that open or end a subscription instead of calling a method. */
+  const subscribing: Readonly<Record<string, (id: number, args: readonly unknown[]) => void>> = {
+    unwatch: (_id, [subscription]) => {
+      subscriptions.get(subscription as number)?.()
+      subscriptions.delete(subscription as number)
+    },
+    watchFile: (id, [file]) =>
+      void subscriptions.set(
+        id,
+        side!.reads.watchFile(file as string, async () => write({ id, event: null })),
+      ),
+    "worktrees.watch": (id) => void subscriptions.set(id, watchHints(id)),
+  }
+
+  const answer = async ({ id, kind, args = [] }: HostRequest): Promise<unknown> => {
+    if (kind === "hello") return hello(args)
+    if (side === undefined) throw new Error(`${kind}: send hello first`)
+    if (Object.hasOwn(subscribing, kind)) {
+      subscribing[kind]!(id, args)
+      return undefined
+    }
+    const method = methodOf(side, kind)
+    if (method === undefined) throw new Error(`unknown request kind: ${kind}`)
+    const value = await method(...args)
+    if (kind === "worktrees.list") watchListed(args[0] as string, value as Worktree[])
+    return value
+  }
+
+  return {
+    line: (text) => {
+      let request: HostRequest
+      try {
+        request = JSON.parse(text) as HostRequest
+        if (typeof request.id !== "number" || typeof request.kind !== "string") throw new Error()
+      } catch {
+        write({ id: null, ok: false, error: { message: `not a request: ${text}` } })
+        return
+      }
+      answer(request).then(
+        (value) => write({ id: request.id, ok: true, value }),
+        (error: unknown) => write({ id: request.id, ok: false, error: failureOf(error) }),
+      )
+    },
+    close: () => {
+      for (const stop of [...subscriptions.values(), ...gtdWatches.values()]) stop()
+    },
+  }
+}
+
+/** `gtd workspace host`: serves stdin's requests on stdout until stdin ends. */
+export const runHostCommand = (
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+): Effect.Effect<void, never, SupervisorHost> =>
+  Effect.gen(function* () {
+    const host = yield* SupervisorHost
+    yield* Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          const served = serveHost(
+            ({ roots }) => ({
+              worktrees: host.defaultWorktrees(roots),
+              services: host.defaultServices(),
+              actions: host.defaultActions(),
+              reads: host,
+              watchGtd: host.watchGtd,
+            }),
+            (message) => void output.write(`${JSON.stringify(message)}\n`),
+          )
+          eachLine(input, served.line, () => {
+            served.close()
+            resolve()
+          })
+        }),
+    )
+  })

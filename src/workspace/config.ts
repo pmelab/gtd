@@ -88,7 +88,17 @@ const settings = object({
           object({ project: text, feed: text, tag: text })(rule, [...path, String(i)]),
         )
       : [{ path, message: "must be an array of rules" }],
-  hosts: recordOf(object({ ssh: text, rex: text, maxDrives: positiveInt }, ["rex"])),
+  hosts: recordOf(
+    object(
+      {
+        ssh: text,
+        rex: text,
+        maxDrives: positiveInt,
+        roots: rule(isNonEmptyStrings, "must be a non-empty array of paths"),
+      },
+      ["rex"],
+    ),
+  ),
   projects: recordOf(
     object({
       name: text,
