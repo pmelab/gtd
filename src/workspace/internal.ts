@@ -15,4 +15,12 @@ export {
   worktreeSubtitle,
   worktreeTitle,
   type NowEntry,
+  DIMENSIONS,
+  NO_WORKFLOW,
+  filterCounts,
+  filterProjects,
+  isFiltered,
+  noFilter,
+  type FilterDimension,
+  type WorktreeFilter,
 } from "./now.js"

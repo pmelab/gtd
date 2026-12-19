@@ -150,7 +150,7 @@ Then("the Projects view shows these workflows:", async (world: GtdWorld, table: 
     project.worktrees.map((w) => [
       project.name,
       w.branch ?? w.path,
-      ...[w.workflow, w.workflowLabel, w.workflowColor].map((v) => v ?? ""),
+      ...[w.workflow, w.workflowLabel, w.workflowColor, w.workflowKind].map((v) => v ?? ""),
     ]),
   )
   assert.deepStrictEqual(rows, table.rows())

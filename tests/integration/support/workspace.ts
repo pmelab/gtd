@@ -60,6 +60,7 @@ import type {
   TerminalAdapter,
   WorktreesAdapter,
 } from "../../../src/workspace/index.js"
+import { noFilter, type WorktreeFilter } from "../../../src/workspace/internal.js"
 import { fakeTailnet, inMemoryUiLayers, TAILNET_OWNER, TAILNET_PEER } from "./ui-host.js"
 
 type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]>
@@ -631,7 +632,7 @@ export class WorkspaceBench {
   }
 
   /** The Now view of `gtd workspace now`: what its screen showed after the keys, then it quits. */
-  async now(keys: readonly string[]): Promise<string> {
+  async now(keys: readonly string[], filter: WorktreeFilter = noFilter): Promise<string> {
     let screen = ""
     const input = Object.assign(new EventEmitter(), {
       isTTY: true,
@@ -643,6 +644,7 @@ export class WorkspaceBench {
       runNowCommand({
         cwd: this.root,
         stateHome: this.stateHome,
+        filter,
         loadModule: async () => ({
           workspace: { adapters: { terminal: this.loggedTerminal() } },
         }),

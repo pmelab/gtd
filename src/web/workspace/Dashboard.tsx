@@ -15,6 +15,7 @@ import { Skeleton } from "../ui/skeleton.js"
 import { workspaceTrpc } from "./api.js"
 import { Banners } from "./Banners.js"
 import { Detail } from "./Detail.js"
+import { FilterBar } from "./FilterBar.js"
 import { Inbox } from "./Inbox.js"
 import { Notifications } from "./Notifications.js"
 import { Now } from "./Now.js"
@@ -22,6 +23,8 @@ import { Projects } from "./Projects.js"
 import { ViewNav, type ViewTab } from "./TabBar.js"
 import { useExpanded } from "./useExpanded.js"
 import {
+  filterProjects,
+  noFilter,
   nowView,
   parseScreen,
   screenUrl,
@@ -30,6 +33,7 @@ import {
   type ProjectView,
   type Screen,
   type View,
+  type WorktreeFilter,
 } from "./view.js"
 
 const DESKTOP = "(min-width: 1024px)"
@@ -181,27 +185,35 @@ const Loaded = ({
   )
   const [expanded, toggle] = useExpanded(projects)
   const { view } = screen
+  const filter = screen.filter ?? noFilter
+  // A filter change replaces the address: it is a view setting, not a step to go back to.
+  const setFilter = (next: WorktreeFilter) => {
+    const updated = { ...screen, filter: next }
+    window.history.replaceState(window.history.state, "", screenUrl(updated))
+    setScreen(updated)
+  }
+  const shown = filterProjects(projects, filter)
   const entry = find(projects, screen.worktree)
   const vanished = screen.worktree !== undefined && entry === undefined
   useEffect(() => {
     if (!vanished) return
-    window.history.replaceState(null, "", screenUrl({ view }))
-    setScreen({ view })
-  }, [vanished, view])
+    window.history.replaceState(null, "", screenUrl({ view, filter }))
+    setScreen({ view, filter })
+  }, [vanished, view, filter])
   const [opened, setOpened] = useState(0)
   const listScroll = useRef<HTMLDivElement>(null)
   const savedScroll = useRef(0)
   const open = (e: Entry) => {
     savedScroll.current = listScroll.current?.scrollTop ?? 0
     setOpened((n) => n + 1)
-    go({ view, worktree: e.worktree.path })
+    go({ view, worktree: e.worktree.path, filter })
   }
   const close = () => {
     if ((window.history.state as { inPage?: boolean } | null)?.inPage === true) {
       window.history.back()
     } else {
-      window.history.replaceState(null, "", screenUrl({ view: "now" }))
-      setScreen({ view: "now" })
+      window.history.replaceState(null, "", screenUrl({ view: "now", filter }))
+      setScreen({ view: "now", filter })
     }
   }
   const desktop = useDesktop()
@@ -214,7 +226,7 @@ const Loaded = ({
   ]
   const title = tabs.find((t) => t.id === view)?.label
   const onSelect = (next: View) => {
-    go({ view: next })
+    go({ view: next, filter })
   }
   // One tree for both widths, so crossing 1024 px keeps Detail (and its tab) mounted.
   const detailOnly = entry !== undefined
@@ -236,12 +248,13 @@ const Loaded = ({
           }}
         />
       )}
-      {!notifying && view === "now" && (
-        <Now projects={projects} selected={selected} onOpen={open} />
+      {!notifying && view !== "inbox" && (
+        <FilterBar projects={projects} filter={filter} onChange={setFilter} />
       )}
+      {!notifying && view === "now" && <Now projects={shown} selected={selected} onOpen={open} />}
       {!notifying && view === "projects" && (
         <Projects
-          projects={projects}
+          projects={shown}
           expanded={expanded}
           selected={selected}
           onToggle={toggle}

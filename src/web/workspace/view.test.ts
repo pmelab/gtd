@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
   noteText,
+  filterCounts,
+  filterProjects,
+  noFilter,
   parseScreen,
   nowView,
   pressFor,
@@ -220,9 +223,112 @@ describe("screens", () => {
       { view: "inbox" },
       { view: "now", worktree: "/ws/a b" },
       { view: "projects", worktree: "/ws/a" },
+      {
+        view: "projects",
+        filter: { project: ["portal", "api"], workflow: ["lean"], kind: ["none", "review"] },
+      },
+      { view: "now", worktree: "/ws/a", filter: { project: [], workflow: [], kind: ["own"] } },
     ] as const) {
       const url = screenUrl(screen)
       expect(parseScreen(url.slice(url.indexOf("?") + 1 || url.length))).toEqual(screen)
     }
+  })
+})
+
+describe("the filter", () => {
+  const filtered: readonly ProjectView[] = [
+    {
+      id: "api",
+      name: "api",
+      worktrees: [
+        worktree("main", {}),
+        worktree("review", { workflow: "pr-review", workflowKind: "review" }),
+        worktree("build", { workflow: "lean", workflowKind: "own" }),
+      ],
+    },
+    {
+      id: "portal",
+      name: "Portal",
+      worktrees: [
+        worktree("plan", { workflow: "lean", workflowKind: "own" }),
+        worktree("fix", { workflow: "hotfix" }),
+      ],
+    },
+  ]
+  const names = (projects: readonly ProjectView[]) =>
+    projects.map((p) => [p.id, p.worktrees.map((w) => w.branch)])
+
+  it("reads ?project=, ?workflow= and ?kind=, each repeatable", () => {
+    expect(parseScreen("?view=projects&project=portal&kind=review&kind=none").filter).toEqual({
+      project: ["portal"],
+      workflow: [],
+      kind: ["review", "none"],
+    })
+  })
+
+  it("keeps everything when nothing is selected", () => {
+    expect(filterProjects(filtered, noFilter)).toBe(filtered)
+  })
+
+  it("matches any value within a dimension and all dimensions together", () => {
+    expect(names(filterProjects(filtered, { ...noFilter, kind: ["own", "review"] }))).toEqual([
+      ["api", ["review", "build"]],
+      ["portal", ["plan"]],
+    ])
+    expect(
+      names(filterProjects(filtered, { project: ["portal"], workflow: [], kind: ["own"] })),
+    ).toEqual([["portal", ["plan"]]])
+  })
+
+  it("matches a worktree without a workflow or kind by none", () => {
+    expect(names(filterProjects(filtered, { ...noFilter, workflow: ["none"] }))).toEqual([
+      ["api", ["main"]],
+    ])
+    expect(names(filterProjects(filtered, { ...noFilter, kind: ["none"] }))).toEqual([
+      ["api", ["main"]],
+      ["portal", ["fix"]],
+    ])
+  })
+
+  it("counts each value under the other dimensions' filters, none last", () => {
+    expect(filterCounts(filtered, noFilter, "kind")).toEqual([
+      { value: "own", count: 2 },
+      { value: "review", count: 1 },
+      { value: "none", count: 2 },
+    ])
+    const portal = { ...noFilter, project: ["portal"], kind: ["review"] }
+    expect(filterCounts(filtered, portal, "kind")).toEqual([
+      { value: "own", count: 1 },
+      { value: "review", count: 0 },
+      { value: "none", count: 1 },
+    ])
+    expect(filterCounts(filtered, portal, "project")).toEqual([
+      { value: "api", count: 1 },
+      { value: "portal", count: 0 },
+    ])
+  })
+
+  it("lists a value the other filters leave out, and a selected value no worktree has, at 0", () => {
+    expect(filterCounts(filtered, { ...noFilter, project: ["portal"] }, "workflow")).toEqual([
+      { value: "hotfix", count: 1 },
+      { value: "lean", count: 1 },
+      { value: "pr-review", count: 0 },
+      { value: "none", count: 0 },
+    ])
+    expect(filterCounts(filtered, { ...noFilter, workflow: ["retired"] }, "workflow")).toEqual([
+      { value: "hotfix", count: 1 },
+      { value: "lean", count: 2 },
+      { value: "pr-review", count: 1 },
+      { value: "retired", count: 0 },
+      { value: "none", count: 1 },
+    ])
+  })
+
+  it("sorts none last even when it is found last", () => {
+    const worktrees = [worktree("a", { workflowKind: "review" }), worktree("b", {})]
+    expect(filterCounts([{ id: "api", name: "api", worktrees }], noFilter, "kind")).toEqual([
+      { value: "review", count: 1 },
+      { value: "none", count: 1 },
+    ])
   })
 })

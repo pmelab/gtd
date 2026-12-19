@@ -56,13 +56,13 @@ Feature: the dashboard
     And the dashboard page carries the supervisor's version
     And the dashboard tells its version
 
-  Scenario: each worktree with a running process names its workflow, labelled and coloured by the workspace config
+  Scenario: each worktree with a running process names its workflow, labelled, coloured and of the kind the workspace config gives
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        workflows: { lean: { label: "Lean", color: "#2e7d32" } },
+        workflows: { lean: { label: "Lean", color: "#2e7d32", kind: "own" } },
       })
       """
     And gtd next --json in "portal/plan" prints:
@@ -79,7 +79,7 @@ Feature: the dashboard
       """
     When I start gtd workspace
     Then the Projects view shows these workflows:
-      | project | worktree | workflow | label | color   |
-      | portal  | main     |          |       |         |
-      | portal  | build    | build    | build |         |
-      | portal  | plan     | lean     | Lean  | #2e7d32 |
+      | project | worktree | workflow | label | color   | kind |
+      | portal  | main     |          |       |         |      |
+      | portal  | build    | build    | build |         |      |
+      | portal  | plan     | lean     | Lean  | #2e7d32 | own  |

@@ -61,7 +61,7 @@ The dashboard has three views:
 Beside its title, each worktree with a running process shows a badge with the
 workflow the process was started with, in the lists and in the header of its
 detail. An idle worktree shows none. See [`workflows`](#workspace). The worktree
-detail shows its services.
+detail shows its services and the workflow's `kind`, when it has one.
 
 - **Inbox**: the items no worktree claims yet (see [Inbox](#inbox)).
 
@@ -72,6 +72,22 @@ each has its own address: `?view=projects`, `?view=inbox`, none for Now. In
 Projects every project is a group with a header that collapses and expands its
 worktrees. A project starts expanded only when one of its worktrees needs you or
 is in error; the collapsed header counts those worktrees. A reload resets this.
+
+### Filter bar
+
+Above Now and Projects, a filter bar has a row of chips for each of **project**,
+**workflow** and **kind** (see [`workflows`](#workspace)). Each chip shows how
+many worktrees it matches under the chips selected in the other rows. Selected
+chips in one row keep a worktree that matches any of them; the rows together
+keep a worktree that matches all of them. A worktree without a running process
+has no workflow and no kind: the **none** chip of each row matches it. Projects
+shows only the projects with a matched worktree. **Clear filters** removes every
+filter at once.
+
+The filter is in the address, so a bookmark or a reload shows the same view:
+`?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, each repeatable, `none`
+for the none chip. For example `?project=portal&kind=review&kind=none`. A filter
+stays set when you switch between Now, Projects and Inbox.
 
 A tap on a worktree opens its detail as a screen of its own, at `?worktree=` its
 path (the link a notification carries). Close returns to the view it was opened
@@ -103,6 +119,10 @@ redraws as statuses change. Up, down, `j` and `k` select a row; Enter, or `1` to
 `9`, calls the terminal adapter's `focus(handle)` with the driver pane of that
 worktree. Without `focus`, or without a pane, it shows the handle and the
 worktree path instead. `q` quits.
+
+`--project <id>`, `--workflow <name>` and `--kind <kind>` filter the view as the
+dashboard's [filter bar](#filter-bar) does, such as
+`gtd workspace now --kind review --kind none`.
 
 ## `gtd.workspace.ts`
 
@@ -173,9 +193,11 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `host` (a key of `hosts`: the host the project runs on), `notify` (as below,
   for this project). An id that no project has shows a banner.
 - **`workflows`**: how the dashboard shows each workflow, keyed by the name a
-  process was started with: `label` (shown on its badge instead of the name) and
-  `color` (any CSS colour, a dot on the badge), such as
-  `{ lean: { label: "Lean", color: "#2e7d32" } }`.
+  process was started with: `label` (shown on its badge instead of the name),
+  `color` (any CSS colour, a dot on the badge) and `kind` (free text, such as
+  `"own"`, `"review"` or `"planning"`: a category the [filter bar](#filter-bar)
+  filters by and the worktree detail shows; gtd gives it no other meaning), such
+  as `{ "pr-review": { label: "Review", color: "#7b1fa2", kind: "review" } }`.
 - **`priority`**: an ordered list of rules that rank the Inbox, such as
   `[{ feed: "*Reviews" }, { tag: "bug" }, { project: "portal" }]`. A rule sets
   `project`, `feed` (a glob) and/or `tag` (one of the item's `tags`), and

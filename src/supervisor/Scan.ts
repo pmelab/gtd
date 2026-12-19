@@ -47,6 +47,8 @@ export interface WorktreeView extends WorktreeStatus {
   readonly workflowLabel?: string
   /** With `workflow`: its `workflows.<name>.color`, when set. */
   readonly workflowColor?: string
+  /** With `workflow`: its `workflows.<name>.kind`, when set. */
+  readonly workflowKind?: string
 }
 
 export interface ProjectView {

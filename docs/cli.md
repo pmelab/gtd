@@ -822,6 +822,11 @@ redraws as statuses change. Up, down, j and k move the selection; Enter, or a
 number key 1 to 9, brings the driver pane of that worktree to the front through
 the terminal adapter. q or Ctrl-C quits.
 
+--project, --workflow and --kind narrow the view as the dashboard's filter bar
+does: each is repeatable and keeps a worktree that matches any of its values,
+and together they keep a worktree that matches all of them. none matches a
+worktree without a running process, which has no workflow and no kind.
+
 It reads the running supervisor of the workspace whose gtd.workspace.ts is
 innermost from the current directory, or the one --config names, through a unix
 socket only you may open. It exits 1 when no supervisor is running or when stdin
@@ -830,6 +835,11 @@ or stdout is not a terminal.
 Options:
   --config=<path>     Use this gtd.workspace.ts instead of the innermost one
                       from the current directory
+  --project=<id>      Show only the worktrees of this project (repeatable)
+  --workflow=<name>   Show only the worktrees whose process runs this workflow,
+                      or none (repeatable)
+  --kind=<kind>       Show only the worktrees whose workflow is of this kind, or
+                      none (repeatable)
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 

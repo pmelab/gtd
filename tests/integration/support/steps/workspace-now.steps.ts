@@ -1,6 +1,7 @@
 import { Then, When } from "quickpickle"
 import assert from "node:assert"
 import type { GtdWorld } from "../world.js"
+import { parseArgv } from "../../../../src/cli/index.js"
 import { bench } from "./workspace.steps.js"
 
 const screens = new WeakMap<GtdWorld, string>()
@@ -8,6 +9,16 @@ const screens = new WeakMap<GtdWorld, string>()
 When("I open the Now view and press {string}", async (world: GtdWorld, keys: string) => {
   screens.set(world, await bench(world).now(keys.split("")))
 })
+
+When(
+  "I run {string} and press {string}",
+  async (world: GtdWorld, command: string, keys: string) => {
+    const plan = parseArgv(["node", ...command.split(" ")])
+    assert(plan.kind === "command" && plan.command.kind === "workspaceControl")
+    assert(plan.command.command === "now")
+    screens.set(world, await bench(world).now(keys.split(""), plan.command.filter))
+  },
+)
 
 Then("the Now view shows:", (world: GtdWorld, expected: string) => {
   // eslint-disable-next-line no-control-regex

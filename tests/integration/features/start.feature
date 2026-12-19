@@ -93,11 +93,11 @@ Feature: gtd start — start a workflow by name
     And stderr contains "<message>"
 
     Examples:
-      | args               | message                      |
-      | --workflow hotfix  | unknown option '--workflow'  |
-      | door patch T-1     | unknown command 'door'       |
-      | doors              | unknown command 'doors'      |
-      | install            | unknown command 'install'    |
+      | args               | message                                         |
+      | --workflow hotfix  | --workflow is only valid for `gtd workspace now` |
+      | door patch T-1     | unknown command 'door'                          |
+      | doors              | unknown command 'doors'                         |
+      | install            | unknown command 'install'                       |
 
   Scenario: an unknown name is a usage error pointing at the list
     Given I record the commit count

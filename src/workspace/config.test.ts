@@ -28,7 +28,7 @@ describe("workspaceProblems", () => {
         },
         pollEvery: "30s",
         autotriage: 2,
-        workflows: { lean: { label: "Lean", color: "#2e7d32" } },
+        workflows: { lean: { label: "Lean", color: "#2e7d32", kind: "own" } },
         projects: {
           portal: { name: "Portal", wip: 4, host: "mbp", notify: { error: false } },
         },
@@ -80,6 +80,7 @@ describe("workspaceProblems", () => {
         },
         projects: { portal: { wip: 0 } },
         autotriage: 0,
+        workflows: { lean: { kind: 1 } },
         ui: { publicUrl: "bench.internal" },
       }),
     ).toEqual([
@@ -89,6 +90,7 @@ describe("workspaceProblems", () => {
       { path: ["adapters", "actions", "argv"], message: "must be a function" },
       { path: ["pollEvery"], message: 'must be a duration like "30s", "5m" or "1h"' },
       { path: ["projects", "portal", "wip"], message: "must be a positive integer" },
+      { path: ["workflows", "lean", "kind"], message: "must be a string" },
       { path: ["autotriage"], message: "must be a positive integer" },
       { path: ["ui", "publicUrl"], message: "must be an http: or https: URL" },
     ])
