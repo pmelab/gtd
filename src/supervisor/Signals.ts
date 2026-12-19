@@ -13,8 +13,40 @@ export interface Delivery {
   readonly data?: unknown
 }
 
+type Exec = (argv: readonly string[], cwd: string) => Promise<ExecResult>
+
+/** Runs `gtd signal` for one delivery in `worktree`. */
+export type SignalCommand = (worktree: string, delivery: Delivery) => Promise<ExecResult>
+
+/** `gtd signal` through `exec`, its data in a scratch file on the machine that runs it. */
+export const signalCommand =
+  (exec: Exec): SignalCommand =>
+  async (worktree, delivery) => {
+    const scratch = mkdtempSync(join(tmpdir(), "gtd-signal-"))
+    try {
+      const data = join(scratch, "data.json")
+      if (delivery.data !== undefined) writeFileSync(data, JSON.stringify(delivery.data))
+      return await exec(
+        [
+          "gtd",
+          "signal",
+          worktree,
+          delivery.kind,
+          ...(delivery.data === undefined ? [] : ["--data", data]),
+          ...(delivery.fingerprint === undefined ? [] : ["--fingerprint", delivery.fingerprint]),
+        ],
+        worktree,
+      )
+    } finally {
+      // Stryker disable next-line BooleanLiteral: the scratch directory exists here; force only matters for a missing path
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  }
+
 export interface SignalDeps {
-  readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
+  /** Runs in the worktree, on its project's host. */
+  readonly exec: Exec
+  readonly signal: SignalCommand
   readonly drivers: Drivers
   readonly projects: () => readonly ProjectView[]
   readonly refreshDriver: (worktree: string) => Promise<void>
@@ -78,21 +110,8 @@ export const signals = (deps: SignalDeps): Signals => {
     // The signal stays undelivered, and the wait keeps waiting, until a drive is free.
     const limit = await deps.limited(project)
     if (limit !== undefined) return limit
-    const scratch = mkdtempSync(join(tmpdir(), "gtd-signal-"))
     try {
-      const data = join(scratch, "data.json")
-      if (delivery.data !== undefined) writeFileSync(data, JSON.stringify(delivery.data))
-      const result = await deps.exec(
-        [
-          "gtd",
-          "signal",
-          worktree,
-          delivery.kind,
-          ...(delivery.data === undefined ? [] : ["--data", data]),
-          ...(delivery.fingerprint === undefined ? [] : ["--fingerprint", delivery.fingerprint]),
-        ],
-        worktree,
-      )
+      const result = await deps.signal(worktree, delivery)
       if (result.status !== 0 || !result.stdout.includes("written")) return false
       await deps.drivers.start(project, worktree, ["--wait"])
       await deps.refreshDriver(worktree)
@@ -100,8 +119,6 @@ export const signals = (deps: SignalDeps): Signals => {
     } catch (error) {
       deps.log(`signal ${delivery.kind} for ${worktree}: ${String(error)}\n`)
       return false
-    } finally {
-      rmSync(scratch, { recursive: true, force: true })
     }
   }
 

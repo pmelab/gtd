@@ -79,7 +79,7 @@ const NET_MS = 600_000
 const FINGERPRINT_MS = 1_000
 const MAX_WAIT_MS = 30_000
 const RECONNECT_MS = 1_000
-const DEFAULT_POLL = "10s"
+export const DEFAULT_POLL = "10s"
 const SERVICES_CONCURRENCY = 4
 
 /** What a worktree's status is made of; a driver changes without a new `gtd next`. */

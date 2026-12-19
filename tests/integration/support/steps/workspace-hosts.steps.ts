@@ -116,6 +116,7 @@ When("I send the host process these lines:", async (world: GtdWorld, lines: stri
       services: b.services.adapter,
       actions: b.actions.adapter,
       reads: {} as never,
+      ui: {} as never,
       watchGtd: () => () => {},
     }),
     (message) => void written.push(JSON.stringify(message)),

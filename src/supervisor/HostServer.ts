@@ -7,9 +7,10 @@ import type {
   Worktree,
   WorktreesAdapter,
 } from "../workspace/index.js"
-import type { SpawnOutcome } from "../ui/index.js"
+import { UiHost, type SpawnOutcome, type UiHostOps } from "../ui/index.js"
 import { eachLine } from "./Lines.js"
 import { SupervisorHost } from "./Ports.js"
+import { signalCommand, type Delivery } from "./Signals.js"
 
 /** Bumped when a message changes shape; `hello` refuses any other version. */
 export const HOST_PROTOCOL = 1
@@ -31,12 +32,19 @@ export interface HostReads {
   readonly watchFile: (file: string, changed: () => Promise<void>) => () => void
 }
 
+/** What a gate page reads and writes in a worktree. */
+export type HostUi = Pick<
+  UiHostOps,
+  "run" | "headSha" | "readLocalGtdVersion" | "readFile" | "writeFile"
+>
+
 /** What `gtd workspace host` serves, made once `hello` names the roots. */
 export interface HostSide {
   readonly worktrees: WorktreesAdapter
   readonly services: ServicesAdapter
   readonly actions: ActionsAdapter
   readonly reads: HostReads
+  readonly ui: HostUi
   /** Calls `changed` when the worktree's `.gtd/` changes; the result stops watching. */
   readonly watchGtd: (worktree: string, changed: () => void) => () => void
 }
@@ -70,7 +78,7 @@ const failureOf = (error: unknown): HostFailure => {
   }
 }
 
-const GROUPS = ["worktrees", "services", "actions"] as const
+const GROUPS = ["worktrees", "services", "actions", "ui"] as const
 
 const methodOf = (
   side: HostSide,
@@ -103,14 +111,26 @@ export const serveHost = (
   let side: HostSide | undefined
   const subscriptions = new Map<number, () => void>()
   const gtdWatches = new Map<string, () => void>()
+  /** The paths each project listed last. */
+  const listed = new Map<string, ReadonlySet<string>>()
   const hinted = new Set<(hint: WatchHint) => void>()
 
+  const unwatchGtd = (path: string): void => {
+    gtdWatches.get(path)?.()
+    gtdWatches.delete(path)
+  }
+
+  // A worktree gone from the list loses its watch, so one made again at its path gets a fresh one.
   const watchListed = (project: string, worktrees: readonly Worktree[]): void => {
-    for (const w of worktrees) {
-      if (gtdWatches.has(w.path)) continue
+    const paths = new Set(worktrees.map((w) => w.path))
+    // Stryker disable next-line ArrayDeclaration: unwatching a path that has no watch does nothing
+    for (const path of listed.get(project) ?? []) if (!paths.has(path)) unwatchGtd(path)
+    listed.set(project, paths)
+    for (const path of paths) {
+      if (gtdWatches.has(path)) continue
       gtdWatches.set(
-        w.path,
-        side!.watchGtd(w.path, () => {
+        path,
+        side!.watchGtd(path, () => {
           for (const hint of hinted) hint({ project })
         }),
       )
@@ -163,6 +183,9 @@ export const serveHost = (
   const answer = async ({ id, kind, args = [] }: HostRequest): Promise<unknown> => {
     if (kind === "hello") return hello(args)
     if (side === undefined) throw new Error(`${kind}: send hello first`)
+    if (kind === "signal") {
+      return signalCommand(side.reads.oneShot)(args[0] as string, args[1] as Delivery)
+    }
     if (Object.hasOwn(subscribing, kind)) {
       subscribing[kind]!(id, args)
       return undefined
@@ -171,6 +194,7 @@ export const serveHost = (
     if (method === undefined) throw new Error(`unknown request kind: ${kind}`)
     const value = await method(...args)
     if (kind === "worktrees.list") watchListed(args[0] as string, value as Worktree[])
+    if (kind === "worktrees.remove") unwatchGtd(args[1] as string)
     return value
   }
 
@@ -199,9 +223,10 @@ export const serveHost = (
 export const runHostCommand = (
   input: NodeJS.ReadableStream,
   output: NodeJS.WritableStream,
-): Effect.Effect<void, never, SupervisorHost> =>
+): Effect.Effect<void, never, SupervisorHost | UiHost> =>
   Effect.gen(function* () {
     const host = yield* SupervisorHost
+    const ui = yield* UiHost
     yield* Effect.promise(
       () =>
         new Promise<void>((resolve) => {
@@ -211,6 +236,7 @@ export const runHostCommand = (
               services: host.defaultServices(),
               actions: host.defaultActions(),
               reads: host,
+              ui,
               watchGtd: host.watchGtd,
             }),
             (message) => void output.write(`${JSON.stringify(message)}\n`),

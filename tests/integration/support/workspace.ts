@@ -29,6 +29,7 @@ import {
   UserlandTools,
   type HostLink,
   type HostReads,
+  type HostUi,
   type FeedView,
   type ProjectView,
 } from "../../../src/supervisor/index.js"
@@ -486,6 +487,7 @@ export class WorkspaceBench {
         services: this.loggedServices(),
         actions: this.actions.adapter,
         reads: this.reads(),
+        ui: this.gateUi(),
         watchGtd: this.watchGtd,
       }),
       (message) => {
@@ -531,12 +533,12 @@ export class WorkspaceBench {
     await settle()
   }
 
-  /** The supervisor in memory: the real command, on the twins. */
-  private tool(): ToolWorkspace {
-    const serveRecords = new Map()
-    // A gate page reads its worktree through `gtd next` and git; git answers
-    // nothing in memory, which a gate page reads as unknown.
-    const uiHost: UiHostOps = {
+  /**
+   * What a gate page reads its worktree through: `gtd next` and git; git
+   * answers nothing in memory, which a gate page reads as unknown.
+   */
+  private gateUi(): HostUi {
+    return {
       run: async (cwd, command) =>
         command === "gtd next --json"
           ? this.nextIn(cwd)
@@ -548,6 +550,14 @@ export class WorkspaceBench {
         return content === undefined ? { kind: "absent" } : { kind: "content", content }
       },
       writeFile: async (path, content) => void this.files.set(path, content),
+    }
+  }
+
+  /** The supervisor in memory: the real command, on the twins. */
+  private tool(): ToolWorkspace {
+    const serveRecords = new Map()
+    const uiHost: UiHostOps = {
+      ...this.gateUi(),
       networkInterfaces: () => ({}),
       serveRecords: {
         read: (port) => serveRecords.get(port),

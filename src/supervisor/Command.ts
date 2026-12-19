@@ -34,7 +34,7 @@ import { hostedWorkspace } from "./Hosts.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
-import { branchOf, signals } from "./Signals.js"
+import { branchOf, signalCommand, signals } from "./Signals.js"
 import { titledTerminal, userView } from "./OwnedWorktree.js"
 import { workspaceRouter } from "./Router.js"
 import type { ProjectView } from "./Scan.js"
@@ -217,6 +217,9 @@ export const runWorkspaceCommand = (
       })
       closeHosts = hosted.close
       const reads = hosted.reads
+      // A worktree of a project on a host runs its commands, and its gate page reads, there.
+      const exec = hosted.exec(tools.exec)
+      const gateHost = hosted.ui(uiHost)
       const worktrees = userView(hosted.worktrees)
       const terminal = titledTerminal(
         settings.adapters?.terminal ?? host.defaultTerminal(),
@@ -269,7 +272,7 @@ export const runWorkspaceCommand = (
         terminal,
         drivers: driverRuns,
         panes: opened,
-        exec: tools.exec,
+        exec,
         refreshDriver: (path) => snapshot.refreshDriver(path),
         status: async (worktree) =>
           noted.withNote(
@@ -317,7 +320,7 @@ export const runWorkspaceCommand = (
         drivers: driverRuns,
         readFile: reads.readFile,
         committedAt: async (worktree) => {
-          const out = await tools.exec(["git", "log", "-1", "--format=%ct"], worktree)
+          const out = await exec(["git", "log", "-1", "--format=%ct"], worktree)
           const at = Number(out.stdout.trim()) * 1000
           return out.status === 0 && Number.isFinite(at) ? at : undefined
         },
@@ -402,7 +405,8 @@ export const runWorkspaceCommand = (
         now: clock.now,
       })
       const signalRunner = signals({
-        exec: tools.exec,
+        exec,
+        signal: hosted.signal(signalCommand(tools.exec)),
         drivers: driverRuns,
         projects: () => snapshot.projects(),
         refreshDriver: snapshot.refreshDriver,
@@ -503,6 +507,8 @@ export const runWorkspaceCommand = (
         load: () => loadWorkspace(file, command.loadModule),
         watchFile: host.watchFile,
         apply: (next) => {
+          const refusal = hosted.reloadRefusal(next.settings)
+          if (refusal !== undefined) throw new Error(refusal)
           current = next.settings
           feeds.replace(next.feeds)
           reactions.replace(builtInReactions(next.reactions))
@@ -530,7 +536,7 @@ export const runWorkspaceCommand = (
       // One cache per worktree, outliving the per-request gate handler.
       const rests = new Map<string, ReturnType<typeof humanRestOf>>()
       const restOf = (worktree: string) => {
-        const known = rests.get(worktree) ?? humanRestOf(uiHost)
+        const known = rests.get(worktree) ?? humanRestOf(gateHost)
         rests.set(worktree, known)
         return known
       }
@@ -541,9 +547,9 @@ export const runWorkspaceCommand = (
         const worktree = gate.worktree.path
         return gateHandler({
           root: worktree,
-          host: uiHost,
+          host: gateHost,
           endpoint: `${gate.base}${TRPC}`,
-          ...currentRest(worktree, uiHost, restOf(worktree)),
+          ...currentRest(worktree, gateHost, restOf(worktree)),
           // The status a person just changed must not wait for a hint.
           onEdit: () => snapshot.recheckWorktree(worktree),
           proceed: async (commit) => {
