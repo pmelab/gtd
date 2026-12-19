@@ -60,7 +60,7 @@ export interface Dispatcher {
   readonly claimed: () => ReadonlySet<string>
   /** Starts each unclaimed item that may start now, in rank order. */
   readonly pass: () => Promise<void>
-  /** Why `limits.maxDrives` or the project's `wip` holds a new drive now; none when it may start. */
+  /** Why `limits.maxDrives`, the project's host or its `wip` holds a new drive now; none when it may start. */
   readonly limited: (project: string) => Promise<string | undefined>
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
   readonly drives: () => DrivesView

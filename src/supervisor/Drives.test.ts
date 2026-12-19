@@ -5,6 +5,7 @@ import {
   drivesOf,
   driversRunning,
   holdsDrive,
+  limitedAtAll,
   limitReason,
   stoppedDrivers,
   total,
@@ -96,6 +97,34 @@ describe("limitReason", () => {
     expect(limits({ limits: { wip: 5 }, projects: { a: { wip: 1 } } })).toBe(
       "a: 2 of 1 drives in use (projects.a.wip)",
     )
+  })
+
+  it("counts the drives of every project on the project's host against its maxDrives", () => {
+    const hosts = { mbp: { rex: "unix:///mbp", maxDrives: 3 } }
+    expect(limits({ hosts, projects: { a: { host: "mbp" }, b: { host: "mbp" } } })).toBe(
+      "mbp: 3 of 3 drives in use (hosts.mbp.maxDrives)",
+    )
+    expect(limits({ hosts, projects: { a: { host: "mbp" } } })).toBeUndefined()
+    expect(
+      limitReason({ hosts, projects: { a: { host: "mbp" }, b: { host: "mbp" } } }, "c", inUse),
+    ).toBeUndefined()
+  })
+})
+
+describe("limitedAtAll", () => {
+  const rex = "unix:///mbp"
+
+  it("limits a project only by the maxDrives of its own host", () => {
+    const hosts = { mbp: { rex, maxDrives: 2 }, mini: { rex } }
+    const projects = { a: { host: "mbp" }, b: { host: "mini" } }
+    expect(limitedAtAll({ hosts, projects }, "a")).toBe(true)
+    expect(limitedAtAll({ hosts, projects }, "b")).toBe(false)
+    expect(limitedAtAll({ hosts, projects }, "c")).toBe(false)
+  })
+
+  it("does not take a host named undefined or empty for a project with no host", () => {
+    const hosts = { undefined: { rex, maxDrives: 1 }, "": { rex, maxDrives: 1 } }
+    expect(limitedAtAll({ hosts }, "a")).toBe(false)
   })
 })
 

@@ -155,13 +155,20 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   most drives in each project. A drive is a worktree where a driver runs or an
   item is starting; a driver that waits for a person at a human gate is no
   drive. No limit applies when a key is not set. See [Inbox](#inbox).
+- **`hosts`**: the machines projects run on, by name, such as
+  `{ mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } }`. `rex`
+  (required) is the host's Rex server as `rex -S` takes it: the bundled
+  `terminal` adapter opens the panes of the host's projects there. `maxDrives`
+  is the most drives in the projects on the host. `ssh` is the ssh target that
+  reaches the host. The worktrees, services and files of a project on a host are
+  still read on this machine.
 - **`pollEvery`** (duration, default `"10s"`): how often the services are
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
 - **`projects`**: settings per project id, as the worktrees adapter names the
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
-  `notify` (as below, for this project). An id that no project has shows a
-  banner.
+  `host` (a key of `hosts`: the host the project runs on), `notify` (as below,
+  for this project). An id that no project has shows a banner.
 - **`workflows`**: how the dashboard shows each workflow, keyed by the name a
   process was started with: `label` (shown on its badge instead of the name) and
   `color` (any CSS colour, a dot on the badge), such as
@@ -480,6 +487,7 @@ An item waits in the Inbox, with the reason, when:
 - `limits.maxDrives` drives are in use in the workspace,
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
+- `hosts.<h>.maxDrives` drives are in use in the projects on its project's host,
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
@@ -957,12 +965,13 @@ checkouts. A project added after the supervisor started is found by the next
 
 ### `terminal`
 
-- **`run(project, worktree, argv, env, { title })`**: opens a new pane in the
-  worktree with `argv` as the pane's own top process, and returns a handle (a
-  string). `argv` gets the environment of your login shell, with `env` applied
-  after the shell's startup files. The pane stays open after `argv` exits.
-  `title` is the worktree's description (that of `<b>` for a worktree on
-  `gtd/<b>`), when it has one.
+- **`run(project, worktree, argv, env, { title, host })`**: opens a new pane in
+  the worktree with `argv` as the pane's own top process, and returns a handle
+  (a string). `argv` gets the environment of your login shell, with `env`
+  applied after the shell's startup files. The pane stays open after `argv`
+  exits. `title` is the worktree's description (that of `<b>` for a worktree on
+  `gtd/<b>`), when it has one. `host` is the project's entry of `hosts`, with
+  its `name`, when `projects.<id>.host` names one.
 - **`status(handle)`**: `{ record, alive, busy, exit }`, or `undefined` when the
   pane is gone. `record` is the root OSC 7501 record (`state`, `kind`, `title`,
   `msg`). `exit` is `{ code }` once `argv` has ended (`128 + n` for signal `n`),
@@ -973,10 +982,11 @@ checkouts. A project added after the supervisor started is found by the next
 
 `rex({ server, shell })` opens one Rex session per project id and one window per
 pane. `server` is a Rex server address as `rex -S` takes it; `shell` is the
-login shell (Rex's default when absent). It has `focus()` and `watch()`. `focus`
-also switches Rex app clients to the pane's session: inside Rex, those attached
-to your session (the latest-connected app client if none is); outside Rex, the
-latest-connected app client.
+login shell (Rex's default when absent). A pane of a project on a host opens on
+the host's `rex` server instead, and its handle names that server. It has
+`focus()` and `watch()`. `focus` also switches Rex app clients to the pane's
+session: inside Rex, those attached to your session (the latest-connected app
+client if none is); outside Rex, the latest-connected app client.
 
 ### `services`
 

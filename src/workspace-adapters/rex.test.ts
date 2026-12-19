@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { terminalContract, type TerminalHarness } from "../workspace-testkit/index.js"
 import { changedPane, rex } from "./rex.js"
 
@@ -445,7 +445,10 @@ exit 0
 
   it("fails with rex's message when the block cannot be inspected", async () => {
     const fake = fakeRex("echo 'no such block' >&2; exit 1")
-    await expect(rex({ bin: fake.bin }).focus!("blk-1")).rejects.toThrow("rex: no such block")
+    await expect(rex({ bin: fake.bin }).focus!("blk-1")).rejects.toMatchObject({
+      op: "focus",
+      message: "rex: no such block",
+    })
   })
 })
 
@@ -478,7 +481,7 @@ describe("run labels the driver's window", () => {
 printf '%s\n' "$*" >> ${log}
 case "$*" in
   *"session ls"*) echo '{"sessions":[{"label":"proj"}]}' ;;
-  *"block inspect"*) echo '{"block":{"window_id":"W1"}}' ;;
+  *"block inspect B1 --json"*) echo '{"block":{"window_id":"W1"}}' ;;
   *"window rename"*) ${renameFails ? "echo boom >&2; exit 1" : "exit 0"} ;;
   "run "*|*" run "*) echo '{"block_ids":["B1"]}' ;;
 esac
@@ -514,5 +517,196 @@ exit 0
   it("still returns the block id when the rename fails", async () => {
     const f = setup(true, "Name")
     expect(await rex({ bin: f.bin }).run("proj", f.worktree, ["true"], {})).toBe("B1")
+  })
+
+  it("fails when rex names no block for the new pane, in a new or an existing session", async () => {
+    const f = setup(false)
+    writeFileSync(
+      f.bin,
+      `#!/bin/sh
+case "$*" in
+  *"session ls"*) echo '{"sessions":[{"label":"proj"}]}' ;;
+  *) echo '{}' ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    for (const project of ["proj", "other"]) {
+      await expect(
+        rex({ bin: f.bin }).run(project, f.worktree, ["true"], {}),
+      ).rejects.toMatchObject({ op: "run", message: "rex: no block id" })
+    }
+  })
+})
+
+describe("panes of a project on a host", () => {
+  const made: string[] = []
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+  const closed = (block: string): string =>
+    JSON.stringify({
+      type: "session_event",
+      payload: { event: { type: "block_closed", payload: { block_id: block } } },
+    })
+  const setup = () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-rex-host-")))
+    made.push(dir)
+    const worktree = join(dir, "feat-x")
+    mkdirSync(worktree)
+    const log = join(dir, "calls")
+    const pids = join(dir, "pids")
+    const bin = join(dir, "rex")
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+printf '%s\n' "$*" >> ${log}
+case "$*" in
+  *"session ls"*) echo '{"sessions":[]}' ;;
+  *" new "*) echo '{"initial_windows":[{"block_ids":["B1"]}]}' ;;
+  *"block call"*) echo '{}' ;;
+  "-S unix:///gone --autostart=false events"*) exit 0 ;;
+  "-S unix:///mbp --autostart=false events"*) echo $$ >> ${pids}; echo '${closed("B1")}'; exec sleep 600 ;;
+  *events*) echo $$ >> ${pids}; exec sleep 600 ;;
+esac
+exit 0
+`,
+      { mode: 0o755 },
+    )
+    return { bin, log, worktree, pids }
+  }
+  const calls = (log: string): string[] => readFileSync(log, "utf8").trim().split("\n")
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  // Every `rex events` child the watches started has exited.
+  const allGone = async (pids: string): Promise<boolean> => {
+    const started = readFileSync(pids, "utf8").trim().split("\n").map(Number)
+    for (let i = 0; i < 100 && started.some(alive); i++) await delay(20)
+    return !started.some(alive)
+  }
+  // The watch's next answer, or "still waiting" when it has none within a second.
+  const within = <A>(next: Promise<A>): Promise<A | "still waiting"> =>
+    Promise.race([next, delay(1000).then(() => "still waiting" as const)])
+  const host = { name: "mbp", rex: "unix:///mbp", maxDrives: 2 }
+
+  it("opens the pane on the host's server, and asks that server for its status and close", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    const handle = await a.run("proj", f.worktree, ["true"], {}, { title: "T", host })
+    expect(handle).toBe("B1@unix:///mbp")
+    await a.status(handle)
+    await a.close(handle)
+    expect(calls(f.log)).toEqual([
+      "-S unix:///mbp session ls --json",
+      expect.stringMatching(/^-S unix:\/\/\/mbp new proj --window T /),
+      "-S unix:///mbp --autostart=false block call -b B1 process",
+      "-S unix:///mbp --autostart=false block call -b B1 program_status",
+      "-S unix:///mbp --autostart=false block close B1",
+    ])
+  })
+
+  it("keeps the adapter's own server and a bare block id for a project with no host", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    expect(await a.run("proj", f.worktree, ["true"], {}, { title: "T" })).toBe("B1")
+    await a.status("B1")
+    for (const line of calls(f.log)) expect(line.startsWith("-S unix:///own ")).toBe(true)
+  })
+
+  it("keeps a bare block id for a host on the adapter's own server", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    const handle = await a.run(
+      "proj",
+      f.worktree,
+      ["true"],
+      {},
+      {
+        host: { ...host, rex: "unix:///own" },
+      },
+    )
+    expect(handle).toBe("B1")
+  })
+
+  it("keeps a running watch when a pane opens on a host it already watches", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    const mini = { ...host, rex: "unix:///mini" }
+    await a.run("proj", f.worktree, ["true"], {}, { host: mini })
+    const iterator = a.watch!()[Symbol.asyncIterator]()
+    try {
+      const next = iterator.next()
+      await a.run("proj", f.worktree, ["true"], {}, { host: mini })
+      expect(await within(next)).toBe("still waiting")
+    } finally {
+      await iterator.return?.()
+    }
+    expect(await allGone(f.pids)).toBe(true)
+  })
+
+  it("watches the host's server too, naming its panes by their handle", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    await a.status("B1@unix:///mbp")
+    const iterator = a.watch!()[Symbol.asyncIterator]()
+    try {
+      expect(await iterator.next()).toEqual({ done: false, value: "B1@unix:///mbp" })
+    } finally {
+      await iterator.return?.()
+    }
+    // The own server's `rex events` child may log its call after the host's first event.
+    await vi.waitFor(() =>
+      expect(calls(f.log)).toEqual(
+        expect.arrayContaining([
+          "-S unix:///own --autostart=false events --all --json",
+          "-S unix:///mbp --autostart=false events --all --json",
+        ]),
+      ),
+    )
+    expect(await allGone(f.pids)).toBe(true)
+  })
+
+  it("ends a watch when one of its rex events processes ends, and stops the others", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    await a.status("B1@unix:///gone")
+    const iterator = a.watch!()[Symbol.asyncIterator]()
+    expect(await within(iterator.next())).toEqual({ done: true, value: undefined })
+    expect(await allGone(f.pids)).toBe(true)
+  })
+
+  it("ends a running watch when a pane opens on a new host, so that gtd watches again", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    const iterator = a.watch!()[Symbol.asyncIterator]()
+    try {
+      const next = iterator.next()
+      await a.run("proj", f.worktree, ["true"], {}, { host })
+      expect(await within(next)).toEqual({ done: true, value: undefined })
+      expect(await allGone(f.pids)).toBe(true)
+    } finally {
+      await iterator.return?.()
+    }
+  })
+
+  it("ends a watch that already named panes when a pane opens on a new host", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    await a.status("B1@unix:///mbp")
+    const iterator = a.watch!()[Symbol.asyncIterator]()
+    try {
+      expect(await iterator.next()).toEqual({ done: false, value: "B1@unix:///mbp" })
+      const next = iterator.next()
+      await a.run("proj", f.worktree, ["true"], {}, { host: { ...host, rex: "unix:///mini" } })
+      expect(await within(next)).toEqual({ done: true, value: undefined })
+    } finally {
+      await iterator.return?.()
+    }
   })
 })

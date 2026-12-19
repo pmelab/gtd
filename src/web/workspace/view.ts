@@ -84,6 +84,8 @@ export const projectCounts = (project: ProjectView): { needsYou: number; error: 
 export const waitText = (message: string): string | undefined => {
   const max = /^(\d+ of \d+ drives in use) \(limits\.maxDrives\)$/.exec(message)
   if (max !== null) return `${max[1]} — the workspace limit`
+  const host = /^(.+): (\d+ of \d+ drives in use) \(hosts\..+\.maxDrives\)$/.exec(message)
+  if (host !== null) return `${host[2]} — the limit of host ${host[1]}`
   const wip = /^.+: (\d+ of \d+ drives in use) \((?:projects\..+\.wip|limits\.wip)\)$/.exec(message)
   return wip === null ? undefined : `${wip[1]} — the project limit`
 }

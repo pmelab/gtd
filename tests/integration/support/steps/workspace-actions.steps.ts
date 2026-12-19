@@ -78,6 +78,31 @@ Then("gtd opened these action panes:", async (world: GtdWorld, table: DataTable)
   assert.deepStrictEqual(opened, table.hashes())
 })
 
+Then(
+  "the panes of {string} opened on the rex server {string}",
+  (world: GtdWorld, project: string, rex: string) => {
+    const panes = bench(world)
+      .terminal.panes()
+      .filter((pane) => pane.project === project)
+    assert.ok(panes.length > 0)
+    assert.deepStrictEqual(
+      panes.map((pane) => pane.rex),
+      panes.map(() => rex),
+    )
+  },
+)
+
+Then("the panes of {string} opened with no host", (world: GtdWorld, project: string) => {
+  const panes = bench(world)
+    .terminal.panes()
+    .filter((pane) => pane.project === project)
+  assert.ok(panes.length > 0)
+  assert.deepStrictEqual(
+    panes.map((pane) => pane.rex),
+    panes.map(() => undefined),
+  )
+})
+
 // `<HEAD>` stands for the worktree's HEAD commit.
 Then(
   "the action in {string} got GTD_WORKSPACE_STATUS:",

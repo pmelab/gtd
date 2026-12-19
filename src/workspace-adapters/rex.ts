@@ -122,38 +122,49 @@ export const changedPane = (line: string): string | undefined => {
   return undefined
 }
 
+type EventsChild = ChildProcessByStdio<null, Readable, null>
+
 /**
- * The terminal adapter over Rex. Each project is a Rex session; each `run`
- * opens a new window there whose terminal runs argv through the login shell
- * and keeps the pane open after argv exits. A handle is the block id.
+ * The pane handles `rex events` reports, of each child with its own handle
+ * mapping. Ends, and kills every child, when any child ends or `end` is
+ * called. Hand-written,
+ * not a generator: a generator's `return()` waits behind a pending `next()`,
+ * so the children would live on until their next event.
  */
-/**
- * The pane handles `rex events` reports. Hand-written, not a generator: a
- * generator's `return()` waits behind a pending `next()`, so the child would
- * live on until its next event.
- */
-const paneEvents = (events: ChildProcessByStdio<null, Readable, null>): AsyncIterator<string> => {
+const paneEvents = (
+  children: readonly (readonly [EventsChild, (block: string) => string])[],
+  onEnd: () => void,
+): AsyncIterator<string> & {
+  readonly end: () => void
+  readonly return: () => Promise<IteratorResult<string>>
+} => {
   const handles: string[] = []
   let ended = false
   let wake = (): void => {}
-  let pending = ""
   const end = (): void => {
     ended = true
+    // Stryker disable next-line all: onEnd only frees memory
+    onEnd()
+    for (const [events] of children) events.kill()
     wake()
   }
-  events.stdout.on("data", (chunk) => {
-    const lines = (pending + String(chunk)).split("\n")
-    pending = lines.pop() ?? ""
-    for (const line of lines) {
-      const handle = changedPane(line)
-      if (handle !== undefined) handles.push(handle)
-    }
-    wake()
-  })
-  events.stdout.on("end", end)
-  events.on("error", end)
-  events.on("exit", end)
+  for (const [events, handleOf] of children) {
+    let pending = ""
+    events.stdout.on("data", (chunk) => {
+      const lines = (pending + String(chunk)).split("\n")
+      // Stryker disable next-line StringLiteral: split() always yields at least one element
+      pending = lines.pop() ?? ""
+      for (const line of lines) {
+        const block = changedPane(line)
+        if (block !== undefined) handles.push(handleOf(block))
+      }
+      wake()
+    })
+    // after exit and the end of stdout, and after a failed spawn too
+    events.on("close", end)
+  }
   return {
+    end,
     next: async () => {
       while (handles.length === 0 && !ended) await new Promise<void>((resolve) => (wake = resolve))
       const value = handles.shift()
@@ -162,7 +173,6 @@ const paneEvents = (events: ChildProcessByStdio<null, Readable, null>): AsyncIte
     return: async () => {
       handles.length = 0
       end()
-      events.kill()
       return { done: true, value: undefined }
     },
   }
@@ -221,17 +231,51 @@ const displayName = async (
   return first.trim() || basename(worktree)
 }
 
+/**
+ * The terminal adapter over Rex. Each project is a Rex session; each `run`
+ * opens a new window there whose terminal runs argv through the login shell
+ * and keeps the pane open after argv exits. A handle is the block id, with
+ * `@<server>` when the pane is on the server of the project's host.
+ */
 export const rex = (options: RexOptions = {}): TerminalAdapter => {
   const bin = options.bin ?? "rex"
-  const global = (autostart: boolean): string[] => [
-    ...(options.server === undefined ? [] : ["-S", options.server]),
+  // The host servers seen in a run or a handle: a watch follows each.
+  const servers = new Set<string>()
+  const watching = new Set<{ readonly end: () => void }>()
+  const seen = (server: string): void => {
+    if (servers.has(server)) return
+    servers.add(server)
+    // A watch started before ends, so that gtd watches again with this server too.
+    for (const w of watching) w.end()
+  }
+  const pane = (handle: string): { block: string; server: string | undefined } => {
+    const at = handle.indexOf("@")
+    // Stryker disable next-line EqualityOperator: a block id is never empty, so no handle starts with "@"
+    if (at < 0) return { block: handle, server: options.server }
+    const server = handle.slice(at + 1)
+    seen(server)
+    return { block: handle.slice(0, at), server }
+  }
+  const serverOf = (host: { readonly rex: string } | undefined): string | undefined =>
+    host?.rex ?? options.server
+  const handleOf = (block: string, server: string | undefined): string => {
+    if (server === undefined || server === options.server) return block
+    seen(server)
+    return `${block}@${server}`
+  }
+  const global = (autostart: boolean, server: string | undefined): string[] => [
+    ...(server === undefined ? [] : ["-S", server]),
     ...(autostart ? [] : ["--autostart=false"]),
   ]
-  const call = (args: readonly string[], autostart = false): Promise<Outcome> =>
+  const callOn = (
+    args: readonly string[],
+    autostart: boolean,
+    server: string | undefined,
+  ): Promise<Outcome> =>
     new Promise((resolve) => {
       execFile(
         bin,
-        [...global(autostart), ...args],
+        [...global(autostart, server), ...args],
         {
           encoding: "utf8",
           timeout: 30_000,
@@ -244,7 +288,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
         },
       )
     })
-  const fail = (op: string, outcome: Outcome): never => {
+  const fail = (op: string, outcome: Pick<Outcome, "code" | "stderr">): never => {
     throw new AdapterError({
       adapter: "terminal",
       op,
@@ -252,6 +296,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
       detail: { exitCode: outcome.code, stderr: outcome.stderr },
     })
   }
+  const noBlockId = (): never => fail("run", { code: 0, stderr: "no block id" })
   const json = <A>(op: string, outcome: Outcome): A => {
     if (outcome.code !== 0) return fail(op, outcome)
     try {
@@ -268,11 +313,33 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
     "-c",
     cwd,
   ]
+  // `--label` names the block; the window needs its own name. Best-effort.
+  const nameWindow = async (
+    call: (args: readonly string[]) => Promise<Outcome>,
+    project: string,
+    block: string,
+    label: string,
+  ): Promise<void> => {
+    try {
+      const found = JSON.parse((await call(["block", "inspect", block, "--json"])).stdout) as {
+        block?: { window_id?: string }
+      }
+      const window = found.block?.window_id
+      if (window !== undefined) {
+        await call(["window", "rename", "-s", project, window, label])
+      }
+    } catch {
+      // the block id is still the handle
+    }
+  }
 
   return {
-    run: async (project, worktree, argv, env, options) => {
+    run: async (project, worktree, argv, env, runOptions) => {
+      const server = serverOf(runOptions?.host)
+      const call = (args: readonly string[], autostart = false): Promise<Outcome> =>
+        callOn(args, autostart, server)
       const command = ["--", ...withEnv(argv, env)]
-      const label = await displayName(worktree, options)
+      const label = await displayName(worktree, runOptions)
       const { sessions } = json<{ sessions: readonly { label: string }[] }>(
         "run",
         await call(["session", "ls", "--json"], true),
@@ -295,22 +362,9 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
             true,
           ),
         )
-        const block =
-          created.block_ids?.[0] ?? fail("run", { code: 0, stdout: "", stderr: "no block id" })
-        // `--label` names the block; the window needs its own name. Best-effort.
-        try {
-          const found = json<{ block?: { window_id?: string } }>(
-            "run",
-            await call(["block", "inspect", block, "--json"]),
-          )
-          const window = found.block?.window_id
-          if (window !== undefined) {
-            await call(["window", "rename", "-s", project, window, label])
-          }
-        } catch {
-          // the block id is still the handle
-        }
-        return block
+        const block = created.block_ids?.[0] ?? noBlockId()
+        await nameWindow(call, project, block, label)
+        return handleOf(block, runOptions?.host?.rex)
       }
       const created = json<{
         initial_windows?: readonly { block_ids?: readonly string[] }[]
@@ -321,30 +375,35 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
           true,
         ),
       )
-      return (
-        created.initial_windows?.[0]?.block_ids?.[0] ??
-        fail("run", { code: 0, stdout: "", stderr: "no block id" })
+      return handleOf(
+        created.initial_windows?.[0]?.block_ids?.[0] ?? noBlockId(),
+        runOptions?.host?.rex,
       )
     },
     status: async (handle) => {
-      const processOutcome = await call(["block", "call", "-b", handle, "process"])
+      const { block, server } = pane(handle)
+      const call = (args: readonly string[]): Promise<Outcome> => callOn(args, false, server)
+      const processOutcome = await call(["block", "call", "-b", block, "process"])
       if (isGone(processOutcome)) return undefined
       const process = json<RexProcess>("status", processOutcome)
-      const recordsOutcome = await call(["block", "call", "-b", handle, "program_status"])
+      const recordsOutcome = await call(["block", "call", "-b", block, "program_status"])
       if (isGone(recordsOutcome)) return undefined
       const { records } = json<{ records?: readonly RexRecord[] }>("status", recordsOutcome)
       return paneStatus(process, records ?? [])
     },
     close: async (handle) => {
-      const outcome = await call(["block", "close", handle])
+      const { block, server } = pane(handle)
+      const outcome = await callOn(["block", "close", block], false, server)
       if (outcome.code !== 0 && !isGone(outcome)) fail("close", outcome)
     },
     focus: async (handle) => {
+      const { block, server } = pane(handle)
+      const call = (args: readonly string[]): Promise<Outcome> => callOn(args, false, server)
       const caller = process.env.REX_SESSION
       const found = json<{
         session_id?: unknown
         block?: { window_id?: string }
-      }>("focus", await call(["block", "inspect", handle, "--json"]))
+      }>("focus", await call(["block", "inspect", block, "--json"]))
       // The client switch is best-effort: a failure must not stop `rex focus`.
       if (typeof found.session_id === "string" && found.session_id !== "") {
         try {
@@ -368,16 +427,28 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
           // fall through to `rex focus`
         }
       }
-      const outcome = await call(["focus", handle])
+      const outcome = await call(["focus", block])
       if (outcome.code !== 0) fail("focus", outcome)
     },
     watch: () => ({
-      [Symbol.asyncIterator]: () =>
-        paneEvents(
-          spawn(bin, [...global(false), "events", "--all", "--json"], {
+      [Symbol.asyncIterator]: () => {
+        const events = (server: string | undefined): EventsChild =>
+          spawn(bin, [...global(false, server), "events", "--all", "--json"], {
             stdio: ["ignore", "pipe", "ignore"],
-          }),
-        ),
+          })
+        const iterator = paneEvents(
+          [
+            [events(options.server), (block) => block],
+            ...[...servers].map(
+              (server) => [events(server), (block: string) => `${block}@${server}`] as const,
+            ),
+          ],
+          // Stryker disable next-line all: deleting only frees memory
+          () => watching.delete(iterator),
+        )
+        watching.add(iterator)
+        return iterator
+      },
     }),
   }
 }

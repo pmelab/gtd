@@ -27,8 +27,23 @@ export interface ProjectSettings {
   readonly name?: string
   /** The most worktrees of this project that run at once. */
   readonly wip?: number
+  /**
+   * The key of `hosts` the project runs on: its drives count against that
+   * host's `maxDrives`, and its panes open on that host's rex server.
+   */
+  readonly host?: string
   /** Which conditions of this project send a notification. */
   readonly notify?: NotifySettings
+}
+
+/** A machine that projects run on. */
+export interface HostSettings {
+  /** The ssh target that reaches the host, such as `user@mbp`. */
+  readonly ssh?: string
+  /** The host's rex server, as `rex -S` takes it. */
+  readonly rex: string
+  /** The most drivers that run at once in the projects on this host. */
+  readonly maxDrives?: number
 }
 
 /** How the dashboard shows one workflow. */
@@ -94,6 +109,8 @@ export interface WorkspaceSettings {
   readonly pollEvery?: Duration
   /** Ranks the Inbox: the first rule an item matches sets its rank; items that match none come last. */
   readonly priority?: readonly PriorityRule[]
+  /** The hosts projects run on, by name; `projects.<p>.host` names one. */
+  readonly hosts?: Readonly<Record<string, HostSettings>>
   /** Settings per project id. */
   readonly projects?: Readonly<Record<string, ProjectSettings>>
   /** Which conditions send a notification, for every project. */
@@ -551,13 +568,17 @@ export interface TerminalAdapter {
    * process, in the person's login-shell environment, with `env` applied
    * after the shell's startup files. The pane stays open after `argv` exits.
    * `options.title` is the worktree's name for the person, when it has one.
+   * `options.host` is the project's host, when `projects.<p>.host` names one.
    */
   readonly run: (
     project: string,
     worktree: string,
     argv: readonly string[],
     env: Readonly<Record<string, string>>,
-    options?: { readonly title?: string },
+    options?: {
+      readonly title?: string
+      readonly host?: HostSettings & { readonly name: string }
+    },
   ) => Promise<string>
   /** `undefined` when the pane is gone: closed, or lost with its terminal. */
   readonly status: (handle: string) => Promise<PaneStatus | undefined>
