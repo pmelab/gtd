@@ -418,6 +418,15 @@ describe("hostedWorkspace", () => {
     })
   })
 
+  it("names a project's host as offline only while it is", async () => {
+    const { hosted, links } = setup()
+    await flush()
+    expect(hosted.offlineHost("remote")).toBeUndefined()
+    links[0]!.end()
+    expect(hosted.offlineHost("remote")).toBe("mbp")
+    expect(hosted.offlineHost("here")).toBeUndefined()
+  })
+
   describe("while the host is offline", () => {
     /** Online long enough to report `/h/w`, then gone. */
     const dropped = async () => {

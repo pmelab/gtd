@@ -473,11 +473,20 @@ export class WorkspaceBench {
   readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
   /** The ssh targets whose host process the supervisor closed. */
   readonly closedHosts = new Set<string>()
+  /** The ssh targets no host process answers on: each connection ends at once. */
+  readonly unreachableHosts = new Set<string>()
   /** Ends the running host process of each ssh target. */
   private readonly hostEnds = new Map<string, (reason: string) => void>()
 
   /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` would reach it. */
   private connectHost(ssh: string): HostLink {
+    if (this.unreachableHosts.has(ssh)) {
+      return {
+        send: () => {},
+        listen: (_line, ended) => queueMicrotask(() => ended("connection refused")),
+        close: () => {},
+      }
+    }
     let onLine = (_text: string): void => {}
     let onEnd = (_reason: string): void => {}
     let ended = false

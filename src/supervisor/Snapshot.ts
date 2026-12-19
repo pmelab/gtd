@@ -44,6 +44,8 @@ export interface SnapshotDeps extends ScanDeps {
   readonly lastAction?: (path: string) => ActionRun | undefined
   /** When the worktree's HEAD was committed, in ms since the epoch: where a wait began. */
   readonly committedAt?: (worktree: string) => Promise<number | undefined>
+  /** The project's host, when it is offline. */
+  readonly offlineHost?: (project: string) => string | undefined
   /** Called after a worktree status may have changed. */
   readonly changed?: () => void
 }
@@ -550,12 +552,16 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       [...kept]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, project]) => {
-          const unavailable = project.failure ?? projectsFailure
+          const offline = deps.offlineHost?.(id)
+          // An offline host is its banner and badge, not an adapter failure.
+          const failure = offline === undefined ? project.failure : undefined
+          const unavailable = offline === undefined ? (failure ?? projectsFailure) : undefined
           return {
             id,
             name: deps.settings().projects?.[id]?.name ?? id,
             namesWorktrees: deps.settings().nameWorktree !== undefined,
-            ...(project.failure !== undefined ? { failure: project.failure } : {}),
+            ...(offline !== undefined ? { offline } : {}),
+            ...(failure !== undefined ? { failure } : {}),
             worktrees: project.worktrees.map((w) => ({
               path: w.path,
               ...((w.foreground ?? w.branch) !== undefined
@@ -576,7 +582,12 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
           }
         }),
     banners: () => {
-      const failures = [projectsFailure, ...[...kept.values()].map((p) => p.failure)]
+      const failures = [
+        projectsFailure,
+        ...[...kept].map(([id, p]) =>
+          deps.offlineHost?.(id) === undefined ? p.failure : undefined,
+        ),
+      ]
       const messages = new Set(
         failures.flatMap((f) =>
           f === undefined ? [] : [`${f.adapter} unavailable: ${f.message}`],

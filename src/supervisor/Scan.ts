@@ -58,6 +58,8 @@ export interface ProjectView {
   /** `nameWorktree` is configured: New worktree asks for a description. */
   readonly namesWorktrees?: boolean
   readonly worktrees: readonly WorktreeView[]
+  /** The project's host is offline: its name. The worktrees are the last ones listed. */
+  readonly offline?: string
   /** The worktrees adapter could not list this project. */
   readonly failure?: AdapterFailure
   /** Why the last clean pass could not bring the main checkout up to date. */

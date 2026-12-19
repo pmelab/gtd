@@ -42,13 +42,22 @@ const Problem = ({
   )
 }
 
+const OfflineBadge = ({ host }: { readonly host: string }) => (
+  <Badge variant="outline" className="ml-2" data-testid="offline" title={`host ${host} is offline`}>
+    offline
+  </Badge>
+)
+
 // fallow-ignore-next-line complexity
 const Row = ({
   worktree,
+  offline,
   selected,
   onOpen,
 }: {
   readonly worktree: WorktreeView
+  /** The project's host, when it is offline. */
+  readonly offline: string | undefined
   readonly selected: boolean
   readonly onOpen: () => void
 }) => {
@@ -64,7 +73,7 @@ const Row = ({
         // The focus ring and the selection fill both cover the whole row, chips included.
         "border-t border-border has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset",
         selected ? "bg-accent" : "has-[>button:hover]:bg-accent/60",
-        worktree.unavailable !== undefined && "opacity-60",
+        (worktree.unavailable !== undefined || offline !== undefined) && "opacity-60",
       )}
       data-testid="worktree-row"
     >
@@ -80,6 +89,7 @@ const Row = ({
         <span>
           <span className="font-semibold">{worktreeTitle(worktree)}</span>
           <WorkflowBadge worktree={worktree} className="ml-2" />
+          {offline !== undefined && <OfflineBadge host={offline} />}
           {worktreeBranch(worktree) !== undefined && (
             <span className="pl-2 text-xs text-muted-foreground">{worktreeBranch(worktree)}</span>
           )}
@@ -143,6 +153,7 @@ const Group = ({
               {project.name}
             </CollapsibleTrigger>
           </h2>
+          {project.offline !== undefined && <OfflineBadge host={project.offline} />}
           {!expanded && attention > 0 && (
             <Badge data-testid="project-attention">{attention} need you</Badge>
           )}
@@ -164,6 +175,7 @@ const Group = ({
               <Row
                 key={worktree.path}
                 worktree={worktree}
+                offline={project.offline}
                 selected={worktree.path === selected}
                 onOpen={() => {
                   onOpen({ project, worktree })

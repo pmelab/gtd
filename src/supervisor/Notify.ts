@@ -35,6 +35,11 @@ export interface Notifier {
   readonly reloaded: (file: string, failure: string | undefined) => void
   /** The project's main checkout refreshed: `reason` is why it is stale, or `undefined`. */
   readonly mainStale: (project: string, reason: string | undefined) => void
+  /**
+   * The host went offline with `drives` running on it, or came online
+   * (`undefined`). One push per drop with a drive running.
+   */
+  readonly host: (host: string, drives: number | undefined) => void
   /** A note sent with `--notify`, on the worktree at `path`. */
   readonly note: (
     projects: readonly ProjectView[],
@@ -237,6 +242,28 @@ export const notifier = (deps: NotifierDeps): Notifier => {
             key,
             title: `${project}: the main checkout is stale`,
             body: reason,
+            link: "/",
+          },
+        ],
+        false,
+      )
+    },
+    host: (host, drives) => {
+      const key = `hostOffline:${host}`
+      if (drives === undefined) {
+        forget((sentKey) => sentKey !== key)
+        return
+      }
+      // Stryker disable next-line ConditionalExpression: only a host that drops while startup reads before the server listens gets here, and no test can step in there
+      if (url === undefined || drives === 0) return
+      send(
+        [
+          {
+            kind: "notice",
+            project: undefined,
+            key,
+            title: `${host} is offline: ${drives} ${drives === 1 ? "drive" : "drives"} running`,
+            body: "gtd picks them up again when the host is back",
             link: "/",
           },
         ],

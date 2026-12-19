@@ -784,3 +784,44 @@ export const DetailNamesTheWorkflowKind: Story = {
     resetAddress()
   },
 }
+
+/** A project on an offline host keeps its last known worktrees, each marked offline, under the host's banner. */
+export const ShowsAnOfflineHost: Story = {
+  decorators: [
+    (Story) => (
+      <WorkspaceTrpcTestProvider
+        resolvers={{
+          projects: () =>
+            workspace.map((project) =>
+              project.id === "portal" ? { ...project, offline: "mbp" } : project,
+            ),
+          banners: () => [
+            {
+              kind: "hostOffline",
+              message: "host mbp is offline: ssh me@mbp gtd workspace host does not answer",
+            },
+          ],
+          inbox: () => inbox,
+        }}
+      >
+        <Story />
+      </WorkspaceTrpcTestProvider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = await openProjects(canvasElement)
+    await canvas.findByText("host mbp is offline: ssh me@mbp gtd workspace host does not answer")
+    const [api, portal] = canvas.getAllByTestId("project")
+    await expect(within(api!).queryByTestId("offline")).not.toBeInTheDocument()
+    const portalView = within(portal!)
+    await expect(portalView.getAllByTestId("offline").map((b) => b.title)).toEqual(
+      Array(4).fill("host mbp is offline"),
+    )
+    await expect(portalView.getAllByTestId("worktree-row").map((r) => r.textContent)).toEqual([
+      expect.stringContaining("main"),
+      expect.stringContaining("plan"),
+      expect.stringContaining("login"),
+    ])
+    resetAddress()
+  },
+}

@@ -180,3 +180,180 @@ Feature: a project on a host is served by that host's gtd workspace host
       | project | worktree | status | label |
       | portal  | main     | idle   | Idle  |
     And the host process on "me@box" got no request about "portal"
+
+  @inmem
+  Scenario: a project on an offline host shows offline, keeps its worktrees and starts no drive
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "-R", "portal"])).stdout),
+      })
+
+      export const orders = feed({
+        project: "shop",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "-R", "shop"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+      | shop    | main   |
+    And the command "gh issue list -R portal" prints:
+      """
+      []
+      """
+    And the command "gh issue list -R shop" prints:
+      """
+      []
+      """
+    When I start gtd workspace
+    And the host on "me@mbp" goes offline
+    And the command "gh issue list -R portal" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    And the command "gh issue list -R shop" prints:
+      """
+      [{ "key": "9", "title": "Add cart", "workflow": "feature", "params": {} }]
+      """
+    And the clock advances "5m"
+    Then the Projects view shows these projects offline:
+      | project | host | worktrees  |
+      | portal  | mbp  | main, plan |
+    And the Inbox lists:
+      | feed  | key | message             |
+      | board | 7   | host mbp is offline |
+    And gtd opened these action panes:
+      | worktree        | argv                      |
+      | shop/orders/9   | ["gtd","start","feature"] |
+    And the dispatches logged:
+      """
+      """
+
+  @inmem
+  Scenario: a drive that ran when its host dropped is picked up after the reconnect, with one push
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/plan"
+    And the driver in "portal/plan" reports:
+      """
+      { "state": "working", "title": "Writing the tests" }
+      """
+    When I start gtd workspace
+    And the host on "me@mbp" goes offline
+    And 120 seconds pass
+    Then gtd sent these notifications:
+      | kind   | title                           | link |
+      | notice | mbp is offline: 1 drive running | /    |
+    When the host on "me@mbp" answers again
+    And 60 seconds pass
+    Then the host "mbp" is online
+    And the Projects view lists:
+      | project | worktree | status  | label             |
+      | portal  | main     | idle    | Idle              |
+      | portal  | plan     | working | Writing the tests |
+    And gtd opened these driver panes:
+      | worktree | argv |
+    When the host on "me@mbp" goes offline
+    Then gtd sent these notifications:
+      | kind   | title                           | link |
+      | notice | mbp is offline: 1 drive running | /    |
+      | notice | mbp is offline: 1 drive running | /    |
+
+  @inmem
+  Scenario: a host that drops with no drive running sends no push
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    When I start gtd workspace
+    And the host on "me@mbp" goes offline
+    Then the host "mbp" is offline
+    And gtd sent no notification
+
+  @inmem
+  Scenario: each host that drops sends its own push, counting only its own drives
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        ui: { publicUrl: "https://bench.internal/gtd/" },
+        hosts: {
+          mbp: { ssh: "me@mbp", rex: "unix:///mbp" },
+          box: { ssh: "me@box", rex: "unix:///box" },
+        },
+        projects: { portal: { host: "mbp" }, docs: { host: "box" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+      | portal  | login  |
+      | docs    | main   |
+      | docs    | guide  |
+      | shop    | main   |
+      | shop    | cart   |
+      | shop    | review |
+    And a driver that an earlier supervisor started runs in "portal/plan"
+    And a driver that an earlier supervisor started runs in "portal/login"
+    And a driver that an earlier supervisor started runs in "docs/guide"
+    And a driver that an earlier supervisor started runs in "shop/cart"
+    When I start gtd workspace
+    And gtd next --json in "shop/review" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      """
+    And a commit lands on "shop/review"
+    And 1 second passes
+    And 30 seconds pass
+    And the host on "me@mbp" goes offline
+    And the host on "me@box" goes offline
+    Then gtd sent these notifications:
+      | key             | title                            | body                                          | link |
+      | needsYou:shop/review:<HEAD of shop/review> | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
+      | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
+      | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
+    When the host on "me@mbp" answers again
+    And 60 seconds pass
+    Then the host "mbp" is online
+    And gtd sent these notifications:
+      | key             | title                            | body                                          | link |
+      | needsYou:shop/review:<HEAD of shop/review> | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
+      | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
+      | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |

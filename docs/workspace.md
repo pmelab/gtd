@@ -1189,9 +1189,18 @@ gtd on the host, on the ssh user's `PATH`.
 A host is online from the host process's answer to `hello` until the process
 ends. A host that does not answer `hello`, or list its projects, within 10s is
 offline, and the supervisor starts without its projects; any other request fails
-after 10 minutes. While it is offline, the dashboard shows a banner, its
-projects show their worktrees adapter as unavailable, and the supervisor starts
-the process again after 1s, then after twice the wait before, up to one minute.
+after 10 minutes. While it is offline, the dashboard shows a banner, and its
+projects and their last known worktrees show an `offline` badge. Dispatch starts
+no drive there: its feed items wait in the Inbox with `host <name> is offline`.
+The supervisor starts the process again after 1s, then after twice the wait
+before, up to one minute.
+
+The drives that run on the host when it goes offline keep running in its `rex`
+windows. Once it is back, the supervisor reads their panes and worktrees again;
+it does not restart them. When a host goes offline with drives running, one
+notification says so (`mbp is offline: 1 drive running`); no other one follows
+until the host was online again. A host that goes offline with no drive running
+sends none.
 
 ### The host protocol
 

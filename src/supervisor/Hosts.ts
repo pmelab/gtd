@@ -338,6 +338,10 @@ export interface HostedWorkspace {
   readonly reloadRefusal: (next: WorkspaceSettings) => string | undefined
   /** One per host that is offline. */
   readonly banners: () => readonly Banner[]
+  /** The project's host, when it is offline. */
+  readonly offlineHost: (project: string) => string | undefined
+  /** Calls `changed` each time a host goes online or offline. */
+  readonly onHostChange: (changed: (host: string, online: boolean) => void) => void
   readonly close: () => void
 }
 
@@ -407,6 +411,8 @@ export const hostedWorkspace = (deps: {
       ui: (local) => local,
       reloadRefusal,
       banners: () => [],
+      offlineHost: () => undefined,
+      onHostChange: () => {},
       close: () => {},
     }
   }
@@ -614,6 +620,14 @@ export const hostedWorkspace = (deps: {
           kind: "hostOffline" as const,
           message: `host ${name} is offline: ssh ${settings.hosts![name]!.ssh} gtd workspace host does not answer`,
         })),
+    offlineHost: (project) => {
+      const name = settings.projects?.[project]?.host
+      return name !== undefined && connections.get(name)?.state() === "offline" ? name : undefined
+    },
+    onHostChange: (changed) => {
+      for (const [name, connection] of connections)
+        connection.onChange(() => changed(name, connection.state() === "online"))
+    },
     close: () => {
       for (const connection of connections.values()) connection.close()
     },

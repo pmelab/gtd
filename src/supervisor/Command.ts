@@ -327,6 +327,7 @@ export const runWorkspaceCommand = (
         services,
         lastAction: actions.last,
         after: host.after,
+        offlineHost: hosted.offlineHost,
         changed: () => {
           // Notes notify only when sent with --notify: the raw statuses, without them.
           notify.worktrees(snapshot.projects())
@@ -390,12 +391,27 @@ export const runWorkspaceCommand = (
         refresh: snapshot.refresh,
         settings: config,
         paused: (item) => paused.holds(item),
+        offlineHost: hosted.offlineHost,
         nameWorktree: () => current.nameWorktree,
         note: (path, message) => {
           noted.note(path, { message, error: true }, "dispatch")
           reactions.worktrees(noted.withNotes(snapshot.projects()))
         },
         log,
+      })
+      hosted.onHostChange((name, online) => {
+        if (online) {
+          notify.host(name, undefined)
+          void dispatch.pass().catch(() => {})
+          return
+        }
+        const running = snapshot.drives()
+        const drives = snapshot
+          .projects()
+          .filter((p) => current.projects?.[p.id]?.host === name)
+          .flatMap((p) => p.worktrees)
+          .filter((w) => running.has(w.path)).length
+        notify.host(name, drives)
       })
       const paused = pausesOf({
         store,
