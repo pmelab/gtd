@@ -116,6 +116,7 @@ When("I send the host process these lines:", async (world: GtdWorld, lines: stri
       services: b.services.adapter,
       actions: b.actions.adapter,
       reads: {} as never,
+      ui: {} as never,
       watchGtd: () => () => {},
     }),
     (message) => void written.push(JSON.stringify(message)),
@@ -322,27 +323,26 @@ Then("the host process on {string} was closed", (world: GtdWorld, ssh: string) =
   assert.ok(bench(world).closedHosts.has(ssh), `host process on ${ssh} still open`)
 })
 
-When("the host on {string} drops off", async (world: GtdWorld, ssh: string) => {
-  await bench(world).dropHost(ssh)
+When("the host on {string} goes offline", async (world: GtdWorld, ssh: string) => {
+  const b = bench(world)
+  b.unreachableHosts.add(ssh)
+  await b.endHost(ssh)
 })
 
-When("the host on {string} is back", (world: GtdWorld, ssh: string) => {
-  bench(world).downHosts.delete(ssh)
+When("the host on {string} answers again", (world: GtdWorld, ssh: string) => {
+  bench(world).unreachableHosts.delete(ssh)
 })
 
-/** The first value given, else "". */
-const cell = (...values: readonly (string | undefined)[]): string =>
-  values.find((v) => v !== undefined) ?? ""
-
-Then("the Projects view shows these offline badges:", async (world: GtdWorld, table: DataTable) => {
-  const rows = (await bench(world).projects()).flatMap((project) =>
-    project.worktrees.map((w) => ({
-      project: project.name,
-      worktree: cell(w.branch, w.path),
-      project_offline: cell(project.offline),
-      worktree_offline: cell(w.offline),
-      failure: cell(project.failure?.message, w.unavailable?.message),
-    })),
-  )
-  assert.deepStrictEqual(rows, table.hashes())
-})
+Then(
+  "the Projects view shows these projects offline:",
+  async (world: GtdWorld, table: DataTable) => {
+    const rows = (await bench(world).projects())
+      .filter((project) => project.offline !== undefined)
+      .map((project) => ({
+        project: project.name,
+        host: project.offline!,
+        worktrees: project.worktrees.map((w) => w.branch ?? w.path).join(", "),
+      }))
+    assert.deepStrictEqual(rows, table.hashes())
+  },
+)

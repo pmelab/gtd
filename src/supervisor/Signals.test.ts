@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
+import { existsSync, readFileSync } from "node:fs"
 import type { ExecResult } from "../workspace/index.js"
 import type { Drivers } from "./Drivers.js"
 import type { ProjectView, WorktreeView } from "./Scan.js"
-import { signals, timeoutMs } from "./Signals.js"
+import { signalCommand, signals, timeoutMs } from "./Signals.js"
 
 const waiting = (over: Partial<WorktreeView> = {}): WorktreeView =>
   ({
@@ -27,12 +28,18 @@ const setup = (view: WorktreeView, held?: string, committedAt = 0, now = 0, limi
     name: "p",
     worktrees: [view],
   }
+  const exec = async (argv: readonly string[]): Promise<ExecResult> => {
+    runs.push([...argv])
+    if (argv[0] === "git") return { status: 0, stdout: `${committedAt / 1000}\n`, stderr: "" }
+    return {
+      status: 0,
+      stdout: "gtd signal: written to .gtd/SIGNAL.json\n",
+      stderr: "",
+    }
+  }
   const deliver = signals({
-    exec: async (argv): Promise<ExecResult> => {
-      runs.push([...argv])
-      if (argv[0] === "git") return { status: 0, stdout: `${committedAt / 1000}\n`, stderr: "" }
-      return { status: 0, stdout: "gtd signal: written to .gtd/SIGNAL.json\n", stderr: "" }
-    },
+    exec,
+    signal: signalCommand(exec),
     drivers: {
       start: async (_p: string, w: string, args: readonly string[]) =>
         !!started.push(`${w} ${args.join(" ")}`),
@@ -144,5 +151,40 @@ describe("signals", () => {
     project.worktrees = [waiting()]
     await deliver.tick()
     expect(runs.filter((r) => r[0] === "gtd")).toEqual([])
+  })
+})
+
+describe("signalCommand", () => {
+  const run = async (delivery: Parameters<ReturnType<typeof signalCommand>>[1]) => {
+    let argv: string[] = []
+    let data: string | undefined
+    await signalCommand(async (a) => {
+      argv = [...a]
+      const at = argv.indexOf("--data")
+      if (at !== -1) data = readFileSync(argv[at + 1]!, "utf8")
+      return { status: 0, stdout: "", stderr: "" }
+    })("/w/feat", delivery)
+    return { argv, data }
+  }
+
+  it("passes only the kind without data or a fingerprint", async () => {
+    const { argv } = await run({ kind: "timeout" })
+    expect(argv).toEqual(["gtd", "signal", "/w/feat", "timeout"])
+  })
+
+  it("passes the data in a file it removes afterwards, and the fingerprint", async () => {
+    const { argv, data } = await run({ kind: "review", fingerprint: "r1", data: { a: 1 } })
+    expect(argv).toEqual([
+      "gtd",
+      "signal",
+      "/w/feat",
+      "review",
+      "--data",
+      expect.stringMatching(/data\.json$/),
+      "--fingerprint",
+      "r1",
+    ])
+    expect(data).toBe('{"a":1}')
+    expect(existsSync(argv[5]!)).toBe(false)
   })
 })

@@ -7,7 +7,8 @@ import {
   type WorkspaceSettings,
   type WorktreesAdapter,
 } from "../workspace/index.js"
-import { hostedWorkspace, type HostLink } from "./Hosts.js"
+import type { UiHostOps } from "../ui/index.js"
+import { HELLO_TIMEOUT_MS, hostedWorkspace, REQUEST_TIMEOUT_MS, type HostLink } from "./Hosts.js"
 
 interface Request {
   readonly id: number
@@ -103,6 +104,8 @@ const setup = (
     readonly settings?: WorkspaceSettings
     readonly answer?: Answer
     readonly watch?: () => AsyncIterable<WatchHint>
+    /** Methods the local worktrees adapter lacks. */
+    readonly without?: readonly string[]
   } = {},
 ) => {
   const links: Link[] = []
@@ -127,6 +130,8 @@ const setup = (
     refresh: local("refresh"),
     ...(options.watch === undefined ? {} : { watch: options.watch }),
   } as unknown as WorktreesAdapter
+  for (const method of options.without ?? [])
+    delete (worktrees as unknown as Record<string, unknown>)[method]
   const services = {
     list: local("services.list"),
     up: local("services.up"),
@@ -166,7 +171,20 @@ const setup = (
     actions,
     reads,
   })
-  return { hosted, links, timers, logs, worktrees, services, actions, reads }
+  /** The timers that open a host again, without the deadlines of requests. */
+  const retries = () =>
+    timers.filter((t) => t.ms !== HELLO_TIMEOUT_MS && t.ms !== REQUEST_TIMEOUT_MS)
+  return {
+    hosted,
+    links,
+    timers,
+    retries,
+    logs,
+    worktrees,
+    services,
+    actions,
+    reads,
+  }
 }
 
 const offline = (adapter: string, op: string) =>
@@ -189,9 +207,11 @@ describe("hostedWorkspace", () => {
   })
 
   it("says hello with the default roots under the workspace root, then is online", async () => {
-    const { hosted, links, logs } = setup()
+    const { hosted, links, logs, timers } = setup()
     await flush()
     expect(links.map((l) => l.ssh)).toEqual(["me@mbp"])
+    expect(timers.find((t) => t.ms === HELLO_TIMEOUT_MS)!.cancelled).toBe(true)
+
     expect(links[0]!.sent).toEqual([
       {
         id: 1,
@@ -224,10 +244,11 @@ describe("hostedWorkspace", () => {
   })
 
   it("logs the host's refusal of hello and closes its process", async () => {
-    const { links, logs, hosted } = setup({
+    const { links, logs, hosted, timers } = setup({
       answer: (r, link) => link.fail(r.id, { message: "protocol version 1 is not this host's 2" }),
     })
     await flush()
+    expect(timers.find((t) => t.ms === HELLO_TIMEOUT_MS)!.cancelled).toBe(true)
     expect(logs).toEqual(["host mbp: protocol version 1 is not this host's 2\n"])
     expect(links[0]!.closed).toBe(true)
     expect(hosted.banners()).toHaveLength(1)
@@ -275,8 +296,8 @@ describe("hostedWorkspace", () => {
   it("runs a project without a host on the local adapters", async () => {
     const { hosted, links } = setup()
     await flush()
-    await expect(hosted.worktrees.list("here")).resolves.toEqual({
-      local: "list",
+    await expect(hosted.worktrees.branches!("here")).resolves.toEqual({
+      local: "branches",
       args: ["here"],
     })
     await expect(hosted.services.up("here", "/l/w")).resolves.toEqual({
@@ -302,8 +323,9 @@ describe("hostedWorkspace", () => {
   })
 
   it("lists the local projects when the host ends before it is online", async () => {
-    const { hosted, links } = setup({ answer: () => {} })
+    const { hosted, links, timers } = setup({ answer: () => {} })
     links[0]!.end()
+    expect(timers.find((t) => t.ms === HELLO_TIMEOUT_MS)!.cancelled).toBe(true)
     await expect(hosted.worktrees.projects()).resolves.toEqual([{ id: "here", path: "/l/here" }])
   })
 
@@ -396,6 +418,15 @@ describe("hostedWorkspace", () => {
     })
   })
 
+  it("names a project's host as offline only while it is", async () => {
+    const { hosted, links } = setup()
+    await flush()
+    expect(hosted.offlineHost("remote")).toBeUndefined()
+    links[0]!.end()
+    expect(hosted.offlineHost("remote")).toBe("mbp")
+    expect(hosted.offlineHost("here")).toBeUndefined()
+  })
+
   describe("while the host is offline", () => {
     /** Online long enough to report `/h/w`, then gone. */
     const dropped = async () => {
@@ -437,7 +468,7 @@ describe("hostedWorkspace", () => {
 
     it("sends nothing before the host answers hello again", async () => {
       const h = await dropped()
-      h.timers[0]!.run()
+      h.retries()[0]!.run()
       const link = h.links[1]!
       await expect(h.hosted.worktrees.list("remote")).rejects.toEqual(offline("worktrees", "list"))
       h.hosted.reads.watchFile("/h/w/f", async () => {})
@@ -446,7 +477,7 @@ describe("hostedWorkspace", () => {
   })
 
   it("fails a call with the host's failure", async () => {
-    const { hosted, links } = setup({
+    const { hosted, links, timers } = setup({
       answer: answering({ "worktrees.list": [{ path: "/h/w" }] }),
     })
     await flush()
@@ -470,6 +501,11 @@ describe("hostedWorkspace", () => {
     const error = await other.catch((e: unknown) => e)
     expect(error).toEqual(new Error("boom"))
     expect(error).not.toBeInstanceOf(AdapterError)
+    expect(timers.filter((t) => t.ms === REQUEST_TIMEOUT_MS).map((t) => t.cancelled)).toEqual([
+      true,
+      true,
+      true,
+    ])
   })
 
   it("ignores a line that is not JSON and a reply nobody waits for", async () => {
@@ -506,37 +542,37 @@ describe("hostedWorkspace", () => {
   })
 
   it("opens the host again, waiting twice as long each time up to a minute", async () => {
-    const { links, timers } = setup({ answer: () => {} })
+    const { links, retries } = setup({ answer: () => {} })
     for (let i = 0; i < 9; i++) {
       links[i]!.end()
-      timers[i]!.run()
+      retries()[i]!.run()
     }
-    expect(timers.map((t) => t.ms)).toEqual([
+    expect(retries().map((t) => t.ms)).toEqual([
       1000, 2000, 4000, 8000, 16_000, 32_000, 60_000, 60_000, 60_000,
     ])
     expect(links).toHaveLength(10)
   })
 
   it("waits a second again once the host was online", async () => {
-    const { links, timers } = setup()
+    const { links, retries } = setup()
     await flush()
     links[0]!.end()
-    timers[0]!.run()
+    retries()[0]!.run()
     await flush()
     links[1]!.end()
-    expect(timers.map((t) => t.ms)).toEqual([1000, 1000])
+    expect(retries().map((t) => t.ms)).toEqual([1000, 1000])
   })
 
   it("counts a host's end once when its process reports it twice", () => {
-    const { links, timers, logs } = setup({ answer: () => {} })
+    const { links, retries, logs } = setup({ answer: () => {} })
     links[0]!.end("spawn ssh ENOENT")
     links[0]!.end("ssh exited null")
-    expect(timers).toHaveLength(1)
+    expect(retries()).toHaveLength(1)
     expect(logs).toEqual(["host mbp: offline: spawn ssh ENOENT\n"])
   })
 
   it("closes every host process and opens none again", () => {
-    const { hosted, links, timers } = setup({
+    const { hosted, links, retries } = setup({
       settings: {
         hosts: {
           mbp: { ssh: "me@mbp", rex: "mbp" },
@@ -548,10 +584,10 @@ describe("hostedWorkspace", () => {
     })
     links[0]!.end()
     hosted.close()
-    expect(timers[0]!.cancelled).toBe(true)
+    expect(retries()[0]!.cancelled).toBe(true)
     expect(links[1]!.closed).toBe(true)
     links[1]!.end()
-    expect(timers).toHaveLength(1)
+    expect(retries()).toHaveLength(1)
   })
 
   describe("watchFile", () => {
@@ -595,10 +631,10 @@ describe("hostedWorkspace", () => {
     })
 
     it("sends no unwatch to the next host process for a watch the last one ended", async () => {
-      const { hosted, links, timers } = await watching(answering({ watchFile: null }))
+      const { hosted, links, retries } = await watching(answering({ watchFile: null }))
       const stop = hosted.reads.watchFile("/h/w/f", async () => {})
       links[0]!.end()
-      timers[0]!.run()
+      retries()[0]!.run()
       await flush()
       stop()
       expect(links[1]!.kinds()).toEqual(["hello"])
@@ -606,8 +642,24 @@ describe("hostedWorkspace", () => {
   })
 
   describe("watch", () => {
-    it("is absent when the local adapter has none", () => {
-      expect(setup().hosted.worktrees.watch).toBeUndefined()
+    it("passes a host's hints, and a hint for every project each poll, when the local adapter has none", async () => {
+      const h = setup({
+        settings: { ...twoProjects, pollEvery: "3s" },
+        answer: answering({ "worktrees.watch": null }),
+      })
+      const watch = h.hosted.worktrees.watch!()[Symbol.asyncIterator]()
+      await flush()
+      const link = h.links[0]!
+      const subscription = link.sent.find((r) => r.kind === "worktrees.watch")!
+      link.write({ id: subscription.id, event: { project: "remote" } })
+      await expect(watch.next()).resolves.toEqual({
+        value: { project: "remote" },
+        done: false,
+      })
+      h.timers.find((t) => t.ms === 3000)!.run()
+      await expect(watch.next()).resolves.toEqual({ value: {}, done: false })
+      await watch.return!()
+      expect(h.timers.filter((t) => t.ms === 3000).at(-1)!.cancelled).toBe(true)
     })
 
     const watched = async (answer: Answer = answering({ "worktrees.watch": null })) => {
@@ -671,7 +723,7 @@ describe("hostedWorkspace", () => {
       h.links[0]!.end()
       const watch = h.hosted.worktrees.watch!()[Symbol.asyncIterator]()
       await flush()
-      h.timers[0]!.run()
+      h.retries()[0]!.run()
       h.links[1]!.end()
       await flush()
       local.push({ project: "here" })
@@ -680,7 +732,7 @@ describe("hostedWorkspace", () => {
         done: false,
       })
       up = true
-      h.timers[1]!.run()
+      h.retries()[1]!.run()
       await expect(watch.next()).resolves.toEqual({
         value: undefined,
         done: true,
@@ -714,6 +766,268 @@ describe("hostedWorkspace", () => {
       h.links[0]!.reply(1)
       await flush()
       expect(h.links[0]!.kinds()).toEqual(["hello"])
+    })
+  })
+
+  describe("a host that never answers", () => {
+    const hello = (h: ReturnType<typeof setup>) => h.timers.find((t) => t.ms === HELLO_TIMEOUT_MS)!
+
+    it("is offline after the hello deadline: the local projects are listed, and it is opened again", async () => {
+      const h = setup({ answer: () => {} })
+      const listing = h.hosted.worktrees.projects()
+      hello(h).run()
+      await expect(listing).resolves.toEqual([{ id: "here", path: "/l/here" }])
+      expect(h.links[0]!.closed).toBe(true)
+      expect(h.logs).toEqual(["host mbp: offline: no answer to hello within 10s\n"])
+      expect(h.hosted.banners()).toHaveLength(1)
+      h.retries()[0]!.run()
+      expect(h.links[1]!.kinds()).toEqual(["hello"])
+    })
+
+    it("lists the local projects once its projects take longer than the hello deadline", async () => {
+      const h = setup()
+      await flush()
+      const listing = h.hosted.worktrees.projects()
+      await flush()
+      h.timers
+        .filter((t) => t.ms === HELLO_TIMEOUT_MS)
+        .at(-1)!
+        .run()
+      await expect(listing).resolves.toEqual([{ id: "here", path: "/l/here" }])
+    })
+
+    it("fails a request at its deadline as its adapter's, and the deadline ends with the reply", async () => {
+      const h = setup()
+      await flush()
+      const call = h.hosted.worktrees.list("remote")
+      h.timers.find((t) => t.ms === REQUEST_TIMEOUT_MS)!.run()
+      await expect(call).rejects.toEqual(
+        new AdapterError({
+          adapter: "worktrees",
+          op: "list",
+          message: "host mbp did not answer worktrees.list within 600s",
+        }),
+      )
+      h.links[0]!.reply(h.links[0]!.last().id, [])
+      const answered = h.hosted.worktrees.list("remote")
+      h.links[0]!.reply(h.links[0]!.last().id, [])
+      await expect(answered).resolves.toEqual([])
+      expect(h.timers.at(-1)!.cancelled).toBe(true)
+    })
+  })
+
+  it("routes a path to the host of its deepest listed project, as paths nest across machines", async () => {
+    const h = setup({
+      settings: {
+        hosts: { a: { ssh: "me@a", rex: "a" }, b: { ssh: "me@b", rex: "b" } },
+        projects: { team: { host: "a" }, app: { host: "b" }, here: {} },
+      },
+      answer: (r, link) => {
+        if (r.kind === "hello") link.reply(r.id)
+        else if (r.kind === "worktrees.projects")
+          link.reply(
+            r.id,
+            link.ssh === "me@a"
+              ? [{ id: "team", path: "/src/team" }]
+              : [{ id: "app", path: "/src/team/app" }],
+          )
+        else if (r.kind === "readFile") link.reply(r.id, link.ssh)
+      },
+    })
+    vi.mocked(h.worktrees.projects).mockResolvedValue([{ id: "here", path: "/src/team/app/here" }])
+    await flush()
+    await h.hosted.worktrees.projects()
+    await expect(h.hosted.reads.readFile("/src/team/app/x")).resolves.toBe("me@b")
+    await expect(h.hosted.reads.readFile("/src/team/x")).resolves.toBe("me@a")
+    await expect(h.hosted.reads.readFile("/src/team/app/here/x")).resolves.toEqual({
+      local: "readFile",
+      args: ["/src/team/app/here/x"],
+    })
+  })
+
+  describe("reloadRefusal", () => {
+    it.each([
+      ["the same hosts", twoProjects, undefined],
+      [
+        "another project without a host",
+        { ...twoProjects, projects: { ...twoProjects.projects, more: {} } },
+        undefined,
+      ],
+      ["a project moved here", { ...twoProjects, projects: { remote: {}, here: {} } }, "moved"],
+      [
+        "a project moved to a host",
+        {
+          ...twoProjects,
+          projects: { remote: { host: "mbp" }, here: { host: "mbp" } },
+        },
+        "moved",
+      ],
+      [
+        "another ssh target",
+        { ...twoProjects, hosts: { mbp: { ssh: "me@other", rex: "mbp" } } },
+        "moved",
+      ],
+    ] as const)("with %s", (_name, next, refused) => {
+      expect(setup().hosted.reloadRefusal(next as WorkspaceSettings)).toBe(
+        refused === undefined
+          ? undefined
+          : "a change to a project's host takes a restart of gtd workspace",
+      )
+    })
+
+    it("refuses nothing for the same projects on hosts in another order", () => {
+      const settings: WorkspaceSettings = {
+        hosts: { mbp: { ssh: "me@mbp", rex: "mbp" } },
+        projects: { a: { host: "mbp" }, b: { host: "mbp" } },
+      }
+      const { hosted } = setup({ settings })
+      expect(
+        hosted.reloadRefusal({ ...settings, projects: { b: { host: "mbp" }, a: { host: "mbp" } } }),
+      ).toBeUndefined()
+    })
+
+    it("refuses a first host when none had one", () => {
+      const { hosted } = setup({ settings: { projects: { here: {} } } })
+      expect(hosted.reloadRefusal(twoProjects)).toBe(
+        "a change to a project's host takes a restart of gtd workspace",
+      )
+    })
+  })
+
+  describe("a local adapter without create, claim, remove and watch", () => {
+    const lacking = async () => {
+      const h = setup({
+        without: ["create", "claim", "remove"],
+        answer: answering({
+          "worktrees.create": "/h/new",
+          "worktrees.claim": null,
+          "worktrees.remove": null,
+        }),
+      })
+      await flush()
+      return h
+    }
+
+    it("still creates, claims and removes on a host", async () => {
+      const { hosted, links } = await lacking()
+      await expect(hosted.worktrees.create!("remote", "b")).resolves.toBe("/h/new")
+      await expect(hosted.worktrees.claim!("remote", "b", "f/k")).resolves.toBeNull()
+      await expect(
+        hosted.worktrees.remove!("remote", "/h/new", { force: false }),
+      ).resolves.toBeNull()
+      expect(links[0]!.kinds()).toEqual([
+        "hello",
+        "worktrees.create",
+        "worktrees.claim",
+        "worktrees.remove",
+      ])
+    })
+
+    it("refuses them for a project here", async () => {
+      const { hosted } = await lacking()
+      await expect(hosted.worktrees.create!("here", "b")).rejects.toEqual(
+        new AdapterError({
+          adapter: "worktrees",
+          op: "create",
+          message: "the local adapter has no worktrees.create",
+        }),
+      )
+    })
+  })
+
+  it("leaves out a method the local adapter lacks and a host need not serve", async () => {
+    const { hosted } = setup({ without: ["switch"] })
+    await flush()
+    expect(hosted.worktrees.switch).toBeUndefined()
+  })
+
+  describe("a worktree that is only on the host", () => {
+    const onHost = async () => {
+      const h = setup({
+        answer: answering({
+          "worktrees.list": [{ path: "/h/w" }],
+          oneShot: { status: 0, stdout: "on host", stderr: "" },
+          signal: { status: 0, stdout: "written", stderr: "" },
+          "ui.run": { status: 0, stdout: "on host", stderr: "" },
+          "ui.headSha": "abc",
+          "ui.readLocalGtdVersion": "1.0.0",
+          "ui.readFile": { kind: "content", content: "on host" },
+          "ui.writeFile": null,
+        }),
+      })
+      await flush()
+      await h.hosted.worktrees.list("remote")
+      return h
+    }
+    const nowhere = async (): Promise<never> => {
+      throw new Error("not on this machine")
+    }
+
+    it("runs its commands on the host", async () => {
+      const { hosted, links } = await onHost()
+      await expect(hosted.exec(nowhere)(["git", "log"], "/h/w")).resolves.toMatchObject({
+        stdout: "on host",
+      })
+      expect(links[0]!.last()).toMatchObject({
+        kind: "oneShot",
+        args: [["git", "log"], "/h/w"],
+      })
+    })
+
+    it("gets its signal on the host, the data with it", async () => {
+      const { hosted, links } = await onHost()
+      const delivery = { kind: "person", data: { note: "go" } }
+      await expect(hosted.signal(nowhere)("/h/w", delivery)).resolves.toMatchObject({
+        stdout: "written",
+      })
+      expect(links[0]!.last()).toMatchObject({
+        kind: "signal",
+        args: ["/h/w", delivery],
+      })
+    })
+
+    it("serves its gate page's reads and writes from the host", async () => {
+      const { hosted, links } = await onHost()
+      const here = {
+        run: nowhere,
+        headSha: nowhere,
+        readLocalGtdVersion: nowhere,
+        readFile: nowhere,
+        writeFile: nowhere,
+        isPidAlive: () => true,
+      } as unknown as UiHostOps
+      const ui = hosted.ui(here)
+      await expect(ui.run("/h/w", "gtd next --json")).resolves.toMatchObject({
+        stdout: "on host",
+      })
+      await expect(ui.headSha("/h/w")).resolves.toBe("abc")
+      await expect(ui.readLocalGtdVersion("/h/w")).resolves.toBe("1.0.0")
+      await expect(ui.readFile("/h/w/.gtd/f")).resolves.toEqual({
+        kind: "content",
+        content: "on host",
+      })
+      await ui.writeFile("/h/w/.gtd/f", "x")
+      expect(ui.isPidAlive).toBe(here.isPidAlive)
+      expect(links[0]!.kinds().slice(2)).toEqual([
+        "ui.run",
+        "ui.headSha",
+        "ui.readLocalGtdVersion",
+        "ui.readFile",
+        "ui.writeFile",
+      ])
+    })
+
+    it("reads its gate page as a failed read while the host is offline", async () => {
+      const { hosted, links } = await onHost()
+      links[0]!.end()
+      const ui = hosted.ui({} as UiHostOps)
+      await expect(ui.run("/h/w", "gtd next --json")).resolves.toMatchObject({
+        spawnError: "host mbp is offline",
+      })
+      await expect(ui.headSha("/h/w")).resolves.toBeUndefined()
+      await expect(ui.readFile("/h/w/f")).resolves.toEqual({
+        kind: "unreadable",
+      })
     })
   })
 })

@@ -61,7 +61,7 @@ The dashboard has three views:
 Beside its title, each worktree with a running process shows a badge with the
 workflow the process was started with, in the lists and in the header of its
 detail. An idle worktree shows none. See [`workflows`](#workspace). The worktree
-detail shows its services.
+detail shows its services and the workflow's `kind`, when it has one.
 
 - **Inbox**: the items no worktree claims yet (see [Inbox](#inbox)).
 
@@ -72,6 +72,22 @@ each has its own address: `?view=projects`, `?view=inbox`, none for Now. In
 Projects every project is a group with a header that collapses and expands its
 worktrees. A project starts expanded only when one of its worktrees needs you or
 is in error; the collapsed header counts those worktrees. A reload resets this.
+
+### Filter bar
+
+Above Now and Projects, a filter bar has a row of chips for each of **project**,
+**workflow** and **kind** (see [`workflows`](#workspace)). Each chip shows how
+many worktrees it matches under the chips selected in the other rows. Selected
+chips in one row keep a worktree that matches any of them; the rows together
+keep a worktree that matches all of them. A worktree without a running process
+has no workflow and no kind: the **none** chip of each row matches it. Projects
+shows only the projects with a matched worktree. **Clear filters** removes every
+filter at once.
+
+The filter is in the address, so a bookmark or a reload shows the same view:
+`?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, each repeatable, `none`
+for the none chip. For example `?project=portal&kind=review&kind=none`. A filter
+stays set when you switch between Now, Projects and Inbox.
 
 A tap on a worktree opens its detail as a screen of its own, at `?worktree=` its
 path (the link a notification carries). Close returns to the view it was opened
@@ -103,6 +119,10 @@ redraws as statuses change. Up, down, `j` and `k` select a row; Enter, or `1` to
 `9`, calls the terminal adapter's `focus(handle)` with the driver pane of that
 worktree. Without `focus`, or without a pane, it shows the handle and the
 worktree path instead. `q` quits.
+
+`--project <id>`, `--workflow <name>` and `--kind <kind>` filter the view as the
+dashboard's [filter bar](#filter-bar) does, such as
+`gtd workspace now --kind review --kind none`.
 
 ## `gtd.workspace.ts`
 
@@ -143,7 +163,8 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 `notify`, `priority`, the feeds and the reactions, and polls each feed at once.
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
-starts again.
+starts again. A reload that moves a project to another host, or changes the
+`ssh` or `roots` of a project's host, is refused under the banner until then.
 
 ### `workspace`
 
@@ -173,9 +194,11 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `host` (a key of `hosts`: the host the project runs on), `notify` (as below,
   for this project). An id that no project has shows a banner.
 - **`workflows`**: how the dashboard shows each workflow, keyed by the name a
-  process was started with: `label` (shown on its badge instead of the name) and
-  `color` (any CSS colour, a dot on the badge), such as
-  `{ lean: { label: "Lean", color: "#2e7d32" } }`.
+  process was started with: `label` (shown on its badge instead of the name),
+  `color` (any CSS colour, a dot on the badge) and `kind` (free text, such as
+  `"own"`, `"review"` or `"planning"`: a category the [filter bar](#filter-bar)
+  filters by and the worktree detail shows; gtd gives it no other meaning), such
+  as `{ "pr-review": { label: "Review", color: "#7b1fa2", kind: "review" } }`.
 - **`priority`**: an ordered list of rules that rank the Inbox, such as
   `[{ feed: "*Reviews" }, { tag: "bug" }, { project: "portal" }]`. A rule sets
   `project`, `feed` (a glob) and/or `tag` (one of the item's `tags`), and
@@ -491,7 +514,6 @@ An item waits in the Inbox, with the reason, when:
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
 - `hosts.<h>.maxDrives` drives are in use in the projects on its project's host,
-- its project's host is offline ([Hosts](#hosts)),
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
@@ -790,7 +812,6 @@ The supervisor sends a notification through the notifications adapter when:
 | note          | `gtd workspace note --notify` (high with `--error`) | the worktree's detail | default  |
 | reaction      | a reaction's `ctx.notify`                           | the worktree's detail | default  |
 | notice        | a job returns a new notice                          | the notice's `url`    | default  |
-| notice        | a host goes offline while drives run on it          | the dashboard         | high     |
 
 The detail opens on its Gate tab when the process waits for a person.
 
@@ -1157,6 +1178,8 @@ projects through that one process. It runs, on the host:
   only the projects with no ssh host.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
+- the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
+  data, the time a wait began), and the reads and writes of its gate page.
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 
@@ -1164,20 +1187,20 @@ Driver and action panes still open on the host's `rex` server. Install the same
 gtd on the host, on the ssh user's `PATH`.
 
 A host is online from the host process's answer to `hello` until the process
-ends. While it is offline:
+ends. A host that does not answer `hello`, or list its projects, within 10s is
+offline, and the supervisor starts without its projects; any other request fails
+after 10 minutes. While it is offline, the dashboard shows a banner, and its
+projects and their last known worktrees show an `offline` badge. Dispatch starts
+no drive there: its feed items wait in the Inbox with `host <name> is offline`.
+The supervisor starts the process again after 1s, then after twice the wait
+before, up to one minute.
 
-- the dashboard shows a banner, and an offline badge on each of its projects and
-  their worktrees, with the worktrees as last read;
-- no item of its projects starts: it waits in the Inbox with
-  `host <h> is offline`;
-- its drives keep running in their `rex` windows. When the host is back, the
-  supervisor reads their panes and worktrees again; nothing restarts them;
-- the supervisor starts the process again after 1s, then after twice the wait
-  before, up to one minute.
-
-When a host goes offline while drives run on it, one notification goes out:
-`<h> is offline: <n> drive(s) running`. None goes out when no drive runs, and
-none again until the host was online once more.
+The drives that run on the host when it goes offline keep running in its `rex`
+windows. Once it is back, the supervisor reads their panes and worktrees again;
+it does not restart them. When a host goes offline with drives running, one
+notification says so (`mbp is offline: 1 drive running`); no other one follows
+until the host was online again. A host that goes offline with no drive running
+sends none.
 
 ### The host protocol
 
@@ -1187,9 +1210,11 @@ JSON message per line on stdout:
 - **request**: `{ "id": 1, "kind": "worktrees.list", "args": ["portal"] }`.
   `kind` is `hello`, `<adapter>.<operation>` for an operation of the
   `worktrees`, `services` or `actions` adapter, one of the reads `next`,
-  `branchHistory`, `fingerprint`, `readFile`, `isPidAlive` and `oneShot`, or one
-  of the subscriptions `worktrees.watch` and `watchFile`. `unwatch` with a
-  subscription's request id ends that subscription.
+  `branchHistory`, `fingerprint`, `readFile`, `isPidAlive` and `oneShot`,
+  `signal` (`[worktree, { kind, fingerprint?, data? }]`), a gate page's
+  `ui.run`, `ui.headSha`, `ui.readLocalGtdVersion`, `ui.readFile` and
+  `ui.writeFile`, or one of the subscriptions `worktrees.watch` and `watchFile`.
+  `unwatch` with a subscription's request id ends that subscription.
 - **reply**: `{ "id": 1, "ok": true, "value": … }` or
   `{ "id": 1, "ok": false, "error": { "message": "…", "adapter": "…", "op": "…" } }`.
   A line that is no request gets a reply with `"id": null`.

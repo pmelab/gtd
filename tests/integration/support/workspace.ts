@@ -29,6 +29,7 @@ import {
   UserlandTools,
   type HostLink,
   type HostReads,
+  type HostUi,
   type FeedView,
   type ProjectView,
 } from "../../../src/supervisor/index.js"
@@ -60,6 +61,7 @@ import type {
   TerminalAdapter,
   WorktreesAdapter,
 } from "../../../src/workspace/index.js"
+import { noFilter, type WorktreeFilter } from "../../../src/workspace/internal.js"
 import { fakeTailnet, inMemoryUiLayers, TAILNET_OWNER, TAILNET_PEER } from "./ui-host.js"
 
 type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]>
@@ -471,15 +473,14 @@ export class WorkspaceBench {
   readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
   /** The ssh targets whose host process the supervisor closed. */
   readonly closedHosts = new Set<string>()
+  /** The ssh targets no host process answers on: each connection ends at once. */
+  readonly unreachableHosts = new Set<string>()
   /** Ends the running host process of each ssh target. */
   private readonly hostEnds = new Map<string, (reason: string) => void>()
 
-  /** The ssh targets that do not answer: each connect ends at once. */
-  readonly downHosts = new Set<string>()
-
   /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` would reach it. */
   private connectHost(ssh: string): HostLink {
-    if (this.downHosts.has(ssh)) {
+    if (this.unreachableHosts.has(ssh)) {
       return {
         send: () => {},
         listen: (_line, ended) => queueMicrotask(() => ended("connection refused")),
@@ -495,6 +496,7 @@ export class WorkspaceBench {
         services: this.loggedServices(),
         actions: this.actions.adapter,
         reads: this.reads(),
+        ui: this.gateUi(),
         watchGtd: this.watchGtd,
       }),
       (message) => {
@@ -527,12 +529,6 @@ export class WorkspaceBench {
     }
   }
 
-  /** The host of `ssh` drops off: its process ends, and no reconnect answers until it is back. */
-  async dropHost(ssh: string): Promise<void> {
-    this.downHosts.add(ssh)
-    await this.endHost(ssh)
-  }
-
   /** The host process of `ssh` ends, as a dropped connection ends it. */
   async endHost(ssh: string): Promise<void> {
     this.hostEnds.get(ssh)?.("connection lost")
@@ -546,12 +542,12 @@ export class WorkspaceBench {
     await settle()
   }
 
-  /** The supervisor in memory: the real command, on the twins. */
-  private tool(): ToolWorkspace {
-    const serveRecords = new Map()
-    // A gate page reads its worktree through `gtd next` and git; git answers
-    // nothing in memory, which a gate page reads as unknown.
-    const uiHost: UiHostOps = {
+  /**
+   * What a gate page reads its worktree through: `gtd next` and git; git
+   * answers nothing in memory, which a gate page reads as unknown.
+   */
+  private gateUi(): HostUi {
+    return {
       run: async (cwd, command) =>
         command === "gtd next --json"
           ? this.nextIn(cwd)
@@ -563,6 +559,14 @@ export class WorkspaceBench {
         return content === undefined ? { kind: "absent" } : { kind: "content", content }
       },
       writeFile: async (path, content) => void this.files.set(path, content),
+    }
+  }
+
+  /** The supervisor in memory: the real command, on the twins. */
+  private tool(): ToolWorkspace {
+    const serveRecords = new Map()
+    const uiHost: UiHostOps = {
+      ...this.gateUi(),
       networkInterfaces: () => ({}),
       serveRecords: {
         read: (port) => serveRecords.get(port),
@@ -647,7 +651,7 @@ export class WorkspaceBench {
   }
 
   /** The Now view of `gtd workspace now`: what its screen showed after the keys, then it quits. */
-  async now(keys: readonly string[]): Promise<string> {
+  async now(keys: readonly string[], filter: WorktreeFilter = noFilter): Promise<string> {
     let screen = ""
     const input = Object.assign(new EventEmitter(), {
       isTTY: true,
@@ -659,6 +663,7 @@ export class WorkspaceBench {
       runNowCommand({
         cwd: this.root,
         stateHome: this.stateHome,
+        filter,
         loadModule: async () => ({
           workspace: { adapters: { terminal: this.loggedTerminal() } },
         }),

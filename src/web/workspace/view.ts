@@ -33,7 +33,14 @@ export {
   waitedText,
   detailText,
   reasonText,
+  NO_WORKFLOW,
+  filterCounts,
+  filterProjects,
+  type FilterDimension,
 } from "../../workspace/internal.js"
+
+import { DIMENSIONS, isFiltered, noFilter, type WorktreeFilter } from "../../workspace/internal.js"
+export { DIMENSIONS, isFiltered, noFilter, type WorktreeFilter }
 
 /** The worktree's note, when the status message does not already say it. */
 export const noteText = (w: WorktreeView): string | undefined =>
@@ -45,26 +52,37 @@ export const pressFor = (w: WorktreeView): "proceed" | "retry" | undefined =>
 
 export type View = "now" | "projects" | "inbox"
 
-/** What the address shows: a worktree's detail, or one of the views. */
+/** What the address shows: a worktree's detail, or one of the views, and the filter of Now and Projects. */
 export interface Screen {
   readonly view: View
   readonly worktree?: string | undefined
+  readonly filter?: WorktreeFilter | undefined
 }
 
-/** `?view=` names the view (default Now); `?worktree=<path>` opens a detail over it. */
+/**
+ * `?view=` names the view (default Now); `?worktree=<path>` opens a detail over it;
+ * `?project=`, `?workflow=` and `?kind=`, each repeatable, filter Now and Projects.
+ */
 export const parseScreen = (search: string): Screen => {
   const params = new URLSearchParams(search)
   const worktree = params.get("worktree") ?? undefined
   const view = params.get("view")
+  const filter: WorktreeFilter = {
+    project: params.getAll("project"),
+    workflow: params.getAll("workflow"),
+    kind: params.getAll("kind"),
+  }
   return {
     view: view === "projects" || view === "inbox" ? view : "now",
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(isFiltered(filter) ? { filter } : {}),
   }
 }
 
-export const screenUrl = ({ view, worktree }: Screen): string => {
+export const screenUrl = ({ view, worktree, filter = noFilter }: Screen): string => {
   const params = new URLSearchParams()
   if (view !== "now") params.set("view", view)
+  for (const d of DIMENSIONS) for (const value of filter[d]) params.append(d, value)
   if (worktree !== undefined) params.set("worktree", worktree)
   const query = params.toString()
   return query === "" ? "/" : `/?${query}`

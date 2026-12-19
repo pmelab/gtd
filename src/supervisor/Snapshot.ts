@@ -44,6 +44,8 @@ export interface SnapshotDeps extends ScanDeps {
   readonly lastAction?: (path: string) => ActionRun | undefined
   /** When the worktree's HEAD was committed, in ms since the epoch: where a wait began. */
   readonly committedAt?: (worktree: string) => Promise<number | undefined>
+  /** The project's host, when it is offline. */
+  readonly offlineHost?: (project: string) => string | undefined
   /** Called after a worktree status may have changed. */
   readonly changed?: () => void
 }
@@ -79,7 +81,7 @@ const NET_MS = 600_000
 const FINGERPRINT_MS = 1_000
 const MAX_WAIT_MS = 30_000
 const RECONNECT_MS = 1_000
-const DEFAULT_POLL = "10s"
+export const DEFAULT_POLL = "10s"
 const SERVICES_CONCURRENCY = 4
 
 /** What a worktree's status is made of; a driver changes without a new `gtd next`. */
@@ -238,6 +240,7 @@ const shownStatus = (seen: Seen, settings: WorkspaceSettings) => {
     ...status,
     workflowLabel: shown?.label ?? status.workflow,
     ...(shown?.color !== undefined ? { workflowColor: shown.color } : {}),
+    ...(shown?.kind !== undefined ? { workflowKind: shown.kind } : {}),
   }
 }
 
@@ -549,16 +552,16 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       [...kept]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, project]) => {
-          const offline = deps.offline?.(id)
-          // An offline host is no failure: its last known worktrees show with the badge.
+          const offline = deps.offlineHost?.(id)
+          // An offline host is its banner and badge, not an adapter failure.
           const failure = offline === undefined ? project.failure : undefined
-          const unavailable = failure ?? projectsFailure
+          const unavailable = offline === undefined ? (failure ?? projectsFailure) : undefined
           return {
             id,
             name: deps.settings().projects?.[id]?.name ?? id,
             namesWorktrees: deps.settings().nameWorktree !== undefined,
-            ...(failure !== undefined ? { failure } : {}),
             ...(offline !== undefined ? { offline } : {}),
+            ...(failure !== undefined ? { failure } : {}),
             worktrees: project.worktrees.map((w) => ({
               path: w.path,
               ...((w.foreground ?? w.branch) !== undefined
@@ -575,14 +578,15 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
               ...servicesOf.get(w.path),
               ...lastAction(w.path),
               ...(unavailable !== undefined ? { unavailable } : {}),
-              ...(offline !== undefined ? { offline } : {}),
             })),
           }
         }),
     banners: () => {
       const failures = [
         projectsFailure,
-        ...[...kept].map(([id, p]) => (deps.offline?.(id) === undefined ? p.failure : undefined)),
+        ...[...kept].map(([id, p]) =>
+          deps.offlineHost?.(id) === undefined ? p.failure : undefined,
+        ),
       ]
       const messages = new Set(
         failures.flatMap((f) =>
@@ -596,7 +600,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       // Without a read of the projects, an id may only seem unknown.
       if (projectsFailure !== undefined) return unavailable
       const unknown = Object.keys(deps.settings().projects ?? {})
-        .filter((id) => !kept.has(id) && deps.offline?.(id) === undefined)
+        .filter((id) => !kept.has(id))
         .map((id) => ({
           kind: "unknownProject" as const,
           message: `${deps.configName}: workspace.projects.${id}: no project has this id`,

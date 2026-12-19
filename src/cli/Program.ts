@@ -77,6 +77,7 @@ import { formatFinding, parseWidgets, serialize } from "../steering/internal.js"
 import { unpinScript, repinScript } from "../emit/index.js"
 import { GTD_VERSION } from "../install/index.js"
 import { ToolCommands, type WorkspaceControlRequest } from "./ToolCommands.js"
+import type { WorktreeFilter } from "../workspace/internal.js"
 import {
   SelectorUsageError,
   writeJson,
@@ -142,6 +143,7 @@ export type Command =
       readonly kind: "workspaceControl"
       readonly command: "now"
       readonly config?: string
+      readonly filter: WorktreeFilter
     }
   | {
       readonly kind: "workspaceControl"
@@ -1130,7 +1132,11 @@ const runWorkspaceControlCliCommand = (
       return
     }
     if (command.command === "now") {
-      yield* tools.workspaceNow({ ...where, loadModule: (file) => evaluateModule(paths, file) })
+      yield* tools.workspaceNow({
+        ...where,
+        filter: command.filter,
+        loadModule: (file) => evaluateModule(paths, file),
+      })
       return
     }
     if (command.command === "paused") {

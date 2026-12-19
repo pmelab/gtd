@@ -2,6 +2,8 @@ import { dirname } from "node:path"
 import { Effect } from "effect"
 import { UiError } from "../ui/index.js"
 import {
+  filterProjects,
+  noFilter,
   nowView,
   reasonText,
   statusText,
@@ -9,7 +11,7 @@ import {
   worktreeBranch,
   worktreeTitle,
 } from "../workspace/internal.js"
-import type { NowEntry } from "../workspace/internal.js"
+import type { NowEntry, WorktreeFilter } from "../workspace/internal.js"
 import type { TerminalAdapter } from "../workspace/index.js"
 import { findWorkspaceModule, loadWorkspace } from "./Config.js"
 import { SupervisorHost } from "./Ports.js"
@@ -40,6 +42,8 @@ export interface NowCommand {
   readonly output?: NowOutput
   /** How often the supervisor is read. */
   readonly pollMs?: number
+  /** Only the worktrees this keeps, as the dashboard's filter bar does. */
+  readonly filter?: WorktreeFilter
 }
 
 type Entry = NowEntry<SharedProject>
@@ -185,14 +189,15 @@ interface Session {
   readonly pollMs: number
   readonly timeoutMs: number
   readonly projects: readonly SharedProject[]
+  readonly filter: WorktreeFilter
 }
 
 const runSession = (
-  { input, output, terminal, path, pollMs, timeoutMs, projects }: Session,
+  { input, output, terminal, path, pollMs, timeoutMs, projects, filter }: Session,
   resume: (effect: Effect.Effect<void>) => void,
 ): Effect.Effect<void> => {
   const finish = (): void => resume(Effect.void)
-  let current = projects
+  let current = filterProjects(projects, filter)
   let selected: string | undefined
   let notice: string | undefined
   let message: string | undefined
@@ -226,7 +231,7 @@ const runSession = (
     if (polling) return
     polling = true
     const next = await pollNotice(path, timeoutMs)
-    if (next.projects !== undefined) current = next.projects
+    if (next.projects !== undefined) current = filterProjects(next.projects, filter)
     notice = next.notice
     polling = false
     draw()
@@ -309,6 +314,18 @@ export const runNowCommand = (command: NowCommand): Effect.Effect<void, UiError,
     })
     const terminal: TerminalAdapter = loaded.settings.adapters?.terminal ?? host.defaultTerminal()
     yield* Effect.callback<void>((resume) =>
-      runSession({ input, output, terminal, path, pollMs, timeoutMs, projects }, resume),
+      runSession(
+        {
+          input,
+          output,
+          terminal,
+          path,
+          pollMs,
+          timeoutMs,
+          projects,
+          filter: command.filter ?? noFilter,
+        },
+        resume,
+      ),
     )
   })

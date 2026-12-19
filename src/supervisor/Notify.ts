@@ -35,14 +35,17 @@ export interface Notifier {
   readonly reloaded: (file: string, failure: string | undefined) => void
   /** The project's main checkout refreshed: `reason` is why it is stale, or `undefined`. */
   readonly mainStale: (project: string, reason: string | undefined) => void
+  /**
+   * The host went offline with `drives` running on it, or came online
+   * (`undefined`). One push per drop with a drive running.
+   */
+  readonly host: (host: string, drives: number | undefined) => void
   /** A note sent with `--notify`, on the worktree at `path`. */
   readonly note: (
     projects: readonly ProjectView[],
     path: string,
     note: { readonly message: string; readonly error: boolean },
   ) => void
-  /** A host went offline while `drives` drives ran on it. */
-  readonly hostOffline: (host: string, drives: number) => void
   /** A notification a reaction sends; `link` is a path on the dashboard. */
   readonly message: (message: {
     readonly key: string
@@ -245,6 +248,28 @@ export const notifier = (deps: NotifierDeps): Notifier => {
         false,
       )
     },
+    host: (host, drives) => {
+      const key = `hostOffline:${host}`
+      if (drives === undefined) {
+        forget((sentKey) => sentKey !== key)
+        return
+      }
+      // Stryker disable next-line ConditionalExpression: only a host that drops while startup reads before the server listens gets here, and no test can step in there
+      if (url === undefined || drives === 0) return
+      send(
+        [
+          {
+            kind: "notice",
+            project: undefined,
+            key,
+            title: `${host} is offline: ${drives} ${drives === 1 ? "drive" : "drives"} running`,
+            body: "gtd picks them up again when the host is back",
+            link: "/",
+          },
+        ],
+        false,
+      )
+    },
     note: (projects, path, note) => {
       for (const project of projects) {
         const w = project.worktrees.find((v) => v.path === path)
@@ -263,17 +288,6 @@ export const notifier = (deps: NotifierDeps): Notifier => {
         else deliver()
         return
       }
-    },
-    hostOffline: (host, drives) => {
-      if (url === undefined) return
-      publish(
-        "notice",
-        `hostOffline:${host}:${deps.now()}`,
-        `${host} is offline: ${drives} ${drives === 1 ? "drive" : "drives"} running`,
-        "Its drives keep running in its rex windows; gtd picks them up when it is back.",
-        "/",
-        "high",
-      )
     },
     message: (m) => {
       const deliver = (): void => publish("reaction", m.key, m.title, m.body, m.link, m.priority)

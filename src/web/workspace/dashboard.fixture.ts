@@ -30,6 +30,7 @@ export const workspace: readonly ProjectView[] = [
         label: "Building",
         workflow: "build",
         workflowLabel: "build",
+        workflowKind: "own",
       }),
     ],
   },
@@ -48,6 +49,7 @@ export const workspace: readonly ProjectView[] = [
         workflow: "lean",
         workflowLabel: "Lean",
         workflowColor: "#2e7d32",
+        workflowKind: "planning",
         gated: true,
         refusal: "busy: still answering the last question",
       }),
@@ -80,24 +82,6 @@ export const outage: readonly ProjectView[] = [
       }),
     ],
   },
-]
-
-/** A project on the host mbp while mbp is offline: its last known worktrees. */
-export const offlineHost: readonly ProjectView[] = [
-  {
-    id: "portal",
-    name: "Portal",
-    offline: "mbp",
-    worktrees: [
-      worktree("portal", "main", { offline: "mbp" }),
-      worktree("portal", "plan", {
-        offline: "mbp",
-        status: "working",
-        label: "Build",
-      }),
-    ],
-  },
-  { id: "shop", name: "shop", worktrees: [worktree("shop", "main", {})] },
 ]
 
 export const nothingNeedsYou: readonly ProjectView[] = [
