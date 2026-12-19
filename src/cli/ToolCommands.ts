@@ -132,6 +132,8 @@ export class ToolCommands extends Context.Service<
     ) => Effect.Effect<WorkspaceControlReply | undefined, Error>
     /** `gtd workspace now`: the Now view in the terminal. */
     readonly workspaceNow: (request: WorkspaceNowRequest) => Effect.Effect<void, Error>
+    /** `gtd workspace host`: a supervisor's requests from stdin, answered on stdout. */
+    readonly workspaceHost: () => Effect.Effect<void, Error>
     /** `gtd` runs THIS gtd, so the LSP never reads a different version's state than the one it ships with. */
     readonly lsp: (gtd: HostOps["self"]) => Effect.Effect<void, Error>
     readonly judge: (request: JudgeRequest) => Promise<string>

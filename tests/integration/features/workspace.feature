@@ -69,6 +69,7 @@ Feature: gtd workspace lists every worktree with its worktree status
       | Portal  | build    | working         | Building                                                       |
       | Portal  | judge    | needsYou        | Criteria met?                                                  |
       | Portal  | plan     | needsYou        | Answer the plan                                                |
+    And the default worktrees adapter looks for repositories at "*" in the workspace root
 
   @inmem
   Scenario: a worktrees adapter written in gtd.workspace.ts replaces the default

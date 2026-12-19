@@ -11,6 +11,7 @@ const TITLE: Readonly<Record<Banner["kind"], string>> = {
   mainStale: "A main checkout could not be brought up to date",
   adapterUnavailable: "An adapter is unavailable",
   reactionFailed: "A reaction failed",
+  hostOffline: "A host is offline",
 }
 
 /** Problems with the workspace itself, above every view. */

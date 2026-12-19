@@ -24,8 +24,11 @@ import {
   runWorkspaceCommand,
   stateDirectory,
   SupervisorClock,
+  serveHost,
   SupervisorHost,
   UserlandTools,
+  type HostLink,
+  type HostReads,
   type FeedView,
   type ProjectView,
 } from "../../../src/supervisor/index.js"
@@ -419,6 +422,114 @@ export class WorkspaceBench {
     return undefined
   }
 
+  private defaultWorktrees(): WorktreesAdapter {
+    const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees()
+    return {
+      ...adapter,
+      ...(this.claimOffered ? { claim: claim! } : {}),
+      ...(this.watching ? { watch: watch! } : {}),
+      ...(this.unpushedOffered ? { unpushed: unpushed! } : {}),
+    }
+  }
+
+  /** What the supervisor reads beside the adapters, here and on a host. */
+  private reads(): HostReads {
+    return {
+      next: (path) => this.runNext(path),
+      branchHistory: async () => ({
+        status: 0,
+        stdout: JSON.stringify({ processes: [], total: 0, byModel: {} }),
+        stderr: "",
+      }),
+      isPidAlive: (pid) => pid === process.pid,
+      watchFile: (path, changed) => {
+        const watches = this.fileWatches.get(path) ?? new Set()
+        this.fileWatches.set(path, watches)
+        watches.add(changed)
+        return () => void watches.delete(changed)
+      },
+      oneShot: (argv, worktree) => this.oneShot(argv, worktree),
+      fingerprint: async (path) => this.prints.get(path) ?? "",
+      readFile: async (path) => this.files.get(path),
+    }
+  }
+
+  /** The roots the supervisor gave the default worktrees adapter. */
+  defaultRoots: readonly string[] = []
+
+  /** What runs when a worktree's `.gtd/` changes, by its path. */
+  private readonly gtdWatches = new Map<string, Set<() => void>>()
+
+  private readonly watchGtd = (worktree: string, changed: () => void): (() => void) => {
+    const watches = this.gtdWatches.get(worktree) ?? new Set()
+    this.gtdWatches.set(worktree, watches)
+    watches.add(changed)
+    return () => void watches.delete(changed)
+  }
+
+  /** Each request a host process got, by ssh target: its kind and first string argument. */
+  readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
+  /** The ssh targets whose host process the supervisor closed. */
+  readonly closedHosts = new Set<string>()
+  /** Ends the running host process of each ssh target. */
+  private readonly hostEnds = new Map<string, (reason: string) => void>()
+
+  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` would reach it. */
+  private connectHost(ssh: string): HostLink {
+    let onLine = (_text: string): void => {}
+    let onEnd = (_reason: string): void => {}
+    let ended = false
+    const served = serveHost(
+      () => ({
+        worktrees: this.defaultWorktrees(),
+        services: this.loggedServices(),
+        actions: this.actions.adapter,
+        reads: this.reads(),
+        watchGtd: this.watchGtd,
+      }),
+      (message) => {
+        if (!ended) onLine(JSON.stringify(message))
+      },
+    )
+    const end = (reason: string): void => {
+      if (ended) return
+      ended = true
+      served.close()
+      onEnd(reason)
+    }
+    this.hostEnds.set(ssh, end)
+    const requests = this.hostRequests.get(ssh) ?? []
+    this.hostRequests.set(ssh, requests)
+    return {
+      send: (line) => {
+        const { kind, args } = JSON.parse(line) as { kind: string; args?: unknown[] }
+        requests.push({ kind, subject: args?.find((arg) => typeof arg === "string") })
+        served.line(line)
+      },
+      listen: (line, ended) => {
+        onLine = line
+        onEnd = ended
+      },
+      close: () => {
+        this.closedHosts.add(ssh)
+        end("closed")
+      },
+    }
+  }
+
+  /** The host process of `ssh` ends, as a dropped connection ends it. */
+  async endHost(ssh: string): Promise<void> {
+    this.hostEnds.get(ssh)?.("connection lost")
+    await settle()
+  }
+
+  /** The files in a worktree's `.gtd/` change, as its host's watch sees it. */
+  async changeGtd(path: string): Promise<void> {
+    this.prints.set(path, `${this.prints.get(path) ?? ""}x`)
+    for (const changed of this.gtdWatches.get(path) ?? []) changed()
+    await settle()
+  }
+
   /** The supervisor in memory: the real command, on the twins. */
   private tool(): ToolWorkspace {
     const serveRecords = new Map()
@@ -446,36 +557,18 @@ export class WorkspaceBench {
       scratch: (body) => body("/inmem-scratch", () => ""),
     }
     const host = Layer.succeed(SupervisorHost, {
-      next: (path) => this.runNext(path),
-      branchHistory: async () => ({
-        status: 0,
-        stdout: JSON.stringify({ processes: [], total: 0, byModel: {} }),
-        stderr: "",
-      }),
-      defaultWorktrees: () => {
-        const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees()
-        return {
-          ...adapter,
-          ...(this.claimOffered ? { claim: claim! } : {}),
-          ...(this.watching ? { watch: watch! } : {}),
-          ...(this.unpushedOffered ? { unpushed: unpushed! } : {}),
-        }
+      ...this.reads(),
+      defaultWorktrees: (roots) => {
+        this.defaultRoots = roots
+        return this.defaultWorktrees()
       },
       defaultTerminal: () => this.loggedTerminal(),
       defaultServices: () => this.loggedServices(),
       defaultActions: () => this.actions.adapter,
       defaultNotifications: () => this.notifications.adapter,
-      isPidAlive: (pid) => pid === process.pid,
       after: this.clock.after,
-      watchFile: (path, changed) => {
-        const watches = this.fileWatches.get(path) ?? new Set()
-        this.fileWatches.set(path, watches)
-        watches.add(changed)
-        return () => void watches.delete(changed)
-      },
-      oneShot: (argv, worktree) => this.oneShot(argv, worktree),
-      fingerprint: async (path) => this.prints.get(path) ?? "",
-      readFile: async (path) => this.files.get(path),
+      watchGtd: this.watchGtd,
+      connectHost: (ssh) => this.connectHost(ssh),
     })
     const tools = Layer.succeed(UserlandTools, {
       exec: async (argv) => {

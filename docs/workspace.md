@@ -40,10 +40,11 @@ chooses the port, `--self-signed` uses a throwaway certificate.
 | `gtd workspace resume [project [feed]]`                        | [Pause](#pause)                             |
 | `gtd workspace paused [--json]`                                | [Pause](#pause)                             |
 | `gtd workspace now`                                            | [Now in the terminal](#now-in-the-terminal) |
+| `gtd workspace host`                                           | [Hosts](#hosts)                             |
 
-Each finds the workspace like `gtd workspace` does, or uses the
-`gtd.workspace.ts` that `--config <path>` names, and reaches the running
-supervisor through its socket (see [Security](#security)). The
+Each, but `gtd workspace host`, finds the workspace like `gtd workspace` does,
+or uses the `gtd.workspace.ts` that `--config <path>` names, and reaches the
+running supervisor through its socket (see [Security](#security)). The
 [CLI reference](./cli.md#gtd-workspace) lists their options.
 
 ## Dashboard
@@ -160,8 +161,10 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   (required) is the host's Rex server as `rex -S` takes it: the bundled
   `terminal` adapter opens the panes of the host's projects there. `maxDrives`
   is the most drives in the projects on the host. `ssh` is the ssh target that
-  reaches the host. The worktrees, services and files of a project on a host are
-  still read on this machine.
+  reaches the host: with it, the host's projects are read on the host (see
+  [Hosts](#hosts)). `roots` is where they are there, as the bundled `worktrees`
+  adapter takes its `roots` (default: `<workspace root>/*`, the same path as on
+  this machine). Without `ssh`, a project on a host is read on this machine.
 - **`pollEvery`** (duration, default `"10s"`): how often the services are
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
@@ -1139,6 +1142,53 @@ replaces the older one on the device. `publish` tries every device that wants
 the kind. A 404 or 410 from the push service deletes that device and is not a
 failure. Any other failure makes `publish` fail after the last device, with one
 adapter error that names the failed devices by login; gtd does not send again.
+
+## Hosts
+
+A project whose host has an `ssh` target lives on that host: its worktrees and
+their `.gtd/` are there, not on the machine the supervisor runs on. For each
+such host, the supervisor runs `ssh <target> gtd workspace host` and reads those
+projects through that one process. It runs, on the host:
+
+- the bundled `worktrees` (worktrunk, over `hosts.<h>.roots`), `services`
+  (pitchfork) and `actions` (mise) adapters. Adapters set in `adapters` serve
+  only the projects with no ssh host.
+- `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
+  of the files in a worktree.
+- a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
+  file reaches the supervisor at once, as an event.
+
+Driver and action panes still open on the host's `rex` server. Install the same
+gtd on the host, on the ssh user's `PATH`.
+
+A host is online from the host process's answer to `hello` until the process
+ends. While it is offline, the dashboard shows a banner, its projects show their
+worktrees adapter as unavailable, and the supervisor starts the process again
+after 1s, then after twice the wait before, up to one minute.
+
+### The host protocol
+
+`gtd workspace host` reads one JSON request per line on stdin and writes one
+JSON message per line on stdout:
+
+- **request**: `{ "id": 1, "kind": "worktrees.list", "args": ["portal"] }`.
+  `kind` is `hello`, `<adapter>.<operation>` for an operation of the
+  `worktrees`, `services` or `actions` adapter, one of the reads `next`,
+  `branchHistory`, `fingerprint`, `readFile`, `isPidAlive` and `oneShot`, or one
+  of the subscriptions `worktrees.watch` and `watchFile`. `unwatch` with a
+  subscription's request id ends that subscription.
+- **reply**: `{ "id": 1, "ok": true, "value": … }` or
+  `{ "id": 1, "ok": false, "error": { "message": "…", "adapter": "…", "op": "…" } }`.
+  A line that is no request gets a reply with `"id": null`.
+- **event**: `{ "id": 7, "event": … }` for the subscription that request 7
+  opened: a watch hint (`{ "project": "portal" }`), or `null` for a changed
+  file.
+
+The first request must be
+`{ "id": 1, "kind": "hello", "args": [{ "version": 1, "roots": ["~/src/*"] }] }`.
+A host answers `{ "version": 1 }`, or an error when the version is not its own.
+Every request before `hello`, and an unknown kind, gets an error reply; the
+process goes on.
 
 ## Security
 

@@ -1,8 +1,10 @@
-import { execFile } from "node:child_process"
-import { watch } from "node:fs"
+import { execFile, spawn } from "node:child_process"
+import { watch, type FSWatcher } from "node:fs"
 import { readFile } from "node:fs/promises"
-import { basename, dirname } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { Context, Layer } from "effect"
+import type { HostLink } from "./Hosts.js"
+import { eachLine } from "./Lines.js"
 import { worktreeFingerprint } from "./Snapshot.js"
 import { liveRunInWorktree, type SpawnOutcome } from "../ui/index.js"
 import { mise, pitchfork, rex, webPush, worktrunk } from "../workspace-adapters/index.js"
@@ -24,8 +26,8 @@ interface SupervisorHostOps {
   readonly next: (worktree: string) => Promise<SpawnOutcome>
   /** `gtd history branch --json`, run in the worktree as its own subprocess. */
   readonly branchHistory: (worktree: string) => Promise<SpawnOutcome>
-  /** The worktrees adapter of a workspace that names none. */
-  readonly defaultWorktrees: (root: string) => WorktreesAdapter
+  /** The worktrees adapter of a workspace that names none, over these `roots`. */
+  readonly defaultWorktrees: (roots: readonly string[]) => WorktreesAdapter
   /** The terminal adapter of a workspace that names none. */
   readonly defaultTerminal: () => TerminalAdapter
   /** The services adapter of a workspace that names none. */
@@ -45,6 +47,10 @@ interface SupervisorHostOps {
   readonly fingerprint: (worktree: string) => Promise<string>
   /** A file's text, or `undefined` when it cannot be read. */
   readonly readFile: (path: string) => Promise<string | undefined>
+  /** Calls `changed` after a file in the worktree's `.gtd/` changed; the result stops watching. */
+  readonly watchGtd: (worktree: string, changed: () => void) => () => void
+  /** `gtd workspace host` on the host that the ssh target reaches. */
+  readonly connectHost: (ssh: string) => HostLink
 }
 
 // An editor's save is several events (write, rename, chmod); one call after they stop covers them.
@@ -65,6 +71,60 @@ const watchFile = (file: string, changed: () => Promise<void>): (() => void) => 
   }
 }
 
+const connectHost = (ssh: string): HostLink => {
+  const child = spawn("ssh", [ssh, "gtd", "workspace", "host"])
+  let stderr = ""
+  child.stderr.on("data", (chunk: Buffer) => (stderr = (stderr + chunk.toString()).slice(-2000)))
+  child.stdin.on("error", () => {})
+  return {
+    send: (line) => void child.stdin.write(`${line}\n`),
+    listen: (line, ended) => {
+      eachLine(child.stdout, line)
+      child.on("error", (error) => ended(error.message))
+      child.on("close", (code) => ended(stderr.trim() || `ssh exited ${code}`))
+    },
+    close: () => void child.kill(),
+  }
+}
+
+const watchGtd = (worktree: string, changed: () => void): (() => void) => {
+  let timer: NodeJS.Timeout | undefined
+  const settled = (): void => {
+    clearTimeout(timer)
+    timer = setTimeout(changed, SAVE_SETTLE_MS)
+  }
+  let gtd: FSWatcher | undefined
+  const watchGtdDir = (): void => {
+    try {
+      // Stryker disable next-line StringLiteral: on Linux a watcher reports a removed directory as "rename", never "error"
+      gtd ??= watch(join(worktree, ".gtd"), settled).on("error", () => {})
+    } catch {
+      // No `.gtd/` yet: the worktree's own watch sees it appear.
+    }
+  }
+  watchGtdDir()
+  // `gtd start` makes `.gtd/`; a process that ends may remove it.
+  const rootChanged = (_event: string, name: string | null): void => {
+    if (name !== ".gtd") return
+    gtd?.close()
+    gtd = undefined
+    watchGtdDir()
+    settled()
+  }
+  let root: FSWatcher | undefined
+  try {
+    // Stryker disable next-line StringLiteral: on Linux a watcher reports a removed directory as "rename", never "error"
+    root = watch(worktree, rootChanged).on("error", () => {})
+  } catch {
+    // A worktree that is gone has nothing to watch.
+  }
+  return () => {
+    clearTimeout(timer)
+    gtd?.close()
+    root?.close()
+  }
+}
+
 const isPidAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -81,7 +141,7 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
     next: (worktree) => liveRunInWorktree(worktree, "gtd next --json"),
     branchHistory: (worktree) => liveRunInWorktree(worktree, "gtd history branch --json"),
     // Each directory at the workspace root that is a repository's main checkout.
-    defaultWorktrees: (root) => worktrunk({ roots: [`${root}/*`] }),
+    defaultWorktrees: (roots) => worktrunk({ roots }),
     defaultTerminal: () => rex(),
     defaultServices: () => pitchfork(),
     defaultActions: () => mise(),
@@ -95,6 +155,8 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
     oneShot: (argv, worktree) => exec(argv, worktree),
     fingerprint: worktreeFingerprint,
     readFile: (path) => readFile(path, "utf8").catch(() => undefined),
+    watchGtd,
+    connectHost,
   })
 }
 

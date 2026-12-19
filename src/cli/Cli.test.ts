@@ -1426,6 +1426,18 @@ describe("gtd workspace now", () => {
   })
 })
 
+describe("gtd workspace host", () => {
+  it("takes no --config: the supervisor sends what it needs", () => {
+    expect(parseArgv(["node", "gtd.js", "workspace", "host"])).toMatchObject({
+      kind: "command",
+      command: { kind: "workspaceControl", command: "host" },
+    })
+    expect(parseArgv(["node", "gtd.js", "workspace", "host", "--config", "w.ts"])).toMatchObject({
+      kind: "usage",
+    })
+  })
+})
+
 describe("parseArgv — gtd drive", () => {
   const command = (...args: string[]) => {
     const plan = parseArgv(["node", "gtd.js", "drive", ...args])
