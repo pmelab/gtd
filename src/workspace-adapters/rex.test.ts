@@ -681,6 +681,12 @@ exit 0
     expect(await allGone(f.pids)).toBe(true)
   })
 
+  it("ends a watch, and does not throw, when rex is not installed", async () => {
+    const a = rex({ bin: "/nonexistent/rex" })
+    const iterator = a.watch!()[Symbol.asyncIterator]()
+    expect(await within(iterator.next())).toEqual({ done: true, value: undefined })
+  })
+
   it("ends a running watch when a pane opens on a new host, so that gtd watches again", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })

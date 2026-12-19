@@ -162,6 +162,8 @@ const paneEvents = (
     })
     // after exit and the end of stdout, and after a failed spawn too
     events.on("close", end)
+    // Without a listener a failed spawn (no rex on PATH) throws and kills gtd.
+    events.on("error", end)
   }
   return {
     end,
