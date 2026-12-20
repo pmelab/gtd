@@ -23,7 +23,7 @@ const serve = (side: Partial<HostSide> = {}) => {
   const served = serveHost(
     (hello) => {
       opened.push(hello)
-      return { watchGtd: () => () => {}, ...side } as HostSide
+      return { watchGtd: () => () => {}, worktrees: {}, ...side } as HostSide
     },
     (message) => messages.push(message),
   )
@@ -49,8 +49,17 @@ const failing = async (error: unknown) => {
 describe("serveHost", () => {
   it("opens the side with no roots when hello names none", async () => {
     const host = serve()
-    expect(await host.hello()).toEqual([{ id: 0, ok: true, value: { version: HOST_PROTOCOL } }])
+    expect(await host.hello()).toEqual([
+      { id: 0, ok: true, value: { version: HOST_PROTOCOL, watches: false } },
+    ])
     expect(host.opened).toEqual([{ version: HOST_PROTOCOL, roots: [] }])
+  })
+
+  it("says in its hello reply that its worktrees adapter watches", async () => {
+    const host = serve({ worktrees: { watch: () => [] } as unknown as HostSide["worktrees"] })
+    expect(await host.hello()).toEqual([
+      { id: 0, ok: true, value: { version: HOST_PROTOCOL, watches: true } },
+    ])
   })
 
   it("calls a method with no arguments when the request has none", async () => {
@@ -256,6 +265,45 @@ describe("serveHost", () => {
     expect(host.messages).toContainEqual({ id: 1, event: { project: "p" } })
   })
 
+  it.each([
+    ["ends", async function* (): AsyncGenerator<WatchHint> {}],
+    [
+      "fails",
+      async function* (): AsyncGenerator<WatchHint> {
+        throw new Error("watch failed")
+      },
+    ],
+  ])("sends a null event when the adapter's watch %s", async (_how, watch) => {
+    const host = serve({ worktrees: { watch } as unknown as HostSide["worktrees"] })
+    await host.hello()
+    await host.send({ id: 1, kind: "worktrees.watch" })
+    await settle()
+    expect(host.messages).toContainEqual({ id: 1, event: null })
+  })
+
+  it("sends no null event for a watch the box ended", async () => {
+    let finish = (): void => {}
+    const host = serve({
+      worktrees: {
+        watch: () => ({
+          [Symbol.asyncIterator]: () => ({
+            next: () =>
+              new Promise<IteratorResult<WatchHint>>(
+                (resolve) => (finish = () => resolve({ value: undefined, done: true })),
+              ),
+            return: async () => ({ value: undefined, done: true as const }),
+          }),
+        }),
+      } as unknown as HostSide["worktrees"],
+    })
+    await host.hello()
+    await host.send({ id: 1, kind: "worktrees.watch" })
+    await host.send({ id: 2, kind: "unwatch", args: [1] })
+    finish()
+    await settle()
+    expect(host.messages.some((m) => "event" in m)).toBe(false)
+  })
+
   it("sends no hint to a watch after unwatch", async () => {
     const changed: (() => void)[] = []
     const host = serve({
@@ -288,7 +336,7 @@ describe("serveHost", () => {
     await host.hello()
     await host.send({ id: 1, kind: "watchFile", args: ["/f"] })
     await changed()
-    expect(host.messages.at(-1)).toEqual({ id: 1, event: null })
+    expect(host.messages).toContainEqual({ id: 1, event: null })
     await host.send({ id: 2, kind: "unwatch", args: [1] })
     host.close()
     expect(stop).toHaveBeenCalledTimes(1)
@@ -346,7 +394,7 @@ describe("runHostCommand", () => {
         .slice(0, 2)
         .map((line) => JSON.parse(line)),
     ).toEqual([
-      { id: 0, ok: true, value: { version: HOST_PROTOCOL } },
+      { id: 0, ok: true, value: { version: HOST_PROTOCOL, watches: false } },
       { id: 1, ok: true, value: [worktree("/p/a")] },
     ])
     expect(stopGtd).toHaveBeenCalledTimes(1)

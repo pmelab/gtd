@@ -1,6 +1,7 @@
 # A host process serves a remote host
 
-Status: accepted.
+Status: accepted. Extended by 0035: every project, not only those of a remote
+host, is served by a host process.
 
 A project can live on another machine than the supervisor: its worktrees and
 their `.gtd/` are on the host. Every adapter and every supervisor read assumes

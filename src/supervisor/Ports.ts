@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { Context, Layer } from "effect"
 import type { HostLink } from "./Hosts.js"
+import type { ServedHost } from "./Machines.js"
 import { eachLine } from "./Lines.js"
 import { worktreeFingerprint } from "./Snapshot.js"
 import { liveRunInWorktree, type SpawnOutcome } from "../ui/index.js"
@@ -49,8 +50,8 @@ interface SupervisorHostOps {
   readonly readFile: (path: string) => Promise<string | undefined>
   /** Calls `changed` after a file in the worktree's `.gtd/` changed; the result stops watching. */
   readonly watchGtd: (worktree: string, changed: () => void) => () => void
-  /** `gtd workspace host` on the host that the ssh target reaches. */
-  readonly connectHost: (ssh: string) => HostLink
+  /** `gtd workspace host` for the host: over ssh, or a child process on the box. */
+  readonly connectHost: (host: ServedHost) => HostLink
 }
 
 // An editor's save is several events (write, rename, chmod); one call after they stop covers them.
@@ -71,8 +72,12 @@ const watchFile = (file: string, changed: () => Promise<void>): (() => void) => 
   }
 }
 
-const connectHost = (ssh: string): HostLink => {
-  const child = spawn("ssh", [ssh, "gtd", "workspace", "host"])
+const connectHost = ({ ssh }: ServedHost): HostLink => {
+  // On the box, this same gtd starts the host process: no ssh to itself.
+  const child =
+    ssh === undefined
+      ? spawn(process.argv[0]!, [process.argv[1]!, "workspace", "host"])
+      : spawn("ssh", [ssh, "gtd", "workspace", "host"])
   let stderr = ""
   child.stderr.on("data", (chunk: Buffer) => (stderr = (stderr + chunk.toString()).slice(-2000)))
   child.stdin.on("error", () => {})
@@ -81,7 +86,11 @@ const connectHost = (ssh: string): HostLink => {
     listen: (line, ended) => {
       eachLine(child.stdout, line)
       child.on("error", (error) => ended(error.message))
-      child.on("close", (code) => ended(stderr.trim() || `ssh exited ${code}`))
+      child.on("close", (code) =>
+        ended(
+          stderr.trim() || `${ssh === undefined ? "gtd workspace host" : "ssh"} exited ${code}`,
+        ),
+      )
     },
     close: () => void child.kill(),
   }

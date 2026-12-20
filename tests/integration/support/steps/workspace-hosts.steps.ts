@@ -190,7 +190,7 @@ const until = async (what: string, ok: () => boolean | Promise<boolean>): Promis
   assert.fail(`timed out waiting until ${what}`)
 }
 
-const online = (host: LiveHost): boolean => host.hosted!.banners().length === 0
+const online = (host: LiveHost): boolean => !host.hosted!.offline("mbp")
 
 When("the box connects to the host through a fake ssh", async (world: GtdWorld) => {
   const host = live(world)
@@ -206,36 +206,23 @@ When("the box connects to the host through a fake ssh", async (world: GtdWorld) 
       return yield* SupervisorHost
     }).pipe(Effect.provide(SupervisorHost.Live)),
   )
-  const never = (): never => {
-    throw new Error("only the host's project is read")
-  }
   host.hosted = hostedWorkspace({
     settings: {
-      hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", roots: [`${host.root}/*`] } },
+      machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+      hosts: { mbp: { machine: "mbp", roots: [`${host.root}/*`] } },
       projects: { portal: { host: "mbp" } },
     },
     root: "/nowhere",
-    connect: supervisorHost.connectHost,
+    // Only the host's project is read: the box's host process is never started.
+    connect: (served) =>
+      served.ssh === undefined
+        ? { send: () => {}, listen: () => {}, close: () => {} }
+        : supervisorHost.connectHost(served),
     after: (ms, run) => {
       const timer = setTimeout(run, ms)
       return () => clearTimeout(timer)
     },
     log: () => {},
-    worktrees: {
-      projects: async () => [],
-      list: never,
-      watch: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) }),
-    },
-    services: { list: never, up: never, down: never },
-    actions: { list: never, argv: never },
-    reads: {
-      next: never,
-      branchHistory: never,
-      fingerprint: never,
-      oneShot: never,
-      readFile: never,
-      watchFile: never,
-    },
   })
   await until("the host is online", () => online(host))
 })
@@ -333,6 +320,12 @@ When("the host on {string} answers again", (world: GtdWorld, ssh: string) => {
   bench(world).unreachableHosts.delete(ssh)
 })
 
+When("the host {string} goes offline", async (world: GtdWorld, name: string) => {
+  const b = bench(world)
+  b.unreachableHosts.add(name)
+  await b.endHostNamed(name)
+})
+
 Then(
   "the Projects view shows these projects offline:",
   async (world: GtdWorld, table: DataTable) => {
@@ -346,3 +339,14 @@ Then(
     assert.deepStrictEqual(rows, table.hashes())
   },
 )
+
+Then("the box started these host processes without ssh:", (world: GtdWorld, table: DataTable) => {
+  const started = [...(bench(world).hostStarts.get("box")?.keys() ?? [])]
+  assert.deepStrictEqual(
+    started.sort(),
+    table
+      .hashes()
+      .map((row: Record<string, string>) => row["host"]!)
+      .sort(),
+  )
+})

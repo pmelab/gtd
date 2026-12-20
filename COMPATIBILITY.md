@@ -127,8 +127,8 @@ Anything not listed above, e.g.:
   its `kind` values and its `schema` number may change in any release.
 - **UI** — the workspace gate page.
 - **The host protocol** — the messages `gtd workspace host` reads and writes.
-  Install the same gtd on the box and on its hosts: a host refuses a `hello`
-  with another protocol version.
+  Install the same gtd on the box and on every machine with `ssh`: a host
+  process refuses a `hello` with another protocol version.
 - **LSP features** — everything `gtd lsp` offers an editor.
 - **Pin content** — the module `gtd bundle` prints after its header line; only
   the header's pin format says how to run it.

@@ -67,30 +67,6 @@ Feature: each worktree shows its service chips
     And the Projects view shows "portal/main" with services unavailable: "the pitchfork supervisor is not running"
 
   @inmem
-  Scenario: a services adapter written in gtd.workspace.ts replaces the default
-    Given a workspace file "gtd.workspace.ts" with:
-      """
-      import { defineWorkspace } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({
-        adapters: {
-          services: {
-            list: async () => [{ name: "app", url: "http://localhost:3000", running: true, error: undefined }],
-            up: async () => {},
-            down: async () => {},
-          },
-        },
-      })
-      """
-    And the worktrees adapter reports these worktrees:
-      | project | branch |
-      | portal  | main   |
-    When I start gtd workspace
-    Then the Projects view shows these service chips:
-      | worktree    | service | url                   | running | error |
-      | portal/main | app     | http://localhost:3000 | yes     |       |
-
-  @inmem
   Scenario: the end of a drive tells the services adapter, and a running drive does not
     Given a workspace file "gtd.workspace.ts" with:
       """

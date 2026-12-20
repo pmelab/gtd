@@ -355,12 +355,19 @@ dashboard), site
 reads every worktree, serves the dashboard and the gate pages, and dispatches.
 It decides nothing about a process. _Avoid_: daemon, server, orchestrator
 
-**Host**: A machine that projects run on, as `hosts` names it. The box is the
-machine the supervisor runs on. _Avoid_: node, remote, server
+**Machine**: A computer that hosts run on, as `machines` names it. The box is
+the machine without `ssh`: the one the supervisor runs on. _Avoid_: node,
+remote, server
 
-**Host process**: The one `gtd workspace host` process the supervisor runs on a
-host over ssh, which serves that host's projects to it. A host is online while
-its host process answers. _Avoid_: agent, daemon, proxy
+**Host**: A named group of projects that one host process serves, on the machine
+it names, as `hosts` names it. Several hosts may share a machine. The projects
+without a host belong to a host on the box. _Avoid_: machine (a host is not
+one), node
+
+**Host process**: The one `gtd workspace host` process that serves a host's
+projects to the supervisor: a child process of the supervisor on the box, over
+ssh elsewhere. A host is online while its host process answers. _Avoid_: agent,
+daemon, proxy
 
 **Gate page**: The web page where a person reads and answers the steering file
 of a worktree that rests at a [gate](#gate), and presses Proceed. Only the

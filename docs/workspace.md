@@ -136,13 +136,11 @@ workspace root.
 
 ```ts
 import { defineWorkspace } from "@pmelab/gtd/workspace"
-import { worktrunk } from "@pmelab/gtd/workspace/adapters"
 
 export const workspace = defineWorkspace({
-  adapters: {
-    worktrees: worktrunk({ roots: ["~/code/*/main"] }),
-  },
-  projects: { portal: { name: "Portal" } },
+  machines: { mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } },
+  hosts: { laptop: { machine: "mbp", roots: ["~/code/*/main"] } },
+  projects: { portal: { name: "Portal", host: "laptop" } },
   ui: { port: 8443, users: ["me@example.com"] },
 })
 ```
@@ -164,35 +162,42 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
 starts again. A reload that moves a project to another host, or changes the
-`ssh` or `roots` of a project's host, is refused under the banner until then.
+`roots` of a project's host or the `ssh` of its machine, is refused under the
+banner until then.
 
 ### `workspace`
 
 The one reserved export, made with `defineWorkspace`. Every key is optional.
 
-- **`adapters`**: `worktrees`, `terminal`, `services`, `actions`,
-  `notifications`. An omitted adapter is the bundled default with its default
-  options. See [Adapters](#adapters).
+- **`adapters`**: `terminal`, `notifications`. An omitted adapter is the bundled
+  default with its default options. The `worktrees`, `services` and `actions`
+  adapters are always the bundled ones, run by the host process of each
+  project's host; setting one is an error. See [Adapters](#adapters).
 - **`limits`**: `maxDrives`, the most drives in the workspace, and `wip`, the
   most drives in each project. A drive is a worktree where a driver runs or an
   item is starting; a driver that waits for a person at a human gate is no
   drive. No limit applies when a key is not set. See [Inbox](#inbox).
-- **`hosts`**: the machines projects run on, by name, such as
+- **`machines`**: the machines hosts run on, by name, such as
   `{ mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } }`. `rex`
-  (required) is the host's Rex server as `rex -S` takes it: the bundled
-  `terminal` adapter opens the panes of the host's projects there. `maxDrives`
-  is the most drives in the projects on the host. `ssh` is the ssh target that
-  reaches the host: with it, the host's projects are read on the host (see
-  [Hosts](#hosts)). `roots` is where they are there, as the bundled `worktrees`
-  adapter takes its `roots` (default: `<workspace root>/*`, the same path as on
-  this machine). Without `ssh`, a project on a host is read on this machine.
+  (required) is the machine's Rex server as `rex -S` takes it: the bundled
+  `terminal` adapter opens the panes of its hosts' projects there. `ssh` is the
+  ssh target that reaches the machine. A machine without `ssh` is the box, the
+  machine the supervisor runs on. `maxDrives` is the most drives in the projects
+  of all hosts on the machine.
+- **`hosts`**: groups of projects, by name, each served by one host process (see
+  [Hosts](#hosts)), such as `{ laptop: { machine: "mbp" } }`. `machine`
+  (required) is a key of `machines`; several hosts may name the same machine.
+  `roots` is where the host's projects are on its machine, as the bundled
+  `worktrees` adapter takes its `roots` (default: `<workspace root>/*`, the same
+  path as on the box). `maxDrives` is the most drives in the host's projects.
 - **`pollEvery`** (duration, default `"10s"`): how often the services are
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
 - **`projects`**: settings per project id, as the worktrees adapter names the
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
-  `host` (a key of `hosts`: the host the project runs on), `notify` (as below,
-  for this project). An id that no project has shows a banner.
+  `host` (a key of `hosts`: the host that serves the project; without it, a host
+  process on the box serves it), `notify` (as below, for this project). An id
+  that no project has shows a banner.
 - **`workflows`**: how the dashboard shows each workflow, keyed by the name a
   process was started with: `label` (shown on its badge instead of the name),
   `color` (any CSS colour, a dot on the badge) and `kind` (free text, such as
@@ -513,7 +518,9 @@ An item waits in the Inbox, with the reason, when:
 - `limits.maxDrives` drives are in use in the workspace,
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
-- `hosts.<h>.maxDrives` drives are in use in the projects on its project's host,
+- `machines.<m>.maxDrives` drives are in use in the projects of every host on
+  its project's machine,
+- `hosts.<h>.maxDrives` drives are in use in the projects of its project's host,
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
@@ -891,7 +898,9 @@ back to the agent, so it can land with widgets unanswered.
 | `actions`       | mise      | `mise()`                              |
 | `notifications` | Web Push  | `webPush()`                           |
 
-The factories come from `@pmelab/gtd/workspace/adapters`. To use another tool,
+The factories come from `@pmelab/gtd/workspace/adapters`. A host process runs
+the bundled `worktrees`, `services` and `actions` adapters for its projects (see
+[Hosts](#hosts)). For `terminal` and `notifications`, you can use another tool:
 give an object that implements the adapter's interface from
 `@pmelab/gtd/workspace`, and test it with the contract-test kit from
 `@pmelab/gtd/workspace/adapters/testkit`. It has one function per adapter:
@@ -972,12 +981,12 @@ and `gtd/<b>` are one branch.
 `worktrunk({ roots })` uses `wt` and `git`. Each root is an absolute path or
 starts with `~/`, and a `*` segment matches any directory. A matched directory
 is a project when it is a main checkout. Its id is what the `*` segments
-matched, joined by `/`, or the directory's name when the root has no `*`.
-Without a `worktrees` adapter, every main checkout directly in the workspace
-root is a project. `list` reads `branch.<b>.description` from git config.
-`create` writes it before `wt switch --create` and unsets it when that fails.
-`create` runs `wt switch --create`, so your worktrunk config decides where the
-worktree goes, and its hooks run. Without a base, `create` first runs
+matched, joined by `/`, or the directory's name when the root has no `*`. A host
+without `roots` finds every main checkout directly in the workspace root. `list`
+reads `branch.<b>.description` from git config. `create` writes it before
+`wt switch --create` and unsets it when that fails. `create` runs
+`wt switch --create`, so your worktrunk config decides where the worktree goes,
+and its hooks run. Without a base, `create` first runs
 `git fetch origin <default branch>` and makes the branch from
 `origin/<default branch>`; the main checkout's HEAD, index and tree stay as they
 are. When that fetch fails, `create` fails and creates nothing. A project
@@ -996,8 +1005,8 @@ checkouts. A project added after the supervisor started is found by the next
   (a string). `argv` gets the environment of your login shell, with `env`
   applied after the shell's startup files. The pane stays open after `argv`
   exits. `title` is the worktree's description (that of `<b>` for a worktree on
-  `gtd/<b>`), when it has one. `host` is the project's entry of `hosts`, with
-  its `name`, when `projects.<id>.host` names one.
+  `gtd/<b>`), when it has one. `host` is `{ name, machine, rex }`: the project's
+  host, its machine and the machine's `rex`, when that machine is configured.
 - **`status(handle)`**: `{ record, alive, busy, exit }`, or `undefined` when the
   pane is gone. `record` is the root OSC 7501 record (`state`, `kind`, `title`,
   `msg`). `exit` is `{ code }` once `argv` has ended (`128 + n` for signal `n`),
@@ -1008,11 +1017,12 @@ checkouts. A project added after the supervisor started is found by the next
 
 `rex({ server, shell })` opens one Rex session per project id and one window per
 pane. `server` is a Rex server address as `rex -S` takes it; `shell` is the
-login shell (Rex's default when absent). A pane of a project on a host opens on
-the host's `rex` server instead, and its handle names that server. It has
-`focus()` and `watch()`. `focus` also switches Rex app clients to the pane's
-session: inside Rex, those attached to your session (the latest-connected app
-client if none is); outside Rex, the latest-connected app client.
+login shell (Rex's default when absent). A pane of a project whose machine is
+configured opens on the machine's `rex` server instead, and its handle names
+that server. It has `focus()` and `watch()`. `focus` also switches Rex app
+clients to the pane's session: inside Rex, those attached to your session (the
+latest-connected app client if none is); outside Rex, the latest-connected app
+client.
 
 ### `services`
 
@@ -1168,14 +1178,15 @@ adapter error that names the failed devices by login; gtd does not send again.
 
 ## Hosts
 
-A project whose host has an `ssh` target lives on that host: its worktrees and
-their `.gtd/` are there, not on the machine the supervisor runs on. For each
-such host, the supervisor runs `ssh <target> gtd workspace host` and reads those
-projects through that one process. It runs, on the host:
+Every project is served by a host process: one `gtd workspace host` per host, on
+the host's machine. A project with `projects.<id>.host` belongs to that host;
+the projects without one belong to a host process on the box. The supervisor
+starts the host processes of the box as its own child processes, and those of a
+machine with `ssh` as `ssh <target> gtd workspace host`. It reads each project
+through its host process, which runs, on its machine:
 
 - the bundled `worktrees` (worktrunk, over `hosts.<h>.roots`), `services`
-  (pitchfork) and `actions` (mise) adapters. Adapters set in `adapters` serve
-  only the projects with no ssh host.
+  (pitchfork) and `actions` (mise) adapters.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
 - the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
@@ -1183,8 +1194,10 @@ projects through that one process. It runs, on the host:
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 
-Driver and action panes still open on the host's `rex` server. Install the same
-gtd on the host, on the ssh user's `PATH`.
+The supervisor itself keeps the feeds, dispatch, the limits, the dashboard and
+the notifications. Driver and action panes open on the `rex` server of the
+project's machine. Install the same gtd on each machine with `ssh`, on the ssh
+user's `PATH`.
 
 A host is online from the host process's answer to `hello` until the process
 ends. A host that does not answer `hello`, or list its projects, within 10s is
@@ -1195,12 +1208,14 @@ no drive there: its feed items wait in the Inbox with `host <name> is offline`.
 The supervisor starts the process again after 1s, then after twice the wait
 before, up to one minute.
 
-The drives that run on the host when it goes offline keep running in its `rex`
-windows. Once it is back, the supervisor reads their panes and worktrees again;
-it does not restart them. When a host goes offline with drives running, one
-notification says so (`mbp is offline: 1 drive running`); no other one follows
-until the host was online again. A host that goes offline with no drive running
-sends none.
+The drives that run in a host's projects when it goes offline keep running in
+their `rex` windows. Once it is back, the supervisor reads their panes and
+worktrees again; it does not restart them. A restart of the supervisor starts
+the host processes again and leaves the drives alone. When a machine's hosts go
+offline with drives running, one notification for the machine says so
+(`mbp is offline: 1 drive running`, counting the drives of all its hosts); no
+other one follows until its hosts were online again. A machine that goes offline
+with no drive running sends none.
 
 ### The host protocol
 
@@ -1219,12 +1234,15 @@ JSON message per line on stdout:
   `{ "id": 1, "ok": false, "error": { "message": "…", "adapter": "…", "op": "…" } }`.
   A line that is no request gets a reply with `"id": null`.
 - **event**: `{ "id": 7, "event": … }` for the subscription that request 7
-  opened: a watch hint (`{ "project": "portal" }`), or `null` for a changed
-  file.
+  opened: a watch hint (`{ "project": "portal" }`), or `null`: for `watchFile`,
+  a changed file; for `worktrees.watch`, the end of the host's watch, after
+  which the supervisor watches again and reads every project.
 
 The first request must be
 `{ "id": 1, "kind": "hello", "args": [{ "version": 1, "roots": ["~/src/*"] }] }`.
-A host answers `{ "version": 1 }`, or an error when the version is not its own.
+A host answers `{ "version": 1, "watches": true }`, or an error when the version
+is not its own. `watches` is `false` when its worktrees adapter has no
+`watch()`: the supervisor then reads that host's projects each `pollEvery`.
 Every request before `hello`, and an unknown kind, gets an error reply; the
 process goes on.
 

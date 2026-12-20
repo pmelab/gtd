@@ -593,7 +593,7 @@ exit 0
   // The watch's next answer, or "still waiting" when it has none within a second.
   const within = <A>(next: Promise<A>): Promise<A | "still waiting"> =>
     Promise.race([next, delay(1000).then(() => "still waiting" as const)])
-  const host = { name: "mbp", rex: "unix:///mbp", maxDrives: 2 }
+  const host = { name: "mbp", rex: "unix:///mbp", machine: "mbp" }
 
   it("opens the pane on the host's server, and asks that server for its status and close", async () => {
     const f = setup()

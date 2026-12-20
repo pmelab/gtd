@@ -1,4 +1,5 @@
 import type { WorkspaceSettings } from "../workspace/index.js"
+import { hostOf, machineOf } from "./Machines.js"
 import { atHumanGate, driverRuns, type DriverState, type WorktreeStatus } from "./Status.js"
 
 /** The worktrees, or starting items' ids, that hold a drive, by project. */
@@ -33,26 +34,51 @@ export const drivesIn = (
   return ofFeed === undefined ? worktrees.length : worktrees.filter((w) => ofFeed.has(w)).length
 }
 
-const hostOf = (settings: WorkspaceSettings, project: string): string | undefined =>
-  settings.projects?.[project]?.host
-
-const hostLimit = (
+/** The `maxDrives` of the project's machine, then of its host, each with whose projects count against it. */
+const groupLimits = (
   settings: WorkspaceSettings,
   project: string,
-): { readonly host: string; readonly max: number } | undefined => {
+): readonly {
+  readonly name: string
+  readonly key: string
+  readonly max: number
+  readonly holds: (project: string) => boolean
+}[] => {
+  const machine = machineOf(settings, project)
   const host = hostOf(settings, project)
-  if (host === undefined) return undefined
-  const max = settings.hosts?.[host]?.maxDrives
-  return max === undefined ? undefined : { host, max }
+  const machineMax = settings.machines?.[machine]?.maxDrives
+  const hostMax = settings.hosts?.[host]?.maxDrives
+  return [
+    ...(machineMax === undefined
+      ? []
+      : [
+          {
+            name: machine,
+            key: `machines.${machine}.maxDrives`,
+            max: machineMax,
+            holds: (p: string) => machineOf(settings, p) === machine,
+          },
+        ]),
+    ...(hostMax === undefined
+      ? []
+      : [
+          {
+            name: host,
+            key: `hosts.${host}.maxDrives`,
+            max: hostMax,
+            holds: (p: string) => hostOf(settings, p) === host,
+          },
+        ]),
+  ]
 }
 
-/** Whether `limits.maxDrives`, the project's host's `maxDrives` or a `wip` limit applies to the project at all. */
+/** Whether `limits.maxDrives`, a machine's or host's `maxDrives` or a `wip` limit applies to the project at all. */
 export const limitedAtAll = (settings: WorkspaceSettings, project: string): boolean =>
   settings.limits?.maxDrives !== undefined ||
-  hostLimit(settings, project) !== undefined ||
+  groupLimits(settings, project).length > 0 ||
   (settings.projects?.[project]?.wip ?? settings.limits?.wip) !== undefined
 
-/** Why `limits.maxDrives`, the project's host or its `wip` holds a new drive now; none when it may start. */
+/** Why `limits.maxDrives`, the project's machine or host, or its `wip` holds a new drive now; none when it may start. */
 export const limitReason = (
   settings: WorkspaceSettings,
   project: string,
@@ -62,14 +88,12 @@ export const limitReason = (
   const used = total(inUse)
   const max = limits?.maxDrives
   if (max !== undefined && used >= max) return `${used} of ${max} drives in use (limits.maxDrives)`
-  const onHostLimit = hostLimit(settings, project)
-  if (onHostLimit !== undefined) {
-    const { host, max: hostMax } = onHostLimit
-    const onHost = [...inUse]
-      .filter(([p]) => hostOf(settings, p) === host)
+  for (const group of groupLimits(settings, project)) {
+    const inGroup = [...inUse]
+      .filter(([p]) => group.holds(p))
       .reduce((n, [, worktrees]) => n + worktrees.size, 0)
-    if (onHost >= hostMax)
-      return `${host}: ${onHost} of ${hostMax} drives in use (hosts.${host}.maxDrives)`
+    if (inGroup >= group.max)
+      return `${group.name}: ${inGroup} of ${group.max} drives in use (${group.key})`
   }
   const own = projects?.[project]?.wip
   const wip = own ?? limits?.wip

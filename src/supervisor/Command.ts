@@ -31,10 +31,11 @@ import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner } from "./Feeds.js"
 import { hostedWorkspace } from "./Hosts.js"
+import { machineOf, servedHosts } from "./Machines.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
-import { branchOf, signalCommand, signals } from "./Signals.js"
+import { branchOf, signals } from "./Signals.js"
 import { titledTerminal, userView } from "./OwnedWorktree.js"
 import { workspaceRouter } from "./Router.js"
 import type { ProjectView } from "./Scan.js"
@@ -210,15 +211,11 @@ export const runWorkspaceCommand = (
         connect: host.connectHost,
         after: host.after,
         log,
-        worktrees: settings.adapters?.worktrees ?? host.defaultWorktrees([`${root}/*`]),
-        services: settings.adapters?.services ?? host.defaultServices(),
-        actions: settings.adapters?.actions ?? host.defaultActions(),
-        reads: host,
       })
       closeHosts = hosted.close
       const reads = hosted.reads
-      // A worktree of a project on a host runs its commands, and its gate page reads, there.
-      const exec = hosted.exec(tools.exec)
+      // A worktree's commands, and its gate page reads, run in the host process that serves it.
+      const exec = hosted.exec
       const gateHost = hosted.ui(uiHost)
       const worktrees = userView(hosted.worktrees)
       const terminal = titledTerminal(
@@ -399,19 +396,23 @@ export const runWorkspaceCommand = (
         },
         log,
       })
+      // One push per machine: its hosts drop together when the machine does.
       hosted.onHostChange((name, online) => {
+        const machine = servedHosts(current).get(name)?.machine ?? name
+        const onMachine = (project: string): boolean => machineOf(current, project) === machine
         if (online) {
-          notify.host(name, undefined)
+          const hosts = [...servedHosts(current).values()].filter((h) => h.machine === machine)
+          if (hosts.every((h) => !hosted.offline(h.name))) notify.host(machine, undefined)
           void dispatch.pass().catch(() => {})
           return
         }
         const running = snapshot.drives()
         const drives = snapshot
           .projects()
-          .filter((p) => current.projects?.[p.id]?.host === name)
+          .filter((p) => onMachine(p.id))
           .flatMap((p) => p.worktrees)
           .filter((w) => running.has(w.path)).length
-        notify.host(name, drives)
+        notify.host(machine, drives)
       })
       const paused = pausesOf({
         store,
@@ -422,7 +423,7 @@ export const runWorkspaceCommand = (
       })
       const signalRunner = signals({
         exec,
-        signal: hosted.signal(signalCommand(tools.exec)),
+        signal: hosted.signal,
         drivers: driverRuns,
         projects: () => snapshot.projects(),
         refreshDriver: snapshot.refreshDriver,

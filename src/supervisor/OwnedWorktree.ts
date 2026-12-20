@@ -7,6 +7,7 @@ import {
   type WorktreesAdapter,
   type WorkspaceSettings,
 } from "../workspace/index.js"
+import { hostOf, servedHosts } from "./Machines.js"
 
 // The one place that knows `<b>` and `gtd/<b>` are one branch: adapters only ever see `<b>`.
 const PREFIX = "gtd/"
@@ -127,7 +128,7 @@ export const ownedWorktree = async (
 
 /**
  * The terminal with each pane titled by its worktree's description, `<b>`'s
- * on `gtd/<b>`, and opened on the project's host when it has one.
+ * on `gtd/<b>`, and opened on the rex server of the project's machine when it has one.
  */
 export const titledTerminal = (
   terminal: TerminalAdapter,
@@ -143,12 +144,12 @@ export const titledTerminal = (
     ) => {
       const listed = await worktrees.list(project).catch(() => [])
       const title = listed.find((w) => w.path === worktree)?.description
-      const { hosts, projects } = settings()
-      const name = projects?.[project]?.host
-      const host = name === undefined ? undefined : hosts?.[name]
+      const host = servedHosts(settings()).get(hostOf(settings(), project))
       return terminal.run(project, worktree, argv, env, {
         ...(title === undefined ? {} : { title }),
-        ...(name === undefined || host === undefined ? {} : { host: { ...host, name } }),
+        ...(host?.rex === undefined
+          ? {}
+          : { host: { name: host.name, machine: host.machine, rex: host.rex } }),
       })
     },
   })

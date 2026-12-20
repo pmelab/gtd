@@ -28,31 +28,49 @@ export interface ProjectSettings {
   /** The most worktrees of this project that run at once. */
   readonly wip?: number
   /**
-   * The key of `hosts` the project runs on: its drives count against that
-   * host's `maxDrives`, and its panes open on that host's rex server.
+   * The key of `hosts` that serves the project: its drives count against
+   * that host's and its machine's `maxDrives`, and its panes open on the
+   * machine's rex server. Without it, a host process on the box serves it.
    */
   readonly host?: string
   /** Which conditions of this project send a notification. */
   readonly notify?: NotifySettings
 }
 
-/** A machine that projects run on. */
-export interface HostSettings {
+/** A machine that hosts run on. */
+export interface MachineSettings {
   /**
-   * The ssh target that reaches the host, such as `user@mbp`. With it, the
-   * worktrees, services, actions and files of the host's projects are read
-   * on the host, through `gtd workspace host`.
+   * The ssh target that reaches the machine, such as `user@mbp`. Without
+   * it, the machine is the box: the one the supervisor runs on.
    */
   readonly ssh?: string
+  /** The machine's rex server, as `rex -S` takes it. */
+  readonly rex: string
+  /** The most drivers that run at once in the projects of all hosts on this machine. */
+  readonly maxDrives?: number
+}
+
+/** A group of projects that one `gtd workspace host` process serves. */
+export interface HostSettings {
+  /** The key of `machines` the host process runs on. */
+  readonly machine: string
   /**
    * Where the host's projects are, as the bundled worktrees adapter takes
-   * its `roots` (on the host). Default: the workspace root's `*` on the box.
+   * its `roots` (on the machine). Default: the workspace root's `*`.
    */
   readonly roots?: readonly string[]
-  /** The host's rex server, as `rex -S` takes it. */
-  readonly rex: string
-  /** The most drivers that run at once in the projects on this host. */
+  /** The most drivers that run at once in this host's projects. */
   readonly maxDrives?: number
+}
+
+/** The host of a project, as a pane opens on it. */
+export interface PaneHost {
+  /** The key of `hosts`. */
+  readonly name: string
+  /** The key of `machines`. */
+  readonly machine: string
+  /** The machine's rex server, as `rex -S` takes it. */
+  readonly rex: string
 }
 
 /** How the dashboard shows one workflow. */
@@ -81,16 +99,14 @@ export interface WorkspaceUiSettings {
   readonly publicUrl?: string
 }
 
-/** The adapters a workspace plugs in; each slot has a default. */
+/**
+ * The adapters of the supervisor a workspace plugs in; each slot has a
+ * default. The worktrees, services and actions of a project are always the
+ * bundled ones, run by its host process.
+ */
 export interface WorkspaceAdapters {
-  /** Which projects exist and the worktrees of each. */
-  readonly worktrees?: WorktreesAdapter
   /** The panes that run commands. */
   readonly terminal?: TerminalAdapter
-  /** The services of each worktree. */
-  readonly services?: ServicesAdapter
-  /** The actions offered per worktree. */
-  readonly actions?: ActionsAdapter
   /** Delivery of notifications. */
   readonly notifications?: NotificationsAdapter
 }
@@ -120,7 +136,9 @@ export interface WorkspaceSettings {
   readonly pollEvery?: Duration
   /** Ranks the Inbox: the first rule an item matches sets its rank; items that match none come last. */
   readonly priority?: readonly PriorityRule[]
-  /** The hosts projects run on, by name; `projects.<p>.host` names one. */
+  /** The machines hosts run on, by name; `hosts.<h>.machine` names one. */
+  readonly machines?: Readonly<Record<string, MachineSettings>>
+  /** The groups of projects, by name, each served by one host process; `projects.<p>.host` names one. */
   readonly hosts?: Readonly<Record<string, HostSettings>>
   /** Settings per project id. */
   readonly projects?: Readonly<Record<string, ProjectSettings>>
@@ -588,7 +606,7 @@ export interface TerminalAdapter {
     env: Readonly<Record<string, string>>,
     options?: {
       readonly title?: string
-      readonly host?: HostSettings & { readonly name: string }
+      readonly host?: PaneHost
     },
   ) => Promise<string>
   /** `undefined` when the pane is gone: closed, or lost with its terminal. */

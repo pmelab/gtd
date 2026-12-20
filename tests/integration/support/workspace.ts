@@ -28,6 +28,7 @@ import {
   SupervisorHost,
   UserlandTools,
   type HostLink,
+  type ServedHost,
   type HostReads,
   type HostUi,
   type FeedView,
@@ -68,6 +69,14 @@ type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliI
 
 /** A pane gtd opened for an action, not for a driver. */
 const isActionPane = (pane: InMemoryPane): boolean => "GTD_WORKSPACE_STATUS" in pane.env
+
+const entryOf = <K, V>(map: Map<K, V>, key: K, empty: () => V): V => {
+  const found = map.get(key) ?? empty()
+  map.set(key, found)
+  return found
+}
+
+const offered = <T>(on: boolean, method: T): T | undefined => (on ? method : undefined)
 
 /** What a worktree with no scripted `gtd next` answer reports: a process that has ended. */
 const IDLE_NEXT = JSON.stringify({
@@ -424,13 +433,17 @@ export class WorkspaceBench {
     return undefined
   }
 
-  private defaultWorktrees(): WorktreesAdapter {
+  private defaultWorktrees(roots?: readonly string[]): WorktreesAdapter {
+    if (roots !== undefined) this.defaultRoots = roots
     const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees()
+    const optional = {
+      claim: offered(this.claimOffered, claim),
+      watch: offered(this.watching, watch),
+      unpushed: offered(this.unpushedOffered, unpushed),
+    }
     return {
       ...adapter,
-      ...(this.claimOffered ? { claim: claim! } : {}),
-      ...(this.watching ? { watch: watch! } : {}),
-      ...(this.unpushedOffered ? { unpushed: unpushed! } : {}),
+      ...Object.fromEntries(Object.entries(optional).filter(([, method]) => method !== undefined)),
     }
   }
 
@@ -450,7 +463,9 @@ export class WorkspaceBench {
         watches.add(changed)
         return () => void watches.delete(changed)
       },
-      oneShot: (argv, worktree) => this.oneShot(argv, worktree),
+      // A host process runs a driver one-shot and any other command in a worktree alike.
+      oneShot: (argv, worktree) =>
+        argv[0] === "gtd" && argv[1] === "drive" ? this.oneShot(argv, worktree) : this.exec(argv),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
     }
@@ -469,18 +484,27 @@ export class WorkspaceBench {
     return () => void watches.delete(changed)
   }
 
-  /** Each request a host process got, by ssh target: its kind and first string argument. */
+  /** Each request a host process got, by ssh target (`box` on the box): its kind and first string argument. */
   readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
   /** The ssh targets whose host process the supervisor closed. */
   readonly closedHosts = new Set<string>()
-  /** The ssh targets no host process answers on: each connection ends at once. */
+  /** The ssh targets and host names no host process answers on: each connection ends at once. */
   readonly unreachableHosts = new Set<string>()
-  /** Ends the running host process of each ssh target. */
-  private readonly hostEnds = new Map<string, (reason: string) => void>()
+  /** Ends the running host processes of each ssh target, by host. */
+  private readonly hostEnds = new Map<string, Map<string, (reason: string) => void>>()
+  /** The host processes started on each ssh target, by host. */
+  readonly hostStarts = new Map<string, Map<string, number>>()
 
-  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` would reach it. */
-  private connectHost(ssh: string): HostLink {
-    if (this.unreachableHosts.has(ssh)) {
+  private unreachable(host: ServedHost): boolean {
+    return [host.ssh ?? "box", host.name].some((key) => this.unreachableHosts.has(key))
+  }
+
+  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` or a child process on the box would run it. */
+  private connectHost(host: ServedHost): HostLink {
+    const ssh = host.ssh ?? "box"
+    const starts = entryOf(this.hostStarts, ssh, () => new Map<string, number>())
+    starts.set(host.name, (starts.get(host.name) ?? 0) + 1)
+    if (this.unreachable(host)) {
       return {
         send: () => {},
         listen: (_line, ended) => queueMicrotask(() => ended("connection refused")),
@@ -491,8 +515,8 @@ export class WorkspaceBench {
     let onEnd = (_reason: string): void => {}
     let ended = false
     const served = serveHost(
-      () => ({
-        worktrees: this.defaultWorktrees(),
+      ({ roots }) => ({
+        worktrees: this.defaultWorktrees(roots),
         services: this.loggedServices(),
         actions: this.actions.adapter,
         reads: this.reads(),
@@ -509,9 +533,11 @@ export class WorkspaceBench {
       served.close()
       onEnd(reason)
     }
-    this.hostEnds.set(ssh, end)
-    const requests = this.hostRequests.get(ssh) ?? []
-    this.hostRequests.set(ssh, requests)
+    entryOf(this.hostEnds, ssh, () => new Map<string, (reason: string) => void>()).set(
+      host.name,
+      end,
+    )
+    const requests = entryOf(this.hostRequests, ssh, () => [])
     return {
       send: (line) => {
         const { kind, args } = JSON.parse(line) as { kind: string; args?: unknown[] }
@@ -531,7 +557,13 @@ export class WorkspaceBench {
 
   /** The host process of `ssh` ends, as a dropped connection ends it. */
   async endHost(ssh: string): Promise<void> {
-    this.hostEnds.get(ssh)?.("connection lost")
+    for (const end of this.hostEnds.get(ssh)?.values() ?? []) end("connection lost")
+    await settle()
+  }
+
+  /** The process of the host `name` ends, as a dropped connection ends it. */
+  async endHostNamed(name: string): Promise<void> {
+    for (const ends of this.hostEnds.values()) ends.get(name)?.("connection lost")
     await settle()
   }
 
@@ -578,25 +610,17 @@ export class WorkspaceBench {
     }
     const host = Layer.succeed(SupervisorHost, {
       ...this.reads(),
-      defaultWorktrees: (roots) => {
-        this.defaultRoots = roots
-        return this.defaultWorktrees()
-      },
+      defaultWorktrees: (roots) => this.defaultWorktrees(roots),
       defaultTerminal: () => this.loggedTerminal(),
       defaultServices: () => this.loggedServices(),
       defaultActions: () => this.actions.adapter,
       defaultNotifications: () => this.notifications.adapter,
       after: this.clock.after,
       watchGtd: this.watchGtd,
-      connectHost: (ssh) => this.connectHost(ssh),
+      connectHost: (host) => this.connectHost(host),
     })
     const tools = Layer.succeed(UserlandTools, {
-      exec: async (argv) => {
-        this.executed.push(argv.join(" "))
-        const waiting = this.heldCommands.get(argv.join(" "))
-        if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
-        return this.scripted(argv.join(" "))
-      },
+      exec: (argv) => this.exec(argv),
       fetch: async () => {
         throw new Error("no fetch scripted")
       },
@@ -619,6 +643,14 @@ export class WorkspaceBench {
             : new GtdError(error.message, error.detail),
         ),
       )
+  }
+
+  /** A command from the scripted answers, as a feed's `ctx.exec` or a host process runs it. */
+  private async exec(argv: readonly string[]): Promise<ExecResult> {
+    this.executed.push(argv.join(" "))
+    const waiting = this.heldCommands.get(argv.join(" "))
+    if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
+    return this.scripted(argv.join(" "))
   }
 
   private scripted(command: string): ExecResult {

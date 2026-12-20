@@ -5,9 +5,9 @@ Feature: gtd starts unclaimed items in rank order within the limits
   items in the order its poll returned them.
   A drive is a worktree whose driver runs, unless its process waits for a
   person at a human gate, or one an item is starting in.
-  `limits.maxDrives` caps the drives in the workspace, `wip` (in `limits`, or
-  per project) those in one project, a host's `maxDrives` those in the
-  projects on that host. An item a limit holds stays in the Inbox
+  `limits.maxDrives` caps the drives in the workspace, a machine's `maxDrives`
+  those in the projects of every host on it, a host's `maxDrives` those in its
+  projects, and `wip` (in `limits`, or per project) those in one project. An item a limit holds stays in the Inbox
   with the reason, and gtd tries again after the next poll. At startup gtd
   dispatches only after every feed has polled once. Scenarios run the
   supervisor in-process with the twins.
@@ -395,8 +395,9 @@ Feature: gtd starts unclaimed items in rank order within the limits
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { rex: "unix:///mbp", maxDrives: 2 } },
-        projects: { portal: { host: "mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { work: { machine: "mbp", maxDrives: 2 } },
+        projects: { portal: { host: "work" } },
       })
 
       export const web = feed({
@@ -431,9 +432,53 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | portal/web/2  | ["gtd","start","feature"] |
     And the Inbox lists:
       | feed | key | title      | message                                         |
-      | web  | 3   | Add header | mbp: 2 of 2 drives in use (hosts.mbp.maxDrives) |
+      | web  | 3   | Add header | work: 2 of 2 drives in use (hosts.work.maxDrives) |
     And the panes of "portal" opened on the rex server "unix:///mbp"
     And the panes of "api" opened with no host
+
+  Scenario: a machine's maxDrives holds the items of every host on it, and the wait text names the machine
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } },
+        hosts: { work: { machine: "mbp" }, play: { machine: "mbp" } },
+        projects: { portal: { host: "work" }, api: { host: "play" } },
+        priority: [{ feed: "web" }],
+      })
+
+      export const web = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "web"])).stdout),
+      })
+
+      export const backend = feed({
+        project: "api",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "api"])).stdout),
+      })
+      """
+    And the command "gh issue list web" prints:
+      """
+      [
+        { "key": "1", "title": "Add login", "workflow": "feature", "params": {} },
+        { "key": "2", "title": "Add footer", "workflow": "feature", "params": {} }
+      ]
+      """
+    And the command "gh issue list api" prints:
+      """
+      [{ "key": "1", "title": "Add auth", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    Then gtd opened these action panes:
+      | worktree     | argv                      |
+      | portal/web/1 | ["gtd","start","feature"] |
+      | portal/web/2 | ["gtd","start","feature"] |
+    And the Inbox lists:
+      | feed    | key | title    | message                                            |
+      | backend | 1   | Add auth | mbp: 2 of 2 drives in use (machines.mbp.maxDrives) |
 
   Scenario: the items of a feed the config no longer exports leave the Inbox
     Given a workspace file "gtd.workspace.ts" with:
