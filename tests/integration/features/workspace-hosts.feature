@@ -1,6 +1,7 @@
 Feature: a project on a host is served by that host's gtd workspace host
 
-  A host with an `ssh` target runs `gtd workspace host` there. The supervisor
+  A host with an `ssh` target runs `gtd workspace host` there; a host with a
+  `command` runs that command, whose stdin and stdout are the host process. The supervisor
   reads the worktrees, services, actions, `gtd next`, the branch history, the
   files and the gate pages of the host's projects through that one process, and
   runs their commands and signals there. The host process sends a change in a
@@ -63,6 +64,55 @@ Feature: a project on a host is served by that host's gtd workspace host
     And the host "mbp" is online
     When I stop gtd workspace
     Then the host process on "me@mbp" was closed
+
+  @inmem
+  Scenario: a host with a command is served by the host process that command reaches
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: {
+          mbp: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"], rex: "unix:///mbp" },
+        },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | shop    | main   |
+    When I start gtd workspace
+    Then the Projects view lists:
+      | project | worktree | status | label |
+      | portal  | main     | idle   | Idle  |
+      | shop    | main     | idle   | Idle  |
+    And the host process on "socat - UNIX-CONNECT:/run/gtd/mbp.sock" got these requests, among others:
+      | kind               | subject |
+      | hello              |         |
+      | worktrees.projects |         |
+      | worktrees.list     | portal  |
+    And the host process on "socat - UNIX-CONNECT:/run/gtd/mbp.sock" got no request about "shop"
+    And the host "mbp" is online
+    When the host process on "socat - UNIX-CONNECT:/run/gtd/mbp.sock" ends
+    Then the dashboard shows the banner "host mbp is offline: socat - UNIX-CONNECT:/run/gtd/mbp.sock does not answer"
+
+  @inmem
+  Scenario: a host with both an ssh target and a command stops gtd workspace at startup
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", command: ["socat", "-", "UNIX-CONNECT:/s"], rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+      """
+    When I start gtd workspace
+    Then gtd workspace exits 1, printing:
+      """
+      gtd.workspace.ts: workspace.hosts.mbp.command: cannot be set together with `ssh`
+      """
 
   @inmem
   Scenario: a change in a worktree's .gtd on the host reaches the supervisor as an event

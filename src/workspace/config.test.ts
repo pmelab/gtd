@@ -25,6 +25,7 @@ describe("workspaceProblems", () => {
         limits: { maxDrives: 3, wip: 2 },
         hosts: {
           mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2, roots: ["~/Workbench/*/main"] },
+          box: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/box.sock"], rex: "unix:///box" },
         },
         pollEvery: "30s",
         autotriage: 2,
@@ -109,6 +110,25 @@ describe("workspaceProblems", () => {
       { path: ["hosts", "mbp", "maxDrives"], message: "must be a positive integer" },
       { path: ["hosts", "mbp", "roots"], message: "must be a non-empty array of paths" },
       { path: ["projects", "portal", "host"], message: "names no entry of `hosts`: leyden" },
+    ])
+  })
+
+  it("accepts a host's command, and rejects an empty one or one set with ssh", () => {
+    expect(
+      workspaceProblems({
+        hosts: { mbp: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"], rex: "r" } },
+      }),
+    ).toEqual([])
+    expect(
+      workspaceProblems({
+        hosts: {
+          mbp: { command: [], rex: "r" },
+          box: { ssh: "me@box", command: ["socat", "-", "UNIX-CONNECT:/s"], rex: "r" },
+        },
+      }),
+    ).toEqual([
+      { path: ["hosts", "mbp", "command"], message: "must be a non-empty argv" },
+      { path: ["hosts", "box", "command"], message: "cannot be set together with `ssh`" },
     ])
   })
 

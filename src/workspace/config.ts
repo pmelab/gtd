@@ -92,6 +92,7 @@ const settings = object({
     object(
       {
         ssh: text,
+        command: rule(isNonEmptyStrings, "must be a non-empty argv"),
         rex: text,
         maxDrives: positiveInt,
         roots: rule(isNonEmptyStrings, "must be a non-empty array of paths"),
@@ -132,7 +133,17 @@ export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] =
       : problem,
   ),
   ...unknownHosts(value),
+  ...twoTransports(value),
 ]
+
+const twoTransports = (value: unknown): WorkspaceProblem[] => {
+  if (!isRecord(value) || !isRecord(value.hosts)) return []
+  return Object.entries(value.hosts).flatMap(([name, host]) =>
+    isRecord(host) && host.ssh !== undefined && host.command !== undefined
+      ? [{ path: ["hosts", name, "command"], message: "cannot be set together with `ssh`" }]
+      : [],
+  )
+}
 
 const unknownHosts = (value: unknown): WorkspaceProblem[] => {
   if (!isRecord(value) || !isRecord(value.projects)) return []

@@ -3,6 +3,7 @@ import {
   durationMs,
   type ActionsAdapter,
   type ExecResult,
+  type HostSettings,
   type Project,
   type ServicesAdapter,
   type WatchHint,
@@ -345,6 +346,11 @@ export interface HostedWorkspace {
   readonly close: () => void
 }
 
+/** The argv whose stdio is the host's `gtd workspace host`, when the host is remote. */
+const hostArgv = (host: HostSettings | undefined): readonly string[] | undefined =>
+  host?.command ??
+  (host?.ssh === undefined ? undefined : ["ssh", host.ssh, "gtd", "workspace", "host"])
+
 /** Each project on a host, with what reaches that host. */
 const hostRouting = (settings: WorkspaceSettings): string =>
   JSON.stringify(
@@ -353,7 +359,7 @@ const hostRouting = (settings: WorkspaceSettings): string =>
       .map(([id, { host }]) => [
         id,
         host,
-        settings.hosts?.[host!]?.ssh,
+        hostArgv(settings.hosts?.[host!]),
         settings.hosts?.[host!]?.roots,
       ])
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
@@ -361,14 +367,15 @@ const hostRouting = (settings: WorkspaceSettings): string =>
 
 /**
  * The adapters and reads of the supervisor, with each project on a host with
- * an `ssh` target served by that host's process. Without such a project, they
+ * an `ssh` target or a `command` served by that host's process. Without such a project, they
  * are the local ones, unchanged.
  */
 export const hostedWorkspace = (deps: {
   readonly settings: WorkspaceSettings
   /** The workspace root: `<root>/*` is a host's default root. */
   readonly root: string
-  readonly connect: (ssh: string) => HostLink
+  /** Spawns the argv whose stdio is the host process. */
+  readonly connect: (argv: readonly string[]) => HostLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly log: (line: string) => void
   readonly worktrees: WorktreesAdapter
@@ -386,14 +393,14 @@ export const hostedWorkspace = (deps: {
   for (const project of Object.values(settings.projects ?? {})) {
     const name = project.host
     const host = name === undefined ? undefined : settings.hosts?.[name]
-    if (name === undefined || host?.ssh === undefined || connections.has(name)) continue
-    const ssh = host.ssh
+    const argv = hostArgv(host)
+    if (name === undefined || argv === undefined || connections.has(name)) continue
     connections.set(
       name,
       hostConnection({
         name,
-        open: () => deps.connect(ssh),
-        hello: { version: HOST_PROTOCOL, roots: host.roots ?? [`${deps.root}/*`] },
+        open: () => deps.connect(argv),
+        hello: { version: HOST_PROTOCOL, roots: host!.roots ?? [`${deps.root}/*`] },
         after: deps.after,
         log: deps.log,
       }),
@@ -618,7 +625,7 @@ export const hostedWorkspace = (deps: {
         .filter(([, c]) => c.state() === "offline")
         .map(([name]) => ({
           kind: "hostOffline" as const,
-          message: `host ${name} is offline: ssh ${settings.hosts![name]!.ssh} gtd workspace host does not answer`,
+          message: `host ${name} is offline: ${hostArgv(settings.hosts![name])!.join(" ")} does not answer`,
         })),
     offlineHost: (project) => {
       const name = settings.projects?.[project]?.host
