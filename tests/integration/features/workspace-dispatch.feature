@@ -271,6 +271,83 @@ Feature: gtd starts the workflow of each unclaimed item
       | portal/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 1" drives in use
 
+  Scenario: after a restart a claimed worktree whose process is past its start holds no drive
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 5 } })
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [
+        { "key": "1", "title": "One", "workflow": "feature", "params": {} },
+        { "key": "2", "title": "Two", "workflow": "feature", "params": {} },
+        { "key": "3", "title": "Three", "workflow": "feature", "params": {} },
+        { "key": "4", "title": "Four", "workflow": "feature", "params": {} },
+        { "key": "5", "title": "Five", "workflow": "feature", "params": {} }
+      ]
+      """
+    When I start gtd workspace
+    And I stop gtd workspace
+    And the action pane of "portal/board/1" is gone
+    And the action pane of "portal/board/2" is gone
+    And gtd next --json in "portal/board/1" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "portal/board/2" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "portal/board/3" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "portal/board/4" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "portal/board/5" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And the command "gh issue list" prints:
+      """
+      [
+        { "kind": "merged", "branch": "board/5", "fingerprint": "pr-5" },
+        { "key": "6", "title": "Six", "workflow": "feature", "params": {} }
+      ]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And every command starting with "gtd signal" prints:
+      """
+      written
+      """
+    And I start gtd workspace
+    Then the supervisors printed "held:" 0 times
+    And gtd opened these driver panes:
+      | worktree       | argv             |
+      | portal/board/5 | gtd drive --wait |
+    And gtd opened these action panes:
+      | worktree       | argv                      |
+      | portal/board/1 | ["gtd","start","feature"] |
+      | portal/board/2 | ["gtd","start","feature"] |
+      | portal/board/3 | ["gtd","start","feature"] |
+      | portal/board/4 | ["gtd","start","feature"] |
+      | portal/board/5 | ["gtd","start","feature"] |
+      | portal/board/6 | ["gtd","start","feature"] |
+    And the Inbox counts "1 of 5" drives in use
+
   Scenario: after a restart a failed start still leaves an error note
     Given the command "gh issue list" prints:
       """

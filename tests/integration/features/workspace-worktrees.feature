@@ -244,6 +244,69 @@ Feature: the dashboard creates and removes worktrees
       gtd keeps portal/board/7: an item is starting in it
       """
 
+  Scenario: Restart takes another worktree while an item is starting
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And "portal/login" holds the claim "board/9"
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    And I restart "portal/login" and confirm
+    Then gtd made these adapter calls:
+      | call                     | worktree       |
+      | worktrees.create         | portal/board/7 |
+      | services.up              | portal/board/7 |
+      | services.down            | portal/login   |
+      | worktrees.remove (force) | portal/login   |
+
+  Scenario: after a restart Restart takes a worktree whose process is past its start
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    And I stop gtd workspace
+    And gtd next --json in "web/board/7" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And I start gtd workspace
+    And I restart "web/board/7" and confirm
+    Then gtd made these adapter calls:
+      | call                     | worktree    |
+      | worktrees.create         | web/board/7 |
+      | services.up              | web/board/7 |
+      | services.down            | web/board/7 |
+      | terminal.close           | web/board/7 |
+      | worktrees.remove (force) | web/board/7 |
+
   Rule: when its process ends, gtd removes the worktree it owns and its branch, whatever the merge state
 
     Background:
