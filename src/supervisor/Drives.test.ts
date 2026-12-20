@@ -22,6 +22,11 @@ const quit: DriverState = {
 }
 const working: WorktreeStatus = { status: "working", label: "Build" }
 const atGate: WorktreeStatus = { status: "needsYou", label: "Review", humanRest: true }
+const waitsForSignal: WorktreeStatus = {
+  status: "waiting",
+  label: "Wait for merge",
+  signal: { kinds: ["merged"] },
+}
 const asksAgent: WorktreeStatus = { status: "needsYou", label: "Permission", kind: "permission" }
 
 describe("holdsDrive", () => {
@@ -30,6 +35,19 @@ describe("holdsDrive", () => {
     ["a driver the terminal cannot tell", { kind: "unknown" } as const, working, true],
     ["a driver waiting for permission", alive, asksAgent, true],
     ["a driver at a human gate", alive, atGate, false],
+    [
+      "a driver the terminal cannot tell at a human gate",
+      { kind: "unknown" } as const,
+      atGate,
+      false,
+    ],
+    ["a driver at a signal wait", alive, waitsForSignal, false],
+    [
+      "a driver the terminal cannot tell at a signal wait",
+      { kind: "unknown" } as const,
+      waitsForSignal,
+      false,
+    ],
     ["a quit driver", quit, working, false],
     ["no driver", { kind: "none" } as const, working, false],
   ])("%s", (_, driver, status, expected) => {

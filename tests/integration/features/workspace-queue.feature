@@ -4,7 +4,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
   gtd starts the unclaimed items in rank order: the feeds by name, each feed's
   items in the order its poll returned them.
   A drive is a worktree whose driver runs, unless its process waits for a
-  person at a human gate, or one an item is starting in.
+  person at a human gate or for a signal, or one an item is starting in.
   `limits.maxDrives` caps the drives in the workspace, `wip` (in `limits`, or
   per project) those in one project, a host's `maxDrives` those in the
   projects on that host. An item a limit holds stays in the Inbox
@@ -204,7 +204,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
     And gtd opened these action panes:
       | worktree    | argv                      |
       | web/board/7 | ["gtd","start","feature"] |
-    And the Inbox counts "2 of 3" drives in use
+    And the Inbox counts "1 of 3" drives in use
 
   Scenario: a feed signal that maxDrives holds is logged once and delivered on the next tick after a drive is free
     Given a workspace file "gtd.workspace.ts" with:
@@ -252,7 +252,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web/merge | gtd drive --wait |
     And the supervisors printed "held: 1 of 1 drives in use (limits.maxDrives)" 1 time
 
-  Scenario: a driver that died at a wait holds no drive, and the next signal starts a new one
+  Scenario: a driver alive at a wait holds no drive, so its signal is delivered
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
@@ -291,14 +291,52 @@ Feature: gtd starts unclaimed items in rank order within the limits
       written
       """
     When I start gtd workspace
-    Then gtd opened these driver panes:
-      | worktree | argv |
-    And the supervisors printed "held: 1 of 1 drives in use (limits.maxDrives)" 1 time
-    When the driver in "web/merge" exits 1
-    And the clock advances "30s"
-    Then gtd opened these driver panes:
-      | worktree  | argv             |
-      | web/merge | gtd drive --wait |
+    Then the supervisors printed "held:" 0 times
+
+  Scenario: drivers at a human gate or a signal wait count toward no limit, so an item starts
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        limits: { maxDrives: 1, wip: 1 },
+        hosts: { mbp: { rex: "unix:///mbp", maxDrives: 1 } },
+        projects: { web: { host: "mbp" } },
+      })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | gate   |
+      | web     | merge  |
+    And gtd next --json in "web/gate" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "web/merge" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate"
+    And a driver that an earlier supervisor started runs in "web/merge"
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    When I start gtd workspace
+    Then gtd opened these action panes:
+      | worktree    | argv                      |
+      | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 1" drives in use
 
   Scenario: maxDrives counts the drivers that items started earlier in the same dispatch

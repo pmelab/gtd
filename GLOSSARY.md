@@ -420,8 +420,8 @@ within the limits and pauses. _Avoid_: launch, schedule
 again from the source. _Avoid_: retry, reset
 
 **Drive**: A worktree whose driver runs, unless its process waits for a person
-at a human gate, or where an item is starting. The limits `maxDrives` and `wip`
-count drives. _Avoid_: slot, run, job
+at a human gate or for a signal, or where an item is starting. The limits
+`maxDrives` and `wip` count drives. _Avoid_: slot, run, job
 
 **Note**: A message that workspace code puts on a worktree, for things gtd does
 not track itself, such as an open pull request or a failed deploy. An **error
