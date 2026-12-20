@@ -4,9 +4,9 @@ import { atHumanGate, driverRuns, type DriverState, type WorktreeStatus } from "
 /** The worktrees, or starting items' ids, that hold a drive, by project. */
 export type DrivesInUse = ReadonlyMap<string, ReadonlySet<string>>
 
-/** A drive: the worktree's driver runs, unless its process waits for a person. */
+/** A drive: the worktree's driver runs, unless its process waits for a person or a signal. */
 export const holdsDrive = (driver: DriverState, status: WorktreeStatus): boolean =>
-  driverRuns(driver) && !atHumanGate(status)
+  driverRuns(driver) && !atHumanGate(status) && status.status !== "waiting"
 
 /** The drives in use: the running ones, plus the items starting (a worktree, else the item's id). */
 export const drivesOf = (
