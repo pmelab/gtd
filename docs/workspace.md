@@ -271,9 +271,11 @@ export const boardReady = feed({
   [signals](#signals).
 
 `ctx` has `exec(argv, { cwd })`, `fetch`, `log(message)` and `waiting`. `exec`
-runs argv without a shell, in the project's main checkout unless `cwd` is given,
-and returns `{ status, stdout, stderr }`; a non-zero exit does not throw. `log`
-writes to the supervisor's output.
+runs argv without a shell on the machine of the supervisor, in the project's
+main checkout unless `cwd` is given, and returns `{ status, stdout, stderr }`; a
+non-zero exit does not throw. For a project on a host with `ssh` or `command`
+(see [Hosts](#hosts)), the main checkout is on the host, so `exec` runs in the
+workspace root. `log` writes to the supervisor's output.
 
 An item has these fields:
 

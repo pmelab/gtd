@@ -171,6 +171,19 @@ Then("the command {string} ran {int} time(s)", (world: GtdWorld, argv: string, n
   assert.strictEqual(bench(world).executed.filter((a) => a === argv).length, n)
 })
 
+const cwdsOf = (world: GtdWorld, argv: string): string[] =>
+  bench(world)
+    .executedIn.filter((run) => run.command === argv)
+    .map((run) => run.cwd)
+
+Then("the command {string} ran in the workspace root", (world: GtdWorld, argv: string) => {
+  assert.deepStrictEqual(cwdsOf(world, argv), [bench(world).root])
+})
+
+Then("the command {string} ran in {string}", async (world: GtdWorld, argv: string, ref: string) => {
+  assert.deepStrictEqual(cwdsOf(world, argv), [await bench(world).pathOf(ref)])
+})
+
 When("the clock advances {string} without waiting", (world: GtdWorld, duration: string) => {
   bench(world).fire(durationMs(duration as Duration))
 })

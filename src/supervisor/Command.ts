@@ -351,6 +351,7 @@ export const runWorkspaceCommand = (
         feeds: loaded.feeds,
         root,
         worktrees,
+        onHost: hosted.onHost,
         exec: tools.exec,
         fetch: tools.fetch,
         every: clock.every,
