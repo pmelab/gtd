@@ -164,7 +164,8 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
 starts again. A reload that moves a project to another host, or changes the
-`ssh` or `roots` of a project's host, is refused under the banner until then.
+`ssh`, `command` or `roots` of a project's host, is refused under the banner
+until then.
 
 ### `workspace`
 
@@ -183,9 +184,13 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `terminal` adapter opens the panes of the host's projects there. `maxDrives`
   is the most drives in the projects on the host. `ssh` is the ssh target that
   reaches the host: with it, the host's projects are read on the host (see
-  [Hosts](#hosts)). `roots` is where they are there, as the bundled `worktrees`
-  adapter takes its `roots` (default: `<workspace root>/*`, the same path as on
-  this machine). Without `ssh`, a project on a host is read on this machine.
+  [Hosts](#hosts)). `command` is an argv to use instead of `ssh`, such as
+  `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: its stdin and stdout must
+  reach `gtd workspace host` on the host. Set `ssh` or `command`, not both: a
+  host with both is a config error. `roots` is where the projects are there, as
+  the bundled `worktrees` adapter takes its `roots` (default:
+  `<workspace root>/*`, the same path as on this machine). Without `ssh` or
+  `command`, a project on a host is read on this machine.
 - **`pollEvery`** (duration, default `"10s"`): how often the services are
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
@@ -1168,14 +1173,15 @@ adapter error that names the failed devices by login; gtd does not send again.
 
 ## Hosts
 
-A project whose host has an `ssh` target lives on that host: its worktrees and
-their `.gtd/` are there, not on the machine the supervisor runs on. For each
-such host, the supervisor runs `ssh <target> gtd workspace host` and reads those
-projects through that one process. It runs, on the host:
+A project whose host has an `ssh` target or a `command` lives on that host: its
+worktrees and their `.gtd/` are there, not on the machine the supervisor runs
+on. For each such host, the supervisor runs `ssh <target> gtd workspace host`,
+or the host's `command`, and reads those projects through that one process. It
+runs, on the host:
 
 - the bundled `worktrees` (worktrunk, over `hosts.<h>.roots`), `services`
   (pitchfork) and `actions` (mise) adapters. Adapters set in `adapters` serve
-  only the projects with no ssh host.
+  only the projects on no such host.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
 - the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
@@ -1185,6 +1191,17 @@ projects through that one process. It runs, on the host:
 
 Driver and action panes still open on the host's `rex` server. Install the same
 gtd on the host, on the ssh user's `PATH`.
+
+A host that ssh cannot reach takes a `command` that connects to
+`gtd workspace host` some other way. For example, on the host, serve it on a
+Unix socket, one process per connection:
+
+```sh
+socat UNIX-LISTEN:$HOME/.gtd-host.sock,fork EXEC:"gtd workspace host"
+```
+
+Forward that socket to the box (for example with `rex forward -L`), and set
+`command: ["socat", "-", "UNIX-CONNECT:/run/user/1000/gtd/mbp.sock"]`.
 
 A host is online from the host process's answer to `hello` until the process
 ends. A host that does not answer `hello`, or list its projects, within 10s is

@@ -469,7 +469,10 @@ export class WorkspaceBench {
     return () => void watches.delete(changed)
   }
 
-  /** Each request a host process got, by ssh target: its kind and first string argument. */
+  /**
+   * Each request a host process got, by what reaches it — the ssh target, or a
+   * host's command as one line: its kind and first string argument.
+   */
   readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
   /** The ssh targets whose host process the supervisor closed. */
   readonly closedHosts = new Set<string>()
@@ -478,8 +481,9 @@ export class WorkspaceBench {
   /** Ends the running host process of each ssh target. */
   private readonly hostEnds = new Map<string, (reason: string) => void>()
 
-  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` would reach it. */
-  private connectHost(ssh: string): HostLink {
+  /** `gtd workspace host` in this process, on the same twins, as `argv` would reach it. */
+  private connectHost(argv: readonly string[]): HostLink {
+    const ssh = argv[0] === "ssh" ? argv[1]! : argv.join(" ")
     if (this.unreachableHosts.has(ssh)) {
       return {
         send: () => {},
@@ -588,7 +592,7 @@ export class WorkspaceBench {
       defaultNotifications: () => this.notifications.adapter,
       after: this.clock.after,
       watchGtd: this.watchGtd,
-      connectHost: (ssh) => this.connectHost(ssh),
+      connectHost: (argv) => this.connectHost(argv),
     })
     const tools = Layer.succeed(UserlandTools, {
       exec: async (argv) => {

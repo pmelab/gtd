@@ -45,6 +45,12 @@ export interface HostSettings {
    */
   readonly ssh?: string
   /**
+   * The argv whose stdin and stdout are `gtd workspace host` on the host,
+   * such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: instead of
+   * `ssh`, for a host that a tunnel reaches. Set `ssh` or `command`, not both.
+   */
+  readonly command?: readonly string[]
+  /**
    * Where the host's projects are, as the bundled worktrees adapter takes
    * its `roots` (on the host). Default: the workspace root's `*` on the box.
    */

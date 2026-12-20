@@ -22,7 +22,7 @@ class Link implements HostLink {
   private line: (text: string) => void = () => {}
   private ended: (reason: string) => void = () => {}
   constructor(
-    readonly ssh: string,
+    readonly argv: readonly string[],
     private readonly answer: (request: Request, link: Link) => void,
   ) {}
   send = (text: string): void => {
@@ -155,8 +155,8 @@ const setup = (
   const hosted = hostedWorkspace({
     settings: options.settings ?? twoProjects,
     root: "/ws",
-    connect: (ssh) => {
-      const link = new Link(ssh, options.answer ?? answering())
+    connect: (argv) => {
+      const link = new Link(argv, options.answer ?? answering())
       links.push(link)
       return link
     },
@@ -209,7 +209,7 @@ describe("hostedWorkspace", () => {
   it("says hello with the default roots under the workspace root, then is online", async () => {
     const { hosted, links, logs, timers } = setup()
     await flush()
-    expect(links.map((l) => l.ssh)).toEqual(["me@mbp"])
+    expect(links.map((l) => l.argv)).toEqual([["ssh", "me@mbp", "gtd", "workspace", "host"]])
     expect(timers.find((t) => t.ms === HELLO_TIMEOUT_MS)!.cancelled).toBe(true)
 
     expect(links[0]!.sent).toEqual([
@@ -239,6 +239,21 @@ describe("hostedWorkspace", () => {
       {
         kind: "hostOffline",
         message: "host mbp is offline: ssh me@mbp gtd workspace host does not answer",
+      },
+    ])
+  })
+
+  it("runs a host's command instead of ssh, and names it in the banner", async () => {
+    const command = ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]
+    const { hosted, links } = setup({
+      settings: { hosts: { mbp: { command, rex: "mbp" } }, projects: { remote: { host: "mbp" } } },
+      answer: () => {},
+    })
+    expect(links.map((l) => [l.argv, l.kinds()])).toEqual([[command, ["hello"]]])
+    expect(hosted.banners()).toEqual([
+      {
+        kind: "hostOffline",
+        message: "host mbp is offline: socat - UNIX-CONNECT:/run/gtd/mbp.sock does not answer",
       },
     ])
   })
@@ -411,7 +426,7 @@ describe("hostedWorkspace", () => {
       await flush()
       await hosted.worktrees.list("other")
       await hosted.reads.readFile("/b/other/f")
-      expect(links.map((l) => [l.ssh, l.kinds()])).toEqual([
+      expect(links.map((l) => [l.argv[1], l.kinds()])).toEqual([
         ["me@mbp", ["hello"]],
         ["me@box", ["hello", "worktrees.list", "readFile"]],
       ])
@@ -827,11 +842,11 @@ describe("hostedWorkspace", () => {
         else if (r.kind === "worktrees.projects")
           link.reply(
             r.id,
-            link.ssh === "me@a"
+            link.argv[1] === "me@a"
               ? [{ id: "team", path: "/src/team" }]
               : [{ id: "app", path: "/src/team/app" }],
           )
-        else if (r.kind === "readFile") link.reply(r.id, link.ssh)
+        else if (r.kind === "readFile") link.reply(r.id, link.argv[1])
       },
     })
     vi.mocked(h.worktrees.projects).mockResolvedValue([{ id: "here", path: "/src/team/app/here" }])
@@ -865,6 +880,11 @@ describe("hostedWorkspace", () => {
       [
         "another ssh target",
         { ...twoProjects, hosts: { mbp: { ssh: "me@other", rex: "mbp" } } },
+        "moved",
+      ],
+      [
+        "a command instead of the ssh target",
+        { ...twoProjects, hosts: { mbp: { command: ["socat", "-", "UNIX:/s"], rex: "mbp" } } },
         "moved",
       ],
     ] as const)("with %s", (_name, next, refused) => {
