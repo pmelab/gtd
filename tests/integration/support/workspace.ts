@@ -1,6 +1,6 @@
-import { Effect, Layer } from "effect";
-import { EventEmitter } from "node:events";
-import { spawn } from "node:child_process";
+import { Effect, Layer } from "effect"
+import { EventEmitter } from "node:events"
+import { spawn } from "node:child_process"
 import {
   existsSync,
   mkdirSync,
@@ -11,16 +11,12 @@ import {
   realpathSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
-import { runCli } from "../../../src/cli/index.js";
-import {
-  GtdError,
-  GtdUsageError,
-  NodeServices,
-} from "../../../src/platform/index.js";
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
+import { runCli } from "../../../src/cli/index.js"
+import { GtdError, GtdUsageError, NodeServices } from "../../../src/platform/index.js"
 import {
   driverPanes,
   runControlCommand,
@@ -37,7 +33,7 @@ import {
   type HostUi,
   type FeedView,
   type ProjectView,
-} from "../../../src/supervisor/index.js";
+} from "../../../src/supervisor/index.js"
 import {
   InMemRepo,
   inMemoryActions,
@@ -50,53 +46,40 @@ import {
   makeCapturingCliIo,
   type CapturedCliResult,
   type InMemoryPane,
-} from "../../../src/twins/index.js";
-import { createTRPCClient, httpLink } from "@trpc/client";
+} from "../../../src/twins/index.js"
+import { createTRPCClient, httpLink } from "@trpc/client"
 import {
   UiUsageError,
   type AppRouter,
   type SpawnOutcome,
   type UiHandler,
   type UiHostOps,
-} from "../../../src/ui/index.js";
+} from "../../../src/ui/index.js"
 import type {
   ExecResult,
   InboxItem,
   ServicesAdapter,
   TerminalAdapter,
   WorktreesAdapter,
-} from "../../../src/workspace/index.js";
-import {
-  noFilter,
-  type WorktreeFilter,
-} from "../../../src/workspace/internal.js";
-import {
-  fakeTailnet,
-  inMemoryUiLayers,
-  TAILNET_OWNER,
-  TAILNET_PEER,
-} from "./ui-host.js";
+} from "../../../src/workspace/index.js"
+import { noFilter, type WorktreeFilter } from "../../../src/workspace/internal.js"
+import { fakeTailnet, inMemoryUiLayers, TAILNET_OWNER, TAILNET_PEER } from "./ui-host.js"
 
-type ToolWorkspace = NonNullable<
-  NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]
->;
+type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]>
 
 /** A pane gtd opened for an action, not for a driver. */
-const isActionPane = (pane: InMemoryPane): boolean =>
-  "GTD_WORKSPACE_STATUS" in pane.env;
+const isActionPane = (pane: InMemoryPane): boolean => "GTD_WORKSPACE_STATUS" in pane.env
 
 const entryOf = <K, V>(map: Map<K, V>, key: K, empty: () => V): V => {
-  const found = map.get(key) ?? empty();
-  map.set(key, found);
-  return found;
-};
+  const found = map.get(key) ?? empty()
+  map.set(key, found)
+  return found
+}
 
 /** What reaches a host process: its ssh target, its machine's command as one line, or `box`. */
-const reachOf = (host: ServedHost): string =>
-  host.ssh ?? host.command?.join(" ") ?? "box";
+const reachOf = (host: ServedHost): string => host.ssh ?? host.command?.join(" ") ?? "box"
 
-const offered = <T>(on: boolean, method: T): T | undefined =>
-  on ? method : undefined;
+const offered = <T>(on: boolean, method: T): T | undefined => (on ? method : undefined)
 
 /** What a worktree with no scripted `gtd next` answer reports: a process that has ended. */
 const IDLE_NEXT = JSON.stringify({
@@ -104,72 +87,68 @@ const IDLE_NEXT = JSON.stringify({
   actor: "human",
   idle: true,
   label: "Idle",
-});
+})
 
 /**
  * The supervisor's clock, moved by hand. A task runs when it is scheduled and
  * at each due time `advance` passes; `settled` waits for every run to end.
  */
 class ManualClock {
-  now = Date.parse("2026-01-01T00:00:00Z");
+  now = Date.parse("2026-01-01T00:00:00Z")
   private readonly tasks = new Set<{
-    ms: number;
-    due: number;
-    task: () => Promise<void>;
-  }>();
-  private readonly running = new Set<Promise<void>>();
+    ms: number
+    due: number
+    task: () => Promise<void>
+  }>()
+  private readonly running = new Set<Promise<void>>()
 
   every = (ms: number, task: () => Promise<void>): (() => void) => {
-    const entry = { ms, due: this.now + ms, task };
-    this.tasks.add(entry);
-    this.run(task);
-    return () => void this.tasks.delete(entry);
-  };
+    const entry = { ms, due: this.now + ms, task }
+    this.tasks.add(entry)
+    this.run(task)
+    return () => void this.tasks.delete(entry)
+  }
 
   private run(task: () => Promise<void>): void {
-    const running: Promise<void> = task().finally(() =>
-      this.running.delete(running),
-    );
-    this.running.add(running);
+    const running: Promise<void> = task().finally(() => this.running.delete(running))
+    this.running.add(running)
   }
 
   async settled(): Promise<void> {
-    while (this.running.size > 0) await Promise.allSettled(this.running);
+    while (this.running.size > 0) await Promise.allSettled(this.running)
   }
 
   /** Runs the tasks that fall due within `ms`, and does not wait for them. */
   fire(ms: number): void {
-    const end = this.now + ms;
+    const end = this.now + ms
     for (const entry of this.tasks) {
-      if (entry.due > end) continue;
-      this.now = entry.due;
-      entry.due += entry.ms;
-      this.run(entry.task);
+      if (entry.due > end) continue
+      this.now = entry.due
+      entry.due += entry.ms
+      this.run(entry.task)
     }
-    this.now = end;
+    this.now = end
   }
 
   async advance(ms: number): Promise<void> {
-    const end = this.now + ms;
+    const end = this.now + ms
     for (;;) {
-      const next = [...this.tasks]
-        .filter((t) => t.due <= end)
-        .sort((a, b) => a.due - b.due)[0];
-      if (next === undefined) break;
-      this.now = next.due;
-      next.due += next.ms;
-      this.run(next.task);
-      await this.settled();
+      const next = [...this.tasks].filter((t) => t.due <= end).sort((a, b) => a.due - b.due)[0]
+      if (next === undefined) break
+      this.now = next.due
+      next.due += next.ms
+      this.run(next.task)
+      await this.settled()
     }
-    this.now = end;
+    this.now = end
   }
 }
 
 interface Run {
-  readonly abort: AbortController;
-  readonly done: Promise<CapturedCliResult>;
-  readonly output: () => string;
-  url?: string;
+  readonly abort: AbortController
+  readonly done: Promise<CapturedCliResult>
+  readonly output: () => string
+  url?: string
 }
 
 /**
@@ -178,208 +157,194 @@ interface Run {
  * answered from a table, the fake tailnet and an in-memory listener.
  */
 export class WorkspaceBench {
-  readonly root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-workspace-")));
-  readonly stateHome = mkdtempSync(join(tmpdir(), "gtd-workspace-state-"));
-  readonly worktrees = inMemoryWorktrees();
-  terminal = inMemoryTerminal();
-  readonly actions = inMemoryActions();
+  readonly root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-workspace-")))
+  readonly stateHome = mkdtempSync(join(tmpdir(), "gtd-workspace-state-"))
+  readonly worktrees = inMemoryWorktrees()
+  terminal = inMemoryTerminal()
+  readonly actions = inMemoryActions()
   /** Panes that an earlier supervisor opened, before the scenario's first one. */
-  readonly seeded = new Set<string>();
+  readonly seeded = new Set<string>()
   /** The timers of `SupervisorHost.after`. */
-  readonly clock = inMemoryClock();
+  readonly clock = inMemoryClock()
   /** Whether the default worktrees adapter offers a watch. */
-  watching = true;
+  watching = true
   /** Whether the default worktrees adapter offers `unpushed`. */
-  unpushedOffered = true;
+  unpushedOffered = true
   /** Whether the default worktrees adapter offers `claim`. */
-  claimOffered = true;
-  readonly services = inMemoryServices();
-  readonly notifications = inMemoryNotifications();
+  claimOffered = true
+  readonly services = inMemoryServices()
+  readonly notifications = inMemoryNotifications()
   /** The changing calls the supervisor made to the worktrees, services and terminal adapters, in order. */
-  readonly calls: { call: string; worktree: string }[] = [];
+  readonly calls: { call: string; worktree: string }[] = []
   /** The description each worktree was created with, by `project/branch`. */
-  readonly descriptions: Record<string, string> = {};
-  private readonly answers = new Map<string, SpawnOutcome>();
+  readonly descriptions: Record<string, string> = {}
+  private readonly answers = new Map<string, SpawnOutcome>()
   /** The worktree of each `gtd next` the supervisor ran, in order. */
-  readonly nextRuns: string[] = [];
+  readonly nextRuns: string[] = []
   /** Worktrees where `gtd next` waits for `release`, with what releases each waiting run. */
-  private readonly held = new Map<string, (() => void)[]>();
-  private readonly running = new Set<string>();
+  private readonly held = new Map<string, (() => void)[]>()
+  private readonly running = new Set<string>()
   /** Worktrees where two `gtd next` ran at once. */
-  readonly overlapped = new Set<string>();
+  readonly overlapped = new Set<string>()
   /** Files inside worktrees, by absolute path. */
-  readonly files = new Map<string, string>();
+  readonly files = new Map<string, string>()
   /** What the supervisor runs when a watched file changes, by path; each returns once that change is handled. */
-  private readonly fileWatches = new Map<string, Set<() => Promise<void>>>();
+  private readonly fileWatches = new Map<string, Set<() => Promise<void>>>()
   /** Each driver one-shot the supervisor ran, in order. */
   readonly oneShots: {
-    readonly worktree: string;
-    readonly argv: readonly string[];
-  }[] = [];
+    readonly worktree: string
+    readonly argv: readonly string[]
+  }[] = []
   /** Worktrees whose driver refuses every one-shot, with its stderr. */
-  readonly refusing = new Map<string, string>();
+  readonly refusing = new Map<string, string>()
   /** The terminal adapter no longer answers status reads. */
-  terminalStopped = false;
+  terminalStopped = false
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
-  readonly commands = new Map<string, ExecResult>();
+  readonly commands = new Map<string, ExecResult>()
   /** Answers for every command whose argv, joined with spaces, starts with the key. */
-  readonly commandPrefixes = new Map<string, ExecResult>();
+  readonly commandPrefixes = new Map<string, ExecResult>()
   /** Every `ctx.exec` call, by argv joined with spaces. */
-  readonly executed: string[] = [];
+  readonly executed: string[] = []
   /** The cwd of every `ctx.exec` call, by argv joined with spaces. */
-  readonly executedIn: { readonly command: string; readonly cwd: string }[] =
-    [];
+  readonly executedIn: { readonly command: string; readonly cwd: string }[] = []
   /** Commands whose runs wait for `answerCommand`, with what releases each waiting run. */
-  private readonly heldCommands = new Map<string, (() => void)[]>();
+  private readonly heldCommands = new Map<string, (() => void)[]>()
   /** The feeds' clock. */
-  readonly feedClock = new ManualClock();
-  private readonly tailnet = fakeTailnet();
-  private readonly runs: Run[] = [];
-  private handler: UiHandler | undefined;
-  private listening: (() => void) | undefined;
-  lastRun: CapturedCliResult | undefined;
-  lastStatus: number | undefined;
-  lastSignal:
-    { code: number | null; signal: NodeJS.Signals | null } | undefined;
+  readonly feedClock = new ManualClock()
+  private readonly tailnet = fakeTailnet()
+  private readonly runs: Run[] = []
+  private handler: UiHandler | undefined
+  private listening: (() => void) | undefined
+  lastRun: CapturedCliResult | undefined
+  lastStatus: number | undefined
+  lastSignal: { code: number | null; signal: NodeJS.Signals | null } | undefined
   /** The last `gtd workspace proceed|retry` run beside the supervisor. */
-  lastCommand: CapturedCliResult | undefined;
+  lastCommand: CapturedCliResult | undefined
 
   /** Rewrites a file in the workspace root as an editor does, and waits until the supervisor has handled it. */
   async changeFile(rel: string, content: string): Promise<void> {
-    this.writeFile(rel, content);
-    const watches = this.fileWatches.get(join(this.root, rel)) ?? [];
-    await Promise.all([...watches].map((changed) => changed()));
-    await this.feedsSettled();
+    this.writeFile(rel, content)
+    const watches = this.fileWatches.get(join(this.root, rel)) ?? []
+    await Promise.all([...watches].map((changed) => changed()))
+    await this.feedsSettled()
   }
 
   // A held command would keep a feed's poll running for good.
   private async feedsSettled(): Promise<void> {
-    if (this.heldCommands.size === 0) await this.feedClock.settled();
-    else await settle();
+    if (this.heldCommands.size === 0) await this.feedClock.settled()
+    else await settle()
   }
 
   holdCommand(argv: string): void {
-    this.heldCommands.set(argv, []);
+    this.heldCommands.set(argv, [])
   }
 
   /** Lets the held runs of the command answer, and no longer holds new ones. */
   async answerCommand(argv: string): Promise<void> {
-    const waiting = this.heldCommands.get(argv) ?? [];
-    this.heldCommands.delete(argv);
-    for (const resume of waiting) resume();
-    await this.feedsSettled();
+    const waiting = this.heldCommands.get(argv) ?? []
+    this.heldCommands.delete(argv)
+    for (const resume of waiting) resume()
+    await this.feedsSettled()
   }
 
   writeFile(rel: string, content: string): void {
-    const path = join(this.root, rel);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content.endsWith("\n") ? content : `${content}\n`);
+    const path = join(this.root, rel)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, content.endsWith("\n") ? content : `${content}\n`)
   }
 
   /** `<project>/<branch>` to the worktree's path. */
   async pathOf(ref: string): Promise<string> {
-    const slash = ref.indexOf("/");
-    const [project, branch] = [ref.slice(0, slash), ref.slice(slash + 1)];
-    const found = (await this.worktrees.adapter.list(project)).find(
-      (w) => w.branch === branch,
-    );
-    if (found === undefined) throw new Error(`no worktree ${ref}`);
-    return found.path;
+    const slash = ref.indexOf("/")
+    const [project, branch] = [ref.slice(0, slash), ref.slice(slash + 1)]
+    const found = (await this.worktrees.adapter.list(project)).find((w) => w.branch === branch)
+    if (found === undefined) throw new Error(`no worktree ${ref}`)
+    return found.path
   }
 
   /** A driver pane that an earlier supervisor started in the worktree, still running. */
   async seedDriver(ref: string): Promise<void> {
-    const [project] = ref.split("/") as [string];
-    const path = await this.pathOf(ref);
-    const handle = await this.terminal.adapter.run(
-      project,
-      path,
-      ["drive"],
-      {},
-    );
-    this.seeded.add(handle);
-    driverPanes(stateDirectory(this.stateHome, this.root)).set(path, handle);
+    const [project] = ref.split("/") as [string]
+    const path = await this.pathOf(ref)
+    const handle = await this.terminal.adapter.run(project, path, ["drive"], {})
+    this.seeded.add(handle)
+    driverPanes(stateDirectory(this.stateHome, this.root)).set(path, handle)
   }
 
   /** A worktree's path to `<project>/<branch>`. */
   async refOf(path: string): Promise<string> {
     for (const project of await this.worktrees.adapter.projects()) {
-      const found = (await this.worktrees.adapter.list(project.id)).find(
-        (w) => w.path === path,
-      );
-      if (found !== undefined) return `${project.id}/${found.branch}`;
+      const found = (await this.worktrees.adapter.list(project.id)).find((w) => w.path === path)
+      if (found !== undefined) return `${project.id}/${found.branch}`
     }
-    throw new Error(`no worktree at ${path}`);
+    throw new Error(`no worktree at ${path}`)
   }
 
   /** The handle of the newest driver pane opened in the worktree. */
   async paneOf(ref: string): Promise<string> {
-    return this.newestPane(ref, (pane) => !isActionPane(pane));
+    return this.newestPane(ref, (pane) => !isActionPane(pane))
   }
 
   /** The handle of the newest action pane opened in the worktree. */
   async actionPaneOf(ref: string): Promise<string> {
-    return this.newestPane(ref, isActionPane);
+    return this.newestPane(ref, isActionPane)
   }
 
-  private async newestPane(
-    ref: string,
-    kind: (pane: InMemoryPane) => boolean,
-  ): Promise<string> {
-    const path = await this.pathOf(ref);
+  private async newestPane(ref: string, kind: (pane: InMemoryPane) => boolean): Promise<string> {
+    const path = await this.pathOf(ref)
     const pane = this.terminal
       .panes()
       .filter((p) => p.worktree === path && kind(p))
-      .at(-1);
-    if (pane === undefined) throw new Error(`no pane in ${ref}`);
-    return pane.handle;
+      .at(-1)
+    if (pane === undefined) throw new Error(`no pane in ${ref}`)
+    return pane.handle
   }
 
   private loggedWorktrees(): WorktreesAdapter {
-    const adapter = this.worktrees.adapter;
+    const adapter = this.worktrees.adapter
     return {
       ...adapter,
       create: async (project, branch, base, options) => {
-        const path = await adapter.create!(project, branch, base, options);
+        const path = await adapter.create!(project, branch, base, options)
         if (options?.description !== undefined) {
-          this.descriptions[`${project}/${branch}`] = options.description;
+          this.descriptions[`${project}/${branch}`] = options.description
         }
         this.calls.push({
           call: "worktrees.create",
           worktree: `${project}/${branch}`,
-        });
-        return path;
+        })
+        return path
       },
       switch: async (project, branch) => {
-        const path = await adapter.switch!(project, branch);
+        const path = await adapter.switch!(project, branch)
         this.calls.push({
           call: "worktrees.switch",
           worktree: `${project}/${branch}`,
-        });
-        return path;
+        })
+        return path
       },
       remove: async (project, path, options) => {
         this.calls.push({
           call: options.force ? "worktrees.remove (force)" : "worktrees.remove",
           worktree: await this.refOf(path),
-        });
-        await adapter.remove!(project, path, options);
+        })
+        await adapter.remove!(project, path, options)
       },
       refresh: async (project) => {
-        this.calls.push({ call: "worktrees.refresh", worktree: project });
-        return adapter.refresh!(project);
+        this.calls.push({ call: "worktrees.refresh", worktree: project })
+        return adapter.refresh!(project)
       },
-    };
+    }
   }
 
   private loggedServices(): ServicesAdapter {
-    const adapter = this.services.adapter;
+    const adapter = this.services.adapter
     const logged =
       (call: string, op: (project: string, path: string) => Promise<void>) =>
       async (project: string, path: string) => {
-        this.calls.push({ call, worktree: await this.refOf(path) });
-        await op(project, path);
-      };
+        this.calls.push({ call, worktree: await this.refOf(path) })
+        await op(project, path)
+      }
     return {
       ...adapter,
       up: logged("services.up", adapter.up),
@@ -389,54 +354,52 @@ export class WorkspaceBench {
         this.calls.push({
           call: held ? "services.hold" : "services.release",
           worktree: await this.refOf(path),
-        });
-        await adapter.hold!(project, path, held);
+        })
+        await adapter.hold!(project, path, held)
       },
-    };
+    }
   }
 
   private loggedTerminal(): TerminalAdapter {
-    const adapter = this.terminal.adapter;
+    const adapter = this.terminal.adapter
     return {
       ...adapter,
-      status: (handle) =>
-        this.terminalStopped ? new Promise(() => {}) : adapter.status(handle),
+      status: (handle) => (this.terminalStopped ? new Promise(() => {}) : adapter.status(handle)),
       close: async (handle) => {
-        const pane = this.terminal.panes().find((p) => p.handle === handle);
+        const pane = this.terminal.panes().find((p) => p.handle === handle)
         this.calls.push({
           call: "terminal.close",
           worktree: await this.refOf(pane!.worktree),
-        });
-        await adapter.close(handle);
+        })
+        await adapter.close(handle)
       },
-    };
+    }
   }
 
   answer(path: string, outcome: SpawnOutcome): void {
-    this.answers.set(path, outcome);
+    this.answers.set(path, outcome)
   }
 
   hold(path: string): void {
-    this.held.set(path, []);
+    this.held.set(path, [])
   }
 
   /** Lets the held `gtd next` runs in `path` answer, and no longer holds new ones. */
   async release(path: string): Promise<void> {
-    const waiting = this.held.get(path) ?? [];
-    this.held.delete(path);
-    for (const resume of waiting) resume();
-    await settle();
+    const waiting = this.held.get(path) ?? []
+    this.held.delete(path)
+    for (const resume of waiting) resume()
+    await settle()
   }
 
   private async runNext(path: string): Promise<SpawnOutcome> {
-    this.nextRuns.push(path);
-    if (this.running.has(path)) this.overlapped.add(path);
-    this.running.add(path);
-    const waiting = this.held.get(path);
-    if (waiting !== undefined)
-      await new Promise<void>((resume) => waiting.push(resume));
-    this.running.delete(path);
-    return this.nextIn(path);
+    this.nextRuns.push(path)
+    if (this.running.has(path)) this.overlapped.add(path)
+    this.running.add(path)
+    const waiting = this.held.get(path)
+    if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
+    this.running.delete(path)
+    return this.nextIn(path)
   }
 
   /** Whether a driver runs in the worktree's newest pane and answers one-shots. */
@@ -444,61 +407,52 @@ export class WorkspaceBench {
     const pane = this.terminal
       .panes()
       .filter((p) => p.worktree === worktree)
-      .at(-1);
-    if (pane === undefined) return false;
-    return (await this.terminal.adapter.status(pane.handle))?.alive === true;
+      .at(-1)
+    if (pane === undefined) return false
+    return (await this.terminal.adapter.status(pane.handle))?.alive === true
   }
 
   /** A driver one-shot: answered while the driver listens, else exit 2. */
-  private async oneShot(
-    argv: readonly string[],
-    worktree: string,
-  ): Promise<ExecResult> {
-    this.oneShots.push({ worktree, argv });
+  private async oneShot(argv: readonly string[], worktree: string): Promise<ExecResult> {
+    this.oneShots.push({ worktree, argv })
     if (!(await this.driverListens(worktree))) {
-      return { status: 2, stdout: "", stderr: "no driver runs\n" };
+      return { status: 2, stdout: "", stderr: "no driver runs\n" }
     }
-    const refusal = this.refusing.get(worktree);
+    const refusal = this.refusing.get(worktree)
     return {
       status: refusal === undefined ? 0 : 1,
       stdout: "",
       stderr: refusal ?? "",
-    };
+    }
   }
 
   /** What each worktree's `.gtd/` and index hold, as the supervisor reads them. */
-  readonly prints = new Map<string, string>();
+  readonly prints = new Map<string, string>()
 
   private nextIn(path: string): SpawnOutcome {
-    return (
-      this.answers.get(path) ?? { status: 0, stdout: IDLE_NEXT, stderr: "" }
-    );
+    return this.answers.get(path) ?? { status: 0, stdout: IDLE_NEXT, stderr: "" }
   }
 
   private async headOf(path: string): Promise<string | undefined> {
     for (const { id } of await this.worktrees.adapter.projects()) {
-      const found = (await this.worktrees.adapter.list(id)).find(
-        (w) => w.path === path,
-      );
-      if (found !== undefined) return found.head;
+      const found = (await this.worktrees.adapter.list(id)).find((w) => w.path === path)
+      if (found !== undefined) return found.head
     }
-    return undefined;
+    return undefined
   }
 
   private defaultWorktrees(roots?: readonly string[]): WorktreesAdapter {
-    if (roots !== undefined) this.defaultRoots = roots;
-    const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees();
+    if (roots !== undefined) this.defaultRoots = roots
+    const { watch, unpushed, claim, ...adapter } = this.loggedWorktrees()
     const optional = {
       claim: offered(this.claimOffered, claim),
       watch: offered(this.watching, watch),
       unpushed: offered(this.unpushedOffered, unpushed),
-    };
+    }
     return {
       ...adapter,
-      ...Object.fromEntries(
-        Object.entries(optional).filter(([, method]) => method !== undefined),
-      ),
-    };
+      ...Object.fromEntries(Object.entries(optional).filter(([, method]) => method !== undefined)),
+    }
   }
 
   /** What the supervisor reads beside the adapters, here and on a host. */
@@ -512,10 +466,10 @@ export class WorkspaceBench {
       }),
       isPidAlive: (pid) => pid === process.pid,
       watchFile: (path, changed) => {
-        const watches = this.fileWatches.get(path) ?? new Set();
-        this.fileWatches.set(path, watches);
-        watches.add(changed);
-        return () => void watches.delete(changed);
+        const watches = this.fileWatches.get(path) ?? new Set()
+        this.fileWatches.set(path, watches)
+        watches.add(changed)
+        return () => void watches.delete(changed)
       },
       // A host process runs a driver one-shot and any other command in a worktree alike.
       oneShot: (argv, worktree) =>
@@ -524,72 +478,56 @@ export class WorkspaceBench {
           : this.exec(argv, worktree),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
-    };
+    }
   }
 
   /** The roots the supervisor gave the default worktrees adapter. */
-  defaultRoots: readonly string[] = [];
+  defaultRoots: readonly string[] = []
 
   /** What runs when a worktree's `.gtd/` changes, by its path. */
-  private readonly gtdWatches = new Map<string, Set<() => void>>();
+  private readonly gtdWatches = new Map<string, Set<() => void>>()
 
-  private readonly watchGtd = (
-    worktree: string,
-    changed: () => void,
-  ): (() => void) => {
-    const watches = this.gtdWatches.get(worktree) ?? new Set();
-    this.gtdWatches.set(worktree, watches);
-    watches.add(changed);
-    return () => void watches.delete(changed);
-  };
+  private readonly watchGtd = (worktree: string, changed: () => void): (() => void) => {
+    const watches = this.gtdWatches.get(worktree) ?? new Set()
+    this.gtdWatches.set(worktree, watches)
+    watches.add(changed)
+    return () => void watches.delete(changed)
+  }
 
   /**
    * Each request a host process got, by what reaches it — the ssh target, a
    * machine's command as one line, or `box` on the box: its kind and first
    * string argument.
    */
-  readonly hostRequests = new Map<
-    string,
-    { kind: string; subject: unknown }[]
-  >();
+  readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
   /** The ssh targets whose host process the supervisor closed. */
-  readonly closedHosts = new Set<string>();
+  readonly closedHosts = new Set<string>()
   /** The ssh targets and host names no host process answers on: each connection ends at once. */
-  readonly unreachableHosts = new Set<string>();
+  readonly unreachableHosts = new Set<string>()
   /** Ends the running host processes of each ssh target, by host. */
-  private readonly hostEnds = new Map<
-    string,
-    Map<string, (reason: string) => void>
-  >();
+  private readonly hostEnds = new Map<string, Map<string, (reason: string) => void>>()
   /** The host processes started on each ssh target, by host. */
-  readonly hostStarts = new Map<string, Map<string, number>>();
+  readonly hostStarts = new Map<string, Map<string, number>>()
 
   private unreachable(host: ServedHost): boolean {
-    return [reachOf(host), host.name].some((key) =>
-      this.unreachableHosts.has(key),
-    );
+    return [reachOf(host), host.name].some((key) => this.unreachableHosts.has(key))
   }
 
   /** `gtd workspace host` in this process, on the same twins, as `ssh <target>`, a machine's command or a child process on the box would run it. */
   private connectHost(host: ServedHost): HostLink {
-    const ssh = reachOf(host);
-    const starts = entryOf(
-      this.hostStarts,
-      ssh,
-      () => new Map<string, number>(),
-    );
-    starts.set(host.name, (starts.get(host.name) ?? 0) + 1);
+    const ssh = reachOf(host)
+    const starts = entryOf(this.hostStarts, ssh, () => new Map<string, number>())
+    starts.set(host.name, (starts.get(host.name) ?? 0) + 1)
     if (this.unreachable(host)) {
       return {
         send: () => {},
-        listen: (_line, ended) =>
-          queueMicrotask(() => ended("connection refused")),
+        listen: (_line, ended) => queueMicrotask(() => ended("connection refused")),
         close: () => {},
-      };
+      }
     }
-    let onLine = (_text: string): void => {};
-    let onEnd = (_reason: string): void => {};
-    let ended = false;
+    let onLine = (_text: string): void => {}
+    let onEnd = (_reason: string): void => {}
+    let ended = false
     const served = serveHost(
       ({ roots }) => ({
         worktrees: this.defaultWorktrees(roots),
@@ -600,63 +538,60 @@ export class WorkspaceBench {
         watchGtd: this.watchGtd,
       }),
       (message) => {
-        if (!ended) onLine(JSON.stringify(message));
+        if (!ended) onLine(JSON.stringify(message))
       },
-    );
+    )
     const end = (reason: string): void => {
-      if (ended) return;
-      ended = true;
-      served.close();
-      onEnd(reason);
-    };
-    entryOf(
-      this.hostEnds,
-      ssh,
-      () => new Map<string, (reason: string) => void>(),
-    ).set(host.name, end);
-    const requests = entryOf(this.hostRequests, ssh, () => []);
+      if (ended) return
+      ended = true
+      served.close()
+      onEnd(reason)
+    }
+    entryOf(this.hostEnds, ssh, () => new Map<string, (reason: string) => void>()).set(
+      host.name,
+      end,
+    )
+    const requests = entryOf(this.hostRequests, ssh, () => [])
     return {
       send: (line) => {
         const { kind, args } = JSON.parse(line) as {
-          kind: string;
-          args?: unknown[];
-        };
+          kind: string
+          args?: unknown[]
+        }
         requests.push({
           kind,
           subject: args?.find((arg) => typeof arg === "string"),
-        });
-        served.line(line);
+        })
+        served.line(line)
       },
       listen: (line, ended) => {
-        onLine = line;
-        onEnd = ended;
+        onLine = line
+        onEnd = ended
       },
       close: () => {
-        this.closedHosts.add(ssh);
-        end("closed");
+        this.closedHosts.add(ssh)
+        end("closed")
       },
-    };
+    }
   }
 
   /** The host process of `ssh` ends, as a dropped connection ends it. */
   async endHost(ssh: string): Promise<void> {
-    for (const end of this.hostEnds.get(ssh)?.values() ?? [])
-      end("connection lost");
-    await settle();
+    for (const end of this.hostEnds.get(ssh)?.values() ?? []) end("connection lost")
+    await settle()
   }
 
   /** The process of the host `name` ends, as a dropped connection ends it. */
   async endHostNamed(name: string): Promise<void> {
-    for (const ends of this.hostEnds.values())
-      ends.get(name)?.("connection lost");
-    await settle();
+    for (const ends of this.hostEnds.values()) ends.get(name)?.("connection lost")
+    await settle()
   }
 
   /** The files in a worktree's `.gtd/` change, as its host's watch sees it. */
   async changeGtd(path: string): Promise<void> {
-    this.prints.set(path, `${this.prints.get(path) ?? ""}x`);
-    for (const changed of this.gtdWatches.get(path) ?? []) changed();
-    await settle();
+    this.prints.set(path, `${this.prints.get(path) ?? ""}x`)
+    for (const changed of this.gtdWatches.get(path) ?? []) changed()
+    await settle()
   }
 
   /**
@@ -672,18 +607,16 @@ export class WorkspaceBench {
       headSha: async (path) => this.headOf(path),
       readLocalGtdVersion: async () => undefined,
       readFile: async (path) => {
-        const content = this.files.get(path);
-        return content === undefined
-          ? { kind: "absent" }
-          : { kind: "content", content };
+        const content = this.files.get(path)
+        return content === undefined ? { kind: "absent" } : { kind: "content", content }
       },
       writeFile: async (path, content) => void this.files.set(path, content),
-    };
+    }
   }
 
   /** The supervisor in memory: the real command, on the twins. */
   private tool(): ToolWorkspace {
-    const serveRecords = new Map();
+    const serveRecords = new Map()
     const uiHost: UiHostOps = {
       ...this.gateUi(),
       networkInterfaces: () => ({}),
@@ -694,7 +627,7 @@ export class WorkspaceBench {
       },
       isPidAlive: (pid) => pid === process.pid,
       scratch: (body) => body("/inmem-scratch", () => ""),
-    };
+    }
     const host = Layer.succeed(SupervisorHost, {
       ...this.reads(),
       defaultWorktrees: (roots) => this.defaultWorktrees(roots),
@@ -705,21 +638,21 @@ export class WorkspaceBench {
       after: this.clock.after,
       watchGtd: this.watchGtd,
       connectHost: (host) => this.connectHost(host),
-    });
+    })
     const tools = Layer.succeed(UserlandTools, {
       exec: (argv, cwd) => this.exec(argv, cwd),
       fetch: async () => {
-        throw new Error("no fetch scripted");
+        throw new Error("no fetch scripted")
       },
-    });
+    })
     const clock = Layer.succeed(SupervisorClock, {
       now: () => this.feedClock.now,
       every: this.feedClock.every,
-    });
+    })
     const ui = inMemoryUiLayers(uiHost, this.tailnet, new Map(), (handler) => {
-      this.handler = handler;
-      this.listening?.();
-    });
+      this.handler = handler
+      this.listening?.()
+    })
     return (request, out) =>
       runWorkspaceCommand(request, out).pipe(
         Effect.provide(Layer.mergeAll(ui, host, tools, clock)),
@@ -729,35 +662,28 @@ export class WorkspaceBench {
             ? new GtdUsageError(error.message, error.detail)
             : new GtdError(error.message, error.detail),
         ),
-      );
+      )
   }
 
   /** A command from the scripted answers, as a feed's `ctx.exec` or a host process runs it. */
-  private async exec(
-    argv: readonly string[],
-    cwd: string,
-  ): Promise<ExecResult> {
-    this.executed.push(argv.join(" "));
-    this.executedIn.push({ command: argv.join(" "), cwd });
-    const waiting = this.heldCommands.get(argv.join(" "));
-    if (waiting !== undefined)
-      await new Promise<void>((resume) => waiting.push(resume));
-    return this.scripted(argv.join(" "));
+  private async exec(argv: readonly string[], cwd: string): Promise<ExecResult> {
+    this.executed.push(argv.join(" "))
+    this.executedIn.push({ command: argv.join(" "), cwd })
+    const waiting = this.heldCommands.get(argv.join(" "))
+    if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
+    return this.scripted(argv.join(" "))
   }
 
   private scripted(command: string): ExecResult {
     const answer =
       this.commands.get(command) ??
-      [...this.commandPrefixes].find(([prefix]) =>
-        command.startsWith(`${prefix} `),
-      )?.[1];
-    if (answer === undefined)
-      throw new Error(`no answer scripted for ${command}`);
-    return answer;
+      [...this.commandPrefixes].find(([prefix]) => command.startsWith(`${prefix} `))?.[1]
+    if (answer === undefined) throw new Error(`no answer scripted for ${command}`)
+    return answer
   }
 
   /** A command started without waiting for it; `lastCommand` is set when it returns. */
-  runningCommand: Promise<void> | undefined;
+  runningCommand: Promise<void> | undefined
 
   /** Runs `gtd <args>` from the workspace root, as a script beside the supervisor does. */
   async command(args: readonly string[]): Promise<void> {
@@ -767,32 +693,25 @@ export class WorkspaceBench {
       {
         workspaceControl: (request) =>
           runControlCommand(request).pipe(
-            Effect.mapError(
-              (error) => new GtdError(error.message, error.detail),
-            ),
+            Effect.mapError((error) => new GtdError(error.message, error.detail)),
           ),
       },
       "",
       this.root,
-    );
-    await Effect.runPromise(runCli(["node", "gtd.js", ...args], io)).catch(
-      () => {},
-    );
-    this.lastCommand = result();
+    )
+    await Effect.runPromise(runCli(["node", "gtd.js", ...args], io)).catch(() => {})
+    this.lastCommand = result()
   }
 
   /** The Now view of `gtd workspace now`: what its screen showed after the keys, then it quits. */
-  async now(
-    keys: readonly string[],
-    filter: WorktreeFilter = noFilter,
-  ): Promise<string> {
-    let screen = "";
+  async now(keys: readonly string[], filter: WorktreeFilter = noFilter): Promise<string> {
+    let screen = ""
     const input = Object.assign(new EventEmitter(), {
       isTTY: true,
       setRawMode: () => {},
       resume: () => {},
       pause: () => {},
-    });
+    })
     const run = Effect.runPromise(
       runNowCommand({
         cwd: this.root,
@@ -808,96 +727,87 @@ export class WorkspaceBench {
           write: (chunk: string) => (screen += chunk),
         },
       }).pipe(Effect.provide(Layer.succeed(SupervisorHost, {} as never))),
-    );
-    while (screen === "") await delay(5);
+    )
+    while (screen === "") await delay(5)
     for (const key of [...keys, "q"]) {
-      input.emit("data", key);
-      await delay(20);
+      input.emit("data", key)
+      await delay(20)
     }
-    await run;
-    const frames = screen.split("\x1b[H\x1b[2J");
-    return (frames.at(-1) ?? "").replace("\x1b[?25h\x1b[?1049l", "");
+    await run
+    const frames = screen.split("\x1b[H\x1b[2J")
+    return (frames.at(-1) ?? "").replace("\x1b[?25h\x1b[?1049l", "")
   }
 
   /** Starts `gtd workspace` and returns once it serves or has exited. */
   async start(...args: string[]): Promise<void> {
-    const abort = new AbortController();
+    const abort = new AbortController()
     const { io, result } = makeCapturingCliIo(
       new InMemRepo(),
       { XDG_STATE_HOME: this.stateHome },
       { workspace: this.tool() },
       "",
       this.root,
-    );
-    const serving = new Promise<"serving">((resolve) => {
-      this.listening = () => resolve("serving");
-    });
-    const done = Effect.runPromise(
-      runCli(["node", "gtd.js", "workspace", ...args], io),
-      {
-        signal: abort.signal,
-      },
     )
+    const serving = new Promise<"serving">((resolve) => {
+      this.listening = () => resolve("serving")
+    })
+    const done = Effect.runPromise(runCli(["node", "gtd.js", "workspace", ...args], io), {
+      signal: abort.signal,
+    })
       .catch(() => {})
-      .then(result);
-    const run: Run = { abort, done, output: () => result().stdout };
-    this.runs.push(run);
-    const outcome = await Promise.race([serving, done]);
+      .then(result)
+    const run: Run = { abort, done, output: () => result().stdout }
+    this.runs.push(run)
+    const outcome = await Promise.race([serving, done])
     if (outcome !== "serving") {
-      this.lastRun = outcome;
-      return;
+      this.lastRun = outcome
+      return
     }
     // The URL is printed right after the listener binds; the first polls follow.
-    await delay(0);
-    run.url = result().stdout.split("\n")[0]!.trim();
-    await this.feedsSettled();
+    await delay(0)
+    run.url = result().stdout.split("\n")[0]!.trim()
+    await this.feedsSettled()
   }
 
   /** What the latest supervisor printed so far. */
   get output(): string {
-    return this.runs.at(-1)?.output() ?? "";
+    return this.runs.at(-1)?.output() ?? ""
   }
 
   /** The supervisors that were stopped: a write after the stop still shows. */
-  private readonly stopped: Run[] = [];
+  private readonly stopped: Run[] = []
 
   /** What every supervisor of the scenario printed, in order. */
   get allOutput(): string {
-    return [...this.stopped, ...this.runs].map((run) => run.output()).join("");
+    return [...this.stopped, ...this.runs].map((run) => run.output()).join("")
   }
 
   /** The URL the first supervisor printed. */
   get firstUrl(): string | undefined {
-    return this.runs[0]?.url;
+    return this.runs[0]?.url
   }
 
   async stopAll(): Promise<void> {
-    const runs = this.runs.splice(0);
-    for (const run of runs) run.abort.abort();
-    await Promise.all(runs.map((run) => run.done));
-    this.stopped.push(...runs);
-    this.handler = undefined;
+    const runs = this.runs.splice(0)
+    for (const run of runs) run.abort.abort()
+    await Promise.all(runs.map((run) => run.done))
+    this.stopped.push(...runs)
+    this.handler = undefined
   }
 
   /** A request as a browser of `login` sends it through tailscale serve: same-origin unless `init` says otherwise. */
-  async request(
-    path: string,
-    login = TAILNET_OWNER,
-    init: RequestInit = {},
-  ): Promise<Response> {
-    if (this.handler === undefined)
-      throw new Error("gtd workspace is not serving");
-    const headers = new Headers(init.headers);
-    if (!headers.has("sec-fetch-site"))
-      headers.set("sec-fetch-site", "same-origin");
-    headers.set("tailscale-user-login", login);
+  async request(path: string, login = TAILNET_OWNER, init: RequestInit = {}): Promise<Response> {
+    if (this.handler === undefined) throw new Error("gtd workspace is not serving")
+    const headers = new Headers(init.headers)
+    if (!headers.has("sec-fetch-site")) headers.set("sec-fetch-site", "same-origin")
+    headers.set("tailscale-user-login", login)
     const response = await this.handler(
       new Request(`http://inmem${path}`, { ...init, headers }),
       () => {},
       TAILNET_PEER,
-    );
-    this.lastStatus = response.status;
-    return response;
+    )
+    this.lastStatus = response.status
+    return response
   }
 
   /** A tRPC client of the gate page at `gate`, talking to it as the page's own script does. */
@@ -907,53 +817,46 @@ export class WorkspaceBench {
         httpLink({
           url: `http://inmem${gate}/trpc`,
           fetch: (input, init) => {
-            const url = new URL(
-              input instanceof Request ? input.url : String(input),
-            );
+            const url = new URL(input instanceof Request ? input.url : String(input))
             return this.request(
               `${url.pathname}${url.search}`,
               TAILNET_OWNER,
               (init ?? {}) as RequestInit,
-            );
+            )
           },
         }),
       ],
-    });
+    })
   }
 
   /** Moves the feeds' clock on by `ms`, and does not wait for the polls it starts. */
   fire(ms: number): void {
-    this.feedClock.fire(ms);
+    this.feedClock.fire(ms)
   }
 
   /** Moves both supervisor clocks on by `ms`. */
   async advance(ms: number): Promise<void> {
-    await this.feedClock.advance(ms);
-    await this.clock.advance(ms);
+    await this.feedClock.advance(ms)
+    await this.clock.advance(ms)
   }
 
   /** A tRPC call of the dashboard's API, as the dashboard's script sends it. */
-  async call(
-    procedure: string,
-    input: unknown,
-    kind: "query" | "mutation",
-  ): Promise<unknown> {
+  async call(procedure: string, input: unknown, kind: "query" | "mutation"): Promise<unknown> {
     const response =
       kind === "query"
         ? await this.request(
             `/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`,
           )
-        : await this.post(`/trpc/${procedure}`, input);
+        : await this.post(`/trpc/${procedure}`, input)
     const body = (await response.json()) as {
-      result?: { data: unknown };
-      error?: unknown;
-    };
-    return body.result?.data ?? body.error;
+      result?: { data: unknown }
+      error?: unknown
+    }
+    return body.result?.data ?? body.error
   }
 
   async post(path: string, body: unknown): Promise<Response> {
-    if (this.handler === undefined)
-      throw new Error("gtd workspace is not serving");
+    if (this.handler === undefined) throw new Error("gtd workspace is not serving")
     const response = await this.handler(
       new Request(`http://inmem${path}`, {
         method: "POST",
@@ -966,74 +869,71 @@ export class WorkspaceBench {
       }),
       () => {},
       TAILNET_PEER,
-    );
-    this.lastStatus = response.status;
-    return response;
+    )
+    this.lastStatus = response.status
+    return response
   }
 
   async inbox(): Promise<{
-    items: readonly InboxItem[];
-    feeds: readonly FeedView[];
-    drives: { inUse: number; max?: number };
-    paused: readonly { project?: string; feed?: string }[];
+    items: readonly InboxItem[]
+    feeds: readonly FeedView[]
+    drives: { inUse: number; max?: number }
+    paused: readonly { project?: string; feed?: string }[]
   }> {
-    const response = await this.request("/trpc/inbox");
+    const response = await this.request("/trpc/inbox")
     const body = (await response.json()) as {
       result: {
         data: {
-          items: readonly InboxItem[];
-          feeds: readonly FeedView[];
-          drives: { inUse: number; max?: number };
-          paused: readonly { project?: string; feed?: string }[];
-        };
-      };
-    };
-    return body.result.data;
+          items: readonly InboxItem[]
+          feeds: readonly FeedView[]
+          drives: { inUse: number; max?: number }
+          paused: readonly { project?: string; feed?: string }[]
+        }
+      }
+    }
+    return body.result.data
   }
 
   /** Every entry directly in the workspace root. */
   rootEntries(): string[] {
-    return readdirSync(this.root).sort();
+    return readdirSync(this.root).sort()
   }
 
   deleteState(): void {
     rmSync(stateDirectory(this.stateHome, this.root), {
       recursive: true,
       force: true,
-    });
+    })
   }
 
   async projects(): Promise<readonly ProjectView[]> {
-    const response = await this.request("/trpc/projects");
+    const response = await this.request("/trpc/projects")
     const body = (await response.json()) as {
-      result: { data: readonly ProjectView[] };
-    };
-    return body.result.data;
+      result: { data: readonly ProjectView[] }
+    }
+    return body.result.data
   }
 
   async banners(): Promise<readonly { kind: string; message: string }[]> {
-    const response = await this.request("/trpc/banners");
+    const response = await this.request("/trpc/banners")
     const body = (await response.json()) as {
-      result: { data: readonly { kind: string; message: string }[] };
-    };
-    return body.result.data;
+      result: { data: readonly { kind: string; message: string }[] }
+    }
+    return body.result.data
   }
 
   /** The top-level keys of the supervisor's `state.json`. */
   stateKeys(): string[] {
     try {
-      const file = join(
-        stateDirectory(this.stateHome, this.root),
-        "state.json",
-      );
-      return Object.keys(JSON.parse(readFileSync(file, "utf8")) as object);
+      const file = join(stateDirectory(this.stateHome, this.root), "state.json")
+      return Object.keys(JSON.parse(readFileSync(file, "utf8")) as object)
     } catch {
-      return [];
+      return []
     }
   }
 
   lockExists(): boolean {
-    return existsSync(join(stateDirectory(this.stateHome, this.root), "lock"));
+    return existsSync(join(stateDirectory(this.stateHome, this.root), "lock"))
   }
 
   /**
@@ -1046,47 +946,31 @@ export class WorkspaceBench {
     signal: NodeJS.Signals,
     whileServing: () => Promise<void> = async () => {},
   ): Promise<void> {
-    const child = spawn(
-      process.execPath,
-      [gtdBin, "workspace", "--http", "--port", "0"],
-      {
-        cwd: this.root,
-        env: { ...env, XDG_STATE_HOME: this.stateHome },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
-    let output = "";
-    child.stdout.on(
-      "data",
-      (chunk: Buffer) => (output += chunk.toString("utf8")),
-    );
-    child.stderr.on(
-      "data",
-      (chunk: Buffer) => (output += chunk.toString("utf8")),
-    );
+    const child = spawn(process.execPath, [gtdBin, "workspace", "--http", "--port", "0"], {
+      cwd: this.root,
+      env: { ...env, XDG_STATE_HOME: this.stateHome },
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    let output = ""
+    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")))
+    child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")))
     const exited = new Promise<{
-      code: number | null;
-      signal: NodeJS.Signals | null;
-    }>((resolve) =>
-      child.once("exit", (code, died) => resolve({ code, signal: died })),
-    );
-    for (let i = 0; i < 600 && !output.includes("http://"); i++)
-      await delay(50);
+      code: number | null
+      signal: NodeJS.Signals | null
+    }>((resolve) => child.once("exit", (code, died) => resolve({ code, signal: died })))
+    for (let i = 0; i < 600 && !output.includes("http://"); i++) await delay(50)
     if (!output.includes("http://")) {
-      child.kill("SIGKILL");
-      throw new Error(`gtd workspace never printed its URL: ${output}`);
+      child.kill("SIGKILL")
+      throw new Error(`gtd workspace never printed its URL: ${output}`)
     }
-    await whileServing();
-    child.kill(signal);
-    this.lastSignal = await exited;
+    await whileServing()
+    child.kill(signal)
+    this.lastSignal = await exited
   }
 
   /** The mode bits of the supervisor's socket. */
   socketMode(): number {
-    return (
-      statSync(join(stateDirectory(this.stateHome, this.root), "socket")).mode &
-      0o777
-    );
+    return statSync(join(stateDirectory(this.stateHome, this.root), "socket")).mode & 0o777
   }
 
   /** A real `gtd <args>`, spawned from the workspace root, until it ends. */
@@ -1099,17 +983,11 @@ export class WorkspaceBench {
       cwd: this.root,
       env: { ...env, XDG_STATE_HOME: this.stateHome },
       stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on(
-      "data",
-      (chunk: Buffer) => (stdout += chunk.toString("utf8")),
-    );
-    child.stderr.on(
-      "data",
-      (chunk: Buffer) => (stderr += chunk.toString("utf8")),
-    );
+    })
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")))
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")))
     return new Promise((resolve) =>
       child.once("close", (code) =>
         resolve({
@@ -1119,12 +997,12 @@ export class WorkspaceBench {
           exitCode: code ?? -1,
         }),
       ),
-    );
+    )
   }
 
   async dispose(): Promise<void> {
-    await this.stopAll();
-    rmSync(this.root, { recursive: true, force: true });
-    rmSync(this.stateHome, { recursive: true, force: true });
+    await this.stopAll()
+    rmSync(this.root, { recursive: true, force: true })
+    rmSync(this.stateHome, { recursive: true, force: true })
   }
 }
