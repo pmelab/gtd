@@ -547,6 +547,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     })
   }
 
+  const hostOf = (id: string): { readonly host?: string } => {
+    const host = deps.settings().projects?.[id]?.host
+    return host === undefined ? {} : { host }
+  }
+
   return {
     projects: () =>
       [...kept]
@@ -559,6 +564,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
           return {
             id,
             name: deps.settings().projects?.[id]?.name ?? id,
+            ...hostOf(id),
             namesWorktrees: deps.settings().nameWorktree !== undefined,
             ...(offline !== undefined ? { offline } : {}),
             ...(failure !== undefined ? { failure } : {}),

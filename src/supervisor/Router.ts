@@ -13,6 +13,8 @@ import { WorktreeRefusal, type Caller, type WorktreeChanges } from "./WorktreeCh
 interface WorkspaceRouterContext {
   /** Every project with its worktrees and their statuses, as of now. */
   readonly projects: () => readonly ProjectView[]
+  /** The names of the configured hosts. */
+  readonly hosts: () => readonly string[]
   /** Problems with the workspace itself. */
   readonly banners: () => readonly Banner[]
   readonly actions: ActionRuns
@@ -301,6 +303,7 @@ export const workspaceRouter = t.router({
     return { ok: true as const }
   }),
   projects: t.procedure.query(({ ctx }) => ctx.projects()),
+  hosts: t.procedure.query(({ ctx }) => ctx.hosts()),
   banners: t.procedure.query(({ ctx }) => ctx.banners()),
   /** The action picker: the actions offered in the worktree's status now, with their fields. */
   actions: t.procedure

@@ -20,6 +20,7 @@ const snapshotOf = (
     readonly offlineHost?: (project: string) => string | undefined
     readonly projects?: () => Promise<readonly { id: string; path: string }[]>
     readonly after?: (ms: number, run: () => void) => () => void
+    readonly settings?: () => unknown
   } = {},
 ) =>
   liveSnapshot({
@@ -36,7 +37,7 @@ const snapshotOf = (
       terminal: { status: async () => undefined },
       panes: { of: () => [] },
     }),
-    settings: () => ({}),
+    settings: extra.settings ?? (() => ({})),
     drivers: {
       state: async () => ({ kind: "none" }),
       start: async () => false,
@@ -54,6 +55,18 @@ describe("liveSnapshot", () => {
     snapshot.close()
     expect(a!.claim).toBe("jira/GTD-1")
     expect(b).not.toHaveProperty("claim")
+  })
+
+  it("names the host a project runs on, and none for a project without one", async () => {
+    const snapshot = snapshotOf([], {
+      ids: ["p", "q"],
+      settings: () => ({ hosts: { mbp: { rex: "mbp" } }, projects: { p: { host: "mbp" } } }),
+    })
+    await snapshot.start()
+    const [p, q] = snapshot.projects()
+    snapshot.close()
+    expect(p!.host).toBe("mbp")
+    expect(q).not.toHaveProperty("host")
   })
 
   it("shows a project on an offline host as offline, not failed, and an online project's failure", async () => {

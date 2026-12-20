@@ -1531,6 +1531,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         command: "now",
         ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
         filter: {
+          host: [],
           project: bag["--project"] ?? [],
           workflow: bag["--workflow"] ?? [],
           kind: bag["--kind"] ?? [],

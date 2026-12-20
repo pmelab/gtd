@@ -61,13 +61,14 @@ export interface Screen {
 
 /**
  * `?view=` names the view (default Now); `?worktree=<path>` opens a detail over it;
- * `?project=`, `?workflow=` and `?kind=`, each repeatable, filter Now and Projects.
+ * `?host=`, `?project=`, `?workflow=` and `?kind=`, each repeatable, filter Now and Projects.
  */
 export const parseScreen = (search: string): Screen => {
   const params = new URLSearchParams(search)
   const worktree = params.get("worktree") ?? undefined
   const view = params.get("view")
   const filter: WorktreeFilter = {
+    host: params.getAll("host"),
     project: params.getAll("project"),
     workflow: params.getAll("workflow"),
     kind: params.getAll("kind"),
