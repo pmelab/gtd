@@ -193,6 +193,8 @@ export class WorkspaceBench {
   readonly commandPrefixes = new Map<string, ExecResult>()
   /** Every `ctx.exec` call, by argv joined with spaces. */
   readonly executed: string[] = []
+  /** The cwd of every `ctx.exec` call, by argv joined with spaces. */
+  readonly executedIn: { readonly command: string; readonly cwd: string }[] = []
   /** Commands whose runs wait for `answerCommand`, with what releases each waiting run. */
   private readonly heldCommands = new Map<string, (() => void)[]>()
   /** The feeds' clock. */
@@ -595,8 +597,9 @@ export class WorkspaceBench {
       connectHost: (argv) => this.connectHost(argv),
     })
     const tools = Layer.succeed(UserlandTools, {
-      exec: async (argv) => {
+      exec: async (argv, cwd) => {
         this.executed.push(argv.join(" "))
+        this.executedIn.push({ command: argv.join(" "), cwd })
         const waiting = this.heldCommands.get(argv.join(" "))
         if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
         return this.scripted(argv.join(" "))

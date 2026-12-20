@@ -339,6 +339,8 @@ export interface HostedWorkspace {
   readonly reloadRefusal: (next: WorkspaceSettings) => string | undefined
   /** One per host that is offline. */
   readonly banners: () => readonly Banner[]
+  /** Whether a host process serves the project. */
+  readonly onHost: (project: string) => boolean
   /** The project's host, when it is offline. */
   readonly offlineHost: (project: string) => string | undefined
   /** Calls `changed` each time a host goes online or offline. */
@@ -418,6 +420,7 @@ export const hostedWorkspace = (deps: {
       ui: (local) => local,
       reloadRefusal,
       banners: () => [],
+      onHost: () => false,
       offlineHost: () => undefined,
       onHostChange: () => {},
       close: () => {},
@@ -627,6 +630,7 @@ export const hostedWorkspace = (deps: {
           kind: "hostOffline" as const,
           message: `host ${name} is offline: ${hostArgv(settings.hosts![name])!.join(" ")} does not answer`,
         })),
+    onHost: (project) => byProject(project) !== undefined,
     offlineHost: (project) => {
       const name = settings.projects?.[project]?.host
       return name !== undefined && connections.get(name)?.state() === "offline" ? name : undefined
