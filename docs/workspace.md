@@ -454,6 +454,8 @@ matches it, and one reaction gets its changes one at a time, in order.
   worktree's detail;
 - **`exec`**, **`fetch`** and **`log`** are as for feeds; `exec` runs in the
   worktree unless `cwd` is given, and `log` lines start with `reaction <name>:`.
+  For a worktree of a project on a host with `ssh` or `command` (see
+  [Hosts](#hosts)), `exec` runs on the host.
 
 A `run` that throws is printed (`reaction <name> failed: …`), and a banner on
 the dashboard shows it until a run of that reaction goes through; the other
@@ -1187,7 +1189,8 @@ runs, on the host:
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
 - the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
-  data, the time a wait began), and the reads and writes of its gate page.
+  data, the time a wait began, a reaction's `exec`), and the reads and writes of
+  its gate page.
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 
