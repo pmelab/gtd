@@ -50,6 +50,13 @@ Given(
   },
 )
 
+Given(
+  "gtd next --json in {string} prints, once gtd creates it:",
+  (world: GtdWorld, ref: string, stdout: string) => {
+    bench(world).answerLater(ref, { status: 0, stdout, stderr: "" })
+  },
+)
+
 Given("gtd next in {string} fails with:", async (world: GtdWorld, ref: string, stderr: string) => {
   const b = bench(world)
   b.answer(await b.pathOf(ref), { status: 1, stdout: "", stderr })

@@ -163,7 +163,11 @@ Feature: pause and resume dispatch
       | owner@example.com | /trpc/resume | portal  | resume | accepted |
 
   Scenario: pause --wait returns once no driver runs in the project
-    Given a driver that an earlier supervisor started runs in "portal/login"
+    Given gtd next --json in "portal/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/login"
     And a driver that an earlier supervisor started runs in "api/search"
     When I start gtd workspace
     And I run "gtd workspace pause portal --wait" in the workspace without waiting for it
@@ -183,6 +187,10 @@ Feature: pause and resume dispatch
     Given the command "gh issue list chores" prints:
       """
       [{ "key": "c1", "title": "Tidy up", "workflow": "feature", "params": {} }]
+      """
+    And gtd next --json in "portal/chores/c1" prints, once gtd creates it:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
       """
     And a driver that an earlier supervisor started runs in "portal/login"
     When I start gtd workspace

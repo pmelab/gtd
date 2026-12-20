@@ -167,6 +167,8 @@ export class WorkspaceBench {
   /** The description each worktree was created with, by `project/branch`. */
   readonly descriptions: Record<string, string> = {}
   private readonly answers = new Map<string, SpawnOutcome>()
+  /** Answers for worktrees that do not exist yet, by `project/branch`. */
+  private readonly answersLater = new Map<string, SpawnOutcome>()
   /** The worktree of each `gtd next` the supervisor ran, in order. */
   readonly nextRuns: string[] = []
   /** Worktrees where `gtd next` waits for `release`, with what releases each waiting run. */
@@ -365,6 +367,11 @@ export class WorkspaceBench {
     this.answers.set(path, outcome)
   }
 
+  /** Answers `gtd next` in the worktree `project/branch` once it exists. */
+  answerLater(ref: string, outcome: SpawnOutcome): void {
+    this.answersLater.set(ref, outcome)
+  }
+
   hold(path: string): void {
     this.held.set(path, [])
   }
@@ -384,7 +391,14 @@ export class WorkspaceBench {
     const waiting = this.held.get(path)
     if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
     this.running.delete(path)
+    await this.takeLaterAnswer(path)
     return this.nextIn(path)
+  }
+
+  private async takeLaterAnswer(path: string): Promise<void> {
+    if (this.answers.has(path) || this.answersLater.size === 0) return
+    const later = this.answersLater.get(await this.refOf(path).catch(() => ""))
+    if (later !== undefined) this.answers.set(path, later)
   }
 
   /** Whether a driver runs in the worktree's newest pane and answers one-shots. */
