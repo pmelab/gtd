@@ -123,17 +123,22 @@ export const waitingText = (w: NowWorktree, now: number): string =>
     .join(" — ")
 
 /** The dimensions the Now and Projects views filter by. */
-export type FilterDimension = "project" | "workflow" | "kind"
+export type FilterDimension = "host" | "project" | "workflow" | "kind"
 
 /** Per dimension, the values to keep: empty keeps all; several match any (OR); dimensions combine with AND. */
 export type WorktreeFilter = Readonly<Record<FilterDimension, readonly string[]>>
 
-/** The value that matches a worktree without a running process: it has no workflow and no kind. */
+/** The value that matches a worktree without a running process (no workflow, no kind), or of a project without a host. */
 export const NO_WORKFLOW = "none"
 
-export const DIMENSIONS: readonly FilterDimension[] = ["project", "workflow", "kind"]
+export const DIMENSIONS: readonly FilterDimension[] = ["host", "project", "workflow", "kind"]
 
-export const noFilter: WorktreeFilter = { project: [], workflow: [], kind: [] }
+export const noFilter: WorktreeFilter = {
+  host: [],
+  project: [],
+  workflow: [],
+  kind: [],
+}
 
 interface FilterWorktree {
   readonly workflow?: string | undefined
@@ -142,21 +147,24 @@ interface FilterWorktree {
 
 interface FilterProject<W extends FilterWorktree> {
   readonly id: string
+  readonly host?: string | undefined
   readonly worktrees: readonly W[]
 }
 
 /** A worktree's value in one dimension. */
 const filterValue = (
-  project: { readonly id: string },
+  project: { readonly id: string; readonly host?: string | undefined },
   worktree: FilterWorktree,
   dimension: FilterDimension,
 ): string =>
   dimension === "project"
     ? project.id
-    : ((dimension === "workflow" ? worktree.workflow : worktree.workflowKind) ?? NO_WORKFLOW)
+    : dimension === "host"
+      ? (project.host ?? NO_WORKFLOW)
+      : ((dimension === "workflow" ? worktree.workflow : worktree.workflowKind) ?? NO_WORKFLOW)
 
 const matches = (
-  project: { readonly id: string },
+  project: { readonly id: string; readonly host?: string | undefined },
   worktree: FilterWorktree,
   filter: WorktreeFilter,
 ): boolean =>
@@ -182,21 +190,25 @@ export const filterProjects = <W extends FilterWorktree, P extends FilterProject
 /**
  * Each value of `dimension` with how many worktrees have it, under the other
  * dimensions' filters, so a count says what selecting it would add. Selected
- * values stay listed even at 0.
+ * and `known` values stay listed even at 0.
  */
 export const filterCounts = <W extends FilterWorktree, P extends FilterProject<W>>(
   projects: readonly P[],
   filter: WorktreeFilter,
   dimension: FilterDimension,
+  known: readonly string[] = [],
 ): readonly { readonly value: string; readonly count: number }[] => {
-  const counts = new Map<string, number>()
+  const counts = new Map<string, number>(known.map((value) => [value, 0]))
   for (const project of projects)
     for (const worktree of project.worktrees) {
       const value = filterValue(project, worktree, dimension)
       counts.set(value, 0)
     }
   for (const value of filter[dimension]) counts.set(value, 0)
-  for (const project of filterProjects(projects, { ...filter, [dimension]: [] }))
+  for (const project of filterProjects(projects, {
+    ...filter,
+    [dimension]: [],
+  }))
     for (const worktree of project.worktrees) {
       const value = filterValue(project, worktree, dimension)
       counts.set(value, (counts.get(value) ?? 0) + 1)

@@ -67,6 +67,7 @@ const meta: Meta<typeof Dashboard> = {
       <WorkspaceTrpcTestProvider
         resolvers={{
           projects: () => workspace,
+          hosts: () => ["mbp", "studio"],
           banners: () => [
             {
               kind: "configError",
@@ -743,6 +744,30 @@ export const ChipsFilterProjects: Story = {
       ["api", 0, false],
       ["portal", 1, true],
     ])
+    resetAddress()
+  },
+}
+
+/** Every configured host has a chip; one narrows to its projects' worktrees and combines with the other rows. */
+export const ChipsFilterByHost: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await openProjects(canvasElement)
+    await expect(chips(canvas, "host")).toEqual([
+      ["mbp", 3, false],
+      ["studio", 0, false],
+      ["none", 3, false],
+    ])
+    await userEvent.click(chip(canvas, "host", "mbp"))
+    await expect(rowTitles(canvas)).toEqual(["main", "plan", "login"])
+    await expect(window.location.search).toBe("?view=projects&host=mbp")
+    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await expect(rowTitles(canvas)).toEqual(["plan"])
+    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await userEvent.click(chip(canvas, "project", "api"))
+    await expect(rowTitles(canvas)).toEqual([])
+    await userEvent.click(chip(canvas, "host", "mbp"))
+    await userEvent.click(chip(canvas, "host", "none"))
+    await expect(rowTitles(canvas)).toEqual(["main", "broken", "build"])
     resetAddress()
   },
 }

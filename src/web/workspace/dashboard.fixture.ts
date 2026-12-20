@@ -37,6 +37,7 @@ export const workspace: readonly ProjectView[] = [
   {
     id: "portal",
     name: "Portal",
+    host: "mbp",
     worktrees: [
       worktree("portal", "main", {
         services: [{ name: "web", url: "https://web.portal.example.ts.net", running: true }],

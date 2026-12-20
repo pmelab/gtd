@@ -595,6 +595,7 @@ export const runWorkspaceCommand = (
             router: workspaceRouter,
             createContext: () => ({
               projects,
+              hosts: () => Object.keys(config().hosts ?? {}),
               banners,
               actions,
               feeds,

@@ -75,19 +75,22 @@ is in error; the collapsed header counts those worktrees. A reload resets this.
 
 ### Filter bar
 
-Above Now and Projects, a filter bar has a row of chips for each of **project**,
-**workflow** and **kind** (see [`workflows`](#workspace)). Each chip shows how
-many worktrees it matches under the chips selected in the other rows. Selected
-chips in one row keep a worktree that matches any of them; the rows together
-keep a worktree that matches all of them. A worktree without a running process
-has no workflow and no kind: the **none** chip of each row matches it. Projects
-shows only the projects with a matched worktree. **Clear filters** removes every
-filter at once.
+Above Now and Projects, a filter bar has a row of chips for each of **host**,
+**project**, **workflow** and **kind** (see [`workflows`](#workspace)). The host
+row lists every host of `hosts` and matches the worktrees of the projects on it;
+its **none** chip matches the projects without a host. Without `hosts` there is
+no host row. Each chip shows how many worktrees it matches under the chips
+selected in the other rows. Selected chips in one row keep a worktree that
+matches any of them; the rows together keep a worktree that matches all of them.
+A worktree without a running process has no workflow and no kind: the **none**
+chip of the workflow and kind rows matches it. Projects shows only the projects
+with a matched worktree. **Clear filters** removes every filter at once.
 
 The filter is in the address, so a bookmark or a reload shows the same view:
-`?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, each repeatable, `none`
-for the none chip. For example `?project=portal&kind=review&kind=none`. A filter
-stays set when you switch between Now, Projects and Inbox.
+`?host=<name>`, `?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, each
+repeatable, `none` for the none chip. For example
+`?project=portal&kind=review&kind=none`. A filter stays set when you switch
+between Now, Projects and Inbox.
 
 A tap on a worktree opens its detail as a screen of its own, at `?worktree=` its
 path (the link a notification carries). Close returns to the view it was opened
