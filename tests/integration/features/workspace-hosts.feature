@@ -142,6 +142,51 @@ Feature: a project on a host is served by that host's gtd workspace host
       | portal  | plan     | needsYou | Answer the plan |
 
   @inmem
+  Scenario: a feed of a project on a host runs its commands in the workspace root
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+
+      export const portalIssues = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => {
+          await ctx.exec(["gh", "issue", "list", "--repo", "acme/portal"])
+          return []
+        },
+      })
+
+      export const shopIssues = feed({
+        project: "shop",
+        every: "5m",
+        poll: async (ctx) => {
+          await ctx.exec(["gh", "issue", "list", "--repo", "acme/shop"])
+          return []
+        },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | shop    | main   |
+    And the command "gh issue list --repo acme/portal" prints:
+      """
+      []
+      """
+    And the command "gh issue list --repo acme/shop" prints:
+      """
+      []
+      """
+    When I start gtd workspace
+    Then the command "gh issue list --repo acme/portal" ran in the workspace root
+    And the command "gh issue list --repo acme/shop" ran in "shop/main"
+
+  @inmem
   Scenario: a host is offline once its host process ends, and online again after a reconnect
     Given a workspace file "gtd.workspace.ts" with:
       """
