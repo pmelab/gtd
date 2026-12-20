@@ -162,6 +162,22 @@ for await (const chunk of process.stdin) {
     expect(reasons).toEqual(["gtd workspace host exited null"])
   })
 
+  it("runs a machine's command, such as a tunnel's, and names its program when it ends", async () => {
+    const link = live.connectHost({ name: "work", machine: "mbp", command: ["cat"] })
+    const lines: string[] = []
+    const reasons: string[] = []
+    link.listen(
+      (text) => lines.push(text),
+      (reason) => reasons.push(reason),
+    )
+    link.send("hello")
+    await until(() => lines.length === 1)
+    expect(lines).toEqual(["hello"])
+    link.close()
+    await until(() => reasons.length > 0)
+    expect(reasons).toEqual(["cat exited null"])
+  })
+
   it("ends with the trimmed stderr of an ssh that fails", async () => {
     const { reasons } = connect("fail")
     await until(() => reasons.length > 0)

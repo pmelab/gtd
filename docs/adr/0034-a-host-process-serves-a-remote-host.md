@@ -1,7 +1,8 @@
 # A host process serves a remote host
 
 Status: accepted. Extended by 0035: every project, not only those of a remote
-host, is served by a host process.
+host, is served by a host process. Amended by 0036: a machine's `command` can
+reach a host process instead of ssh.
 
 A project can live on another machine than the supervisor: its worktrees and
 their `.gtd/` are on the host. Every adapter and every supervisor read assumes

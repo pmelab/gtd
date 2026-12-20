@@ -85,7 +85,17 @@ const settings = object({
           object({ project: text, feed: text, tag: text })(rule, [...path, String(i)]),
         )
       : [{ path, message: "must be an array of rules" }],
-  machines: recordOf(object({ ssh: text, rex: text, maxDrives: positiveInt }, ["rex"])),
+  machines: recordOf(
+    object(
+      {
+        ssh: text,
+        command: rule(isNonEmptyStrings, "must be a non-empty argv"),
+        rex: text,
+        maxDrives: positiveInt,
+      },
+      ["rex"],
+    ),
+  ),
   hosts: recordOf(
     object(
       {
@@ -126,7 +136,17 @@ export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] =
   ...settings(value, []).map(removed),
   ...unknownNames(value, "projects", "host", "hosts"),
   ...unknownNames(value, "hosts", "machine", "machines"),
+  ...twoTransports(value),
 ]
+
+const twoTransports = (value: unknown): WorkspaceProblem[] => {
+  if (!isRecord(value) || !isRecord(value.machines)) return []
+  return Object.entries(value.machines).flatMap(([name, machine]) =>
+    isRecord(machine) && machine.ssh !== undefined && machine.command !== undefined
+      ? [{ path: ["machines", name, "command"], message: "cannot be set together with `ssh`" }]
+      : [],
+  )
+}
 
 /** A key that once existed gets the reason it is gone, not "is not a known key". */
 const removed = (problem: WorkspaceProblem): WorkspaceProblem => {
@@ -136,7 +156,7 @@ const removed = (problem: WorkspaceProblem): WorkspaceProblem => {
   // Stryker disable next-line StringLiteral: no listed adapter matches either fallback
   if (first === "adapters" && ["worktrees", "services", "actions"].includes(second ?? ""))
     return { ...problem, message: REMOVED_ADAPTER }
-  if (first === "hosts" && (problem.path[2] === "ssh" || problem.path[2] === "rex"))
+  if (first === "hosts" && ["ssh", "command", "rex"].includes(problem.path[2] ?? ""))
     return { ...problem, message: MOVED_TO_MACHINE }
   return problem
 }
@@ -166,7 +186,7 @@ const REMOVED_ADAPTER =
   "was removed: a host process runs the bundled worktrees, services and actions adapters for every project"
 
 const MOVED_TO_MACHINE =
-  "moved to `machines`: a host names its machine with `machine`, and the machine has `ssh` and `rex`"
+  "moved to `machines`: a host names its machine with `machine`, and the machine has `ssh` or `command`, and `rex`"
 
 const REMOVED_DRIVER =
   "was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts"

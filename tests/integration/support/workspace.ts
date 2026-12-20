@@ -76,6 +76,9 @@ const entryOf = <K, V>(map: Map<K, V>, key: K, empty: () => V): V => {
   return found
 }
 
+/** What reaches a host process: its ssh target, its machine's command as one line, or `box`. */
+const reachOf = (host: ServedHost): string => host.ssh ?? host.command?.join(" ") ?? "box"
+
 const offered = <T>(on: boolean, method: T): T | undefined => (on ? method : undefined)
 
 /** What a worktree with no scripted `gtd next` answer reports: a process that has ended. */
@@ -484,7 +487,11 @@ export class WorkspaceBench {
     return () => void watches.delete(changed)
   }
 
-  /** Each request a host process got, by ssh target (`box` on the box): its kind and first string argument. */
+  /**
+   * Each request a host process got, by what reaches it — the ssh target, a
+   * machine's command as one line, or `box` on the box: its kind and first
+   * string argument.
+   */
   readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
   /** The ssh targets whose host process the supervisor closed. */
   readonly closedHosts = new Set<string>()
@@ -496,12 +503,12 @@ export class WorkspaceBench {
   readonly hostStarts = new Map<string, Map<string, number>>()
 
   private unreachable(host: ServedHost): boolean {
-    return [host.ssh ?? "box", host.name].some((key) => this.unreachableHosts.has(key))
+    return [reachOf(host), host.name].some((key) => this.unreachableHosts.has(key))
   }
 
-  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>` or a child process on the box would run it. */
+  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>`, a machine's command or a child process on the box would run it. */
   private connectHost(host: ServedHost): HostLink {
-    const ssh = host.ssh ?? "box"
+    const ssh = reachOf(host)
     const starts = entryOf(this.hostStarts, ssh, () => new Map<string, number>())
     starts.set(host.name, (starts.get(host.name) ?? 0) + 1)
     if (this.unreachable(host)) {

@@ -19,7 +19,7 @@ import {
   type HostReads,
   type HostUi,
 } from "./HostServer.js"
-import { BOX_HOST, hostOf, servedHosts, type ServedHost } from "./Machines.js"
+import { BOX_HOST, hostOf, remoteArgv, servedHosts, type ServedHost } from "./Machines.js"
 import type { Delivery, SignalCommand } from "./Signals.js"
 import { DEFAULT_POLL, type Banner } from "./Snapshot.js"
 
@@ -362,7 +362,7 @@ const hostRouting = (settings: WorkspaceSettings): string =>
       .filter(([, p]) => p.host !== undefined)
       .map(([id]) => {
         const host = servedHosts(settings).get(hostOf(settings, id))
-        return [id, host?.name, host?.ssh, host?.roots]
+        return [id, host?.name, host && remoteArgv(host), host?.roots]
       })
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   )
@@ -374,8 +374,8 @@ const unserved = (kind: string, path: string): Error =>
 /**
  * The adapters and reads of the supervisor, each project served by the host
  * process of its host: one on the box for the projects without a host, one
- * per host a project names, a local child process on the box and over ssh
- * elsewhere.
+ * per host a project names, a local child process on the box and over ssh or
+ * the machine's command elsewhere.
  */
 export const hostedWorkspace = (deps: {
   readonly settings: WorkspaceSettings
@@ -563,10 +563,10 @@ export const hostedWorkspace = (deps: {
     reloadRefusal,
     banners: () =>
       [...connections.keys()].filter(offline).map((name) => {
-        const ssh = served.get(name)!.ssh
+        const host = served.get(name)!
         return {
           kind: "hostOffline" as const,
-          message: `host ${name} is offline: ${ssh === undefined ? "" : `ssh ${ssh} `}gtd workspace host does not answer`,
+          message: `host ${name} is offline: ${(remoteArgv(host) ?? ["gtd", "workspace", "host"]).join(" ")} does not answer`,
         }
       }),
     offlineHost: (project) => {

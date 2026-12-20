@@ -162,8 +162,8 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
 starts again. A reload that moves a project to another host, or changes the
-`roots` of a project's host or the `ssh` of its machine, is refused under the
-banner until then.
+`roots` of a project's host or the `ssh` or `command` of its machine, is refused
+under the banner until then.
 
 ### `workspace`
 
@@ -181,15 +181,20 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `{ mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } }`. `rex`
   (required) is the machine's Rex server as `rex -S` takes it: the bundled
   `terminal` adapter opens the panes of its hosts' projects there. `ssh` is the
-  ssh target that reaches the machine. A machine without `ssh` is the box, the
-  machine the supervisor runs on. `maxDrives` is the most drives in the projects
-  of all hosts on the machine.
+  ssh target that reaches the machine. `command` is an argv to use instead of
+  `ssh`, such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: its stdin
+  and stdout must reach `gtd workspace host` on the machine, and it runs once
+  per host there. Set `ssh` or `command`, not both: a machine with both is a
+  config error. A machine without `ssh` or `command` is the box, the machine the
+  supervisor runs on. `maxDrives` is the most drives in the projects of all
+  hosts on the machine.
 - **`hosts`**: groups of projects, by name, each served by one host process (see
   [Hosts](#hosts)), such as `{ laptop: { machine: "mbp" } }`. `machine`
   (required) is a key of `machines`; several hosts may name the same machine.
   `roots` is where the host's projects are on its machine, as the bundled
   `worktrees` adapter takes its `roots` (default: `<workspace root>/*`, the same
   path as on the box). `maxDrives` is the most drives in the host's projects.
+
 - **`pollEvery`** (duration, default `"10s"`): how often the services are
   listed, and how often a worktrees or terminal adapter without `watch()` is
   read. A duration is a whole number with `ms`, `s`, `m` or `h`.
@@ -1181,9 +1186,10 @@ adapter error that names the failed devices by login; gtd does not send again.
 Every project is served by a host process: one `gtd workspace host` per host, on
 the host's machine. A project with `projects.<id>.host` belongs to that host;
 the projects without one belong to a host process on the box. The supervisor
-starts the host processes of the box as its own child processes, and those of a
-machine with `ssh` as `ssh <target> gtd workspace host`. It reads each project
-through its host process, which runs, on its machine:
+starts the host processes of the box as its own child processes, those of a
+machine with `ssh` as `ssh <target> gtd workspace host`, and those of a machine
+with `command` by running that command. It reads each project through its host
+process, which runs, on its machine:
 
 - the bundled `worktrees` (worktrunk, over `hosts.<h>.roots`), `services`
   (pitchfork) and `actions` (mise) adapters.
@@ -1196,8 +1202,19 @@ through its host process, which runs, on its machine:
 
 The supervisor itself keeps the feeds, dispatch, the limits, the dashboard and
 the notifications. Driver and action panes open on the `rex` server of the
-project's machine. Install the same gtd on each machine with `ssh`, on the ssh
-user's `PATH`.
+project's machine. Install the same gtd on each machine with `ssh` or `command`,
+on the `PATH` of its user.
+
+A machine that ssh cannot reach takes a `command` that connects to
+`gtd workspace host` some other way. For example, on the machine, serve it on a
+Unix socket, one process per connection:
+
+```sh
+socat UNIX-LISTEN:$HOME/.gtd-host.sock,fork EXEC:"gtd workspace host"
+```
+
+Forward that socket to the box (for example with `rex forward -L`), and set
+`command: ["socat", "-", "UNIX-CONNECT:/run/user/1000/gtd/mbp.sock"]`.
 
 A host is online from the host process's answer to `hello` until the process
 ends. A host that does not answer `hello`, or list its projects, within 10s is

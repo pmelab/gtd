@@ -22,6 +22,7 @@ describe("workspaceProblems", () => {
         limits: { maxDrives: 3, wip: 2 },
         machines: {
           mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 },
+          mini: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mini.sock"], rex: "unix:///mini" },
           box: { rex: "unix:///box" },
         },
         hosts: {
@@ -128,7 +129,7 @@ describe("workspaceProblems", () => {
     const messages = fresh
       .workspaceProblems({
         adapters: { worktrees: {}, services: {}, actions: {} },
-        hosts: { mbp: { machine: "mbp", ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp", ssh: "me@mbp", command: ["socat"], rex: "unix:///mbp" } },
         machines: { mbp: { rex: "unix:///mbp" } },
       })
       .map((p) => `${p.path.join(".")}: ${p.message}`)
@@ -137,6 +138,7 @@ describe("workspaceProblems", () => {
       expect.stringMatching(/^adapters\.services: was removed/),
       expect.stringMatching(/^adapters\.actions: was removed/),
       expect.stringMatching(/^hosts\.mbp\.ssh: moved to `machines`/),
+      expect.stringMatching(/^hosts\.mbp\.command: moved to `machines`/),
       expect.stringMatching(/^hosts\.mbp\.rex: moved to `machines`/),
     ])
   })
@@ -156,6 +158,25 @@ describe("workspaceProblems", () => {
       { path: ["projects", "driver"], message: expect.not.stringContaining("gtd drive") },
       { path: ["projects", "p", "ssh"], message: "is not a known key" },
       { path: ["ui", "worktrees"], message: "is not a known key" },
+    ])
+  })
+
+  it("accepts a machine's command, and rejects an empty one or one set with ssh", () => {
+    expect(
+      workspaceProblems({
+        machines: { mbp: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"], rex: "r" } },
+      }),
+    ).toEqual([])
+    expect(
+      workspaceProblems({
+        machines: {
+          mbp: { command: [], rex: "r" },
+          box: { ssh: "me@box", command: ["socat", "-", "UNIX-CONNECT:/s"], rex: "r" },
+        },
+      }),
+    ).toEqual([
+      { path: ["machines", "mbp", "command"], message: "must be a non-empty argv" },
+      { path: ["machines", "box", "command"], message: "cannot be set together with `ssh`" },
     ])
   })
 

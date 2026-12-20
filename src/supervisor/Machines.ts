@@ -9,18 +9,22 @@ const BOX_MACHINE = "gtd:box"
 export interface ServedHost {
   readonly name: string
   readonly machine: string
-  /** Absent: the box, where the host process is a local child process. */
+  /** Absent with `command`: the box, where the host process is a local child process. */
   readonly ssh?: string
+  /** The argv whose stdin and stdout are the host process, instead of ssh. */
+  readonly command?: readonly string[]
   /** Absent: the terminal adapter's own server. */
   readonly rex?: string
   readonly roots?: readonly string[]
 }
 
-/** The machine without `ssh`, as configured, else a bare box. */
+/** The machine without `ssh` or `command`, as configured, else a bare box. */
 const boxMachine = (
   settings: WorkspaceSettings,
 ): { readonly name: string; readonly machine?: MachineSettings } => {
-  const found = Object.entries(settings.machines ?? {}).find(([, m]) => m.ssh === undefined)
+  const found = Object.entries(settings.machines ?? {}).find(
+    ([, m]) => m.ssh === undefined && m.command === undefined,
+  )
   return found === undefined ? { name: BOX_MACHINE } : { name: found[0], machine: found[1] }
 }
 
@@ -47,6 +51,7 @@ export const servedHosts = (settings: WorkspaceSettings): ReadonlyMap<string, Se
       name,
       machine: host.machine,
       ...(machine?.ssh === undefined ? {} : { ssh: machine.ssh }),
+      ...(machine?.command === undefined ? {} : { command: machine.command }),
       ...(machine === undefined ? {} : { rex: machine.rex }),
       // Stryker disable next-line ConditionalExpression: an undefined roots reads as an absent one
       ...(host.roots === undefined ? {} : { roots: host.roots }),
@@ -54,6 +59,11 @@ export const servedHosts = (settings: WorkspaceSettings): ReadonlyMap<string, Se
   }
   return served
 }
+
+/** The argv whose stdio is the host's process when it is not on the box. */
+export const remoteArgv = (host: ServedHost): readonly string[] | undefined =>
+  host.command ??
+  (host.ssh === undefined ? undefined : ["ssh", host.ssh, "gtd", "workspace", "host"])
 
 /** The machine whose host serves the project. */
 export const machineOf = (settings: WorkspaceSettings, project: string): string =>

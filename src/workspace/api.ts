@@ -41,9 +41,16 @@ export interface ProjectSettings {
 export interface MachineSettings {
   /**
    * The ssh target that reaches the machine, such as `user@mbp`. Without
-   * it, the machine is the box: the one the supervisor runs on.
+   * it or `command`, the machine is the box: the one the supervisor runs on.
    */
   readonly ssh?: string
+  /**
+   * The argv whose stdin and stdout are `gtd workspace host` on the machine,
+   * such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: instead of
+   * `ssh`, for a machine that a tunnel reaches. It runs once per host on the
+   * machine. Set `ssh` or `command`, not both.
+   */
+  readonly command?: readonly string[]
   /** The machine's rex server, as `rex -S` takes it. */
   readonly rex: string
   /** The most drivers that run at once in the projects of all hosts on this machine. */

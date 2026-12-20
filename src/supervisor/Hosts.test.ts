@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { AdapterError, type WorkspaceSettings } from "../workspace/index.js"
 import type { UiHostOps } from "../ui/index.js"
 import { HELLO_TIMEOUT_MS, hostedWorkspace, REQUEST_TIMEOUT_MS, type HostLink } from "./Hosts.js"
+import type { ServedHost } from "./Machines.js"
 
 interface Request {
   readonly id: number
@@ -15,9 +16,13 @@ class Link implements HostLink {
   private line: (text: string) => void = () => {}
   private ended: (reason: string) => void = () => {}
   constructor(
-    readonly ssh: string,
+    readonly host: ServedHost,
     private readonly answer: (request: Request, link: Link) => void,
   ) {}
+  /** What reaches the host process: its ssh target, its command, or `box`. */
+  get ssh(): string {
+    return this.host.ssh ?? this.host.command?.join(" ") ?? "box"
+  }
   send = (text: string): void => {
     const request = JSON.parse(text) as Request
     this.sent.push(request)
@@ -70,7 +75,7 @@ const setup = (
     settings: options.settings ?? twoProjects,
     root: "/ws",
     connect: (host) => {
-      const link = new Link(host.ssh ?? "box", options.answer ?? answering())
+      const link = new Link(host, options.answer ?? answering())
       links.push(link)
       return link
     },
@@ -162,6 +167,29 @@ describe("hostedWorkspace", () => {
       kind: "hostOffline",
       message: "host mbp is offline: ssh me@mbp gtd workspace host does not answer",
     })
+  })
+
+  it("runs a machine's command instead of ssh, and names it in the banner", async () => {
+    const command = ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]
+    const { hosted, links } = setup({
+      settings: {
+        machines: { mbp: { command, rex: "mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
+        projects: { remote: { host: "mbp" } },
+      },
+      answer: split(() => {}, answering()),
+    })
+    await flush()
+    expect(links.map((l) => [l.host.command, l.kinds()])).toEqual([
+      [command, ["hello"]],
+      [undefined, ["hello"]],
+    ])
+    expect(hosted.banners()).toEqual([
+      {
+        kind: "hostOffline",
+        message: "host mbp is offline: socat - UNIX-CONNECT:/run/gtd/mbp.sock does not answer",
+      },
+    ])
   })
 
   it("logs the host's refusal of hello and closes its process", async () => {
@@ -807,6 +835,11 @@ describe("hostedWorkspace", () => {
       [
         "another ssh target",
         { ...twoProjects, machines: { mbp: { ssh: "me@other", rex: "mbp" } } },
+        "moved",
+      ],
+      [
+        "a command instead of the ssh target",
+        { ...twoProjects, machines: { mbp: { command: ["socat", "-", "UNIX:/s"], rex: "mbp" } } },
         "moved",
       ],
     ] as const)("with %s", (_name, next, refused) => {
