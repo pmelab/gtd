@@ -48,6 +48,25 @@ describe("holdsDrive", () => {
       waitsForSignal,
       false,
     ],
+    [
+      "a driver in error at a human gate",
+      alive,
+      { status: "error", errorKind: "driver", label: "Review", humanRest: true } as const,
+      false,
+    ],
+    [
+      "a driver in error at a check",
+      alive,
+      { status: "error", errorKind: "driver", label: "Build" } as const,
+      false,
+    ],
+    ["a driver of an idle process", alive, { status: "idle", label: "Idle" } as const, false],
+    [
+      "a driver the terminal cannot tell of an idle process",
+      { kind: "unknown" } as const,
+      { status: "idle", label: "Idle" } as const,
+      false,
+    ],
     ["a quit driver", quit, working, false],
     ["no driver", { kind: "none" } as const, working, false],
   ])("%s", (_, driver, status, expected) => {

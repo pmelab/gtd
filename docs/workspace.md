@@ -178,10 +178,10 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `notifications`. An omitted adapter is the bundled default with its default
   options. See [Adapters](#adapters).
 - **`limits`**: `maxDrives`, the most drives in the workspace, and `wip`, the
-  most drives in each project. A drive is a worktree where a driver runs or an
-  item is starting; a driver that waits for a person at a human gate, or for a
-  signal, is no drive. No limit applies when a key is not set. See
-  [Inbox](#inbox).
+  most drives in each project. A drive is a worktree where a driver runs at an
+  agent or check step, or an item is starting; a driver of a process that is
+  idle, in error, at a human gate or waiting for a signal is no drive. No limit
+  applies when a key is not set. See [Inbox](#inbox).
 - **`hosts`**: the machines projects run on, by name, such as
   `{ mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } }`. `rex`
   (required) is the host's Rex server as `rex -S` takes it: the bundled
