@@ -7,7 +7,12 @@ import { driverPanes, drivers } from "./index.js"
 
 describe("drivers start", () => {
   it("starts no second driver while one is known to run, and reports it started", async () => {
-    const alive: PaneStatus = { record: undefined, alive: true, busy: false, exit: null }
+    const alive: PaneStatus = {
+      record: undefined,
+      alive: true,
+      busy: false,
+      exit: null,
+    }
     const runs: string[] = []
     const driverRuns = drivers(
       {
@@ -31,6 +36,7 @@ describe("drivers state", () => {
   const setup = () => {
     const statuses = new Map<string, PaneStatus | "unknown">()
     const runs: string[] = []
+    const reads: string[] = []
     const panes = driverPanes(mkdtempSync(join(tmpdir(), "gtd-drivers-")))
     // A driver an earlier supervisor started.
     panes.set("/w", "tab1")
@@ -41,6 +47,7 @@ describe("drivers state", () => {
           return runs.at(-1)!
         },
         status: async (handle) => {
+          reads.push(handle)
           const s = statuses.get(handle)
           if (s === "unknown") throw new Error("host offline")
           return s
@@ -49,10 +56,20 @@ describe("drivers state", () => {
       },
       panes,
     )
-    return { statuses, runs, driverRuns }
+    return { statuses, runs, reads, panes, driverRuns }
   }
-  const lost: PaneStatus = { record: undefined, alive: false, busy: false, exit: { code: 1 } }
-  const alive: PaneStatus = { record: undefined, alive: true, busy: false, exit: null }
+  const lost: PaneStatus = {
+    record: undefined,
+    alive: false,
+    busy: false,
+    exit: { code: 1 },
+  }
+  const alive: PaneStatus = {
+    record: undefined,
+    alive: true,
+    busy: false,
+    exit: null,
+  }
 
   it("keeps the driver the terminal could not tell of over a second one that lost its lock", async () => {
     const { statuses, runs, driverRuns } = setup()
@@ -64,7 +81,10 @@ describe("drivers state", () => {
     expect(await driverRuns.state("/w")).toEqual({ kind: "unknown" })
     const working: PaneStatus = { ...alive, record: { state: "working" } }
     statuses.set("tab1", working)
-    expect(await driverRuns.state("/w")).toEqual({ kind: "pane", pane: working })
+    expect(await driverRuns.state("/w")).toEqual({
+      kind: "pane",
+      pane: working,
+    })
   })
 
   it("reads the second driver once the one the terminal could not tell of is gone", async () => {
@@ -75,8 +95,28 @@ describe("drivers state", () => {
     expect(await driverRuns.state("/w")).toEqual({ kind: "pane", pane: alive })
     const working: PaneStatus = { ...alive, record: { state: "working" } }
     statuses.set("tab1", working)
-    expect(await driverRuns.state("/w")).toEqual({ kind: "pane", pane: working })
+    expect(await driverRuns.state("/w")).toEqual({
+      kind: "pane",
+      pane: working,
+    })
     statuses.delete("tab1")
     expect(await driverRuns.state("/w")).toEqual({ kind: "pane", pane: alive })
+  })
+
+  it("drops the older ended panes once a newer driver runs, and reads them no more", async () => {
+    const { statuses, panes, reads, driverRuns } = setup()
+    panes.set("/w", "tab2")
+    panes.set("/w", "tab3")
+    statuses.set("tab1", lost)
+    statuses.set("tab2", "unknown")
+    statuses.set("tab3", alive)
+    expect(await driverRuns.state("/w")).toEqual({ kind: "pane", pane: alive })
+    expect(driverRuns.panes("/w")).toEqual(["tab2", "tab3"])
+    statuses.delete("tab2")
+    await driverRuns.state("/w")
+    expect(driverRuns.panes("/w")).toEqual(["tab3"])
+    reads.splice(0)
+    await driverRuns.state("/w")
+    expect(reads).toEqual(["tab3"])
   })
 })
