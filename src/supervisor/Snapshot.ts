@@ -16,7 +16,7 @@ import { gatePath } from "./Gate.js"
 import type { Lifecycle } from "./Lifecycle.js"
 import { asFailure, byPath, type ProjectView, type ScanDeps } from "./Scan.js"
 import { listServices, type ServicesView } from "./Services.js"
-import { driversRunning, holdsDrive } from "./Drives.js"
+import { activityOf, driversRunning, holdsDrive, type Activity } from "./Drives.js"
 import { driverRuns, isOrphan, worktreeStatus, type DriverState } from "./Status.js"
 
 /** A problem with the workspace itself, shown above every project. */
@@ -58,6 +58,8 @@ export interface Snapshot {
   readonly driving: () => ReadonlyMap<string, readonly string[]>
   /** The worktrees where a driver runs, at a human gate too, as last read. */
   readonly drives: () => ReadonlySet<string>
+  /** Each listed worktree's driver activity, by path, as last read. */
+  readonly activity: () => ReadonlyMap<string, Activity>
   /** Lists every worktree's services again. */
   readonly refreshServices: () => Promise<void>
   /** Runs `gtd next` in the worktree at once, in turn with its project's other rechecks. */
@@ -285,7 +287,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     if (restart && isOrphan(next, driver)) orphans.push({ project, path })
     const gate = await gateFacts(path, next, deps.readFile)
     const since = isWaiting(next) ? await deps.committedAt?.(path) : undefined
-    return { next, driver, gate: since === undefined ? gate : { ...gate, waitingSince: since } }
+    return {
+      next,
+      driver,
+      gate: since === undefined ? gate : { ...gate, waitingSince: since },
+    }
   }
 
   // Drivers outlive the supervisor: only an orphan is started, and a crashed driver waits for Retry.
@@ -665,6 +671,14 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       driversRunning(
         [...kept.values()].flatMap((project) =>
           [...project.seen].map(([path, seen]) => [path, seen.driver] as const),
+        ),
+      ),
+    activity: () =>
+      new Map(
+        [...kept.values()].flatMap((project) =>
+          [...project.seen].map(
+            ([path, seen]) => [path, activityOf(seen.driver, statusOf(seen))] as const,
+          ),
         ),
       ),
     refreshServices,

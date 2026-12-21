@@ -646,7 +646,7 @@ export interface ServicesAdapter {
   readonly up: (project: string, worktree: string) => Promise<void>
   /** Stops the worktree's services, and no other worktree's. */
   readonly down: (project: string, worktree: string) => Promise<void>
-  /** The worktree's driver stopped: stops its running services unless they are held. */
+  /** The worktree holds a drive no more (a gate, a signal wait, its end): stops its running services unless they are held. */
   readonly idle?: (project: string, worktree: string) => Promise<void>
   /** Holds the worktree's services up (`true`), or releases the hold (`false`). */
   readonly hold?: (project: string, worktree: string, held: boolean) => Promise<void>

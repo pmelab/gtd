@@ -137,6 +137,21 @@ describe("the worktree lifecycle", () => {
     expect(cleaned).toEqual([path, path, path])
   })
 
+  it("tries a cleanup that threw again on the next poll", async () => {
+    let fails = true
+    const { path, poll, cleaned } = setup(() => {
+      if (fails) throw new Error("not yet")
+      return true
+    })
+    await poll()
+    await poll(IDLE)
+    expect(cleaned).toEqual([path])
+    fails = false
+    await poll()
+    await poll()
+    expect(cleaned).toEqual([path, path])
+  })
+
   it("forgets the process of a worktree that is no longer listed", async () => {
     const { poll, cleaned, twin } = setup()
     await poll()

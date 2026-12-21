@@ -55,7 +55,7 @@ import {
 import { worktreeChanges } from "./WorktreeChanges.js"
 import { openedPanes } from "./Panes.js"
 import { worktreeStatus } from "./Status.js"
-import { stoppedDrivers } from "./Drives.js"
+import { idleWorktrees } from "./Drives.js"
 import type { Reaction } from "../workspace/index.js"
 
 // How often waits are checked for a timeout.
@@ -137,7 +137,10 @@ const controlHandler =
     if (request.command === "note") return noteRequest(deps, request, endpoint)
     if (isPause(request)) return pauseRequest(deps, request, endpoint)
     if (request.command === "new") {
-      return { ok: true, ...(await deps.newWorktree(request.project, request.text, endpoint)) }
+      return {
+        ok: true,
+        ...(await deps.newWorktree(request.project, request.text, endpoint)),
+      }
     }
     const { control } = deps
     const outcome = await control.press({
@@ -229,7 +232,10 @@ export const runWorkspaceCommand = (
       const driverRuns = drivers(terminal, panes)
       const store = openStore(directory)
       const audit = auditLog(directory)
-      // `changes` and `dispatch` are built later; the lifecycle asks them only once it runs.
+      // `changes` and `dispatch` are built after the snapshot starts, which already
+      // settles the lifecycle: a cleanup waits until they exist.
+      let wired = (): void => {}
+      const wiring = new Promise<void>((resolve) => (wired = resolve))
       const facts = lifecycle({
         next: reads.next,
         fingerprint: reads.fingerprint,
@@ -238,7 +244,10 @@ export const runWorkspaceCommand = (
         panes: opened,
         starting: (path) => dispatch.starting(path),
         errorNote: (path) => noted.errorNote(path),
-        cleanup: (project, path) => changes.end(project, path),
+        cleanup: async (project, path) => {
+          await wiring
+          return changes.end(project, path)
+        },
         after: host.after,
         log,
       })
@@ -292,18 +301,21 @@ export const runWorkspaceCommand = (
         now: clock.now,
         log,
       })
-      const stopped = stoppedDrivers()
-      // The driver stopped: the services adapter may stop the worktree's services.
+      const idled = idleWorktrees()
+      // The worktree holds a drive no more (a gate, a signal wait, the end), or its
+      // waiting driver stopped: the services adapter may stop its services.
       const driversStopped = (): void => {
-        const running = snapshot.drives()
-        const listed = snapshot
-          .projects()
-          .flatMap((project) =>
-            project.worktrees
-              .filter((w) => !w.main)
-              .map((w) => ({ project: project.id, path: w.path, runs: running.has(w.path) })),
-          )
-        for (const { project, path } of stopped(listed)) idle(project, path)
+        const activity = snapshot.activity()
+        const listed = snapshot.projects().flatMap((project) =>
+          project.worktrees
+            .filter((w) => !w.main)
+            .map((w) => ({
+              project: project.id,
+              path: w.path,
+              activity: activity.get(w.path) ?? ("none" as const),
+            })),
+        )
+        for (const { project, path } of idled(listed)) idle(project, path)
       }
       const idle = (project: string, path: string): void =>
         void services.idle?.(project, path).catch((error: unknown) => {
@@ -484,6 +496,7 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
+      wired()
       const handleControl = controlHandler({
         noted,
         control,
