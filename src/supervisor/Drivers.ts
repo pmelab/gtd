@@ -61,7 +61,7 @@ export interface Drivers {
     args: readonly string[],
     env?: Readonly<Record<string, string>>,
   ) => Promise<boolean>
-  /** The handle of the worktree's newest driver pane, while gtd keeps one. */
+  /** The handle of the driver pane `state` last followed, else the newest, while gtd keeps one. */
   readonly pane: (worktree: string) => string | undefined
   /** The handles of every driver pane gtd opened in the worktree. */
   readonly panes: (worktree: string) => readonly string[]
@@ -80,17 +80,23 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
       return { kind: "unknown" }
     }
   }
+  // The handle `state` last followed: the jump opens that pane. `pane` ignores one gtd no longer keeps.
+  const followed = new Map<string, string>()
   const state = async (worktree: string): Promise<DriverState> => {
-    const [newest, ...older] = [...panes.all(worktree)].reverse()
-    if (newest === undefined) return { kind: "none" }
-    const driver = await read(newest)
-    if (driverKnownRuns(driver)) return driver
+    let chosen: { handle: string; driver: DriverState } | undefined
     // A driver started while the newest could not be told of holds the drive lock if the newest is gone.
-    for (const handle of older) {
-      const run = await read(handle)
-      if (driverKnownRuns(run)) return run
+    for (const handle of [...panes.all(worktree)].reverse()) {
+      const driver = await read(handle)
+      if (driverKnownRuns(driver)) {
+        chosen = { handle, driver }
+        break
+      }
+      // Past a gone pane the next one is the driver: its crash must show.
+      if (chosen === undefined || chosen.driver.kind === "none") chosen = { handle, driver }
     }
-    return driver
+    if (chosen === undefined) return { kind: "none" }
+    followed.set(worktree, chosen.handle)
+    return chosen.driver
   }
   // Two presses that both found no driver share one start.
   const starting = new Map<string, Promise<boolean>>()
@@ -134,7 +140,12 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
       starting.set(worktree, started)
       return started
     },
-    pane: panes.get,
+    pane: (worktree) => {
+      const handle = followed.get(worktree)
+      return handle !== undefined && panes.all(worktree).includes(handle)
+        ? handle
+        : panes.get(worktree)
+    },
     panes: panes.all,
     forget: panes.delete,
     ...(terminal.watch !== undefined ? { watch: terminal.watch.bind(terminal) } : {}),

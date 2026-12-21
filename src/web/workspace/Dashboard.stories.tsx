@@ -101,7 +101,7 @@ const phoneNav = (canvas: ReturnType<typeof within>) =>
       if (nav.closest("aside") !== null) throw new Error("still the desktop sidebar")
       return nav
     },
-    // The resize can take over a second to land while the full suite loads the machine.
+    // A loaded machine can take longer than the 1s default to apply the resize.
     { timeout: 5000 },
   )
 

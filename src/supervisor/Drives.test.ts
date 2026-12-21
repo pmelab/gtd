@@ -68,6 +68,12 @@ describe("holdsDrive", () => {
       false,
     ],
     ["a quit driver", quit, working, false],
+    [
+      "a pane left as a bare login shell",
+      { kind: "pane", pane: { record: undefined, alive: false, busy: false, exit: null } } as const,
+      working,
+      false,
+    ],
     ["no driver", { kind: "none" } as const, working, false],
   ])("%s", (_, driver, status, expected) => {
     expect(holdsDrive(driver, status)).toBe(expected)
