@@ -216,6 +216,24 @@ describe("signals", () => {
     expect(runs.filter((r) => r[0] === "gtd").map((r) => r.slice(3, 4))).toEqual([["review"]])
   })
 
+  it("keeps a held feed signal across a poll while the worktree has a delivered signal", async () => {
+    const { deliver, runs, limit, project } = setup(
+      waiting(),
+      undefined,
+      0,
+      0,
+      "1 of 1 drives in use",
+    )
+    const news = [{ kind: "review", branch: "feat", fingerprint: "r1" }]
+    await deliver.fromFeed("checks", "p", news)
+    project.worktrees = [waiting({ delivered: true })]
+    limit.reason = undefined
+    await deliver.fromFeed("checks", "p", news)
+    project.worktrees = [waiting({ head: "def" })]
+    await deliver.tick()
+    expect(runs.filter((r) => r[0] === "gtd").map((r) => r.slice(3, 4))).toEqual([["review"]])
+  })
+
   it("drops a held feed signal once the wait no longer takes it", async () => {
     const { deliver, runs, limit, project } = setup(
       waiting(),

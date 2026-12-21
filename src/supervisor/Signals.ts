@@ -194,6 +194,24 @@ export const signals = (deps: SignalDeps): Signals => {
     return false
   }
 
+  // The waiting worktree that takes the signal. One whose delivered signal awaits its driver
+  // takes none, but keeps the signal held for the ticks.
+  const targetOf = (
+    view: ProjectView | undefined,
+    name: string,
+    signal: Omit<Held, "worktree">,
+    before: ReadonlyMap<string, Held>,
+    now: Map<string, Held>,
+  ) => {
+    const branch = view?.worktrees.filter((w) => branchOf(w) === name) ?? []
+    for (const w of branch) {
+      const key = heldKey({ ...signal, worktree: w.path })
+      const kept = before.get(key)
+      if (kept !== undefined && w.delivered === true) now.set(key, kept)
+    }
+    return branch.find((w) => accepting(w, signal.delivery.kind))
+  }
+
   const timedOut = async (w: WorktreeView): Promise<boolean> => {
     const limit = w.signal?.timeout === undefined ? undefined : timeoutMs(w.signal.timeout)
     if (limit === undefined || !accepting(w, "timeout")) return false
@@ -228,15 +246,13 @@ export const signals = (deps: SignalDeps): Signals => {
       // One signal per process per poll, in the feed's order: the rest wait for the next poll.
       const delivered = new Set<string>()
       for (const signal of news) {
-        const target = view?.worktrees.find(
-          (w) => branchOf(w) === signal.branch && accepting(w, signal.kind),
-        )
-        if (target === undefined || delivered.has(target.path)) continue
         const delivery = {
           kind: signal.kind,
           fingerprint: signal.fingerprint,
           data: signal.data ?? null,
         }
+        const target = targetOf(view, signal.branch, { project, feed, delivery }, before, now)
+        if (target === undefined || delivered.has(target.path)) continue
         if (await offer({ project, feed, worktree: target.path, delivery }, before, now))
           delivered.add(target.path)
       }

@@ -124,7 +124,8 @@ export const actionsContract = (harness: ActionsHarness): readonly ContractCase[
       const cases = HOSTILE_VALUES.flatMap((value) =>
         ["note", "title"].map((name) => ({ value, name })),
       )
-      await Promise.all(
+      // Settled, so the fixture outlives every case before it is disposed.
+      const results = await Promise.allSettled(
         cases.map(async ({ value, name }) => {
           const values = { note: "n", [name]: value, mode: "slow" }
           const expected = { note: "n", title: undefined, mode: "slow", dry: false }
@@ -142,6 +143,8 @@ export const actionsContract = (harness: ActionsHarness): readonly ContractCase[
           )
         }),
       )
+      const failed = results.find((r) => r.status === "rejected")
+      if (failed !== undefined) throw failed.reason
     }),
   },
   {
