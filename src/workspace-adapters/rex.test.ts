@@ -565,7 +565,7 @@ case "$*" in
   *"session ls"*) echo '{"sessions":[]}' ;;
   *" new "*) echo '{"initial_windows":[{"block_ids":["B1"]}]}' ;;
   *"block call"*) echo '{}' ;;
-  "-S unix:///gone --autostart=false events"*) exit 0 ;;
+  "-S unix:///gone --autostart=false events"*) until [ -s ${pids} ]; do sleep 0.01; done; exit 0 ;;
   "-S unix:///mbp --autostart=false events"*) echo $$ >> ${pids}; echo '${closed("B1")}'; exec sleep 600 ;;
   *events*) echo $$ >> ${pids}; exec sleep 600 ;;
 esac

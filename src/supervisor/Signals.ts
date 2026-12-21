@@ -97,10 +97,25 @@ interface Held {
   readonly delivery: Delivery
 }
 
+// A delivered signal waits for its drive: the wait takes no other until the driver consumes it.
 const accepting = (view: WorktreeView, kind: string): boolean =>
-  view.status === "waiting" && view.signal?.kinds.includes(kind) === true
+  view.status === "waiting" && view.delivered !== true && view.signal?.kinds.includes(kind) === true
 
 export const signals = (deps: SignalDeps): Signals => {
+  // A worktree's path names it across all projects.
+  const viewOf = (worktree: string) =>
+    deps
+      .projects()
+      .flatMap((p) => p.worktrees)
+      .find((w) => w.path === worktree)
+
+  // The last delivery `gtd signal` answered, by worktree: the same one at the same HEAD is a duplicate.
+  const answered = new Map<string, string>()
+  const deliveryKey = (worktree: string, delivery: Delivery) =>
+    delivery.fingerprint === undefined
+      ? undefined
+      : `${viewOf(worktree)?.head ?? ""}\0${delivery.kind}\0${delivery.fingerprint}`
+
   // `true` when delivered, the limit's reason when a limit holds it, `false` when it failed.
   const send = async (
     project: string,
@@ -110,8 +125,11 @@ export const signals = (deps: SignalDeps): Signals => {
     // The signal stays undelivered, and the wait keeps waiting, until a drive is free.
     const limit = await deps.limited(project)
     if (limit !== undefined) return limit
+    const key = deliveryKey(worktree, delivery)
+    if (key !== undefined && answered.get(worktree) === key) return false
     try {
       const result = await deps.signal(worktree, delivery)
+      if (result.status === 0 && key !== undefined) answered.set(worktree, key)
       if (result.status !== 0 || !result.stdout.includes("written")) return false
       await deps.drivers.start(project, worktree, ["--wait"])
       await deps.refreshDriver(worktree)
@@ -134,25 +152,28 @@ export const signals = (deps: SignalDeps): Signals => {
       for (const [key, h] of scope) if (h.worktree === worktree) scope.delete(key)
   }
 
+  // `undefined` keeps the held signal for a later tick.
+  const retryOne = async (h: Held): Promise<"drop" | "reached" | undefined> => {
+    if (deps.holds({ project: h.project, feed: h.feed }) !== undefined) return undefined
+    const view = viewOf(h.worktree)
+    // Kept for after the driver consumed the delivered signal.
+    if (view?.delivered === true) return undefined
+    if (view === undefined || !accepting(view, h.delivery.kind)) return "drop"
+    const sent = await send(h.project, h.worktree, h.delivery)
+    if (sent === true) return "reached"
+    return sent === false ? "drop" : undefined
+  }
+
   // The worktrees a held signal reached on this tick.
   const retry = async (): Promise<Set<string>> => {
     const reached = new Set<string>()
     for (const scope of held.values()) {
       for (const [key, h] of scope) {
-        if (deps.holds({ project: h.project, feed: h.feed }) !== undefined) continue
-        const view = deps
-          .projects()
-          .find((p) => p.id === h.project)
-          ?.worktrees.find((w) => w.path === h.worktree)
-        if (view === undefined || !accepting(view, h.delivery.kind)) {
-          scope.delete(key)
-          continue
-        }
-        const sent = await send(h.project, h.worktree, h.delivery)
-        if (sent === true) {
-          reached.add(h.worktree)
-          forget(h.worktree)
-        } else if (sent === false) scope.delete(key)
+        const outcome = await retryOne(h)
+        if (outcome === "drop") scope.delete(key)
+        if (outcome !== "reached") continue
+        reached.add(h.worktree)
+        forget(h.worktree)
       }
     }
     return reached
@@ -171,6 +192,24 @@ export const signals = (deps: SignalDeps): Signals => {
     if (!before.has(key)) deps.log(`signal ${h.delivery.kind} for ${h.worktree} held: ${sent}\n`)
     now.set(key, h)
     return false
+  }
+
+  // The waiting worktree that takes the signal. One whose delivered signal awaits its driver
+  // takes none, but keeps the signal held for the ticks.
+  const targetOf = (
+    view: ProjectView | undefined,
+    name: string,
+    signal: Omit<Held, "worktree">,
+    before: ReadonlyMap<string, Held>,
+    now: Map<string, Held>,
+  ) => {
+    const branch = view?.worktrees.filter((w) => branchOf(w) === name) ?? []
+    for (const w of branch) {
+      const key = heldKey({ ...signal, worktree: w.path })
+      const kept = before.get(key)
+      if (kept !== undefined && w.delivered === true) now.set(key, kept)
+    }
+    return branch.find((w) => accepting(w, signal.delivery.kind))
   }
 
   const timedOut = async (w: WorktreeView): Promise<boolean> => {
@@ -207,15 +246,13 @@ export const signals = (deps: SignalDeps): Signals => {
       // One signal per process per poll, in the feed's order: the rest wait for the next poll.
       const delivered = new Set<string>()
       for (const signal of news) {
-        const target = view?.worktrees.find(
-          (w) => branchOf(w) === signal.branch && accepting(w, signal.kind),
-        )
-        if (target === undefined || delivered.has(target.path)) continue
         const delivery = {
           kind: signal.kind,
           fingerprint: signal.fingerprint,
           data: signal.data ?? null,
         }
+        const target = targetOf(view, signal.branch, { project, feed, delivery }, before, now)
+        if (target === undefined || delivered.has(target.path)) continue
         if (await offer({ project, feed, worktree: target.path, delivery }, before, now))
           delivered.add(target.path)
       }
@@ -228,7 +265,10 @@ export const signals = (deps: SignalDeps): Signals => {
         for (const w of project.worktrees) {
           if (reached.has(w.path) || !(await timedOut(w))) continue
           // The wait's own commit names the timeout, so the same wait never takes it twice.
-          await deliver(project.id, w.path, { kind: "timeout", fingerprint: `timeout:${w.head}` })
+          await deliver(project.id, w.path, {
+            kind: "timeout",
+            fingerprint: `timeout:${w.head}`,
+          })
         }
       }
     },
