@@ -18,8 +18,8 @@ const TITLE: Readonly<Record<FilterDimension, string>> = {
   kind: "Kind",
 }
 
-/** A chip's words, where they differ from its value: a project's name, a workflow's label. */
-const chipNames = (
+/** An option's words, where they differ from its value: a project's name, a workflow's label. */
+const optionNames = (
   projects: readonly ProjectView[],
 ): Readonly<Record<FilterDimension, ReadonlyMap<string, string>>> => ({
   host: new Map(),
@@ -32,7 +32,10 @@ const chipNames = (
   kind: new Map(),
 })
 
-/** Chips per host, project, workflow and kind, each with a count: any within a row, all across rows. */
+/** The value of the option a select shows when the address holds several values of its dimension. */
+const SEVERAL = "\u0000several"
+
+/** One select per host, project, workflow and kind, each value with its count: one value per select, all selects together. */
 export const FilterBar = ({
   projects,
   hosts,
@@ -40,60 +43,61 @@ export const FilterBar = ({
   onChange,
 }: {
   readonly projects: readonly ProjectView[]
-  /** Every configured host: each gets a chip, even without a worktree. No hosts, no host row. */
+  /** Every configured host: each gets an option, even without a worktree. No hosts, no host select. */
   readonly hosts: readonly string[]
   readonly filter: WorktreeFilter
   readonly onChange: (next: WorktreeFilter) => void
 }) => {
-  const names = chipNames(projects)
+  const names = optionNames(projects)
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label="Filter" data-testid="filter-bar">
-      {DIMENSIONS.filter((d) => d !== "host" || hosts.length > 0).map((dimension) => (
-        <div key={dimension} className="flex flex-wrap items-center gap-2">
-          <span className="w-16 shrink-0 text-xs text-muted-foreground">{TITLE[dimension]}</span>
-          {filterCounts(projects, filter, dimension, dimension === "host" ? hosts : []).map(
-            ({ value, count }) => {
-              const on = filter[dimension].includes(value)
-              const text = names[dimension].get(value) ?? value
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={on}
-                  data-testid="filter-chip"
-                  data-dimension={dimension}
-                  data-value={value}
-                  className={cn(
-                    "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring",
-                    on
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-foreground hover:bg-accent/60",
-                    value === NO_WORKFLOW && dimension !== "project" && !on && "italic",
-                  )}
-                  onClick={() => {
-                    onChange({
-                      ...filter,
-                      [dimension]: on
-                        ? filter[dimension].filter((v) => v !== value)
-                        : [...filter[dimension], value],
-                    })
-                  }}
-                >
-                  {text}
-                  <span className="tabular-nums opacity-70" data-testid="filter-count">
-                    {count}
-                  </span>
-                </button>
-              )
-            },
-          )}
-        </div>
-      ))}
+    <div
+      className="flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Filter"
+      data-testid="filter-bar"
+    >
+      {DIMENSIONS.filter((d) => d !== "host" || hosts.length > 0).map((dimension) => {
+        const selected = filter[dimension]
+        return (
+          <select
+            key={dimension}
+            aria-label={TITLE[dimension]}
+            data-testid="filter-select"
+            data-dimension={dimension}
+            value={selected.length === 0 ? "" : selected.length === 1 ? selected[0] : SEVERAL}
+            className={cn(
+              "min-h-11 min-w-0 flex-1 basis-20 rounded-md border bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:max-w-56",
+              selected.length > 0 ? "border-primary" : "border-border",
+            )}
+            onChange={(event) => {
+              const value = event.target.value
+              onChange({
+                ...filter,
+                [dimension]: value === "" ? [] : [value],
+              })
+            }}
+          >
+            <option value="">All {TITLE[dimension].toLowerCase()}s</option>
+            {selected.length > 1 && (
+              <option value={SEVERAL} disabled>
+                {selected.length} selected
+              </option>
+            )}
+            {filterCounts(projects, filter, dimension, dimension === "host" ? hosts : []).map(
+              ({ value, count }) => (
+                <option key={value} value={value}>
+                  {names[dimension].get(value) ?? value} ({count})
+                </option>
+              ),
+            )}
+          </select>
+        )
+      })}
       {isFiltered(filter) && (
         <button
           type="button"
           data-testid="filter-clear"
-          className="inline-flex min-h-11 items-center gap-1 self-start rounded-full px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => {
             onChange(noFilter)
           }}
