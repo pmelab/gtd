@@ -146,6 +146,7 @@ const paneEvents = (
   onEnd: () => void,
 ): AsyncIterator<string> & {
   readonly end: () => void
+  readonly hint: (handle: string) => void
   readonly return: () => Promise<IteratorResult<string>>
 } => {
   const handles: string[] = []
@@ -177,6 +178,10 @@ const paneEvents = (
   }
   return {
     end,
+    hint: (handle) => {
+      handles.push(handle)
+      wake()
+    },
     next: async () => {
       while (handles.length === 0 && !ended) await new Promise<void>((resolve) => (wake = resolve))
       const value = handles.shift()
@@ -253,7 +258,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   const bin = options.bin ?? "rex"
   // The host servers seen in a run or a handle: a watch follows each.
   const servers = new Set<string>()
-  const watching = new Set<{ readonly end: () => void }>()
+  const watching = new Set<{ readonly end: () => void; readonly hint: (handle: string) => void }>()
   const seen = (server: string): void => {
     if (servers.has(server)) return
     servers.add(server)
@@ -278,6 +283,10 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   }
   const opened = (handle: string): string => {
     openedAt.set(handle, Date.now())
+    // No rex event marks the end of the grace: a pane still at its login shell must be read again.
+    setTimeout(() => {
+      for (const w of watching) w.hint(handle)
+    }, STARTUP_MS).unref()
     return handle
   }
   const global = (autostart: boolean, server: string | undefined): string[] => [

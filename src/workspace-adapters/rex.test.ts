@@ -736,6 +736,7 @@ case "$*" in
   "new "*) echo '{"initial_windows":[{"block_ids":["B1"]}]}' ;;
   *"block call -b B1 process"*) echo '{"last_exit":null,"child":${child},"foreground":${child}}' ;;
   *"block call -b B1 program_status"*) echo '{"records":[]}' ;;
+  *events*) exec sleep 60 ;;
 esac
 exit 0
 `,
@@ -776,6 +777,22 @@ exit 0
       expect((await adapter.status(handle))?.alive).toBe(false)
     } finally {
       now.mockRestore()
+    }
+  })
+
+  it("names the pane to a watch once the 30 seconds have passed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    const adapter = rex({ bin: fakeRex(shell) })
+    const handle = await adapter.run("proj", tmpdir(), ["gtd", "drive"], {})
+    const iterator = adapter.watch!()[Symbol.asyncIterator]()
+    try {
+      const next = iterator.next()
+      vi.advanceTimersByTime(29_999)
+      vi.advanceTimersByTime(1)
+      expect(await next).toEqual({ done: false, value: handle })
+    } finally {
+      vi.useRealTimers()
+      await iterator.return!()
     }
   })
 })
