@@ -72,11 +72,13 @@ const rootRecord = (records: readonly RexRecord[]): StatusRecord | undefined => 
   }
 }
 
-// The pane's command replaces the login shell (argv0 `-zsh`) once it starts:
-// a pane whose child is still that shell after STARTUP_MS never ran its command.
+// A pane whose foreground is still its login shell (argv0 `-zsh`) after
+// STARTUP_MS never ran its command. Drivers started inside that shell instead of
+// in its place run as its foreground job.
 const STARTUP_MS = 30_000
 
-const loginShell = (process: RexProcess): boolean => process.child?.argv0?.startsWith("-") === true
+const idleLoginShell = ({ child, foreground }: RexProcess): boolean =>
+  child?.argv0?.startsWith("-") === true && (foreground == null || foreground.pid === child.pid)
 
 const paneStatus = (
   process: RexProcess,
@@ -87,7 +89,7 @@ const paneStatus = (
   const { child, foreground } = process
   return {
     record: rootRecord(records),
-    alive: last === null && (starting || !loginShell(process)),
+    alive: last === null && (starting || !idleLoginShell(process)),
     busy: last === null && foreground != null && child != null && foreground.pid !== child.pid,
     exit: last === null ? null : { code: exitCode(last) },
   }
