@@ -584,8 +584,10 @@ exit 0
       return false
     }
   }
-  // Every `rex events` child the watches started has exited.
+  // Every `rex events` child the watches started has exited. A watch may stop a
+  // child before it logs its pid, so no file means none still runs.
   const allGone = async (pids: string): Promise<boolean> => {
+    if (!existsSync(pids)) return true
     const started = readFileSync(pids, "utf8").trim().split("\n").map(Number)
     for (let i = 0; i < 100 && started.some(alive); i++) await delay(20)
     return !started.some(alive)
