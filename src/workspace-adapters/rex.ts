@@ -24,7 +24,7 @@ interface Outcome {
 }
 
 interface RexProcess {
-  readonly child?: { readonly pid: number } | null
+  readonly child?: { readonly pid: number; readonly argv0?: string } | null
   readonly foreground?: { readonly pid: number } | null
   readonly last_exit?: {
     readonly exit_code: number
@@ -72,12 +72,22 @@ const rootRecord = (records: readonly RexRecord[]): StatusRecord | undefined => 
   }
 }
 
-const paneStatus = (process: RexProcess, records: readonly RexRecord[]): PaneStatus => {
+// The pane's command replaces the login shell (argv0 `-zsh`) once it starts:
+// a pane whose child is still that shell after STARTUP_MS never ran its command.
+const STARTUP_MS = 30_000
+
+const loginShell = (process: RexProcess): boolean => process.child?.argv0?.startsWith("-") === true
+
+const paneStatus = (
+  process: RexProcess,
+  records: readonly RexRecord[],
+  starting: boolean,
+): PaneStatus => {
   const last = process.last_exit ?? null
   const { child, foreground } = process
   return {
     record: rootRecord(records),
-    alive: last === null,
+    alive: last === null && (starting || !loginShell(process)),
     busy: last === null && foreground != null && child != null && foreground.pid !== child.pid,
     exit: last === null ? null : { code: exitCode(last) },
   }
@@ -260,10 +270,15 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   }
   const serverOf = (host: { readonly rex: string } | undefined): string | undefined =>
     host?.rex ?? options.server
+  const openedAt = new Map<string, number>()
   const handleOf = (block: string, server: string | undefined): string => {
     if (server === undefined || server === options.server) return block
     seen(server)
     return `${block}@${server}`
+  }
+  const opened = (handle: string): string => {
+    openedAt.set(handle, Date.now())
+    return handle
   }
   const global = (autostart: boolean, server: string | undefined): string[] => [
     ...(server === undefined ? [] : ["-S", server]),
@@ -366,7 +381,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
         )
         const block = created.block_ids?.[0] ?? noBlockId()
         await nameWindow(call, project, block, label)
-        return handleOf(block, runOptions?.host?.rex)
+        return opened(handleOf(block, runOptions?.host?.rex))
       }
       const created = json<{
         initial_windows?: readonly { block_ids?: readonly string[] }[]
@@ -377,9 +392,11 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
           true,
         ),
       )
-      return handleOf(
-        created.initial_windows?.[0]?.block_ids?.[0] ?? noBlockId(),
-        runOptions?.host?.rex,
+      return opened(
+        handleOf(
+          created.initial_windows?.[0]?.block_ids?.[0] ?? noBlockId(),
+          runOptions?.host?.rex,
+        ),
       )
     },
     status: async (handle) => {
@@ -391,7 +408,8 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
       const recordsOutcome = await call(["block", "call", "-b", block, "program_status"])
       if (isGone(recordsOutcome)) return undefined
       const { records } = json<{ records?: readonly RexRecord[] }>("status", recordsOutcome)
-      return paneStatus(process, records ?? [])
+      const starting = Date.now() - (openedAt.get(handle) ?? -Infinity) < STARTUP_MS
+      return paneStatus(process, records ?? [], starting)
     },
     close: async (handle) => {
       const { block, server } = pane(handle)

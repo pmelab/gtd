@@ -34,6 +34,15 @@ Given(
   },
 )
 
+Given(
+  "the driver pane of {string} holds only its login shell",
+  async (world: GtdWorld, ref: string) => {
+    const b = bench(world)
+    b.terminal.strand(await b.paneOf(ref))
+    await settle()
+  },
+)
+
 When("the driver in {string} exits {int}", async (world: GtdWorld, ref: string, code: number) => {
   const b = bench(world)
   b.terminal.exit(await b.paneOf(ref), code)
