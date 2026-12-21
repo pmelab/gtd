@@ -724,7 +724,7 @@ describe("status of a pane whose command never replaced the login shell", () => 
   afterEach(() => {
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
   })
-  const fakeRex = (child: string, foreground = child): string => {
+  const fakeRex = (child: string, foreground = child, records = "[]"): string => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-rex-shell-")))
     made.push(dir)
     const bin = join(dir, "rex")
@@ -735,7 +735,7 @@ case "$*" in
   *"session ls"*) echo '{"sessions":[]}' ;;
   "new "*) echo '{"initial_windows":[{"block_ids":["B1"]}]}' ;;
   *"block call -b B1 process"*) echo '{"last_exit":null,"child":${child},"foreground":${foreground}}' ;;
-  *"block call -b B1 program_status"*) echo '{"records":[]}' ;;
+  *"block call -b B1 program_status"*) echo '{"records":${records}}' ;;
   *events*) exec sleep 60 ;;
 esac
 exit 0
@@ -767,6 +767,23 @@ exit 0
       bin: fakeRex(shell, '{"pid":8,"name":"node","argv0":"node"}'),
     }).status("B1")
     expect(status).toMatchObject({ alive: true, busy: true, exit: null })
+  })
+
+  // Older gtd versions ran `gtd drive` inside the login shell; a newer supervisor must see it at work.
+  it("reports an older gtd's driver at an agent turn as alive and working", async () => {
+    const status = await rex({
+      bin: fakeRex(
+        shell,
+        '{"pid":8,"name":"node","argv0":"node"}',
+        '[{"id":"","state":"working","title":"implement.naive"}]',
+      ),
+    }).status("B1")
+    expect(status).toEqual({
+      record: { state: "working", title: "implement.naive" },
+      alive: true,
+      busy: true,
+      exit: null,
+    })
   })
 
   it("reports a pane it just opened as alive while its login shell starts", async () => {
