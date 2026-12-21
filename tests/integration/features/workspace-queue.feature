@@ -514,6 +514,94 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 5" drives in use
 
+  Scenario: a delivered signal whose driver does not run holds no drive, and its drive starts
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 5 } })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | build  |
+      | web     | s1     |
+      | web     | s2     |
+      | web     | s3     |
+      | web     | s4     |
+      | web     | s5     |
+    And gtd next --json in "web/build" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "web/build"
+    And the terminal cannot tell whether the driver in "web/build" runs
+    And gtd next --json in "web/s1" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s1"
+    And the terminal cannot tell whether the driver in "web/s1" runs
+    And gtd next --json in "web/s2" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s2"
+    And the terminal cannot tell whether the driver in "web/s2" runs
+    And gtd next --json in "web/s3" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s3"
+    And the terminal cannot tell whether the driver in "web/s3" runs
+    And gtd next --json in "web/s4" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s4"
+    And the terminal cannot tell whether the driver in "web/s4" runs
+    And gtd next --json in "web/s5" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s5"
+    And the terminal cannot tell whether the driver in "web/s5" runs
+    And the command "gh pr list" prints:
+      """
+      []
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    When I start gtd workspace
+    Then gtd opened these driver panes:
+      | worktree | argv             |
+      | web/s1   | gtd drive --wait |
+      | web/s2   | gtd drive --wait |
+      | web/s3   | gtd drive --wait |
+      | web/s4   | gtd drive --wait |
+      | web/s5   | gtd drive --wait |
+    And the Projects view lists:
+      | project | worktree | status  | label          |
+      | api     | main     | idle    | Idle           |
+      | portal  | main     | idle    | Idle           |
+      | portal  | login    | idle    | Idle           |
+      | web     | main     | idle    | Idle           |
+      | web     | build    | working | Build          |
+      | web     | s1       | working | Wait for merge |
+      | web     | s2       | working | Wait for merge |
+      | web     | s3       | working | Wait for merge |
+      | web     | s4       | working | Wait for merge |
+      | web     | s5       | working | Wait for merge |
+    And the Inbox counts "5 of 5" drives in use
+
   Scenario: maxDrives counts the drivers that items started earlier in the same dispatch
     Given a workspace file "gtd.workspace.ts" with:
       """
