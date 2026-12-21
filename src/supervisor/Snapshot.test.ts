@@ -228,6 +228,40 @@ describe("liveSnapshot driver status", () => {
     snapshot.close()
   })
 
+  it("reads a pane that sends a burst of events once at once and once after the spacing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    const panes = driverPanes(dir)
+    panes.set("/w/a", "pane/w/a")
+    const hints: string[] = []
+    let wake = () => {}
+    const term = {
+      ...terminal(false),
+      watch: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: async () => {
+            while (hints.length === 0) await new Promise<void>((r) => (wake = r))
+            return { done: false, value: hints.shift()! }
+          },
+        }),
+      }),
+    }
+    const clock = timers()
+    const snapshot = snapshotOf([worktree("/w/a")], {
+      after: (ms, run) => clock.after(Math.round(ms / 1000) * 1000, run),
+      drivers: drivers(term as never, panes),
+    })
+    await snapshot.start()
+    term.reads.splice(0)
+    hints.push("pane/w/a", "pane/w/a", "pane/w/a")
+    wake()
+    await vi.waitFor(() => expect(hints).toEqual([]))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(term.reads).toEqual(["pane/w/a"])
+    clock.fire(2_000)
+    await vi.waitFor(() => expect(term.reads).toEqual(["pane/w/a", "pane/w/a"]))
+    snapshot.close()
+  })
+
   it("reads a queued worktree once when its pane sends a hint while another is read", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
     const panes = driverPanes(dir)

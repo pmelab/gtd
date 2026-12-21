@@ -38,7 +38,7 @@ export interface SnapshotDeps extends ScanDeps {
   readonly configName: string
   /** Runs `run` once after `ms`; the result cancels it. */
   readonly after: (ms: number, run: () => void) => () => void
-  /** Listed at `pollEvery`, never per request: the pitchfork default costs a process per worktree. */
+  /** Listed at `pollEvery`, never per request: a listing can take seconds. */
   readonly services?: ServicesAdapter
   /** The last action gtd ran in the worktree while this supervisor runs. */
   readonly lastAction?: (path: string) => ActionRun | undefined
@@ -83,6 +83,7 @@ const MAX_WAIT_MS = 30_000
 // Terminal hints tell of driver changes; this read finds what a lost hint hid.
 const DRIVER_NET_MS = 60_000
 const RECONNECT_MS = 1_000
+const DRIVER_SPACING_MS = 2_000
 export const DEFAULT_POLL = "10s"
 const SERVICES_CONCURRENCY = 4
 
@@ -366,9 +367,24 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     })().finally(() => (refreshing = undefined))
   }
 
+  // A busy pane sends many events: a pane is read at most once per spacing, and once more after it.
+  const hintedAt = new Map<string, number>()
+  const deferred = new Set<string>()
   const driverHinted = (handle: string): void => {
     const path = deps.drivers.owner?.(handle)
-    if (path !== undefined) refreshDrivers([path])
+    if (path === undefined || deferred.has(path)) return
+    const wait = (hintedAt.get(path) ?? -Infinity) + DRIVER_SPACING_MS - Date.now()
+    if (wait <= 0) {
+      hintedAt.set(path, Date.now())
+      refreshDrivers([path])
+      return
+    }
+    deferred.add(path)
+    later(wait, () => {
+      deferred.delete(path)
+      hintedAt.set(path, Date.now())
+      refreshDrivers([path])
+    })
   }
 
   /** Lists every kept worktree's services; asked while it runs, it joins that run. */
