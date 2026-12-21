@@ -193,6 +193,27 @@ Feature: each worktree shows its service chips
     And the driver in "portal/login" still runs
 
   @inmem
+  Scenario: a driver that already waits at a human gate when gtd workspace starts tells the services adapter when it exits
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | login  |
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "review", "actor": "human", "idle": false, "label": "Review", "file": "REVIEW.md" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/login"
+    When I start gtd workspace
+    And the driver in "portal/login" exits 0
+    Then gtd made these adapter calls:
+      | call          | worktree     |
+      | services.idle | portal/login |
+
+  @inmem
   Scenario: a person holds a worktree's services and releases the hold
     Given a workspace file "gtd.workspace.ts" with:
       """

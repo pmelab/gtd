@@ -7,7 +7,8 @@ import {
   holdsDrive,
   limitedAtAll,
   limitReason,
-  stoppedDrivers,
+  idleWorktrees,
+  type Activity,
   total,
 } from "./Drives.js"
 import type { DriverState, WorktreeStatus } from "./Status.js"
@@ -18,16 +19,29 @@ const alive: DriverState = {
 }
 const quit: DriverState = {
   kind: "pane",
-  pane: { record: { state: "working" }, alive: false, busy: false, exit: { code: 0 } },
+  pane: {
+    record: { state: "working" },
+    alive: false,
+    busy: false,
+    exit: { code: 0 },
+  },
 }
 const working: WorktreeStatus = { status: "working", label: "Build" }
-const atGate: WorktreeStatus = { status: "needsYou", label: "Review", humanRest: true }
+const atGate: WorktreeStatus = {
+  status: "needsYou",
+  label: "Review",
+  humanRest: true,
+}
 const waitsForSignal: WorktreeStatus = {
   status: "waiting",
   label: "Wait for merge",
   signal: { kinds: ["merged"] },
 }
-const asksAgent: WorktreeStatus = { status: "needsYou", label: "Permission", kind: "permission" }
+const asksAgent: WorktreeStatus = {
+  status: "needsYou",
+  label: "Permission",
+  kind: "permission",
+}
 
 describe("holdsDrive", () => {
   it.each([
@@ -51,7 +65,12 @@ describe("holdsDrive", () => {
     [
       "a driver in error at a human gate",
       alive,
-      { status: "error", errorKind: "driver", label: "Review", humanRest: true } as const,
+      {
+        status: "error",
+        errorKind: "driver",
+        label: "Review",
+        humanRest: true,
+      } as const,
       false,
     ],
     [
@@ -70,7 +89,10 @@ describe("holdsDrive", () => {
     ["a quit driver", quit, working, false],
     [
       "a pane left as a bare login shell",
-      { kind: "pane", pane: { record: undefined, alive: false, busy: false, exit: null } } as const,
+      {
+        kind: "pane",
+        pane: { record: undefined, alive: false, busy: false, exit: null },
+      } as const,
       working,
       false,
     ],
@@ -166,25 +188,48 @@ describe("limitedAtAll", () => {
   })
 
   it("does not take a host named undefined or empty for a project with no host", () => {
-    const hosts = { undefined: { rex, maxDrives: 1 }, "": { rex, maxDrives: 1 } }
+    const hosts = {
+      undefined: { rex, maxDrives: 1 },
+      "": { rex, maxDrives: 1 },
+    }
     expect(limitedAtAll({ hosts }, "a")).toBe(false)
   })
 })
 
-describe("stoppedDrivers", () => {
-  const w = (path: string, runs: boolean) => ({ project: "p", path, runs })
+describe("idleWorktrees", () => {
+  const w = (path: string, activity: Activity) => ({
+    project: "p",
+    path,
+    activity,
+  })
 
-  it("reports a driver that ran and stopped, once", () => {
-    const stopped = stoppedDrivers()
-    expect(stopped([w("/1", true), w("/2", false)])).toEqual([])
-    expect(stopped([w("/1", false), w("/2", false)])).toEqual([{ project: "p", path: "/1" }])
-    expect(stopped([w("/1", false), w("/2", false)])).toEqual([])
+  it("reports a worktree that held a drive and holds none, once", () => {
+    const idled = idleWorktrees()
+    expect(idled([w("/1", "drive"), w("/2", "none")])).toEqual([])
+    expect(idled([w("/1", "waits"), w("/2", "none")])).toEqual([{ project: "p", path: "/1" }])
+    expect(idled([w("/1", "waits"), w("/2", "none")])).toEqual([])
+    expect(idled([w("/1", "none"), w("/2", "none")])).toEqual([])
+  })
+
+  it("keeps a worktree's state while the terminal cannot tell", () => {
+    const idled = idleWorktrees()
+    idled([w("/1", "drive")])
+    expect(idled([w("/1", "unknown")])).toEqual([])
+    expect(idled([w("/1", "drive")])).toEqual([])
+    expect(idled([w("/1", "none")])).toEqual([{ project: "p", path: "/1" }])
+  })
+
+  it("reports a driver first seen waiting once it stops", () => {
+    const idled = idleWorktrees()
+    expect(idled([w("/1", "waits")])).toEqual([])
+    expect(idled([w("/1", "waits")])).toEqual([])
+    expect(idled([w("/1", "none")])).toEqual([{ project: "p", path: "/1" }])
   })
 
   it("does not report a worktree that is no longer listed, nor when it comes back stopped", () => {
-    const stopped = stoppedDrivers()
-    stopped([w("/1", true)])
-    expect(stopped([])).toEqual([])
-    expect(stopped([w("/1", false)])).toEqual([])
+    const idled = idleWorktrees()
+    idled([w("/1", "drive")])
+    expect(idled([])).toEqual([])
+    expect(idled([w("/1", "none")])).toEqual([])
   })
 })

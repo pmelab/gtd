@@ -85,31 +85,59 @@ export const limitReason = (
   return `${project}: ${inProject} of ${wip} drives in use (${key})`
 }
 
-/** A worktree as a snapshot lists it: whether its driver runs, at a human gate too. */
+/** A worktree's driver as a snapshot reads it: it holds a drive, it runs and waits, none runs, or the terminal cannot tell. */
+export type Activity = "drive" | "waits" | "none" | "unknown"
+
+export const activityOf = (driver: DriverState, status: WorktreeStatus): Activity =>
+  driver.kind === "unknown"
+    ? "unknown"
+    : holdsDrive(driver, status)
+      ? "drive"
+      : driverKnownRuns(driver)
+        ? "waits"
+        : "none"
+
+/** A worktree as a snapshot lists it. */
 export interface ListedDriver {
   readonly project: string
   readonly path: string
-  readonly runs: boolean
+  readonly activity: Activity
+}
+
+type Tracked = "drive" | "waits" | "idled"
+
+/** A worktree's tracked state after a snapshot, and whether it went idle. "waits" is a driver first seen waiting; "idled" one already reported. */
+const transition: Record<
+  Exclude<Activity, "unknown">,
+  (was: Tracked | undefined) => readonly [Tracked | undefined, boolean]
+> = {
+  drive: () => ["drive", false],
+  waits: (was) => (was === "drive" ? ["idled", true] : [was ?? "waits", false]),
+  none: (was) => [undefined, was === "drive" || was === "waits"],
 }
 
 /**
- * Follows the drivers across snapshots: each call answers the worktrees whose
- * driver ran at an earlier call and runs no more. A worktree no longer listed
- * is forgotten, not reported.
+ * Follows the worktrees across snapshots: each call answers those that held a
+ * drive and hold none now, and those whose driver, first seen waiting (as after
+ * a restart), stopped. An unknown driver keeps its state; a worktree no longer
+ * listed is forgotten, not reported.
  */
-export const stoppedDrivers = (): ((
+export const idleWorktrees = (): ((
   listed: readonly ListedDriver[],
 ) => readonly { project: string; path: string }[]) => {
-  const running = new Set<string>()
+  const tracked = new Map<string, Tracked>()
   return (listed) => {
-    const stopped: { project: string; path: string }[] = []
-    for (const { project, path, runs } of listed) {
-      if (runs) running.add(path)
-      else if (running.delete(path)) stopped.push({ project, path })
+    const idle: { project: string; path: string }[] = []
+    for (const { project, path, activity } of listed) {
+      if (activity === "unknown") continue
+      const [state, idled] = transition[activity](tracked.get(path))
+      if (state === undefined) tracked.delete(path)
+      else tracked.set(path, state)
+      if (idled) idle.push({ project, path })
     }
     const paths = new Set(listed.map((w) => w.path))
-    for (const path of running) if (!paths.has(path)) running.delete(path)
-    return stopped
+    for (const path of tracked.keys()) if (!paths.has(path)) tracked.delete(path)
+    return idle
   }
 }
 
