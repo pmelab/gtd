@@ -186,8 +186,13 @@ export const signals = (deps: SignalDeps): Signals => {
     for (const project of deps.projects())
       for (const w of project.worktrees) {
         if (w.delivered !== true || (await deps.limited(project.id)) !== undefined) continue
-        await deps.drivers.start(project.id, w.path, ["--wait"])
-        await deps.refreshDriver(w.path)
+        // A failed start, say on a host gone offline, is retried on a later tick.
+        try {
+          await deps.drivers.start(project.id, w.path, ["--wait"])
+          await deps.refreshDriver(w.path)
+        } catch (error) {
+          deps.log(`start the driver of ${w.path}: ${String(error)}\n`)
+        }
       }
   }
 
