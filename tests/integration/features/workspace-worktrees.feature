@@ -307,6 +307,41 @@ Feature: the dashboard creates and removes worktrees
       | terminal.close           | web/board/7 |
       | worktrees.remove (force) | web/board/7 |
 
+  Scenario: after a restart the closed start pane of a restarted worktree leaves no error note
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    When I start gtd workspace
+    And I stop gtd workspace
+    And gtd next --json in "web/board/7" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And I start gtd workspace
+    And I restart "web/board/7" and confirm
+    And the clock advances "5m"
+    Then gtd opened these action panes:
+      | worktree    | argv                      |
+      | web/board/7 | ["gtd","start","feature"] |
+      | web/board/7 | ["gtd","start","feature"] |
+    And the Projects view shows no note on "web/board/7"
+
   Rule: when its process ends, gtd removes the worktree it owns and its branch, whatever the merge state
 
     Background:

@@ -190,13 +190,17 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   }
 
   // The start command's exit settles the item: a failure leaves the worktree in error.
-  const ended =
-    (id: string, worktree: string) =>
-    (run: ActionRun): void => {
+  // A start that is no longer the item's current one (pruned, or replaced) notes nothing: its
+  // worktree may be gone, and a new one at the same path is not its own.
+  const ended = (id: string, worktree: string) => {
+    const start = starts.get(id)
+    return (run: ActionRun): void => {
+      if (starts.get(id) !== start) return
       starts.delete(id)
       if (run.exit === 0 && run.message === undefined) return
       deps.note(worktree, run.message ?? `gtd start exited ${run.exit}`)
     }
+  }
 
   const startArgv = (item: InboxItem): readonly string[] => [
     "gtd",
