@@ -17,6 +17,8 @@ export interface Press {
   readonly identity?: string
   /** Where the press came in, such as `/trpc/proceed`. */
   readonly endpoint: string
+  /** Start the drive even when the drive limits would queue it. */
+  readonly now?: boolean
 }
 
 export type PressOutcome =
@@ -37,12 +39,56 @@ export interface ControlDeps {
   readonly after: (ms: number, run: () => void) => () => void
   /** Reads the worktree's driver pane again once the driver changed. */
   readonly refreshDriver: (worktree: string) => Promise<void>
+  /** Why the drive limits hold a new drive in the project; none when it may start. */
+  readonly limited: (project: string) => Promise<string | undefined>
+  readonly queue: PressQueue
+  readonly log: (line: string) => void
   readonly audit: AuditLog
   readonly now: () => number
 }
 
+/** A press whose drive waits for a slot. */
+interface Queued {
+  readonly project: string
+  readonly argv: readonly string[]
+  readonly reason: string
+}
+
+/** The presses whose drive waits for a slot, by worktree, in the order they came in. */
+export interface PressQueue {
+  readonly entries: Map<string, Queued>
+  /** The projects with each queued worktree shown as queued, with its place and reason. */
+  readonly annotate: (projects: readonly ProjectView[]) => readonly ProjectView[]
+}
+
+export const pressQueue = (): PressQueue => {
+  const entries = new Map<string, Queued>()
+  return {
+    entries,
+    annotate: (projects) => {
+      const order = [...entries.keys()]
+      return projects.map((project) => ({
+        ...project,
+        worktrees: project.worktrees.map((w) => {
+          const queued = entries.get(w.path)
+          if (queued === undefined) return w
+          const { kind: _kind, errorKind: _errorKind, humanRest: _humanRest, ...rest } = w
+          return {
+            ...rest,
+            status: "queued" as const,
+            message: `Queued: ${queued.reason}`,
+            queued: { position: order.indexOf(w.path) + 1, reason: queued.reason },
+          }
+        }),
+      }))
+    },
+  }
+}
+
 export interface Controls {
   readonly press: (press: Press) => Promise<PressOutcome>
+  /** Starts the queued drives the limits let start now, in queue order. */
+  readonly drain: () => Promise<void>
   /** The projects with each worktree's last refusal at its current HEAD. */
   readonly withRefusals: (projects: readonly ProjectView[]) => readonly ProjectView[]
 }
@@ -56,6 +102,7 @@ const STATUS_WORDS: Record<WorktreeView["status"], string> = {
   error: "is in error",
   idle: "is idle",
   waiting: "is waiting for a signal",
+  queued: "is queued for a drive",
 }
 const PURPOSE: Record<PressAction, string> = {
   proceed: "Proceed is for a worktree that needs you",
@@ -93,16 +140,64 @@ export const controls = (deps: ControlDeps): Controls => {
     }
   }
 
+  const landing = new Set<string>()
+  // The person's decision lands at once; only the drive waits for a slot.
+  const queue = async (
+    press: Press,
+    project: string,
+    argv: readonly string[],
+    reason: string,
+  ): Promise<PressOutcome> => {
+    // A second press at once must not land the next step too.
+    if (landing.has(press.worktree) || deps.queue.entries.has(press.worktree))
+      return { outcome: "accepted" }
+    if (press.action === "proceed") {
+      landing.add(press.worktree)
+      try {
+        const landed = await send(["gtd", "land"], press.worktree)
+        if (landed.status !== 0)
+          return {
+            outcome: "refused",
+            message: firstLine(landed.stderr) || `gtd land exited with ${landed.status}`,
+          }
+      } finally {
+        landing.delete(press.worktree)
+      }
+    }
+    deps.queue.entries.set(press.worktree, {
+      project,
+      argv: press.action === "proceed" ? ["--wait"] : argv,
+      reason,
+    })
+    deps.log(`${press.action} on ${press.worktree} queued: ${reason}\n`)
+    return { outcome: "accepted" }
+  }
+
+  const startQueued = async (worktree: string, queued: Queued): Promise<void> => {
+    deps.queue.entries.delete(worktree)
+    try {
+      await deps.drivers.start(queued.project, worktree, queued.argv)
+      await deps.refreshDriver(worktree)
+    } catch (error) {
+      deps.log(`start the driver of ${worktree}: ${String(error)}\n`)
+    }
+  }
+
   // fallow-ignore-next-line complexity
   const decide = async (
     press: Press,
     project: string,
     view: WorktreeView,
   ): Promise<PressOutcome> => {
-    if (view.status !== WANTED[press.action]) {
+    const queued = deps.queue.entries.get(press.worktree)
+    if (queued !== undefined && press.now === true) {
+      await startQueued(press.worktree, queued)
+      return { outcome: "accepted" }
+    }
+    if (queued !== undefined || view.status !== WANTED[press.action]) {
       return {
         outcome: "wrongStatus",
-        message: `${PURPOSE[press.action]}; this one ${STATUS_WORDS[view.status]}`,
+        message: `${PURPOSE[press.action]}; this one ${STATUS_WORDS[queued === undefined ? view.status : "queued"]}`,
       }
     }
     const now = (await deps.worktrees.list(project)).find((w) => w.path === press.worktree)
@@ -116,19 +211,20 @@ export const controls = (deps: ControlDeps): Controls => {
     if (result.status === 2) {
       const running = driverRuns(await deps.drivers.state(press.worktree))
       if (!running) {
-        // No driver runs: a new one takes the press as its argument, and a press never waits for a drive to be free.
         // Retry at a person's rest waits there: landing again would repeat the refusal.
-        await deps.drivers.start(
-          project,
-          press.worktree,
+        const argv =
           press.action === "proceed"
             ? ["--proceed", press.commit]
             : view.humanRest === true
               ? ["--wait"]
-              : ["--retry", press.commit],
-        )
-        await deps.refreshDriver(press.worktree)
-        return { outcome: "accepted" }
+              : ["--retry", press.commit]
+        const held = press.now === true ? undefined : await deps.limited(project)
+        if (held === undefined) {
+          await deps.drivers.start(project, press.worktree, argv)
+          await deps.refreshDriver(press.worktree)
+          return { outcome: "accepted" }
+        }
+        return queue(press, project, argv, held)
       }
       // A driver that was just started answers 2 until it listens: send the press again.
       for (let attempt = 0; attempt < LISTEN_ATTEMPTS && result.status === 2; attempt++) {
@@ -155,6 +251,18 @@ export const controls = (deps: ControlDeps): Controls => {
   }
 
   return {
+    drain: async () => {
+      for (const [worktree, queued] of deps.queue.entries) {
+        const gone = locate(deps.projects(), worktree) === undefined
+        if (gone || driverRuns(await deps.drivers.state(worktree))) {
+          deps.queue.entries.delete(worktree)
+          continue
+        }
+        const reason = await deps.limited(queued.project)
+        if (reason === undefined) await startQueued(worktree, queued)
+        else deps.queue.entries.set(worktree, { ...queued, reason })
+      }
+    },
     press: async (press) => {
       let found = locate(deps.projects(), press.worktree)
       if (found === undefined && (await deps.discover(press.worktree))) {

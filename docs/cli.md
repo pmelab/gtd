@@ -683,7 +683,9 @@ Usage: gtd workspace proceed <worktree> <commit> [options]
 Press Proceed on the worktree at the path <worktree>, as the dashboard does.
 <commit> is the full HEAD commit you saw: gtd refuses when the worktree's HEAD
 is now another commit, and else runs the driver's `proceed <commit>` in the
-worktree.
+worktree. When no driver runs and the drive limits hold a new drive, gtd lands
+the gate at once, and the worktree waits in the queue until a drive is free;
+--now starts the drive at once.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is
 innermost from the current directory, or the one --config names, through a unix
@@ -693,6 +695,8 @@ supervisor that is not running.
 Options:
   --config=<path>     Use this gtd.workspace.ts instead of the innermost one
                       from the current directory
+  --now               Start the drive at once, even when the drive limits would
+                      queue it
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
@@ -704,7 +708,9 @@ Usage: gtd workspace retry <worktree> <commit> [options]
 Press Retry on the worktree at the path <worktree>, as the dashboard does.
 <commit> is the full HEAD commit you saw: gtd refuses when the worktree's HEAD
 is now another commit, and else runs the driver's `retry <commit>` in the
-worktree.
+worktree. When no driver runs and the drive limits hold a new drive, the
+worktree waits in the queue until a drive is free; --now starts the drive at
+once.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is
 innermost from the current directory, or the one --config names, through a unix
@@ -714,6 +720,8 @@ supervisor that is not running.
 Options:
   --config=<path>     Use this gtd.workspace.ts instead of the innermost one
                       from the current directory
+  --now               Start the drive at once, even when the drive limits would
+                      queue it
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 

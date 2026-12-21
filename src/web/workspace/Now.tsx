@@ -1,4 +1,4 @@
-import { ChevronDown, Hourglass, LoaderCircle } from "lucide-react"
+import { ChevronDown, Hourglass, ListOrdered, LoaderCircle } from "lucide-react"
 import { GtdMark } from "../GtdMark.js"
 import { cn } from "../cn.js"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible.js"
@@ -230,6 +230,47 @@ const Waiting = ({
   </Collapsible>
 )
 
+/** The worktrees whose drive waits for a slot, in queue order, each with why. */
+const Queued = ({
+  queued,
+  onOpen,
+}: {
+  readonly queued: readonly Entry[]
+  readonly onOpen: (entry: Entry) => void
+}) => (
+  <section className="rounded-lg border border-border bg-card" data-testid="now-queued">
+    <h2 className="flex min-h-11 items-center gap-2 px-4 text-sm text-muted-foreground">
+      <ListOrdered aria-hidden="true" className="size-4" />
+      <span>Waiting for a slot</span>
+      <span className="tabular-nums">({queued.length})</span>
+    </h2>
+    <ol className="border-t border-border">
+      {queued.map((entry) => (
+        <li key={entry.worktree.path} className="border-b border-border last:border-b-0">
+          <button
+            type="button"
+            className="flex min-h-11 w-full flex-col px-4 py-2.5 text-left text-sm leading-snug hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            onClick={() => {
+              onOpen(entry)
+            }}
+          >
+            <EntryLines
+              entry={entry}
+              facts={[
+                ...branchFact(entry),
+                {
+                  testId: "now-queued-reason",
+                  text: `${entry.worktree.queued?.position ?? ""}. ${entry.worktree.message ?? ""}`,
+                },
+              ]}
+            />
+          </button>
+        </li>
+      ))}
+    </ol>
+  </section>
+)
+
 /**
  * The Now view: only gates and errors, across all projects, each opening its
  * detail. Working worktrees fold into one row.
@@ -244,7 +285,7 @@ export const Now = ({
   readonly selected?: string | undefined
   readonly onOpen: (entry: Entry) => void
 }) => {
-  const { attention, working, waiting } = nowView(projects)
+  const { attention, working, waiting, queued } = nowView(projects)
   return (
     <div className="flex flex-col gap-3">
       {attention.length === 0 && (
@@ -263,6 +304,7 @@ export const Now = ({
           }}
         />
       ))}
+      {queued.length > 0 && <Queued queued={queued} onOpen={onOpen} />}
       {working.length > 0 && <Working working={working} onOpen={onOpen} />}
       {waiting.length > 0 && <Waiting waiting={waiting} onOpen={onOpen} />}
     </div>

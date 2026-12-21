@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Ban, CircleX, Play, RotateCcw } from "lucide-react"
+import { Ban, CircleX, Play, RotateCcw, Zap } from "lucide-react"
 import { Button } from "../Button.js"
 import { cn } from "../cn.js"
 import { workspaceTrpc } from "./api.js"
@@ -8,10 +8,11 @@ import { pressFor, type WorktreeView } from "./view.js"
 const PRESS = {
   proceed: { label: "Proceed", Icon: Play, variant: "warning" },
   retry: { label: "Retry", Icon: RotateCcw, variant: "secondary" },
+  start: { label: "Start now", Icon: Zap, variant: "secondary" },
 } as const
 
 /**
- * Proceed at a gate, Retry on an error: the worktree's one action.
+ * Proceed at a gate, Retry on an error, Start now in the queue: the worktree's one action.
  * It sends the HEAD the page shows, so gtd refuses it once HEAD moved.
  */
 // fallow-ignore-next-line complexity
@@ -31,7 +32,7 @@ export const PressButton = ({
   const retry = workspaceTrpc.retry.useMutation(settled)
   const action = pressFor(worktree)
   if (action === undefined || (hideProceed && action === "proceed")) return null
-  const mutation = action === "proceed" ? proceed : retry
+  const mutation = action === "retry" ? retry : proceed
   const failed = mutation.error?.message
   const { label, Icon, variant } = PRESS[action]
   return (
@@ -40,7 +41,13 @@ export const PressButton = ({
         variant={variant}
         className={className}
         disabled={mutation.isPending}
-        onClick={() => mutation.mutate({ worktree: worktree.path, commit: worktree.head })}
+        onClick={() =>
+          mutation.mutate({
+            worktree: worktree.path,
+            commit: worktree.head,
+            ...(action === "start" ? { now: true } : {}),
+          })
+        }
       >
         <Icon aria-hidden="true" />
         {label}

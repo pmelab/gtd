@@ -1,4 +1,11 @@
-import { CircleAlert, CircleDashed, CircleX, Hourglass, LoaderCircle } from "lucide-react"
+import {
+  CircleAlert,
+  CircleDashed,
+  CircleX,
+  Hourglass,
+  ListOrdered,
+  LoaderCircle,
+} from "lucide-react"
 import { Badge } from "../ui/badge.js"
 import { cn } from "../cn.js"
 import { statusText, type StatusName, type WorktreeView } from "./view.js"
@@ -9,6 +16,7 @@ const ICON: Readonly<Record<StatusName, typeof CircleAlert>> = {
   error: CircleX,
   idle: CircleDashed,
   waiting: Hourglass,
+  queued: ListOrdered,
 }
 
 const VARIANT = {
@@ -17,6 +25,7 @@ const VARIANT = {
   error: "destructive",
   idle: "muted",
   waiting: "outline",
+  queued: "outline",
 } as const
 
 /** A worktree's status as a badge: icon, word and colour, never colour alone. */

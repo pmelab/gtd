@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { controls, type ControlDeps } from "./Controls.js"
+import { controls, pressQueue, type ControlDeps } from "./Controls.js"
 
 const worktree = "/wt/a"
 const commit = "a".repeat(40)
 
-const harness = (answers: number[], running: boolean) => {
+const harness = (answers: number[], running: boolean, limit: { reason?: string } = {}) => {
   const starts: (readonly string[])[] = []
   const sent: number[] = []
+  const argvs: (readonly string[])[] = []
+  const queue = pressQueue()
   const deps = {
     worktrees: { list: async () => [{ path: worktree, head: commit }] },
     drivers: {
@@ -20,7 +22,8 @@ const harness = (answers: number[], running: boolean) => {
       { id: "p", name: "p", worktrees: [{ path: worktree, head: commit, status: "needsYou" }] },
     ],
     discover: async () => false,
-    oneShot: async () => {
+    oneShot: async (argv: readonly string[]) => {
+      argvs.push(argv)
       sent.push(1)
       return { status: answers.shift() ?? 0, stdout: "", stderr: "" }
     },
@@ -29,10 +32,14 @@ const harness = (answers: number[], running: boolean) => {
       return () => undefined
     },
     refreshDriver: async () => undefined,
+    limited: async () => limit.reason,
+    queue,
+    log: () => undefined,
     audit: { write: () => undefined },
     now: () => 0,
   } as unknown as ControlDeps
-  return { press: controls(deps).press, starts, sent }
+  const control = controls(deps)
+  return { press: control.press, drain: control.drain, queue, starts, sent, argvs }
 }
 
 const proceed = { action: "proceed", worktree, commit, endpoint: "/t" } as const
@@ -53,6 +60,35 @@ describe("controls press", () => {
   it("starts a driver with the press when none runs", async () => {
     const h = harness([2], false)
     expect(await h.press(proceed)).toEqual({ outcome: "accepted" })
+    expect(h.starts).toEqual([["--proceed", commit]])
+  })
+
+  it("lands the gate and queues the drive while a limit holds one", async () => {
+    const limit: { reason?: string } = { reason: "1 of 1 drives in use (limits.maxDrives)" }
+    const h = harness([2, 0], false, limit)
+    expect(await h.press(proceed)).toEqual({ outcome: "accepted" })
+    expect(h.argvs).toEqual([
+      ["gtd", "drive", "proceed", commit],
+      ["gtd", "land"],
+    ])
+    expect(h.starts).toEqual([])
+    await h.drain()
+    expect(h.starts).toEqual([])
+    delete limit.reason
+    await h.drain()
+    expect(h.starts).toEqual([["--wait"]])
+    expect(h.queue.entries.size).toBe(0)
+  })
+
+  it("lands once when the same press comes twice at once", async () => {
+    const h = harness([2, 2, 0, 0], false, { reason: "full" })
+    await Promise.all([h.press(proceed), h.press(proceed)])
+    expect(h.argvs.filter((argv) => argv[1] === "land")).toHaveLength(1)
+  })
+
+  it("starts the drive at once with now, whatever the limits", async () => {
+    const h = harness([2], false, { reason: "full" })
+    expect(await h.press({ ...proceed, now: true })).toEqual({ outcome: "accepted" })
     expect(h.starts).toEqual([["--proceed", commit]])
   })
 })

@@ -78,6 +78,12 @@ const row = (entry: Entry, index: number, selected: boolean, columns: number): s
   return `${lead}${project.name} ${shortName} ${status}`
 }
 
+const queuedLine = ({ project, worktree }: Entry): string =>
+  `  ${worktree.queued?.position ?? ""}. ${project.name} / ${worktreeTitle(worktree)}: ${worktree.queued?.reason ?? ""}`
+
+const waitingLine = ({ project, worktree }: Entry): string =>
+  `  ${project.name} / ${worktreeTitle(worktree)}: ${waitingText(worktree, Date.now())}`
+
 /** `height` attention rows from `top`, so the list never pushes the rest off the screen. */
 const screen = (
   projects: readonly SharedProject[],
@@ -88,7 +94,7 @@ const screen = (
   notice: string | undefined,
   message: string | undefined,
 ): string => {
-  const { attention, working, waiting } = nowView(projects)
+  const { attention, working, waiting, queued } = nowView(projects)
   const lines =
     attention.length === 0
       ? ["Nothing needs you."]
@@ -97,16 +103,11 @@ const screen = (
           const text = row(entry, index, entry.worktree.path === selected, columns)
           return entry.worktree.path === selected ? `\x1b[7m${text}\x1b[0m` : text
         })
+  if (queued.length > 0) lines.push(`Waiting for a slot (${queued.length})`)
+  lines.push(...queued.map((entry) => fit(queuedLine(entry), columns - 1)))
   lines.push(`${working.length} working`)
   if (waiting.length > 0) lines.push(`${waiting.length} waiting`)
-  for (const { project, worktree } of waiting) {
-    lines.push(
-      fit(
-        `  ${project.name} / ${worktreeTitle(worktree)}: ${waitingText(worktree, Date.now())}`,
-        columns - 1,
-      ),
-    )
-  }
+  lines.push(...waiting.map((entry) => fit(waitingLine(entry), columns - 1)))
   if (notice !== undefined) lines.push(fit(notice, columns - 1))
   if (message !== undefined) lines.push(fit(message, columns - 1))
   return `\x1b[H\x1b[2J${lines.join("\r\n")}`

@@ -124,6 +124,8 @@ export type Command =
       readonly command: "proceed" | "retry"
       readonly worktree: string
       readonly commit: string
+      /** Start the drive even when the drive limits would queue it. */
+      readonly now?: boolean
       readonly config?: string
     }
   | {
@@ -1108,6 +1110,7 @@ const controlRequestOf = (
         command: command.command,
         worktree: command.worktree,
         commit: command.commit,
+        ...(command.now === true ? { now: true } : {}),
       }
   }
 }

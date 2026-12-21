@@ -36,6 +36,8 @@ export interface DispatchDeps {
   readonly driving: () => ReadonlyMap<string, readonly string[]>
   /** The project's host, when it is offline: no drive starts there. */
   readonly offlineHost?: (project: string) => string | undefined
+  /** Runs first in each pass: a queued press ranks before every item. */
+  readonly before?: () => Promise<void>
   /** Why a pause holds an item now; none when no pause does. */
   readonly paused?: (item: InboxItem) => string | undefined
   /** `nameWorktree` from the config as last loaded. */
@@ -318,6 +320,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     const run = queue.then(async () => {
       // Until every feed has polled, a feed may still hold work that ranks first.
       if (!deps.feeds.ready()) return
+      await deps.before?.()
       for (const item of deps.feeds.items()) {
         const id = idOf(item.feed, item.key)
         deciding.set(id, item)

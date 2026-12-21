@@ -171,6 +171,8 @@ export class WorkspaceBench {
   /** The description each worktree was created with, by `project/branch`. */
   readonly descriptions: Record<string, string> = {}
   private readonly answers = new Map<string, SpawnOutcome>()
+  /** What `gtd next` answers once `gtd land` ran in the worktree, by path. */
+  readonly landsAt = new Map<string, SpawnOutcome>()
   /** Answers for worktrees that do not exist yet, by `project/branch`. */
   private readonly answersLater = new Map<string, SpawnOutcome>()
   /** The worktree of each `gtd next` the supervisor ran, in order. */
@@ -427,6 +429,16 @@ export class WorkspaceBench {
     return (await this.terminal.adapter.status(pane.handle))?.alive === true
   }
 
+  /** `gtd land` needs no driver: it lands the gate commit. */
+  private async land(argv: readonly string[], worktree: string): Promise<ExecResult> {
+    this.oneShots.push({ worktree, argv })
+    const [project = "", branch = ""] = (await this.refOf(worktree)).split("/")
+    const landed = this.landsAt.get(worktree)
+    if (landed !== undefined) this.answers.set(worktree, landed)
+    this.worktrees.commit(project, branch)
+    return { status: 0, stdout: "", stderr: "" }
+  }
+
   /** A driver one-shot: answered while the driver listens, else exit 2. */
   private async oneShot(argv: readonly string[], worktree: string): Promise<ExecResult> {
     this.oneShots.push({ worktree, argv })
@@ -482,7 +494,8 @@ export class WorkspaceBench {
         watches.add(changed)
         return () => void watches.delete(changed)
       },
-      oneShot: (argv, worktree) => this.oneShot(argv, worktree),
+      oneShot: (argv, worktree) =>
+        argv[1] === "land" ? this.land(argv, worktree) : this.oneShot(argv, worktree),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
     }

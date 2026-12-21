@@ -7,7 +7,9 @@ Feature: Proceed and Retry from the dashboard
   worktree. Exit 0 accepts, exit 1 refuses with the driver's stderr, exit 2
   means no driver runs: gtd then starts `gtd drive --proceed <commit>` or
   `gtd drive --retry <commit>` (`gtd drive --wait` when the process rests on a
-  person, so a refused landing is not repeated), and the press never waits for a free drive. Each press writes a line to the audit log. A step stands in for the
+  person, so a refused landing is not repeated). When a drive limit holds the
+  new drive, the press waits in the queue: see workspace-press-queue.feature.
+  Each press writes a line to the audit log. A step stands in for the
   driver's one-shots: they answer 0 while the driver's pane runs, else 2.
 
   Background:
