@@ -206,3 +206,47 @@ describe("signalCommand", () => {
     expect(existsSync(argv[5]!)).toBe(false)
   })
 })
+
+describe("signals tick with a failing driver start", () => {
+  it("logs a failed start and still starts the other delivered drives and delivers timeouts", async () => {
+    const { signal: _, ...rest } = waiting({ delivered: true })
+    const view = (path: string) => ({ ...rest, path }) as WorktreeView
+    const runs: string[][] = []
+    const started: string[] = []
+    const logged: string[] = []
+    const exec = async (argv: readonly string[]): Promise<ExecResult> => {
+      runs.push([...argv])
+      if (argv[0] === "git") return { status: 0, stdout: "0\n", stderr: "" }
+      return { status: 0, stdout: "gtd signal: written to .gtd/SIGNAL.json\n", stderr: "" }
+    }
+    const project: ProjectView = {
+      id: "p",
+      name: "p",
+      worktrees: [
+        view("/w/offline"),
+        view("/w/next"),
+        waiting({ path: "/w/rest", signal: { kinds: ["timeout"], timeout: "1h" } }),
+      ],
+    }
+    const deliver = signals({
+      exec,
+      signal: signalCommand(exec),
+      drivers: {
+        start: async (_p: string, w: string, args: readonly string[]) => {
+          if (w === "/w/offline") throw new Error("host mbp: offline")
+          return !!started.push(`${w} ${args.join(" ")}`)
+        },
+      } as unknown as Drivers,
+      projects: () => [project],
+      refreshDriver: async () => {},
+      holds: () => undefined,
+      limited: async () => undefined,
+      now: () => 60 * 60_000,
+      log: (line) => void logged.push(line),
+    })
+    await expect(deliver.tick()).resolves.toBeUndefined()
+    expect(logged).toEqual(["start the driver of /w/offline: Error: host mbp: offline\n"])
+    expect(started).toEqual(["/w/next --wait", "/w/rest --wait"])
+    expect(runs.find((r) => r[0] === "gtd")?.slice(2, 4)).toEqual(["/w/rest", "timeout"])
+  })
+})
