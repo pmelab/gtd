@@ -82,7 +82,9 @@ const checkTitle = (title: string, ...messages: string[]) => {
 
 const check = (...messages: string[]) => checkTitle("feat: a title", ...messages)
 
-describe("PR commit check", () => {
+// Each case runs `npx commitlint` once per commit; under a loaded parallel
+// gate that outruns the 30s default.
+describe("PR commit check", { timeout: 120_000 }, () => {
   it("passes conventional commits, a breaking one with its footer included", async () => {
     const run = await checkTitle(
       "refactor(history)!: drop the v1 format",
@@ -91,9 +93,7 @@ describe("PR commit check", () => {
     )
     expect(run.output).not.toContain("✖")
     expect(run.status).toBe(0)
-    // First commitlint run in the file pays the npx cold start; under a loaded
-    // parallel gate it outran the 30s default.
-  }, 120_000)
+  })
 
   it.each([
     ["a non-conventional subject", "Update the readme", "type-empty"],

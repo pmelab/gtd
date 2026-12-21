@@ -14,6 +14,8 @@ export interface InMemoryPane {
   record: StatusRecord | undefined
   exit: { readonly code: number } | null
   busy: boolean
+  /** The pane holds only its login shell: the command never started. */
+  shell: boolean
 }
 
 /** What a scripted program does once its pane starts it. */
@@ -37,6 +39,8 @@ export interface InMemoryTerminal {
   readonly exit: (handle: string, code: number) => void
   /** The pane is lost with its terminal, as after a reboot. */
   readonly lose: (handle: string) => void
+  /** The pane stays open with only its login shell: its command is gone, with no exit. */
+  readonly strand: (handle: string) => void
 }
 
 export interface InMemoryTerminalOptions {
@@ -97,6 +101,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
         record: undefined,
         exit: null,
         busy: false,
+        shell: false,
       }
       panes.set(handle, pane)
       options.programs?.(argv)?.({
@@ -113,7 +118,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
       if (pane === undefined) return undefined
       const status: PaneStatus = {
         record: pane.record,
-        alive: pane.exit === null,
+        alive: pane.exit === null && !pane.shell,
         busy: pane.busy,
         exit: pane.exit,
       }
@@ -159,6 +164,13 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
     exit,
     lose: (handle) => {
       closed.add(handle)
+      hint(handle)
+    },
+    strand: (handle) => {
+      const pane = paneOf(handle)
+      pane.shell = true
+      pane.busy = false
+      pane.record = undefined
       hint(handle)
     },
   }

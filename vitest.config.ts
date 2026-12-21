@@ -79,8 +79,9 @@ export default defineConfig({
         test: {
           name: "tooling-slow",
           include: TOOLING_SLOW,
-          testTimeout: 30_000,
-          hookTimeout: 30_000,
+          // Each test spawns commitlint or depcruise: 10-20s even on a quiet machine.
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
         },
       },
       {

@@ -718,3 +718,81 @@ exit 0
     }
   })
 })
+
+describe("status of a pane whose command never replaced the login shell", () => {
+  const made: string[] = []
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+  const fakeRex = (child: string): string => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-rex-shell-")))
+    made.push(dir)
+    const bin = join(dir, "rex")
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+case "$*" in
+  *"session ls"*) echo '{"sessions":[]}' ;;
+  "new "*) echo '{"initial_windows":[{"block_ids":["B1"]}]}' ;;
+  *"block call -b B1 process"*) echo '{"last_exit":null,"child":${child},"foreground":${child}}' ;;
+  *"block call -b B1 program_status"*) echo '{"records":[]}' ;;
+  *events*) exec sleep 60 ;;
+esac
+exit 0
+`,
+      { mode: 0o755 },
+    )
+    return bin
+  }
+  const shell = '{"pid":7,"name":"zsh","argv0":"-zsh"}'
+
+  it("reports the pane's command as not running, and not exited", async () => {
+    expect(await rex({ bin: fakeRex(shell) }).status("B1")).toEqual({
+      record: undefined,
+      alive: false,
+      busy: false,
+      exit: null,
+    })
+  })
+
+  it("reports a pane running gtd as alive", async () => {
+    const status = await rex({
+      bin: fakeRex('{"pid":7,"name":"node","argv0":"node"}'),
+    }).status("B1")
+    expect(status?.alive).toBe(true)
+  })
+
+  it("reports a pane it just opened as alive while its login shell starts", async () => {
+    const adapter = rex({ bin: fakeRex(shell) })
+    const handle = await adapter.run("proj", tmpdir(), ["gtd", "drive"], {})
+    expect((await adapter.status(handle))?.alive).toBe(true)
+  })
+
+  it("reports the pane as not running once 30 seconds have passed since it opened", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000)
+    try {
+      const adapter = rex({ bin: fakeRex(shell) })
+      const handle = await adapter.run("proj", tmpdir(), ["gtd", "drive"], {})
+      now.mockReturnValue(1_000_000 + 30_000)
+      expect((await adapter.status(handle))?.alive).toBe(false)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it("names the pane to a watch once the 30 seconds have passed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    const adapter = rex({ bin: fakeRex(shell) })
+    const handle = await adapter.run("proj", tmpdir(), ["gtd", "drive"], {})
+    const iterator = adapter.watch!()[Symbol.asyncIterator]()
+    try {
+      const next = iterator.next()
+      vi.advanceTimersByTime(29_999)
+      vi.advanceTimersByTime(1)
+      expect(await next).toEqual({ done: false, value: handle })
+    } finally {
+      vi.useRealTimers()
+      await iterator.return!()
+    }
+  })
+})
