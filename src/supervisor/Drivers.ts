@@ -55,6 +55,7 @@ export const driverPanes = (stateDirectory: string): DriverPanes => {
     drop: (worktree, gone) => {
       const { [worktree]: handles, ...rest } = read()
       const kept = (handles ?? []).filter((h) => !gone.has(h))
+      if (kept.length === (handles ?? []).length) return
       write(kept.length > 0 ? { ...rest, [worktree]: kept } : rest)
     },
     prune: (keep) => {

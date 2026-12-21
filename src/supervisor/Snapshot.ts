@@ -333,6 +333,20 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     }
   }
 
+  /** Forgets the driver panes of worktrees gone from a complete listing. */
+  const pruneDrivers = (): void => {
+    const complete =
+      projectsFailure === undefined &&
+      [...kept.values()].every((p) => p.failure === undefined) &&
+      // An offline host lists no projects: its worktrees are unknown, not gone.
+      Object.keys(deps.settings().projects ?? {}).every(
+        (id) => deps.offlineHost?.(id) === undefined,
+      )
+    if (!complete) return
+    const listed = new Set([...kept.values()].flatMap((p) => p.worktrees.map((w) => w.path)))
+    deps.drivers.prune?.((path) => listed.has(path))
+  }
+
   let refreshing: Promise<void> | undefined
   const unread = new Set<string>()
   /** Reads the drivers of `paths`, or of every kept worktree, again; a path asked twice meanwhile is read once. */
@@ -342,9 +356,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     if (refreshing !== undefined) return
     refreshing = (async () => {
       while (unread.size > 0 && !closed) {
-        const reading = [...unread]
-        unread.clear()
-        for (const path of reading) await readDriver(path)
+        // A path stays queued until its own read starts, so a hint meanwhile adds no second read.
+        for (const path of unread) {
+          unread.delete(path)
+          await readDriver(path)
+        }
         deps.changed?.()
       }
     })().finally(() => (refreshing = undefined))
@@ -669,13 +685,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
         void follow(deps.drivers.watch, driverHinted, () => refreshDrivers())
       }
       await readAll(true)
-      if (
-        projectsFailure === undefined &&
-        [...kept.values()].every((p) => p.failure === undefined)
-      ) {
-        const listed = new Set([...kept.values()].flatMap((p) => p.worktrees.map((w) => w.path)))
-        deps.drivers.prune?.((path) => listed.has(path))
-      }
+      pruneDrivers()
       await restartOrphans()
       await refreshServices()
       every(pollMs, refreshServices)
