@@ -161,6 +161,18 @@ describe("workspaceProblems", () => {
     ])
   })
 
+  it("rejects machine and host names that start with gtd:, which gtd reserves for the box", () => {
+    expect(
+      workspaceProblems({
+        machines: { "gtd:box": { ssh: "me@remote", rex: "r" } },
+        hosts: { "gtd:box": { machine: "gtd:box" } },
+      }),
+    ).toEqual([
+      { path: ["machines", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
+      { path: ["hosts", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
+    ])
+  })
+
   it("accepts a machine's command, and rejects an empty one or one set with ssh", () => {
     expect(
       workspaceProblems({

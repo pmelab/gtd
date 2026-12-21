@@ -195,7 +195,8 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   per host there. Set `ssh` or `command`, not both: a machine with both is a
   config error. A machine without `ssh` or `command` is the box, the machine the
   supervisor runs on. `maxDrives` is the most drives in the projects of all
-  hosts on the machine.
+  hosts on the machine. Names that start with `gtd:` are reserved for gtd, here
+  and in `hosts`.
 - **`hosts`**: groups of projects, by name, each served by one host process (see
   [Hosts](#hosts)), such as `{ laptop: { machine: "mbp" } }`. `machine`
   (required) is a key of `machines`; several hosts may name the same machine.

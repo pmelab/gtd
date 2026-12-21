@@ -137,7 +137,20 @@ export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] =
   ...unknownNames(value, "projects", "host", "hosts"),
   ...unknownNames(value, "hosts", "machine", "machines"),
   ...twoTransports(value),
+  ...reservedNames(value, "machines"),
+  ...reservedNames(value, "hosts"),
 ]
+
+/** gtd names its own box host and machine `gtd:…`; a configured one would replace them. */
+const reservedNames = (value: unknown, section: string): WorkspaceProblem[] =>
+  isRecord(value) && isRecord(value[section])
+    ? Object.keys(value[section])
+        .filter((name) => name.startsWith("gtd:"))
+        .map((name) => ({
+          path: [section, name],
+          message: "is reserved: gtd names its own `gtd:` entries",
+        }))
+    : []
 
 const twoTransports = (value: unknown): WorkspaceProblem[] => {
   if (!isRecord(value) || !isRecord(value.machines)) return []
