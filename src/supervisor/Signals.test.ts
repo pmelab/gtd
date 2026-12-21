@@ -136,6 +136,24 @@ describe("signals", () => {
     expect(started).toEqual(["/w/feat --wait"])
   })
 
+  it("starts the drive of a delivered signal no driver runs for, once a drive is free", async () => {
+    const { signal: _, ...rest } = waiting({ delivered: true })
+    const delivered = rest as WorktreeView
+    const { deliver, runs, started, limit } = setup(
+      delivered,
+      undefined,
+      0,
+      0,
+      "5 of 5 drives in use",
+    )
+    await deliver.tick()
+    expect(started).toEqual([])
+    limit.reason = undefined
+    await deliver.tick()
+    expect(started).toEqual(["/w/feat --wait"])
+    expect(runs.filter((r) => r[0] === "gtd")).toEqual([])
+  })
+
   it("drops a held feed signal once the wait no longer takes it", async () => {
     const { deliver, runs, limit, project } = setup(
       waiting(),

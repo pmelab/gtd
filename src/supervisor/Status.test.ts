@@ -127,11 +127,49 @@ describe("worktreeStatus", () => {
       expect(isOrphan(wait("capture", "notes.md"), none)).toBe(false)
     })
 
+    it.each([
+      ["no driver", none],
+      ["a driver the terminal cannot tell", { kind: "unknown" } as const],
+    ])("waits for a drive once a signal is written and %s runs", (_, driver: DriverState) => {
+      expect(worktreeStatus(wait("capture", ".gtd/SIGNAL.json"), driver)).toEqual({
+        status: "waiting",
+        label: "pr",
+        message: "signal delivered, waits for a drive",
+        delivered: true,
+      })
+    })
+
+    it("does not treat a signal file at an agent step as a delivered signal", () => {
+      const agentWithSignal = {
+        status: 0,
+        stdout: JSON.stringify({
+          kind: "prompt",
+          actor: "agent",
+          idle: false,
+          label: "Build",
+          changes: [{ status: "A", path: ".gtd/SIGNAL.json" }],
+        }),
+        stderr: "",
+      }
+      expect(worktreeStatus(agentWithSignal, none)).toEqual({
+        status: "needsYou",
+        label: "Build",
+        message: "no driver runs",
+      })
+    })
+
     it("needs a driver once a signal is written, to land it", () => {
       expect(isOrphan(wait("capture", ".gtd/SIGNAL.json"), none)).toBe(true)
-      expect(worktreeStatus(wait("capture", ".gtd/SIGNAL.json"), none)).toMatchObject({
-        status: "needsYou",
-        message: "no driver runs",
+    })
+
+    it("works once a driver runs to land the written signal", () => {
+      const alive: DriverState = {
+        kind: "pane",
+        pane: { record: undefined, alive: true, busy: false, exit: null },
+      }
+      expect(worktreeStatus(wait("capture", ".gtd/SIGNAL.json"), alive)).toEqual({
+        status: "working",
+        label: "pr",
       })
     })
   })

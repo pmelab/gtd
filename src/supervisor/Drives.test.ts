@@ -32,7 +32,7 @@ const asksAgent: WorktreeStatus = { status: "needsYou", label: "Permission", kin
 describe("holdsDrive", () => {
   it.each([
     ["a running driver", alive, working, true],
-    ["a driver the terminal cannot tell", { kind: "unknown" } as const, working, true],
+    ["a driver the terminal cannot tell", { kind: "unknown" } as const, working, false],
     ["a driver waiting for permission", alive, asksAgent, true],
     ["a driver at a human gate", alive, atGate, false],
     [

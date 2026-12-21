@@ -189,6 +189,8 @@ export class WorkspaceBench {
   readonly refusing = new Map<string, string>()
   /** The terminal adapter no longer answers status reads. */
   terminalStopped = false
+  /** Pane handles whose status the terminal adapter cannot tell. */
+  readonly untold = new Set<string>()
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
   readonly commands = new Map<string, ExecResult>()
   /** Answers for every command whose argv, joined with spaces, starts with the key. */
@@ -351,7 +353,12 @@ export class WorkspaceBench {
     const adapter = this.terminal.adapter
     return {
       ...adapter,
-      status: (handle) => (this.terminalStopped ? new Promise(() => {}) : adapter.status(handle)),
+      status: (handle) =>
+        this.terminalStopped
+          ? new Promise(() => {})
+          : this.untold.has(handle)
+            ? Promise.reject(new Error("the terminal cannot tell"))
+            : adapter.status(handle),
       close: async (handle) => {
         const pane = this.terminal.panes().find((p) => p.handle === handle)
         this.calls.push({

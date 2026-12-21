@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { TerminalAdapter } from "../workspace/index.js"
-import { driverRuns, type DriverState } from "./Status.js"
+import { driverKnownRuns, type DriverState } from "./Status.js"
 
 /**
  * The pane handles of each worktree's driver runs, by worktree path, in the
@@ -90,7 +90,8 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     args: readonly string[],
     env: Readonly<Record<string, string>>,
   ): Promise<boolean> => {
-    if (driverRuns(await state(worktree))) return true
+    // A second driver the terminal could not tell of exits on the worktree's drive lock.
+    if (driverKnownRuns(await state(worktree))) return true
     const kept: string[] = []
     for (const handle of panes.all(worktree)) {
       const pane = await terminal.status(handle).catch(() => "unknown" as const)

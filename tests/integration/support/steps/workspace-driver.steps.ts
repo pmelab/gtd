@@ -12,6 +12,14 @@ Given(
   },
 )
 
+Given(
+  "the terminal cannot tell whether the driver in {string} runs",
+  async (world: GtdWorld, ref: string) => {
+    const b = bench(world)
+    b.untold.add(await b.paneOf(ref))
+  },
+)
+
 Given("the driver in {string} reports:", async (world: GtdWorld, ref: string, record: string) => {
   const b = bench(world)
   b.terminal.report(await b.paneOf(ref), JSON.parse(record) as StatusRecord)
