@@ -15,6 +15,12 @@ export interface DriverPanes {
   readonly all: (worktree: string) => readonly string[]
   readonly set: (worktree: string, handle: string) => void
   readonly delete: (worktree: string) => void
+  /** Lets go of these handles of the worktree. */
+  readonly drop: (worktree: string, handles: ReadonlySet<string>) => void
+  /** Keeps only the worktrees `keep` names. */
+  readonly prune: (keep: (worktree: string) => boolean) => void
+  /** The worktree a handle belongs to. */
+  readonly owner: (handle: string) => string | undefined
 }
 
 export const driverPanes = (stateDirectory: string): DriverPanes => {
@@ -46,6 +52,18 @@ export const driverPanes = (stateDirectory: string): DriverPanes => {
       const { [worktree]: _gone, ...rest } = read()
       write(rest)
     },
+    drop: (worktree, gone) => {
+      const { [worktree]: handles, ...rest } = read()
+      const kept = (handles ?? []).filter((h) => !gone.has(h))
+      if (kept.length === (handles ?? []).length) return
+      write(kept.length > 0 ? { ...rest, [worktree]: kept } : rest)
+    },
+    prune: (keep) => {
+      const handles = read()
+      if (Object.keys(handles).every(keep)) return
+      write(Object.fromEntries(Object.entries(handles).filter(([path]) => keep(path))))
+    },
+    owner: (handle) => Object.entries(read()).find(([, handles]) => handles.includes(handle))?.[0],
   }
 }
 
@@ -67,6 +85,10 @@ export interface Drivers {
   readonly panes: (worktree: string) => readonly string[]
   /** Lets go of the worktree's driver pane, once the worktree is gone. */
   readonly forget: (worktree: string) => void
+  /** Lets go of the panes of every worktree `keep` does not name. */
+  readonly prune?: (keep: (worktree: string) => boolean) => void
+  /** The worktree whose driver pane has this handle. */
+  readonly owner?: (handle: string) => string | undefined
   /** The terminal's hints, each a pane handle whose status may have changed. */
   readonly watch?: () => AsyncIterable<string>
 }
@@ -80,15 +102,38 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
       return { kind: "unknown" }
     }
   }
+  /** Closes the ended panes; `gone` holds those closed or gone. */
+  const settle = async (handles: readonly string[]) => {
+    const gone = new Set<string>()
+    const untold = new Set<string>()
+    for (const handle of handles) {
+      const pane = await terminal.status(handle).catch(() => "unknown" as const)
+      if (pane === "unknown") untold.add(handle)
+      else if (
+        pane === undefined ||
+        (!pane.alive &&
+          (await terminal.close(handle).then(
+            () => true,
+            () => false,
+          )))
+      )
+        gone.add(handle)
+    }
+    return { gone, untold }
+  }
   // The handle `state` last followed: the jump opens that pane. `pane` ignores one gtd no longer keeps.
   const followed = new Map<string, string>()
   const state = async (worktree: string): Promise<DriverState> => {
     let chosen: { handle: string; driver: DriverState } | undefined
+    const [newest, ...older] = [...panes.all(worktree)].reverse()
     // A driver started while the newest could not be told of holds the drive lock if the newest is gone.
-    for (const handle of [...panes.all(worktree)].reverse()) {
+    for (const handle of [newest, ...older]) {
+      if (handle === undefined) break
       const driver = await read(handle)
       if (driverKnownRuns(driver)) {
         chosen = { handle, driver }
+        // Once the newest driver runs, the older ended panes are read no more.
+        if (handle === newest && older.length > 0) panes.drop(worktree, (await settle(older)).gone)
         break
       }
       // Past a gone pane the next one is the driver: its crash must show.
@@ -108,27 +153,13 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
   ): Promise<boolean> => {
     // A second driver the terminal could not tell of exits on the worktree's drive lock.
     if (driverKnownRuns(await state(worktree))) return true
-    const kept: string[] = []
-    const untold: string[] = []
-    for (const handle of panes.all(worktree)) {
-      const pane = await terminal.status(handle).catch(() => "unknown" as const)
-      if (pane === undefined) continue
-      if (pane === "unknown") {
-        untold.push(handle)
-        continue
-      }
-      const closed =
-        !pane.alive &&
-        (await terminal.close(handle).then(
-          () => true,
-          () => false,
-        ))
-      if (!closed) kept.push(handle)
-    }
+    const all = panes.all(worktree)
+    const { gone, untold } = await settle(all)
+    const kept = all.filter((h) => !gone.has(h) && !untold.has(h))
     const handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], env)
     panes.delete(worktree)
     // A driver the terminal could not tell of stays the newest: the new one exits on its lock while it runs.
-    for (const k of [...kept, handle, ...untold]) panes.set(worktree, k)
+    for (const k of [...kept, handle, ...all.filter((h) => untold.has(h))]) panes.set(worktree, k)
     return true
   }
   return {
@@ -148,6 +179,8 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     },
     panes: panes.all,
     forget: panes.delete,
+    prune: panes.prune,
+    owner: panes.owner,
     ...(terminal.watch !== undefined ? { watch: terminal.watch.bind(terminal) } : {}),
   }
 }

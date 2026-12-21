@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Worktree, WorktreesAdapter } from "../workspace/index.js"
-import { lifecycle } from "./index.js"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { driverPanes, drivers, lifecycle } from "./index.js"
 import { liveSnapshot } from "./Snapshot.js"
 
 const worktree = (path: string, claim?: string): Worktree => ({
@@ -21,6 +24,7 @@ const snapshotOf = (
     readonly projects?: () => Promise<readonly { id: string; path: string }[]>
     readonly after?: (ms: number, run: () => void) => () => void
     readonly settings?: () => unknown
+    readonly drivers?: unknown
   } = {},
 ) =>
   liveSnapshot({
@@ -38,7 +42,7 @@ const snapshotOf = (
       panes: { of: () => [] },
     }),
     settings: extra.settings ?? (() => ({})),
-    drivers: {
+    drivers: extra.drivers ?? {
       state: async () => ({ kind: "none" }),
       start: async () => false,
       pane: () => undefined,
@@ -60,7 +64,10 @@ describe("liveSnapshot", () => {
   it("names the host a project runs on, and none for a project without one", async () => {
     const snapshot = snapshotOf([], {
       ids: ["p", "q"],
-      settings: () => ({ hosts: { mbp: { rex: "mbp" } }, projects: { p: { host: "mbp" } } }),
+      settings: () => ({
+        hosts: { mbp: { rex: "mbp" } },
+        projects: { p: { host: "mbp" } },
+      }),
     })
     await snapshot.start()
     const [p, q] = snapshot.projects()
@@ -126,5 +133,211 @@ describe("liveSnapshot", () => {
     const [p] = snapshot.projects()
     snapshot.close()
     expect(p!.worktrees[0]).not.toHaveProperty("unavailable")
+  })
+})
+
+describe("liveSnapshot driver status", () => {
+  const idle = { record: undefined, alive: true, busy: false, exit: null }
+  const timers = () => {
+    const due: { ms: number; run: () => void }[] = []
+    return {
+      after: (ms: number, run: () => void) => {
+        due.push({ ms, run })
+        return () => undefined
+      },
+      fire: (ms: number) => {
+        const now = due.filter((t) => t.ms === ms)
+        due.splice(0, due.length, ...due.filter((t) => t.ms !== ms))
+        for (const t of now) t.run()
+      },
+    }
+  }
+  const terminal = (watch: boolean) => {
+    const reads: string[] = []
+    return {
+      reads,
+      run: async () => "new",
+      status: async (handle: string) => {
+        reads.push(handle)
+        return idle
+      },
+      close: async () => {},
+      ...(watch
+        ? {
+            watch: () => ({
+              [Symbol.asyncIterator]: () => ({
+                next: () => new Promise(() => {}),
+              }),
+            }),
+          }
+        : {}),
+    }
+  }
+
+  it("reads each idle driver at most once per fallback interval while the terminal sends no event", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    const panes = driverPanes(dir)
+    const paths = ["/w/a", "/w/b", "/w/c"]
+    for (const p of paths) panes.set(p, `pane${p}`)
+    const term = terminal(true)
+    const clock = timers()
+    const snapshot = snapshotOf(
+      paths.map((p) => worktree(p)),
+      {
+        after: clock.after,
+        drivers: drivers(term as never, panes),
+      },
+    )
+    await snapshot.start()
+    term.reads.splice(0)
+    clock.fire(60_000)
+    await vi.waitFor(() => expect(term.reads).toHaveLength(3))
+    clock.fire(60_000)
+    await vi.waitFor(() => expect(term.reads).toHaveLength(6))
+    snapshot.close()
+    expect([...term.reads].sort()).toEqual(paths.flatMap((p) => [`pane${p}`, `pane${p}`]))
+  })
+
+  it("reads only the hinted pane's worktree on a terminal event", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    const panes = driverPanes(dir)
+    const paths = ["/w/a", "/w/b", "/w/c"]
+    for (const p of paths) panes.set(p, `pane${p}`)
+    const hints: string[] = []
+    let wake = () => {}
+    const term = {
+      ...terminal(false),
+      watch: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: async () => {
+            while (hints.length === 0) await new Promise<void>((r) => (wake = r))
+            return { done: false, value: hints.shift()! }
+          },
+        }),
+      }),
+    }
+    const snapshot = snapshotOf(
+      paths.map((p) => worktree(p)),
+      { drivers: drivers(term as never, panes) },
+    )
+    await snapshot.start()
+    term.reads.splice(0)
+    hints.push("pane/w/b", "unknown-pane")
+    wake()
+    await vi.waitFor(() => expect(term.reads).toEqual(["pane/w/b"]))
+    snapshot.close()
+  })
+
+  it("reads a queued worktree once when its pane sends a hint while another is read", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    const panes = driverPanes(dir)
+    const paths = ["/w/a", "/w/b"]
+    for (const p of paths) panes.set(p, `pane${p}`)
+    const hints: string[] = []
+    let wake = () => {}
+    let holding = false
+    let release = () => {}
+    const base = terminal(false)
+    const term = {
+      ...base,
+      status: async (handle: string) => {
+        base.reads.push(handle)
+        if (holding && handle === "pane/w/a") await new Promise<void>((r) => (release = r))
+        return idle
+      },
+      watch: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: async () => {
+            while (hints.length === 0) await new Promise<void>((r) => (wake = r))
+            return { done: false, value: hints.shift()! }
+          },
+        }),
+      }),
+    }
+    const clock = timers()
+    const snapshot = snapshotOf(
+      paths.map((p) => worktree(p)),
+      { after: clock.after, drivers: drivers(term as never, panes) },
+    )
+    await snapshot.start()
+    base.reads.splice(0)
+    holding = true
+    clock.fire(60_000)
+    await vi.waitFor(() => expect(base.reads).toEqual(["pane/w/a"]))
+    hints.push("pane/w/b")
+    wake()
+    await new Promise((r) => setTimeout(r, 10))
+    holding = false
+    release()
+    await vi.waitFor(() => expect(base.reads).toEqual(["pane/w/a", "pane/w/b"]))
+    await new Promise((r) => setTimeout(r, 10))
+    snapshot.close()
+    expect(base.reads).toEqual(["pane/w/a", "pane/w/b"])
+  })
+
+  it("lets go of the driver panes of a worktree the listing no longer holds", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    const panes = driverPanes(dir)
+    panes.set("/w/a", "tab1")
+    panes.set("/w/b", "tab2")
+    let listed = [worktree("/w/a"), worktree("/w/b")]
+    const snapshot = snapshotOf([], {
+      list: async () => listed,
+      drivers: drivers(terminal(false) as never, panes),
+    })
+    await snapshot.start()
+    listed = [worktree("/w/a")]
+    await snapshot.refresh("p")
+    snapshot.close()
+    expect(JSON.parse(readFileSync(join(dir, "drivers.json"), "utf8"))).toEqual({
+      "/w/a": ["tab1"],
+    })
+  })
+
+  it("prunes at start the driver panes of worktrees no project lists", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    writeFileSync(
+      join(dir, "drivers.json"),
+      JSON.stringify({ "/w/a": ["tab1"], "/w/gone": ["tab2", "tab3"] }),
+    )
+    const snapshot = snapshotOf([worktree("/w/a")], {
+      drivers: drivers(terminal(false) as never, driverPanes(dir)),
+    })
+    await snapshot.start()
+    snapshot.close()
+    expect(JSON.parse(readFileSync(join(dir, "drivers.json"), "utf8"))).toEqual({
+      "/w/a": ["tab1"],
+    })
+  })
+
+  it("keeps the driver panes when a project's host is offline at start", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    writeFileSync(join(dir, "drivers.json"), JSON.stringify({ "/mbp/w": ["tab2"] }))
+    const snapshot = snapshotOf([], {
+      settings: () => ({ projects: { p: {}, q: { host: "mbp" } } }),
+      offlineHost: (id) => (id === "q" ? "mbp" : undefined),
+      drivers: drivers(terminal(false) as never, driverPanes(dir)),
+    })
+    await snapshot.start()
+    snapshot.close()
+    expect(JSON.parse(readFileSync(join(dir, "drivers.json"), "utf8"))).toEqual({
+      "/mbp/w": ["tab2"],
+    })
+  })
+
+  it("keeps the driver panes when a project's listing fails at start", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
+    writeFileSync(join(dir, "drivers.json"), JSON.stringify({ "/w/gone": ["tab2"] }))
+    const snapshot = snapshotOf([], {
+      list: async () => {
+        throw new Error("unreachable")
+      },
+      drivers: drivers(terminal(false) as never, driverPanes(dir)),
+    })
+    await snapshot.start()
+    snapshot.close()
+    expect(JSON.parse(readFileSync(join(dir, "drivers.json"), "utf8"))).toEqual({
+      "/w/gone": ["tab2"],
+    })
   })
 })

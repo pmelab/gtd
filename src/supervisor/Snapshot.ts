@@ -80,6 +80,8 @@ const NET_MS = 600_000
 // Cheap in-process check for `.gtd/` and index changes.
 const FINGERPRINT_MS = 1_000
 const MAX_WAIT_MS = 30_000
+// Terminal hints tell of driver changes; this read finds what a lost hint hid.
+const DRIVER_NET_MS = 60_000
 const RECONNECT_MS = 1_000
 export const DEFAULT_POLL = "10s"
 const SERVICES_CONCURRENCY = 4
@@ -317,26 +319,56 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     deps.changed?.()
   }
 
+  const readDriver = async (path: string): Promise<void> => {
+    const befores = [...kept].flatMap(([id, p]) => {
+      const before = p.seen.get(path)
+      return before === undefined ? [] : [[id, before] as const]
+    })
+    if (befores.length === 0) return
+    const driver = await deps.drivers.state(path)
+    for (const [id, before] of befores) {
+      // A recheck may have replaced the project meanwhile: write into what is kept now.
+      const seen = kept.get(id)?.seen
+      if (seen?.get(path)?.next === before.next) seen.set(path, { ...before, driver })
+    }
+  }
+
+  /** Forgets the driver panes of worktrees gone from a complete listing. */
+  const pruneDrivers = (): void => {
+    const complete =
+      projectsFailure === undefined &&
+      [...kept.values()].every((p) => p.failure === undefined) &&
+      // An offline host lists no projects: its worktrees are unknown, not gone.
+      Object.keys(deps.settings().projects ?? {}).every(
+        (id) => deps.offlineHost?.(id) === undefined,
+      )
+    if (!complete) return
+    const listed = new Set([...kept.values()].flatMap((p) => p.worktrees.map((w) => w.path)))
+    deps.drivers.prune?.((path) => listed.has(path))
+  }
+
   let refreshing: Promise<void> | undefined
-  let refreshAgain = false
-  /** Reads every kept worktree's driver again; asked while it runs, it runs once more after. */
-  const refreshDrivers = (): void => {
-    refreshAgain = true
+  const unread = new Set<string>()
+  /** Reads the drivers of `paths`, or of every kept worktree, again; a path asked twice meanwhile is read once. */
+  const refreshDrivers = (paths?: readonly string[]): void => {
+    for (const path of paths ?? [...kept.values()].flatMap((p) => [...p.seen.keys()]))
+      unread.add(path)
     if (refreshing !== undefined) return
     refreshing = (async () => {
-      while (refreshAgain && !closed) {
-        refreshAgain = false
-        for (const [id, project] of kept) {
-          for (const [path, before] of project.seen) {
-            const driver = await deps.drivers.state(path)
-            // A recheck may have replaced the project meanwhile: write into what is kept now.
-            const seen = kept.get(id)?.seen
-            if (seen?.get(path)?.next === before.next) seen.set(path, { ...before, driver })
-          }
+      while (unread.size > 0 && !closed) {
+        // A path stays queued until its own read starts, so a hint meanwhile adds no second read.
+        for (const path of unread) {
+          unread.delete(path)
+          await readDriver(path)
         }
         deps.changed?.()
       }
     })().finally(() => (refreshing = undefined))
+  }
+
+  const driverHinted = (handle: string): void => {
+    const path = deps.drivers.owner?.(handle)
+    if (path !== undefined) refreshDrivers([path])
   }
 
   /** Lists every kept worktree's services; asked while it runs, it joins that run. */
@@ -355,6 +387,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       })
       .finally(() => (listing = undefined))
     return listing
+  }
+
+  const forgetGone = (before: Kept | undefined, listed: readonly Worktree[]): void => {
+    for (const w of before?.worktrees ?? [])
+      if (!listed.some((l) => l.path === w.path)) deps.drivers.forget(w.path)
   }
 
   const recheckProject = async (id: string, want: Want): Promise<void> => {
@@ -397,7 +434,9 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       }
       listed.sort(byPath)
     }
-    if (!closed) kept.set(id, { worktrees: listed, seen })
+    if (closed) return
+    forgetGone(before, listed)
+    kept.set(id, { worktrees: listed, seen })
   }
 
   const listOf = async (id: string): Promise<readonly Worktree[]> =>
@@ -643,18 +682,17 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
         void follow(watch.bind(deps.worktrees), hinted, () => void readAll())
       }
       if (deps.drivers.watch !== undefined) {
-        void follow(deps.drivers.watch, refreshDrivers, refreshDrivers)
+        void follow(deps.drivers.watch, driverHinted, () => refreshDrivers())
       }
       await readAll(true)
+      pruneDrivers()
       await restartOrphans()
       await refreshServices()
       every(pollMs, refreshServices)
       every(FINGERPRINT_MS, checkPrints)
       every(NET_MS, net)
       if (watch === undefined) every(pollMs, () => readAll())
-      if (deps.drivers.watch === undefined) {
-        every(pollMs, async () => refreshDrivers())
-      }
+      every(deps.drivers.watch === undefined ? pollMs : DRIVER_NET_MS, async () => refreshDrivers())
     },
     close: () => {
       closed = true
