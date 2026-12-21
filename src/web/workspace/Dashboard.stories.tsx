@@ -569,7 +569,11 @@ export const WaitingRowIsReadable: Story = {
   decorators: [
     (Story) => (
       <WorkspaceTrpcTestProvider
-        resolvers={{ projects: () => waitingRow, banners: () => [], inbox: () => inbox }}
+        resolvers={{
+          projects: () => waitingRow,
+          banners: () => [],
+          inbox: () => inbox,
+        }}
       >
         <Story />
       </WorkspaceTrpcTestProvider>
@@ -637,21 +641,23 @@ export const WorktreesNameTheirWorkflow: Story = {
   },
 }
 
-/** The chips of one dimension, as `[value, count, pressed]`. */
-const chips = (canvas: ReturnType<typeof within>, dimension: string) =>
+const filterSelect = (canvas: ReturnType<typeof within>, dimension: string) =>
   canvas
-    .getAllByTestId("filter-chip")
-    .filter((chip: HTMLElement) => chip.dataset.dimension === dimension)
-    .map((chip: HTMLElement): [string | undefined, number, boolean] => [
-      chip.dataset.value,
-      Number(within(chip).getByTestId("filter-count").textContent),
-      chip.getAttribute("aria-pressed") === "true",
-    ])
+    .getAllByTestId("filter-select")
+    .find((s: HTMLElement) => s.dataset.dimension === dimension) as HTMLSelectElement
 
-const chip = (canvas: ReturnType<typeof within>, dimension: string, value: string) =>
-  canvas
-    .getAllByTestId("filter-chip")
-    .find((c: HTMLElement) => c.dataset.dimension === dimension && c.dataset.value === value)!
+/** The values of one select, as `[value, count]`, without "All …". */
+const options = (canvas: ReturnType<typeof within>, dimension: string) =>
+  [...filterSelect(canvas, dimension).options]
+    .filter((o) => o.value !== "" && !o.disabled)
+    .map((o): [string, number] => [o.value, Number(/\((\d+)\)$/.exec(o.text)?.[1])])
+
+const optionText = (canvas: ReturnType<typeof within>, dimension: string, value: string) =>
+  [...filterSelect(canvas, dimension).options].find((o) => o.value === value)?.text
+
+/** Picks a value in one select; `""` picks "All …". */
+const pick = (canvas: ReturnType<typeof within>, dimension: string, value: string) =>
+  userEvent.selectOptions(filterSelect(canvas, dimension), value)
 
 const resetAddress = () => {
   window.history.replaceState(null, "", "/")
@@ -677,126 +683,153 @@ const rowTitles = (canvas: ReturnType<typeof within>) =>
     .queryAllByTestId("worktree-row")
     .map((r: HTMLElement) => r.querySelector(".font-semibold")!.textContent)
 
-/** Each chip row narrows Now; a count says how many worktrees the chip matches under the other rows; one tap clears. */
-export const ChipsFilterNow: Story = {
+/** Each select narrows Now; a count says how many worktrees the value matches under the other selects; one tap clears. */
+export const SelectsFilterNow: Story = {
   play: async ({ canvasElement }) => {
     await viewport(1440, 900)
     resetAddress()
     const canvas = within(canvasElement)
     await canvas.findAllByTestId("now-card")
-    await expect(chips(canvas, "project")).toEqual([
-      ["api", 3, false],
-      ["portal", 3, false],
+    await expect(options(canvas, "project")).toEqual([
+      ["api", 3],
+      ["portal", 3],
     ])
-    await expect(chips(canvas, "workflow")).toEqual([
-      ["build", 1, false],
-      ["lean", 1, false],
-      ["none", 4, false],
+    await expect(options(canvas, "workflow")).toEqual([
+      ["build", 1],
+      ["lean", 1],
+      ["none", 4],
     ])
-    await expect(chips(canvas, "kind")).toEqual([
-      ["own", 1, false],
-      ["planning", 1, false],
-      ["none", 4, false],
+    await expect(options(canvas, "kind")).toEqual([
+      ["own", 1],
+      ["planning", 1],
+      ["none", 4],
     ])
-    await expect(chip(canvas, "project", "portal").textContent).toBe("Portal3")
-    await expect(chip(canvas, "workflow", "lean").textContent).toBe("Lean1")
+    await expect(optionText(canvas, "project", "")).toBe("All projects")
+    await expect(optionText(canvas, "project", "portal")).toBe("Portal (3)")
+    await expect(optionText(canvas, "workflow", "lean")).toBe("Lean (1)")
+    await expect(canvas.getByRole("combobox", { name: "Kind" })).toBe(filterSelect(canvas, "kind"))
 
-    await userEvent.click(chip(canvas, "project", "portal"))
+    await pick(canvas, "project", "portal")
     await expect(nowTitles(canvas)).toEqual(["plan"])
-    await expect(chips(canvas, "kind")).toEqual([
-      ["own", 0, false],
-      ["planning", 1, false],
-      ["none", 2, false],
+    await expect(options(canvas, "kind")).toEqual([
+      ["own", 0],
+      ["planning", 1],
+      ["none", 2],
     ])
     await userEvent.click(canvas.getByTestId("filter-clear"))
     await expect(nowTitles(canvas)).toEqual(["broken", "plan"])
+    await expect(filterSelect(canvas, "project").value).toBe("")
     await expect(canvas.queryByTestId("filter-clear")).toBeNull()
 
-    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await pick(canvas, "workflow", "lean")
     await expect(nowTitles(canvas)).toEqual(["plan"])
-    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await pick(canvas, "workflow", "")
+    await expect(canvas.queryByTestId("filter-clear")).toBeNull()
 
-    await userEvent.click(chip(canvas, "kind", "none"))
+    await pick(canvas, "kind", "none")
     await expect(nowTitles(canvas)).toEqual(["broken"])
     resetAddress()
   },
 }
 
-/** The same chips narrow Projects: any value within a row, all rows together; "none" matches the idle worktrees. */
-export const ChipsFilterProjects: Story = {
+/** The same selects narrow Projects: one value per select, all selects together; "none" matches the idle worktrees. */
+export const SelectsFilterProjects: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openProjects(canvasElement)
-    await userEvent.click(chip(canvas, "workflow", "none"))
+    await pick(canvas, "workflow", "none")
     await expect(rowTitles(canvas)).toEqual(["main", "broken", "main", "login"])
-    await userEvent.click(chip(canvas, "project", "api"))
+    await pick(canvas, "project", "api")
     await expect(rowTitles(canvas)).toEqual(["main", "broken"])
     await expect(canvas.getAllByTestId("project")).toHaveLength(1)
     await userEvent.click(canvas.getByTestId("filter-clear"))
 
-    await userEvent.click(chip(canvas, "kind", "own"))
-    await userEvent.click(chip(canvas, "kind", "planning"))
-    await expect(rowTitles(canvas)).toEqual(["build", "plan"])
-    await userEvent.click(chip(canvas, "project", "portal"))
+    await pick(canvas, "kind", "own")
+    await expect(rowTitles(canvas)).toEqual(["build"])
+    await pick(canvas, "kind", "planning")
     await expect(rowTitles(canvas)).toEqual(["plan"])
-    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await pick(canvas, "project", "portal")
     await expect(rowTitles(canvas)).toEqual(["plan"])
-    await expect(chips(canvas, "project")).toEqual([
-      ["api", 0, false],
-      ["portal", 1, true],
+    await pick(canvas, "workflow", "lean")
+    await expect(rowTitles(canvas)).toEqual(["plan"])
+    await expect(options(canvas, "project")).toEqual([
+      ["api", 0],
+      ["portal", 1],
     ])
+    await expect(filterSelect(canvas, "project").value).toBe("portal")
     resetAddress()
   },
 }
 
-/** Every configured host has a chip; one narrows to its projects' worktrees and combines with the other rows. */
-export const ChipsFilterByHost: Story = {
+/** Every configured host is an option; one narrows to its projects' worktrees and combines with the other selects. */
+export const SelectsFilterByHost: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openProjects(canvasElement)
-    await expect(chips(canvas, "host")).toEqual([
-      ["mbp", 3, false],
-      ["studio", 0, false],
-      ["none", 3, false],
+    await expect(options(canvas, "host")).toEqual([
+      ["mbp", 3],
+      ["studio", 0],
+      ["none", 3],
     ])
-    await userEvent.click(chip(canvas, "host", "mbp"))
+    await pick(canvas, "host", "mbp")
     await expect(rowTitles(canvas)).toEqual(["main", "plan", "login"])
     await expect(window.location.search).toBe("?view=projects&host=mbp")
-    await userEvent.click(chip(canvas, "workflow", "lean"))
+    await pick(canvas, "workflow", "lean")
     await expect(rowTitles(canvas)).toEqual(["plan"])
-    await userEvent.click(chip(canvas, "workflow", "lean"))
-    await userEvent.click(chip(canvas, "project", "api"))
+    await pick(canvas, "workflow", "")
+    await pick(canvas, "project", "api")
     await expect(rowTitles(canvas)).toEqual([])
-    await userEvent.click(chip(canvas, "host", "mbp"))
-    await userEvent.click(chip(canvas, "host", "none"))
+    await pick(canvas, "host", "none")
     await expect(rowTitles(canvas)).toEqual(["main", "broken", "build"])
     resetAddress()
   },
 }
 
-/** The filter is in the address, so a bookmark or a reload shows the same filtered view. */
+/** The filter is in the address, so a bookmark or a reload shows the same filtered view; several values of one dimension still filter. */
 export const FilterLivesInTheAddress: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openProjects(canvasElement)
-    await userEvent.click(chip(canvas, "project", "portal"))
-    await userEvent.click(chip(canvas, "kind", "planning"))
-    await userEvent.click(chip(canvas, "kind", "none"))
-    await expect(window.location.search).toBe(
-      "?view=projects&project=portal&kind=planning&kind=none",
-    )
+    await pick(canvas, "project", "portal")
+    await pick(canvas, "kind", "planning")
+    await expect(window.location.search).toBe("?view=projects&project=portal&kind=planning")
     await userEvent.click(canvas.getByRole("button", { name: /^Now/ }))
-    await expect(window.location.search).toBe("?project=portal&kind=planning&kind=none")
+    await expect(window.location.search).toBe("?project=portal&kind=planning")
 
     resetAddress()
     await waitFor(() => expect(canvas.queryByTestId("filter-clear")).toBeNull())
     window.history.replaceState(null, "", "/?view=projects&workflow=build&kind=own")
     window.dispatchEvent(new PopStateEvent("popstate"))
     await waitFor(() => expect(rowTitles(canvas)).toEqual(["build"]))
-    await expect(
-      chips(canvas, "workflow").filter(([, , on]: readonly unknown[]) => on === true),
-    ).toEqual([["build", 1, true]])
-    await expect(
-      chips(canvas, "kind").filter(([, , on]: readonly unknown[]) => on === true),
-    ).toEqual([["own", 1, true]])
+    await expect(filterSelect(canvas, "workflow").value).toBe("build")
+    await expect(filterSelect(canvas, "kind").value).toBe("own")
+
+    window.history.replaceState(null, "", "/?view=projects&kind=own&kind=planning")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(["build", "plan"]))
+    await expect(filterSelect(canvas, "kind").selectedOptions[0]?.text).toBe("2 selected")
+    await pick(canvas, "kind", "planning")
+    await expect(window.location.search).toBe("?view=projects&kind=planning")
     resetAddress()
+  },
+}
+
+/** On a phone the selects and "Clear filters" share one row, two at most. */
+export const FilterBarIsCompactOnAPhone: Story = {
+  play: async ({ canvasElement }) => {
+    await viewport(375, 800)
+    resetAddress()
+    const canvas = within(canvasElement)
+    await canvas.findAllByTestId("filter-select")
+    await pick(canvas, "kind", "none")
+    const bar = canvas.getByTestId("filter-bar")
+    const tops = new Set([...bar.children].map((c) => Math.round(c.getBoundingClientRect().top)))
+    await expect(tops.size).toBeLessThanOrEqual(2)
+    for (const select of canvas.getAllByTestId("filter-select")) {
+      await expect(select.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    }
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    )
+    resetAddress()
+    await viewport(1440, 900)
   },
 }
 
