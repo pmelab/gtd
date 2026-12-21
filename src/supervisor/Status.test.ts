@@ -30,6 +30,19 @@ describe("worktreeStatus", () => {
     },
   )
 
+  it("does not count a pane left as a bare login shell as a running driver", () => {
+    const shell: DriverState = {
+      kind: "pane",
+      pane: { record: undefined, alive: false, busy: false, exit: null },
+    }
+    expect(worktreeStatus(agentRest, shell)).toEqual({
+      status: "needsYou",
+      label: "Build",
+      message: "no driver runs",
+    })
+    expect(isOrphan(agentRest, shell)).toBe(true)
+  })
+
   it("does not keep a quit driver blocked on its last record", () => {
     expect(worktreeStatus(agentRest, quitWith(0, { state: "blocked", kind: "question" }))).toEqual({
       status: "needsYou",

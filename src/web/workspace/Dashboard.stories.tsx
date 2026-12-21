@@ -95,11 +95,15 @@ type Story = StoryObj<typeof Dashboard>
 
 /** The bottom tab bar, once the resize to a phone has reached the dashboard. */
 const phoneNav = (canvas: ReturnType<typeof within>) =>
-  waitFor(() => {
-    const nav = canvas.getByRole("navigation", { name: "Views" })
-    if (nav.closest("aside") !== null) throw new Error("still the desktop sidebar")
-    return nav
-  })
+  waitFor(
+    () => {
+      const nav = canvas.getByRole("navigation", { name: "Views" })
+      if (nav.closest("aside") !== null) throw new Error("still the desktop sidebar")
+      return nav
+    },
+    // A loaded machine can take longer than the 1s default to apply the resize.
+    { timeout: 5000 },
+  )
 
 /** The dashboard opens on Now, counts what needs you, and shows the workspace's banners. */
 export const OpensOnNow: Story = {
