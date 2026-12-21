@@ -161,6 +161,10 @@ export class WorkspaceBench {
   /** Whether the default worktrees adapter offers `claim`. */
   claimOffered = true
   readonly services = inMemoryServices()
+  /** While set, each services listing waits for `releaseListings`, with what releases each waiting one. */
+  private heldListings: (() => void)[] | undefined
+  /** A `gtd workspace` start that was not waited for. */
+  private starting: Promise<void> | undefined
   readonly notifications = inMemoryNotifications()
   /** The changing calls the supervisor made to the worktrees, services and terminal adapters, in order. */
   readonly calls: { call: string; worktree: string }[] = []
@@ -336,6 +340,11 @@ export class WorkspaceBench {
       }
     return {
       ...adapter,
+      list: async (project, path) => {
+        const held = this.heldListings
+        if (held !== undefined) await new Promise<void>((resume) => held.push(resume))
+        return adapter.list(project, path)
+      },
       up: logged("services.up", adapter.up),
       down: logged("services.down", adapter.down),
       idle: logged("services.idle", adapter.idle!),
@@ -711,6 +720,25 @@ export class WorkspaceBench {
     await run
     const frames = screen.split("\x1b[H\x1b[2J")
     return (frames.at(-1) ?? "").replace("\x1b[?25h\x1b[?1049l", "")
+  }
+
+  holdListings(): void {
+    this.heldListings = []
+  }
+
+  /** Lets the held services listings answer, and waits for a start that was not waited for. */
+  async releaseListings(): Promise<void> {
+    const waiting = this.heldListings ?? []
+    this.heldListings = undefined
+    for (const resume of waiting) resume()
+    await this.starting
+    this.starting = undefined
+  }
+
+  /** Starts `gtd workspace` and returns once its start waits for a held services listing. */
+  async startInBackground(): Promise<void> {
+    this.starting = this.start()
+    while ((this.heldListings?.length ?? 0) === 0) await delay(5)
   }
 
   /** Starts `gtd workspace` and returns once it serves or has exited. */

@@ -89,12 +89,18 @@ describe("diffPaths [Live]", () => {
 
   // An exported GIT_DIR/GIT_WORK_TREE would send this test's commits to the real repo;
   // the suite's isolated global config keeps a developer's signing setup out.
-  const cleanEnv = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) =>
-        !key.startsWith("GIT_") || key === "GIT_CONFIG_GLOBAL" || key === "GIT_CONFIG_NOSYSTEM",
+  const cleanEnv = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([key]) =>
+          !key.startsWith("GIT_") || key === "GIT_CONFIG_GLOBAL" || key === "GIT_CONFIG_NOSYSTEM",
+      ),
     ),
-  )
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@test.com",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@test.com",
+  }
 
   it("reports a submodule pointer bump whatever diff.ignoreSubmodules and .gitmodules ignore say", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-diffpaths-sm-")))

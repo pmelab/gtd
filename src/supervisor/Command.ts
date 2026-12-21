@@ -232,7 +232,10 @@ export const runWorkspaceCommand = (
       const driverRuns = drivers(terminal, panes)
       const store = openStore(directory)
       const audit = auditLog(directory)
-      // `changes` and `dispatch` are built later; the lifecycle asks them only once it runs.
+      // `changes` and `dispatch` are built after the snapshot starts, which already
+      // settles the lifecycle: a cleanup waits until they exist.
+      let wired = (): void => {}
+      const wiring = new Promise<void>((resolve) => (wired = resolve))
       const facts = lifecycle({
         next: reads.next,
         fingerprint: reads.fingerprint,
@@ -241,7 +244,10 @@ export const runWorkspaceCommand = (
         panes: opened,
         starting: (path) => dispatch.starting(path),
         errorNote: (path) => noted.errorNote(path),
-        cleanup: (project, path) => changes.end(project, path),
+        cleanup: async (project, path) => {
+          await wiring
+          return changes.end(project, path)
+        },
         after: host.after,
         log,
       })
@@ -483,6 +489,7 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
+      wired()
       const handleControl = controlHandler({
         noted,
         control,
