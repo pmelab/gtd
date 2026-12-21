@@ -657,18 +657,18 @@ exit 0
     const iterator = a.watch!()[Symbol.asyncIterator]()
     try {
       expect(await iterator.next()).toEqual({ done: false, value: "B1@unix:///mbp" })
+      // Wait before closing the watch: closing kills a `rex events` child that has not logged its call yet.
+      await vi.waitFor(() =>
+        expect(calls(f.log)).toEqual(
+          expect.arrayContaining([
+            "-S unix:///own --autostart=false events --all --json",
+            "-S unix:///mbp --autostart=false events --all --json",
+          ]),
+        ),
+      )
     } finally {
       await iterator.return?.()
     }
-    // The own server's `rex events` child may log its call after the host's first event.
-    await vi.waitFor(() =>
-      expect(calls(f.log)).toEqual(
-        expect.arrayContaining([
-          "-S unix:///own --autostart=false events --all --json",
-          "-S unix:///mbp --autostart=false events --all --json",
-        ]),
-      ),
-    )
     expect(await allGone(f.pids)).toBe(true)
   })
 
