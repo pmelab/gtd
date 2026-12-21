@@ -536,3 +536,15 @@ Then(
     assert.deepStrictEqual(b.defaultRoots, [`${b.root}/${glob}`])
   },
 )
+
+Given("the services adapter holds its listings", (world: GtdWorld) => {
+  bench(world).holdListings()
+})
+
+When("the services adapter gives its listings", async (world: GtdWorld) => {
+  await bench(world).releaseListings()
+})
+
+When("I start gtd workspace without waiting for it", async (world: GtdWorld) => {
+  await bench(world).startInBackground()
+})

@@ -375,6 +375,28 @@ Feature: the dashboard creates and removes worktrees
         | project | worktree | status | label |
         | portal  | main     | idle   | Idle  |
 
+    Scenario: an owned worktree whose process ends while gtd starts is removed once it has started
+      Given gtd owns the worktree "portal/login"
+      And the commits of "portal/login" are pushed
+      And the services adapter holds its listings
+      When I start gtd workspace without waiting for it
+      And gtd next --json in "portal/login" prints:
+        """
+        { "idle": true, "label": "Closed" }
+        """
+      And the driver in "portal/login" exits 0
+      And a commit lands on "portal/login"
+      And 1 second passes
+      And the services adapter gives its listings
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call                     | worktree     |
+        | services.idle            | portal/login |
+        | services.down            | portal/login |
+        | terminal.close           | portal/login |
+        | worktrees.remove (force) | portal/login |
+      And the supervisors printed "before initialization" 0 times
+
     Scenario: an owned worktree whose process ended with a closed, unmerged PR is removed
       Given gtd owns the worktree "portal/login"
       And the commits of "portal/login" are pushed
