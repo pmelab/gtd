@@ -113,7 +113,7 @@ export const stoppedDrivers = (): ((
   }
 }
 
-/** The worktrees whose driver runs, at a human gate too: services follow the driver, not the drive. */
+/** The worktrees whose driver runs, at a human gate too. */
 export const driversRunning = (
   drivers: Iterable<readonly [path: string, driver: DriverState]>,
 ): ReadonlySet<string> =>

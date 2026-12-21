@@ -302,16 +302,19 @@ export const runWorkspaceCommand = (
         log,
       })
       const stopped = stoppedDrivers()
-      // The driver stopped: the services adapter may stop the worktree's services.
+      // The worktree holds a drive no more (a gate, a signal wait, the end): the
+      // services adapter may stop its services.
       const driversStopped = (): void => {
-        const running = snapshot.drives()
-        const listed = snapshot
-          .projects()
-          .flatMap((project) =>
-            project.worktrees
-              .filter((w) => !w.main)
-              .map((w) => ({ project: project.id, path: w.path, runs: running.has(w.path) })),
-          )
+        const driving = snapshot.driving()
+        const listed = snapshot.projects().flatMap((project) =>
+          project.worktrees
+            .filter((w) => !w.main)
+            .map((w) => ({
+              project: project.id,
+              path: w.path,
+              runs: driving.get(project.id)?.includes(w.path) ?? false,
+            })),
+        )
         for (const { project, path } of stopped(listed)) idle(project, path)
       }
       const idle = (project: string, path: string): void =>
