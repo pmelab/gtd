@@ -31,6 +31,8 @@ export interface PitchforkProject {
 // In the worktree's git dir: never tracked, and gone with the worktree.
 const CONFIG = "gtd-pitchfork.toml"
 const HOLD = "gtd-pitchfork-hold"
+// Longer than the rest of a status round takes once the list is in, shorter than any round interval.
+const SHARED_MS = 3_000
 
 const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9-]+/g, "-")
 
@@ -152,13 +154,12 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
   const namespaceOf = (project: string, worktree: string, main: boolean): string =>
     main ? slug(project) : `${slug(project)}-${slug(basename(worktree))}`
 
-  const daemons = async (op: string, project: string, worktree: string): Promise<Daemon[]> => {
-    const template = stackOf(project)?.template
-    const scope =
-      template === undefined
-        ? ["--project"]
-        : ["--namespace", namespaceOf(project, worktree, (await located(op, worktree)).main)]
-    const stdout = await pf(op, ["list", "--json", ...scope], worktree)
+  const parsedList = async (
+    op: string,
+    args: readonly string[],
+    cwd: string,
+  ): Promise<Daemon[]> => {
+    const stdout = await pf(op, ["list", "--json", ...args], cwd)
     let parsed: unknown
     try {
       parsed = JSON.parse(stdout)
@@ -166,11 +167,51 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
       throw failure(op, "pitchfork list printed no JSON", stdout)
     }
     if (!Array.isArray(parsed)) throw failure(op, "pitchfork list printed no list")
+    return parsed as Daemon[]
+  }
+
+  // One list of every namespace serves a whole status round; a change of the stacks drops it.
+  let shared: { readonly at: number; readonly list: Promise<Daemon[]> } | undefined
+  const everyDaemon = (cwd: string): Promise<Daemon[]> => {
+    if (shared === undefined || Date.now() - shared.at > SHARED_MS) {
+      const list = parsedList("list", [], cwd)
+      shared = { at: Infinity, list }
+      list.then(
+        () => shared?.list === list && (shared = { at: Date.now(), list }),
+        () => shared?.list === list && (shared = undefined),
+      )
+    }
+    return shared.list
+  }
+
+  const changes =
+    <A extends unknown[]>(change: (...args: A) => Promise<void>) =>
+    async (...args: A): Promise<void> => {
+      try {
+        await change(...args)
+      } finally {
+        shared = undefined
+      }
+    }
+
+  const daemons = async (
+    op: string,
+    project: string,
+    worktree: string,
+    fresh = true,
+  ): Promise<Daemon[]> => {
+    const template = stackOf(project)?.template
+    let listed: Daemon[]
+    if (template === undefined) listed = await parsedList(op, ["--project"], worktree)
+    else {
+      const namespace = namespaceOf(project, worktree, (await located(op, worktree)).main)
+      listed = fresh
+        ? await parsedList(op, ["--namespace", namespace], worktree)
+        : (await everyDaemon(worktree)).filter((d) => d.namespace === namespace)
+    }
     // Outside any pitchfork.toml, `--project` means the global namespace,
     // whose daemons belong to no worktree.
-    return (parsed as Daemon[]).filter(
-      (d) => typeof d.name === "string" && d.namespace !== "global",
-    )
+    return listed.filter((d) => typeof d.name === "string" && d.namespace !== "global")
   }
 
   const idOf = (d: Daemon): string => `${d.namespace}/${d.name}`
@@ -219,8 +260,8 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
 
   return {
     list: async (project, worktree) =>
-      (await daemons("list", project, worktree)).map((d) => serviceOf(d, publicPort)),
-    up: async (project, worktree) => {
+      (await daemons("list", project, worktree, false)).map((d) => serviceOf(d, publicPort)),
+    up: changes(async (project, worktree) => {
       if (stackOf(project) === undefined) {
         await pf("up", ["start", "--local", "--quiet"], worktree)
         return
@@ -237,8 +278,8 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
           throw failure("up", `mise run ${setupTask} failed in ${worktree}`, ran.stderr.trim())
         }
       }
-    },
-    down: async (project, worktree) => {
+    }),
+    down: changes(async (project, worktree) => {
       if (stackOf(project) === undefined) {
         await pf("down", ["stop", "--local"], worktree)
         return
@@ -251,14 +292,14 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
       const file = join(here.gitDir, CONFIG)
       await pf("down", ["config", "remove", file], worktree)
       await rm(file, { force: true })
-    },
-    idle: async (project, worktree) => {
+    }),
+    idle: changes(async (project, worktree) => {
       if (stackOf(project) === undefined) return
       const here = await located("idle", worktree)
       if (existsSync(join(here.gitDir, HOLD))) return
       await stopRunning("idle", project, worktree)
-    },
-    hold: async (project, worktree, held) => {
+    }),
+    hold: changes(async (project: string, worktree: string, held: boolean) => {
       if (stackOf(project) === undefined) {
         throw failure("hold", `${project} has no service stack`)
       }
@@ -268,7 +309,7 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
       // An explicit start: the proxy does not stop these daemons when idle.
       const ids = (await daemons("hold", project, worktree)).map(idOf)
       if (ids.length > 0) await pf("hold", ["start", ...ids], worktree)
-    },
+    }),
     held: async (project, worktree) => {
       if (stackOf(project) === undefined) return undefined
       return existsSync(join((await located("held", worktree)).gitDir, HOLD))
