@@ -16,6 +16,7 @@ import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
 import { nameBy, ownedWorktree, worktreeOn } from "./OwnedWorktree.js"
 import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
+import { driverRuns } from "./Status.js"
 
 export interface DispatchDeps {
   readonly feeds: FeedRunner
@@ -139,12 +140,15 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return [...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const)
   }
 
-  // The worktrees that hold a drive by their driver, by project.
-  const running = async (): Promise<ReadonlyMap<string, readonly string[]>> => {
+  // The worktrees that hold a drive by their driver, by project; with `any`, every one whose driver runs.
+  const running = async (any = false): Promise<ReadonlyMap<string, readonly string[]>> => {
     const listed = await Promise.all(
       deps.projects().map(async (project) => {
         const runs = await Promise.all(
-          project.worktrees.map(async (w) => holdsDrive(await deps.drivers.state(w.path), w)),
+          project.worktrees.map(async (w) => {
+            const driver = await deps.drivers.state(w.path)
+            return any ? driverRuns(driver) : holdsDrive(driver, w)
+          }),
         )
         return [project.id, project.worktrees.filter((_, i) => runs[i]).map((w) => w.path)] as const
       }),
@@ -340,10 +344,11 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       const inUse = total(drivesOf(deps.driving(), startingIn()))
       return { inUse, ...(max !== undefined ? { max } : {}) }
     },
-    // A deciding item counts, so `pause --wait` cannot return while it may still start.
+    // Every driver that runs counts, idle, in error or at a human gate too, and so does a
+    // deciding item, so `pause --wait` cannot return while one may still change the worktree.
     drivesIn: async ({ project, feed }) => {
       const claims = [...deciding].map(([id, item]) => [item.project, id] as const)
-      const inUse = drivesOf(await running(), [...startingIn(), ...claims])
+      const inUse = drivesOf(await running(true), [...startingIn(), ...claims])
       if (project === undefined || feed === undefined) return drivesIn(inUse, project)
       const prefix = idOf(feed, "")
       const ofFeed = new Set([

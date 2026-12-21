@@ -6,7 +6,8 @@ Feature: pause and resume dispatch
   the same words starts it again. The dashboard's Inbox has the same controls.
   An item that a pause holds stays in the Inbox with the reason. A pause holds no
   driver that runs: with `--wait`, `pause` returns once no driver runs in that
-  scope. The pauses stay when the supervisor restarts. Scenarios run the
+  scope, also a driver of an idle or errored process or one at a human gate.
+  The pauses stay when the supervisor restarts. Scenarios run the
   supervisor in-process with the twins.
 
   Background:
@@ -176,6 +177,40 @@ Feature: pause and resume dispatch
     And 1 second passes
     Then the command exits 0
     And the driver in "api/search" still runs
+
+  Scenario: pause --wait waits for drivers of idle and errored processes too
+    Given gtd next --json in "portal/main" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": true, "label": "Idle" }
+      """
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "stalled", "content": "the agent made no progress", "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/main"
+    And a driver that an earlier supervisor started runs in "portal/login"
+    When I start gtd workspace
+    And I run "gtd workspace pause portal --wait" in the workspace without waiting for it
+    Then the command still runs
+    When the driver in "portal/main" exits 0
+    And 1 second passes
+    Then the command still runs
+    When the driver in "portal/login" exits 0
+    And 1 second passes
+    Then the command exits 0
+
+  Scenario: pause --wait waits for a driver resting at a human gate
+    Given gtd next --json in "portal/login" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/login"
+    When I start gtd workspace
+    And I run "gtd workspace pause portal --wait" in the workspace without waiting for it
+    Then the command still runs
+    When the driver in "portal/login" exits 0
+    And 1 second passes
+    Then the command exits 0
 
   Scenario: pause --wait returns at once when no driver runs in the feed's worktrees
     Given a driver that an earlier supervisor started runs in "portal/login"

@@ -580,7 +580,9 @@ polling, and drivers that run go on. `resume` takes off the pause of exactly
 that scope and starts the items that can start now; a pause of a wider scope
 still holds them. With `--wait`, `pause` returns once no driver runs in that
 scope and no item is starting in it; for a feed, that is the worktrees of its
-items. A ship script can then deploy, and resume after. The pauses stay when the
+items. Every driver counts, not only one that holds a drive: also the driver of
+a process that is idle, in error or waits for a person, which can run for days.
+A ship script can then deploy, and resume after. The pauses stay when the
 supervisor restarts. The query `inbox` gives them as
 `paused: [{ project?, feed? }]`. `gtd workspace paused` lists every pause, one
 line each: `workspace`, `<project>` or `<project> <feed>`; nothing paused prints
