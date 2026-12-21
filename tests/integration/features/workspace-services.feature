@@ -105,6 +105,14 @@ Feature: each worktree shows its service chips
       | worktree      | service | url | running | error |
       | portal/login  | web     |     | yes     |       |
       | portal/signup | web     |     | yes     |       |
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "portal/signup" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
     And a driver that an earlier supervisor started runs in "portal/login"
     And a driver that an earlier supervisor started runs in "portal/signup"
     When I start gtd workspace
@@ -113,6 +121,97 @@ Feature: each worktree shows its service chips
       | call          | worktree     |
       | services.idle | portal/login |
     And the driver in "portal/signup" still runs
+
+  @inmem
+  Scenario: a run that reaches a human gate tells the services adapter, while its driver waits
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | login  |
+      | portal  | signup |
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "portal/signup" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/login"
+    And a driver that an earlier supervisor started runs in "portal/signup"
+    When I start gtd workspace
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "review", "actor": "human", "idle": false, "label": "Review", "file": "REVIEW.md" }
+      """
+    And the .gtd files of "portal/login" change
+    And 1 second passes
+    Then gtd made these adapter calls:
+      | call          | worktree     |
+      | services.idle | portal/login |
+    And the driver in "portal/login" still runs
+
+  @inmem
+  Scenario: a run that waits for a signal tells the services adapter, while its driver waits
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | login  |
+      | portal  | signup |
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "portal/signup" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/login"
+    And a driver that an earlier supervisor started runs in "portal/signup"
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And the .gtd files of "portal/login" change
+    And 1 second passes
+    Then gtd made these adapter calls:
+      | call          | worktree     |
+      | services.idle | portal/login |
+    And the driver in "portal/login" still runs
+
+  @inmem
+  Scenario: a driver that already waits at a human gate when gtd workspace starts tells the services adapter when it exits
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | login  |
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "review", "actor": "human", "idle": false, "label": "Review", "file": "REVIEW.md" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/login"
+    When I start gtd workspace
+    And the driver in "portal/login" exits 0
+    Then gtd made these adapter calls:
+      | call          | worktree     |
+      | services.idle | portal/login |
 
   @inmem
   Scenario: a person holds a worktree's services and releases the hold
