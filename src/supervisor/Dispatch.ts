@@ -16,6 +16,7 @@ import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
 import { nameBy, ownedWorktree, worktreeOn } from "./OwnedWorktree.js"
 import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
+import { driverRuns } from "./Status.js"
 
 export interface DispatchDeps {
   readonly feeds: FeedRunner
@@ -84,7 +85,10 @@ const branchOf = (item: InboxItem): string =>
 
 export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   // The items being started, by id: the worktree is known once it exists.
-  const starts = new Map<string, { readonly project: string; worktree?: string }>()
+  const starts = new Map<
+    string,
+    { readonly project: string; worktree?: string; readonly resumed?: true }
+  >()
   // Why an item waits, by id.
   const waits = new Map<string, string>()
   // What `nameWorktree` made of an item: asked once.
@@ -105,7 +109,24 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     deps.log(`dispatch ${id}: ${message}\n`)
   }
 
-  const starting = (path: string): boolean => [...starts.values()].some((s) => s.worktree === path)
+  // A resumed start is over once its process left the pre-start (idle) state, even while its pane
+  // runs on. A fresh one counts until its exit: its driver may not run yet.
+  const pastStart = (project: string, worktree: string | undefined): boolean => {
+    const view = deps
+      .projects()
+      .find((p) => p.id === project)
+      ?.worktrees.find((w) => w.path === worktree)
+    return view !== undefined && view.status !== "idle"
+  }
+  const prune = (): void => {
+    for (const [id, s] of starts)
+      if (s.resumed === true && pastStart(s.project, s.worktree)) starts.delete(id)
+  }
+
+  const starting = (path: string): boolean => {
+    prune()
+    return [...starts.values()].some((s) => s.worktree === path)
+  }
 
   const claimed = (): ReadonlySet<string> =>
     new Set([
@@ -114,15 +135,20 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     ])
 
   // The worktrees an item is starting in (else the item's id), by project.
-  const startingIn = (): readonly (readonly [string, string])[] =>
-    [...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const)
+  const startingIn = (): readonly (readonly [string, string])[] => {
+    prune()
+    return [...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const)
+  }
 
-  // The worktrees that hold a drive by their driver, by project.
-  const running = async (): Promise<ReadonlyMap<string, readonly string[]>> => {
+  // The worktrees that hold a drive by their driver, by project; with `any`, every one whose driver runs.
+  const running = async (any = false): Promise<ReadonlyMap<string, readonly string[]>> => {
     const listed = await Promise.all(
       deps.projects().map(async (project) => {
         const runs = await Promise.all(
-          project.worktrees.map(async (w) => holdsDrive(await deps.drivers.state(w.path), w)),
+          project.worktrees.map(async (w) => {
+            const driver = await deps.drivers.state(w.path)
+            return any ? driverRuns(driver) : holdsDrive(driver, w)
+          }),
         )
         return [project.id, project.worktrees.filter((_, i) => runs[i]).map((w) => w.path)] as const
       }),
@@ -318,10 +344,11 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       const inUse = total(drivesOf(deps.driving(), startingIn()))
       return { inUse, ...(max !== undefined ? { max } : {}) }
     },
-    // A deciding item counts, so `pause --wait` cannot return while it may still start.
+    // Every driver that runs counts, idle, in error or at a human gate too, and so does a
+    // deciding item, so `pause --wait` cannot return while one may still change the worktree.
     drivesIn: async ({ project, feed }) => {
       const claims = [...deciding].map(([id, item]) => [item.project, id] as const)
-      const inUse = drivesOf(await running(), [...startingIn(), ...claims])
+      const inUse = drivesOf(await running(true), [...startingIn(), ...claims])
       if (project === undefined || feed === undefined) return drivesIn(inUse, project)
       const prefix = idOf(feed, "")
       const ofFeed = new Set([
@@ -344,7 +371,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
           if (w.claim !== undefined) {
             const claim = w.claim
             // Counted as a start before the pane's exit can delete it.
-            starts.set(claim, { project: project.id, worktree: w.path })
+            starts.set(claim, { project: project.id, worktree: w.path, resumed: true })
             const followed = await deps.actions.resume(project.id, w.path, ended(claim, w.path))
             if (!followed) starts.delete(claim)
           }

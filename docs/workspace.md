@@ -75,19 +75,24 @@ is in error; the collapsed header counts those worktrees. A reload resets this.
 
 ### Filter bar
 
-Above Now and Projects, a filter bar has a row of chips for each of **project**,
-**workflow** and **kind** (see [`workflows`](#workspace)). Each chip shows how
-many worktrees it matches under the chips selected in the other rows. Selected
-chips in one row keep a worktree that matches any of them; the rows together
-keep a worktree that matches all of them. A worktree without a running process
-has no workflow and no kind: the **none** chip of each row matches it. Projects
-shows only the projects with a matched worktree. **Clear filters** removes every
-filter at once.
+Above Now and Projects, a filter bar has a drop-down for each of **host**,
+**project**, **workflow** and **kind** (see [`workflows`](#workspace)), in one
+row. The host drop-down lists every host of `hosts` and matches the worktrees of
+the projects on it; its **none** value matches the projects without a host.
+Without `hosts` there is no host drop-down. Each value shows how many worktrees
+it matches under the values picked in the other drop-downs. A drop-down picks
+one value, or **All** for no filter; the drop-downs together keep a worktree
+that matches all of them. A worktree without a running process has no workflow
+and no kind: the **none** value of the workflow and kind drop-downs matches it.
+Projects shows only the projects with a matched worktree. **Clear filters**
+removes every filter at once.
 
 The filter is in the address, so a bookmark or a reload shows the same view:
-`?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, each repeatable, `none`
-for the none chip. For example `?project=portal&kind=review&kind=none`. A filter
-stays set when you switch between Now, Projects and Inbox.
+`?host=<name>`, `?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, `none`
+for the none value. For example `?project=portal&kind=review`. An address may
+repeat a parameter, such as `?kind=review&kind=none`: the view then keeps a
+worktree that matches any of them, and the drop-down shows "2 selected". A
+filter stays set when you switch between Now, Projects and Inbox.
 
 A tap on a worktree opens its detail as a screen of its own, at `?worktree=` its
 path (the link a notification carries). Close returns to the view it was opened
@@ -174,9 +179,12 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   adapters are always the bundled ones, run by the host process of each
   project's host; setting one is an error. See [Adapters](#adapters).
 - **`limits`**: `maxDrives`, the most drives in the workspace, and `wip`, the
-  most drives in each project. A drive is a worktree where a driver runs or an
-  item is starting; a driver that waits for a person at a human gate is no
-  drive. No limit applies when a key is not set. See [Inbox](#inbox).
+  most drives in each project. A drive is a worktree where a driver runs at an
+  agent or check step, or an item is starting; a driver of a process that is
+  idle, in error, at a human gate or waiting for a signal is no drive, and so is
+  a driver the terminal cannot report on. A delivered signal with no driver
+  running shows as waiting, and gtd starts its driver when the limits allow. No
+  limit applies when a key is not set. See [Inbox](#inbox).
 - **`machines`**: the machines hosts run on, by name, such as
   `{ mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } }`. `rex`
   (required) is the machine's Rex server as `rex -S` takes it: the bundled
@@ -459,6 +467,8 @@ matches it, and one reaction gets its changes one at a time, in order.
   worktree's detail;
 - **`exec`**, **`fetch`** and **`log`** are as for feeds; `exec` runs in the
   worktree unless `cwd` is given, and `log` lines start with `reaction <name>:`.
+  For a worktree of a project on a host with `ssh` or `command` (see
+  [Hosts](#hosts)), `exec` runs on the host.
 
 A `run` that throws is printed (`reaction <name> failed: …`), and a banner on
 the dashboard shows it until a run of that reaction goes through; the other
@@ -581,7 +591,9 @@ polling, and drivers that run go on. `resume` takes off the pause of exactly
 that scope and starts the items that can start now; a pause of a wider scope
 still holds them. With `--wait`, `pause` returns once no driver runs in that
 scope and no item is starting in it; for a feed, that is the worktrees of its
-items. A ship script can then deploy, and resume after. The pauses stay when the
+items. Every driver counts, not only one that holds a drive: also the driver of
+a process that is idle, in error or waits for a person, which can run for days.
+A ship script can then deploy, and resume after. The pauses stay when the
 supervisor restarts. The query `inbox` gives them as
 `paused: [{ project?, feed? }]`. `gtd workspace paused` lists every pause, one
 line each: `workspace`, `<project>` or `<project> <feed>`; nothing paused prints
@@ -1198,7 +1210,8 @@ process, which runs, on its machine:
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
 - the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
-  data, the time a wait began), and the reads and writes of its gate page.
+  data, the time a wait began, a reaction's `exec`), and the reads and writes of
+  its gate page.
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 

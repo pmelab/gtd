@@ -3,11 +3,13 @@ Feature: gtd starts unclaimed items in rank order within the limits
 
   gtd starts the unclaimed items in rank order: the feeds by name, each feed's
   items in the order its poll returned them.
-  A drive is a worktree whose driver runs, unless its process waits for a
-  person at a human gate, or one an item is starting in.
+  A drive is a worktree whose driver runs at an agent or check step, or one an
+  item is starting in. A process that is idle, in error, at a human gate or
+  waiting for a signal holds none.
   `limits.maxDrives` caps the drives in the workspace, a machine's `maxDrives`
   those in the projects of every host on it, a host's `maxDrives` those in its
-  projects, and `wip` (in `limits`, or per project) those in one project. An item a limit holds stays in the Inbox
+  projects, and `wip` (in `limits`, or per project) those in one project. An
+  item a limit holds stays in the Inbox
   with the reason, and gtd tries again after the next poll. At startup gtd
   dispatches only after every feed has polled once. Scenarios run the
   supervisor in-process with the twins.
@@ -115,6 +117,10 @@ Feature: gtd starts unclaimed items in rank order within the limits
         { "key": "2", "title": "Add search", "workflow": "feature", "params": {} }
       ]
       """
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
     And a driver that an earlier supervisor started runs in "portal/login"
     When I start gtd workspace
     Then gtd opened these action panes:
@@ -204,7 +210,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
     And gtd opened these action panes:
       | worktree    | argv                      |
       | web/board/7 | ["gtd","start","feature"] |
-    And the Inbox counts "2 of 3" drives in use
+    And the Inbox counts "1 of 3" drives in use
 
   Scenario: a feed signal that maxDrives holds is logged once and delivered on the next tick after a drive is free
     Given a workspace file "gtd.workspace.ts" with:
@@ -227,6 +233,10 @@ Feature: gtd starts unclaimed items in rank order within the limits
     And gtd next --json in "web/merge" prints:
       """
       { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And gtd next --json in "web/busy" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
       """
     And a driver that an earlier supervisor started runs in "web/busy"
     And the command "gh pr list" prints:
@@ -252,7 +262,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web/merge | gtd drive --wait |
     And the supervisors printed "held: 1 of 1 drives in use (limits.maxDrives)" 1 time
 
-  Scenario: a driver that died at a wait holds no drive, and the next signal starts a new one
+  Scenario: a driver alive at a wait holds no drive, so its signal is delivered
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
@@ -291,15 +301,308 @@ Feature: gtd starts unclaimed items in rank order within the limits
       written
       """
     When I start gtd workspace
-    Then gtd opened these driver panes:
-      | worktree | argv |
-    And the supervisors printed "held: 1 of 1 drives in use (limits.maxDrives)" 1 time
-    When the driver in "web/merge" exits 1
-    And the clock advances "30s"
-    Then gtd opened these driver panes:
-      | worktree  | argv             |
-      | web/merge | gtd drive --wait |
+    Then the supervisors printed "held:" 0 times
+
+  Scenario: drivers at a human gate or a signal wait count toward no limit, so an item starts
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        limits: { maxDrives: 1, wip: 1 },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { work: { machine: "mbp", maxDrives: 1 } },
+        projects: { web: { host: "work" } },
+      })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | gate   |
+      | web     | merge  |
+    And gtd next --json in "web/gate" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      """
+    And gtd next --json in "web/merge" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] } }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate"
+    And a driver that an earlier supervisor started runs in "web/merge"
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    When I start gtd workspace
+    Then gtd opened these action panes:
+      | worktree    | argv                      |
+      | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 1" drives in use
+
+  Scenario: only drivers at a working step count, so held signals are delivered and an item starts
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 5 } })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | gate1  |
+      | web     | gate2  |
+      | web     | gate3  |
+      | web     | gate4  |
+      | web     | gate5  |
+      | web     | gate6  |
+      | web     | gate7  |
+      | web     | gate8  |
+      | web     | gate9  |
+      | web     | gate10 |
+      | web     | done   |
+      | web     | m1     |
+      | web     | m2     |
+      | web     | m3     |
+    And gtd next --json in "web/gate1" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate1"
+    And gtd next --json in "web/gate2" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate2"
+    And gtd next --json in "web/gate3" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate3"
+    And gtd next --json in "web/gate4" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate4"
+    And gtd next --json in "web/gate5" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate5"
+    And gtd next --json in "web/gate6" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate6"
+    And gtd next --json in "web/gate7" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate7"
+    And gtd next --json in "web/gate8" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate8"
+    And gtd next --json in "web/gate9" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate9"
+    And gtd next --json in "web/gate10" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      """
+    And a driver that an earlier supervisor started runs in "web/gate10"
+    And the driver in "web/gate1" reports:
+      """
+      { "state": "blocked", "title": "reproduction" }
+      """
+    And the driver in "web/gate2" reports:
+      """
+      { "state": "blocked", "title": "reproduction" }
+      """
+    And the driver in "web/gate3" reports:
+      """
+      { "state": "blocked", "title": "reproduction" }
+      """
+    And the driver in "web/gate4" reports:
+      """
+      { "state": "blocked", "title": "reproduction" }
+      """
+    And the driver in "web/gate5" reports:
+      """
+      { "state": "blocked", "title": "reproduction" }
+      """
+    And the driver in "web/gate6" reports:
+      """
+      { "state": "error", "title": "reproduction", "msg": "landing refused" }
+      """
+    And the driver in "web/gate7" reports:
+      """
+      { "state": "error", "title": "reproduction", "msg": "landing refused" }
+      """
+    And the driver in "web/gate8" reports:
+      """
+      { "state": "error", "title": "reproduction", "msg": "landing refused" }
+      """
+    And the driver in "web/gate9" reports:
+      """
+      { "state": "error", "title": "reproduction", "msg": "landing refused" }
+      """
+    And the driver in "web/gate10" reports:
+      """
+      { "state": "error", "title": "reproduction", "msg": "landing refused" }
+      """
+    And gtd next --json in "web/done" prints:
+      """
+      { "kind": "message", "actor": "human", "idle": true, "state": "idle" }
+      """
+    And a driver that an earlier supervisor started runs in "web/done"
+    And gtd next --json in "web/m1" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for checks", "signal": { "kinds": ["checks"] } }
+      """
+    And gtd next --json in "web/m2" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for checks", "signal": { "kinds": ["checks"] } }
+      """
+    And gtd next --json in "web/m3" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for checks", "signal": { "kinds": ["checks"] } }
+      """
+    And the command "gh pr list" prints:
+      """
+      [
+        { "kind": "checks", "branch": "m1", "fingerprint": "c-1" },
+        { "kind": "checks", "branch": "m2", "fingerprint": "c-2" },
+        { "kind": "checks", "branch": "m3", "fingerprint": "c-3" },
+        { "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }
+      ]
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And every command starting with "gtd signal" prints:
+      """
+      written
+      """
+    When I start gtd workspace
+    Then the supervisors printed "held:" 0 times
+    And gtd opened these driver panes:
+      | worktree | argv             |
+      | web/m1   | gtd drive --wait |
+      | web/m2   | gtd drive --wait |
+      | web/m3   | gtd drive --wait |
+    And gtd opened these action panes:
+      | worktree    | argv                      |
+      | web/board/7 | ["gtd","start","feature"] |
+    And the Inbox counts "1 of 5" drives in use
+
+  Scenario: a delivered signal whose driver does not run holds no drive, and its drive starts
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 5 } })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | build  |
+      | web     | s1     |
+      | web     | s2     |
+      | web     | s3     |
+      | web     | s4     |
+      | web     | s5     |
+    And gtd next --json in "web/build" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "web/build"
+    And the terminal cannot tell whether the driver in "web/build" runs
+    And gtd next --json in "web/s1" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s1"
+    And the terminal cannot tell whether the driver in "web/s1" runs
+    And gtd next --json in "web/s2" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s2"
+    And the terminal cannot tell whether the driver in "web/s2" runs
+    And gtd next --json in "web/s3" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s3"
+    And the terminal cannot tell whether the driver in "web/s3" runs
+    And gtd next --json in "web/s4" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s4"
+    And the terminal cannot tell whether the driver in "web/s4" runs
+    And gtd next --json in "web/s5" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for merge", "signal": { "kinds": ["merged"] }, "changes": [{ "status": "M", "path": ".gtd/SIGNAL.json" }] }
+      """
+    And a driver that an earlier supervisor started runs in "web/s5"
+    And the terminal cannot tell whether the driver in "web/s5" runs
+    And the command "gh pr list" prints:
+      """
+      []
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    When I start gtd workspace
+    Then gtd opened these driver panes:
+      | worktree | argv             |
+      | web/s1   | gtd drive --wait |
+      | web/s2   | gtd drive --wait |
+      | web/s3   | gtd drive --wait |
+      | web/s4   | gtd drive --wait |
+      | web/s5   | gtd drive --wait |
+    And the Projects view lists:
+      | project | worktree | status  | label          |
+      | api     | main     | idle    | Idle           |
+      | portal  | main     | idle    | Idle           |
+      | portal  | login    | idle    | Idle           |
+      | web     | main     | idle    | Idle           |
+      | web     | build    | working | Build          |
+      | web     | s1       | working | Wait for merge |
+      | web     | s2       | working | Wait for merge |
+      | web     | s3       | working | Wait for merge |
+      | web     | s4       | working | Wait for merge |
+      | web     | s5       | working | Wait for merge |
+    And the Inbox counts "5 of 5" drives in use
 
   Scenario: maxDrives counts the drivers that items started earlier in the same dispatch
     Given a workspace file "gtd.workspace.ts" with:
@@ -323,6 +626,18 @@ Feature: gtd starts unclaimed items in rank order within the limits
       ]
       """
     And the program "gtd start" exits 0 as soon as it starts
+    And gtd next --json in "api/board/1" prints, once gtd creates it:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "api/board/2" prints, once gtd creates it:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And gtd next --json in "api/board/3" prints, once gtd creates it:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
     When I start gtd workspace
     Then gtd opened these action panes:
       | worktree    | argv                      |
@@ -336,6 +651,10 @@ Feature: gtd starts unclaimed items in rank order within the limits
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({ limits: { maxDrives: 2 } })
+      """
+    And gtd next --json in "portal/login" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
       """
     And a driver that an earlier supervisor started runs in "portal/login"
     When I start gtd workspace

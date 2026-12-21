@@ -1,13 +1,19 @@
 import type { WorkspaceSettings } from "../workspace/index.js"
 import { hostOf, machineOf } from "./Machines.js"
-import { atHumanGate, driverRuns, type DriverState, type WorktreeStatus } from "./Status.js"
+import { driverKnownRuns, driverRuns, type DriverState, type WorktreeStatus } from "./Status.js"
 
 /** The worktrees, or starting items' ids, that hold a drive, by project. */
 export type DrivesInUse = ReadonlyMap<string, ReadonlySet<string>>
 
-/** A drive: the worktree's driver runs, unless its process waits for a person. */
+/**
+ * A drive: the worktree's driver is known to run at an agent or check step, also when it
+ * asks for a permission there. Idle, a signal wait, a rest on a person and an
+ * error hold none.
+ */
 export const holdsDrive = (driver: DriverState, status: WorktreeStatus): boolean =>
-  driverRuns(driver) && !atHumanGate(status)
+  driverKnownRuns(driver) &&
+  status.humanRest !== true &&
+  (status.status === "working" || status.status === "needsYou")
 
 /** The drives in use: the running ones, plus the items starting (a worktree, else the item's id). */
 export const drivesOf = (

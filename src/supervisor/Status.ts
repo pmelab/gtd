@@ -24,6 +24,8 @@ export interface WorktreeStatus {
     readonly kinds: readonly string[]
     readonly timeout?: string
   }
+  /** A signal is delivered but no driver is known to run: it waits for a drive to land it. */
+  readonly delivered?: true
   /** The workflow the running process was started with; absent when none runs. */
   readonly workflow?: string
 }
@@ -103,11 +105,11 @@ const crashed = (driver: DriverState): number | undefined =>
 
 /** The driver's pane runs, or the terminal could not tell. */
 export const driverRuns = (driver: DriverState): boolean =>
-  driver.kind === "unknown" || (driver.kind === "pane" && driver.pane.alive)
+  driver.kind === "unknown" || driverKnownRuns(driver)
 
-/** The process waits for a person: its driver, if one runs, holds no drive. */
-export const atHumanGate = (status: WorktreeStatus): boolean =>
-  status.status === "needsYou" && status.humanRest === true
+/** The terminal reports the driver's pane alive. */
+export const driverKnownRuns = (driver: DriverState): boolean =>
+  driver.kind === "pane" && driver.pane.alive
 
 /**
  * The worktree status from `gtd next --json`, run in the worktree, and the
@@ -165,6 +167,14 @@ const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
       ...(record.msg ? { message: record.msg } : {}),
     }
   }
+  // The signal waits for a drive, and holds none, until a driver is known to run.
+  if (next.actor === "signal" && signalDelivered(next) && !driverKnownRuns(driver))
+    return {
+      status: "waiting",
+      label,
+      message: "signal delivered, waits for a drive",
+      delivered: true,
+    }
   // A pane that ended may still hold its last working/blocked record.
   const live = driverRuns(driver)
   if (live && record?.state === "working")

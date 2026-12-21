@@ -199,6 +199,50 @@ Feature: every project is served by its host's gtd workspace host
     And the command "gh issue list --repo acme/shop" ran in "shop/main"
 
   @inmem
+  Scenario: a reaction on a worktree of a project on a host runs its commands on the host
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, reaction } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
+        projects: { portal: { host: "mbp" } },
+      })
+
+      export const needs = reaction({
+        on: { to: "needsYou" },
+        run: async (change, ctx) => {
+          await ctx.exec(["make", "notify", change.project])
+        },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+      | shop    | main   |
+      | shop    | cart   |
+    When I start gtd workspace
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      """
+    And gtd next --json in "shop/cart" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      """
+    And the .gtd files of "portal/plan" change on its host
+    And a commit lands on "shop/cart"
+    And 1 second passes
+    Then the host process on "me@mbp" got these requests, among others:
+      | kind    | subject     |
+      | oneShot | portal/plan |
+    And the host process on "box" got no request about "portal"
+    And the command "make notify portal" ran in "portal/plan"
+    And the command "make notify shop" ran in "shop/cart"
+
+  @inmem
   Scenario: a host is offline once its host process ends, and online again after a reconnect
     Given a workspace file "gtd.workspace.ts" with:
       """

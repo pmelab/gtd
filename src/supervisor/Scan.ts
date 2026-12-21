@@ -55,6 +55,8 @@ export interface ProjectView {
   readonly id: string
   /** `projects.<id>.name`, else the id. */
   readonly name: string
+  /** `projects.<id>.host`, when set. */
+  readonly host?: string
   /** `nameWorktree` is configured: New worktree asks for a description. */
   readonly namesWorktrees?: boolean
   readonly worktrees: readonly WorktreeView[]

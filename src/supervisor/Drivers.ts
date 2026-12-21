@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { TerminalAdapter } from "../workspace/index.js"
-import { driverRuns, type DriverState } from "./Status.js"
+import { driverKnownRuns, type DriverState } from "./Status.js"
 
 /**
  * The pane handles of each worktree's driver runs, by worktree path, in the
@@ -72,15 +72,25 @@ export interface Drivers {
 }
 
 export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers => {
-  const state = async (worktree: string): Promise<DriverState> => {
-    const handle = panes.get(worktree)
-    if (handle === undefined) return { kind: "none" }
+  const read = async (handle: string): Promise<DriverState> => {
     try {
       const pane = await terminal.status(handle)
       return pane === undefined ? { kind: "none" } : { kind: "pane", pane }
     } catch {
       return { kind: "unknown" }
     }
+  }
+  const state = async (worktree: string): Promise<DriverState> => {
+    const [newest, ...older] = [...panes.all(worktree)].reverse()
+    if (newest === undefined) return { kind: "none" }
+    const driver = await read(newest)
+    if (driverKnownRuns(driver)) return driver
+    // A driver started while the newest could not be told of holds the drive lock if the newest is gone.
+    for (const handle of older) {
+      const run = await read(handle)
+      if (driverKnownRuns(run)) return run
+    }
+    return driver
   }
   // Two presses that both found no driver share one start.
   const starting = new Map<string, Promise<boolean>>()
@@ -90,13 +100,18 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     args: readonly string[],
     env: Readonly<Record<string, string>>,
   ): Promise<boolean> => {
-    if (driverRuns(await state(worktree))) return true
+    // A second driver the terminal could not tell of exits on the worktree's drive lock.
+    if (driverKnownRuns(await state(worktree))) return true
     const kept: string[] = []
+    const untold: string[] = []
     for (const handle of panes.all(worktree)) {
       const pane = await terminal.status(handle).catch(() => "unknown" as const)
       if (pane === undefined) continue
+      if (pane === "unknown") {
+        untold.push(handle)
+        continue
+      }
       const closed =
-        pane !== "unknown" &&
         !pane.alive &&
         (await terminal.close(handle).then(
           () => true,
@@ -106,7 +121,8 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     }
     const handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], env)
     panes.delete(worktree)
-    for (const k of [...kept, handle]) panes.set(worktree, k)
+    // A driver the terminal could not tell of stays the newest: the new one exits on its lock while it runs.
+    for (const k of [...kept, handle, ...untold]) panes.set(worktree, k)
     return true
   }
   return {

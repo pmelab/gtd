@@ -68,8 +68,8 @@ export interface Signals {
     signals: readonly FeedSignal[],
   ) => Promise<void>
   /**
-   * Retries the feed signals a limit held, then delivers `timeout` to every wait that has rested
-   * as long as its timeout.
+   * Retries the feed signals a limit held, starts the drive of each delivered signal no driver
+   * runs for, then delivers `timeout` to every wait that has rested as long as its timeout.
    */
   readonly tick: () => Promise<void>
 }
@@ -181,6 +181,21 @@ export const signals = (deps: SignalDeps): Signals => {
     return committed.status === 0 && Number.isFinite(since) && deps.now() - since >= limit
   }
 
+  // A delivered signal whose driver does not run waits for a drive, after the held signals.
+  const startDelivered = async (): Promise<void> => {
+    for (const project of deps.projects())
+      for (const w of project.worktrees) {
+        if (w.delivered !== true || (await deps.limited(project.id)) !== undefined) continue
+        // A failed start, say on a host gone offline, is retried on a later tick.
+        try {
+          await deps.drivers.start(project.id, w.path, ["--wait"])
+          await deps.refreshDriver(w.path)
+        } catch (error) {
+          deps.log(`start the driver of ${w.path}: ${String(error)}\n`)
+        }
+      }
+  }
+
   return {
     deliver,
     fromFeed: async (feed, project, news) => {
@@ -207,6 +222,7 @@ export const signals = (deps: SignalDeps): Signals => {
     },
     tick: async () => {
       const reached = await retry()
+      await startDelivered()
       for (const project of deps.projects()) {
         if (deps.holds({ project: project.id, feed: "" }) !== undefined) continue
         for (const w of project.worktrees) {

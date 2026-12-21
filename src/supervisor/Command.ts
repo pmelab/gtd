@@ -282,7 +282,7 @@ export const runWorkspaceCommand = (
       const reactions = reactionRunner({
         reactions: builtInReactions(loaded.reactions),
         store,
-        exec: tools.exec,
+        exec,
         fetch: tools.fetch,
         action: (project, worktree, id, values) => actions.run(project, worktree, id, values),
         // Reactions run only once the supervisor serves, after `control` exists.
@@ -596,6 +596,7 @@ export const runWorkspaceCommand = (
             router: workspaceRouter,
             createContext: () => ({
               projects,
+              hosts: () => Object.keys(config().hosts ?? {}),
               banners,
               actions,
               feeds,

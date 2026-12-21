@@ -22,14 +22,51 @@ const quit: DriverState = {
 }
 const working: WorktreeStatus = { status: "working", label: "Build" }
 const atGate: WorktreeStatus = { status: "needsYou", label: "Review", humanRest: true }
+const waitsForSignal: WorktreeStatus = {
+  status: "waiting",
+  label: "Wait for merge",
+  signal: { kinds: ["merged"] },
+}
 const asksAgent: WorktreeStatus = { status: "needsYou", label: "Permission", kind: "permission" }
 
 describe("holdsDrive", () => {
   it.each([
     ["a running driver", alive, working, true],
-    ["a driver the terminal cannot tell", { kind: "unknown" } as const, working, true],
+    ["a driver the terminal cannot tell", { kind: "unknown" } as const, working, false],
     ["a driver waiting for permission", alive, asksAgent, true],
     ["a driver at a human gate", alive, atGate, false],
+    [
+      "a driver the terminal cannot tell at a human gate",
+      { kind: "unknown" } as const,
+      atGate,
+      false,
+    ],
+    ["a driver at a signal wait", alive, waitsForSignal, false],
+    [
+      "a driver the terminal cannot tell at a signal wait",
+      { kind: "unknown" } as const,
+      waitsForSignal,
+      false,
+    ],
+    [
+      "a driver in error at a human gate",
+      alive,
+      { status: "error", errorKind: "driver", label: "Review", humanRest: true } as const,
+      false,
+    ],
+    [
+      "a driver in error at a check",
+      alive,
+      { status: "error", errorKind: "driver", label: "Build" } as const,
+      false,
+    ],
+    ["a driver of an idle process", alive, { status: "idle", label: "Idle" } as const, false],
+    [
+      "a driver the terminal cannot tell of an idle process",
+      { kind: "unknown" } as const,
+      { status: "idle", label: "Idle" } as const,
+      false,
+    ],
     ["a quit driver", quit, working, false],
     ["no driver", { kind: "none" } as const, working, false],
   ])("%s", (_, driver, status, expected) => {
