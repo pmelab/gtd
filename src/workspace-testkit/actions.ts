@@ -119,8 +119,13 @@ export const actionsContract = (harness: ActionsHarness): readonly ContractCase[
   {
     name: "each value reaches the action unchanged, never through a shell",
     run: withFixture(harness, async (fixture) => {
-      for (const value of HOSTILE_VALUES) {
-        for (const name of ["note", "title"]) {
+      // Concurrent: each case may start a real process, and in sequence they
+      // outlast the timeout on a loaded machine.
+      const cases = HOSTILE_VALUES.flatMap((value) =>
+        ["note", "title"].map((name) => ({ value, name })),
+      )
+      await Promise.all(
+        cases.map(async ({ value, name }) => {
           const values = { note: "n", [name]: value, mode: "slow" }
           const expected = { note: "n", title: undefined, mode: "slow", dry: false }
           await sees(fixture, values, { ...expected, [name]: value }).catch(
@@ -135,8 +140,8 @@ export const actionsContract = (harness: ActionsHarness): readonly ContractCase[
               if (!refused) throw error
             },
           )
-        }
-      }
+        }),
+      )
     }),
   },
   {
