@@ -484,7 +484,7 @@ Feature: a project on a host is served by that host's gtd workspace host
     And the host on "me@box" goes offline
     Then gtd sent these notifications:
       | key             | title                            | body                                          | link |
-      | needsYou:shop/review:<HEAD of shop/review> | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
+      | needsYou:shop/review::Answer the plan | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
       | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
       | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
     When the host on "me@mbp" answers again
@@ -492,6 +492,6 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the host "mbp" is online
     And gtd sent these notifications:
       | key             | title                            | body                                          | link |
-      | needsYou:shop/review:<HEAD of shop/review> | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
+      | needsYou:shop/review::Answer the plan | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
       | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
       | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |

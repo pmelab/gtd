@@ -120,6 +120,10 @@ const PURPOSE: Record<PressAction, string> = {
   retry: "Retry is for a worktree in error",
 }
 
+// Proceed also starts the drive a gtd step waits for.
+const wanted = (action: PressAction, view: WorktreeView): boolean =>
+  view.status === WANTED[action] || (action === "proceed" && view.awaitsDrive === true)
+
 const firstLine = (text: string): string => text.trim().split("\n")[0] ?? ""
 
 const locate = (projects: readonly ProjectView[], path: string) => {
@@ -265,7 +269,7 @@ export const controls = (deps: ControlDeps): Controls => {
         ? { outcome: "accepted" }
         : { outcome: "refused", message: failed }
     }
-    if (queued !== undefined || view.status !== WANTED[press.action]) {
+    if (queued !== undefined || !wanted(press.action, view)) {
       return {
         outcome: "wrongStatus",
         message: `${PURPOSE[press.action]}; this one ${STATUS_WORDS[queued === undefined ? view.status : "queued"]}`,
@@ -282,7 +286,7 @@ export const controls = (deps: ControlDeps): Controls => {
     if (view.head !== press.commit) {
       await deps.refresh(project)
       view = locate(deps.projects(), press.worktree)?.view ?? view
-      if (view.head !== press.commit || view.status !== WANTED[press.action]) {
+      if (view.head !== press.commit || !wanted(press.action, view)) {
         return {
           outcome: "stale",
           message: "HEAD moved since the page loaded; reload and look again",

@@ -351,6 +351,7 @@ export const runWorkspaceCommand = (
         lastAction: actions.last,
         after: host.after,
         offlineHost: hosted.offlineHost,
+        now: clock.now,
         changed: () => {
           // Notes notify only when sent with --notify: the raw statuses, without them.
           notify.worktrees(queued.annotate(snapshot.projects()))
