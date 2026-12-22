@@ -142,15 +142,61 @@ export const changedPane = (line: string): string | undefined => {
 
 type EventsChild = ChildProcessByStdio<null, Readable, null>
 
+/** Subscribes to a server's changed panes until `onEnd`; returns the unsubscribe. */
+type Feed = (onBlock: (block: string) => void, onEnd: () => void) => () => void
+
 /**
- * The pane handles `rex events` reports, of each child with its own handle
- * mapping. Ends, and kills every child, when any child ends or `end` is
- * called. Hand-written,
+ * The feed of one `rex events` child, shared by every subscriber: the child
+ * starts with the first subscriber and is killed with the last. When it ends,
+ * every subscriber ends.
+ */
+const sharedFeed = (start: () => EventsChild): Feed => {
+  type Listener = { readonly block: (block: string) => void; readonly end: () => void }
+  let current: { readonly child: EventsChild; readonly listeners: Set<Listener> } | undefined
+  return (onBlock, onEnd) => {
+    if (current === undefined) {
+      const child = start()
+      const shared = { child, listeners: new Set<Listener>() }
+      let pending = ""
+      // Always read stdout: a paused pipe would back up into rex.
+      child.stdout.on("data", (chunk) => {
+        const lines = (pending + String(chunk)).split("\n")
+        // Stryker disable next-line StringLiteral: split() always yields at least one element
+        pending = lines.pop() ?? ""
+        for (const line of lines) {
+          const block = changedPane(line)
+          if (block !== undefined) for (const l of shared.listeners) l.block(block)
+        }
+      })
+      const ended = (): void => {
+        if (current === shared) current = undefined
+        for (const l of shared.listeners) l.end()
+      }
+      // after exit and the end of stdout, and after a failed spawn too
+      child.on("close", ended)
+      // Without a listener a failed spawn (no rex on PATH) throws and kills gtd.
+      child.on("error", ended)
+      current = shared
+    }
+    const shared = current
+    const listener = { block: onBlock, end: onEnd }
+    shared.listeners.add(listener)
+    return () => {
+      if (!shared.listeners.delete(listener) || shared.listeners.size > 0) return
+      if (current === shared) current = undefined
+      shared.child.kill()
+    }
+  }
+}
+
+/**
+ * The pane handles of each feed, with that feed's handle mapping. Ends, and
+ * leaves every feed, when any feed ends or `end` is called. Hand-written,
  * not a generator: a generator's `return()` waits behind a pending `next()`,
  * so the children would live on until their next event.
  */
 const paneEvents = (
-  children: readonly (readonly [EventsChild, (block: string) => string])[],
+  feeds: readonly (readonly [Feed, (block: string) => string])[],
   onChange: (handle: string) => void,
   onEnd: () => void,
 ): AsyncIterator<string> & {
@@ -161,40 +207,24 @@ const paneEvents = (
   const handles: string[] = []
   let ended = false
   let wake = (): void => {}
+  const leaves: (() => void)[] = []
   const end = (): void => {
+    if (ended) return
     ended = true
     // Stryker disable next-line all: onEnd only frees memory
     onEnd()
-    for (const [events] of children) events.kill()
+    for (const leave of leaves) leave()
     wake()
   }
-  for (const [events, handleOf] of children) {
-    let pending = ""
-    events.stdout.on("data", (chunk) => {
-      const lines = (pending + String(chunk)).split("\n")
-      // Stryker disable next-line StringLiteral: split() always yields at least one element
-      pending = lines.pop() ?? ""
-      for (const line of lines) {
-        const block = changedPane(line)
-        if (block === undefined) continue
-        const handle = handleOf(block)
-        onChange(handle)
-        handles.push(handle)
-      }
-      wake()
-    })
-    // after exit and the end of stdout, and after a failed spawn too
-    events.on("close", end)
-    // Without a listener a failed spawn (no rex on PATH) throws and kills gtd.
-    events.on("error", end)
+  const hint = (handle: string): void => {
+    onChange(handle)
+    handles.push(handle)
+    wake()
   }
+  for (const [feed, handleOf] of feeds) leaves.push(feed((block) => hint(handleOf(block)), end))
   return {
     end,
-    hint: (handle) => {
-      onChange(handle)
-      handles.push(handle)
-      wake()
-    },
+    hint,
     next: async () => {
       while (handles.length === 0 && !ended) await new Promise<void>((resolve) => (wake = resolve))
       const value = handles.shift()
@@ -307,6 +337,19 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
     ...(server === undefined ? [] : ["-S", server]),
     ...(autostart ? [] : ["--autostart=false"]),
   ]
+  // One `rex events` child per server, however many watches follow it.
+  const feeds = new Map<string | undefined, Feed>()
+  const feedOf = (server: string | undefined): Feed => {
+    const known = feeds.get(server)
+    if (known !== undefined) return known
+    const feed = sharedFeed(() =>
+      spawn(bin, [...global(false, server), "events", "--all", "--json"], {
+        stdio: ["ignore", "pipe", "ignore"],
+      }),
+    )
+    feeds.set(server, feed)
+    return feed
+  }
   const callOn = (
     args: readonly string[],
     autostart: boolean,
@@ -490,15 +533,11 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
     },
     watch: () => ({
       [Symbol.asyncIterator]: () => {
-        const events = (server: string | undefined): EventsChild =>
-          spawn(bin, [...global(false, server), "events", "--all", "--json"], {
-            stdio: ["ignore", "pipe", "ignore"],
-          })
         const iterator = paneEvents(
           [
-            [events(options.server), (block) => block],
+            [feedOf(options.server), (block) => block],
             ...[...servers].map(
-              (server) => [events(server), (block: string) => `${block}@${server}`] as const,
+              (server) => [feedOf(server), (block: string) => `${block}@${server}`] as const,
             ),
           ],
           (handle) => statuses.delete(handle),

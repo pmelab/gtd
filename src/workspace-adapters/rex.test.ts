@@ -675,6 +675,37 @@ exit 0
     expect(await allGone(f.pids)).toBe(true)
   })
 
+  it("starts one rex events process per server for any number of watches, until the last watch ends", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    await a.status("B1@unix:///mbp")
+    const first = a.watch!()[Symbol.asyncIterator]()
+    const second = a.watch!()[Symbol.asyncIterator]()
+    try {
+      expect(await first.next()).toEqual({ done: false, value: "B1@unix:///mbp" })
+      expect(await second.next()).toEqual({ done: false, value: "B1@unix:///mbp" })
+      await vi.waitFor(() =>
+        expect(readFileSync(f.pids, "utf8").trim().split("\n")).toHaveLength(2),
+      )
+      await first.return?.()
+      const pids = readFileSync(f.pids, "utf8").trim().split("\n").map(Number)
+      await delay(100)
+      expect(pids.every(alive)).toBe(true)
+      expect(
+        calls(f.log)
+          .filter((line) => line.includes(" events "))
+          .sort(),
+      ).toEqual([
+        "-S unix:///mbp --autostart=false events --all --json",
+        "-S unix:///own --autostart=false events --all --json",
+      ])
+    } finally {
+      await first.return?.()
+      await second.return?.()
+    }
+    expect(await allGone(f.pids)).toBe(true)
+  })
+
   it("ends a watch when one of its rex events processes ends, and stops the others", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
