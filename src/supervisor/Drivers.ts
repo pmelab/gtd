@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { TerminalAdapter } from "../workspace/index.js"
+import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
+import type { Links } from "./Links.js"
 import { driverKnownRuns, type DriverState } from "./Status.js"
 
 /**
@@ -91,9 +93,15 @@ export interface Drivers {
   readonly owner?: (handle: string) => string | undefined
   /** The terminal's hints, each a pane handle whose status may have changed. */
   readonly watch?: () => AsyncIterable<string>
+  /** Resolves once the drivers connected to the last supervisor are back, or will not be. */
+  readonly ready?: () => Promise<void>
 }
 
-export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers => {
+export const drivers = (
+  terminal: TerminalAdapter,
+  panes: DriverPanes,
+  links?: Pick<Links, "path" | "status" | "ready">,
+): Drivers => {
   const read = async (handle: string): Promise<DriverState> => {
     try {
       const pane = await terminal.status(handle)
@@ -123,7 +131,7 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
   }
   // The handle `state` last followed: the jump opens that pane. `pane` ignores one gtd no longer keeps.
   const followed = new Map<string, string>()
-  const state = async (worktree: string): Promise<DriverState> => {
+  const fromPanes = async (worktree: string): Promise<DriverState> => {
     let chosen: { handle: string; driver: DriverState } | undefined
     const [newest, ...older] = [...panes.all(worktree)].reverse()
     // A driver started while the newest could not be told of holds the drive lock if the newest is gone.
@@ -143,6 +151,14 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     followed.set(worktree, chosen.handle)
     return chosen.driver
   }
+  const state = async (worktree: string): Promise<DriverState> => {
+    // A connected driver runs: the terminal is not asked.
+    const linked = links?.status(worktree)
+    if (linked === undefined) return fromPanes(worktree)
+    const newest = panes.get(worktree)
+    if (newest !== undefined) followed.set(worktree, newest)
+    return { kind: "pane", pane: linked }
+  }
   // Two presses that both found no driver share one start.
   const starting = new Map<string, Promise<boolean>>()
   const open = async (
@@ -156,7 +172,14 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     const all = panes.all(worktree)
     const { gone, untold } = await settle(all)
     const kept = all.filter((h) => !gone.has(h) && !untold.has(h))
-    const handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], env)
+    const linking =
+      links === undefined
+        ? {}
+        : { [SUPERVISOR_ENV]: links.path, [SUPERVISOR_WORKTREE_ENV]: worktree }
+    const handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], {
+      ...env,
+      ...linking,
+    })
     panes.delete(worktree)
     // A driver the terminal could not tell of stays the newest: the new one exits on its lock while it runs.
     for (const k of [...kept, handle, ...all.filter((h) => untold.has(h))]) panes.set(worktree, k)
@@ -182,5 +205,6 @@ export const drivers = (terminal: TerminalAdapter, panes: DriverPanes): Drivers 
     prune: panes.prune,
     owner: panes.owner,
     ...(terminal.watch !== undefined ? { watch: terminal.watch.bind(terminal) } : {}),
+    ...(links !== undefined ? { ready: links.ready } : {}),
   }
 }

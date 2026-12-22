@@ -714,6 +714,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       if (deps.drivers.watch !== undefined) {
         void follow(deps.drivers.watch, driverHinted, () => refreshDrivers())
       }
+      // A driver back on its connection needs no read of its pane.
+      await deps.drivers.ready?.()
       await readAll(true)
       pruneDrivers()
       await restartOrphans()

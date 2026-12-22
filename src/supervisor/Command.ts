@@ -26,6 +26,7 @@ import { findWorkspaceModule, loadWorkspace, reloadWorkspace } from "./Config.js
 import { controls, type Controls } from "./Controls.js"
 import { dispatcher, type Dispatcher } from "./Dispatch.js"
 import { driverPanes, drivers } from "./Drivers.js"
+import { serveLinks } from "./Links.js"
 import { gateOf, isGatePath } from "./Gate.js"
 import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
@@ -193,6 +194,7 @@ export const runWorkspaceCommand = (
     let closeLifecycle = (): void => {}
     let closeReload = (): void => {}
     let closeSocket = async (): Promise<void> => {}
+    let closeLinks = async (): Promise<void> => {}
     let closeHosts = (): void => {}
     yield* Effect.gen(function* () {
       const loaded = yield* Effect.tryPromise({
@@ -232,7 +234,14 @@ export const runWorkspaceCommand = (
       const services = hosted.services
       const panes = driverPanes(directory)
       const opened = openedPanes(directory)
-      const driverRuns = drivers(terminal, panes)
+      // A driver's connection closing, or its news, reads its worktree again.
+      let linkChanged = (_worktree: string): void => {}
+      const links = yield* Effect.tryPromise({
+        try: () => serveLinks(directory, (worktree) => linkChanged(worktree), host.after),
+        catch: asUiError,
+      })
+      closeLinks = links.close
+      const driverRuns = drivers(terminal, panes, links)
       const store = openStore(directory)
       const audit = auditLog(directory)
       // `changes` and `dispatch` are built after the snapshot starts, which already
@@ -349,6 +358,7 @@ export const runWorkspaceCommand = (
         },
       })
       closeSnapshot = snapshot.close
+      linkChanged = (worktree) => void snapshot.refreshDriver(worktree)
       yield* Effect.tryPromise({ try: snapshot.start, catch: asUiError })
       const control = controls({
         worktrees,
@@ -697,6 +707,7 @@ export const runWorkspaceCommand = (
           closeSnapshot()
           closeHosts()
           await closeSocket()
+          await closeLinks()
           lock.release()
         }),
       ),

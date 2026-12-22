@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
+import type { SupervisorLink } from "../../../src/platform/index.js"
 import { runCli } from "../../../src/cli/index.js"
 import { GtdError, GtdUsageError, NodeServices } from "../../../src/platform/index.js"
 import {
@@ -195,6 +196,10 @@ export class WorkspaceBench {
   terminalStopped = false
   /** Pane handles whose status the terminal adapter cannot tell. */
   readonly untold = new Set<string>()
+  /** The supervisor connection of each driver a step connected, by `project/branch`. */
+  readonly links = new Map<string, SupervisorLink>()
+  /** The handle of each status read the supervisor made, in order. */
+  readonly statusReads: string[] = []
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
   readonly commands = new Map<string, ExecResult>()
   /** Answers for every command whose argv, joined with spaces, starts with the key. */
@@ -362,12 +367,14 @@ export class WorkspaceBench {
     const adapter = this.terminal.adapter
     return {
       ...adapter,
-      status: (handle) =>
-        this.terminalStopped
+      status: (handle) => {
+        this.statusReads.push(handle)
+        return this.terminalStopped
           ? new Promise(() => {})
           : this.untold.has(handle)
             ? Promise.reject(new Error("the terminal cannot tell"))
-            : adapter.status(handle),
+            : adapter.status(handle)
+      },
       close: async (handle) => {
         const pane = this.terminal.panes().find((p) => p.handle === handle)
         this.calls.push({
@@ -1004,6 +1011,7 @@ export class WorkspaceBench {
   }
 
   async dispose(): Promise<void> {
+    for (const link of this.links.values()) link.close()
     await this.stopAll()
     rmSync(this.root, { recursive: true, force: true })
     rmSync(this.stateHome, { recursive: true, force: true })

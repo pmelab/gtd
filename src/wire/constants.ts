@@ -32,3 +32,9 @@ export const SIGNAL_PATH = ".gtd/SIGNAL.json"
 
 /** Carried by every engine that has `gtd drive`; a pin without it has no driver. */
 export const DRIVE_PROTOCOL = "gtd-drive-1"
+
+/** The supervisor's driver socket, set in the environment of each driver it starts. */
+export const SUPERVISOR_ENV = "GTD_SUPERVISOR"
+
+/** The worktree a driver the supervisor starts reports for. */
+export const SUPERVISOR_WORKTREE_ENV = "GTD_SUPERVISOR_WORKTREE"

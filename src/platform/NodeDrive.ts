@@ -12,7 +12,8 @@ import {
   type Key,
 } from "../drive/index.js"
 import type { AgentAdapter } from "../flows/index.js"
-import { DRIVE_PROTOCOL } from "../wire/index.js"
+import { DRIVE_PROTOCOL, SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
+import { supervisorLink, type LinkState, type SupervisorLink } from "./NodeSupervisorLink.js"
 
 /** What `gtd drive` asks of the live loop: the loop itself, or a one-shot command to a running driver. */
 export interface LiveDriveRequest {
@@ -168,6 +169,10 @@ const livePorts = (
   let phase: "working" | "gate" = "working"
   let commit = ""
   let server: Server | undefined
+  let link: SupervisorLink | undefined
+  let record: LinkState["record"]
+  const report = (): void =>
+    link?.send({ ...(record !== undefined ? { record } : {}), phase, commit })
 
   const push = (event: DriveEvent): void => {
     if (waiting !== undefined) {
@@ -209,6 +214,8 @@ const livePorts = (
     } catch {
       // Already gone.
     }
+    link?.close()
+    link = undefined
     process.off("SIGINT", onSigint)
     rawOff()
   }
@@ -259,7 +266,11 @@ const livePorts = (
       },
     },
     terminal: {
-      status: (state, title, message) => void process.stdout.write(osc(state, title, message)),
+      status: (state, title, message) => {
+        process.stdout.write(osc(state, title, message))
+        record = { state, title, ...(message !== undefined ? { msg: message } : {}) }
+        report()
+      },
       print: (line) => void process.stdout.write(`${line}\n`),
     },
     editor: (file) => foreground(process.env["VISUAL"] || process.env["EDITOR"] || "vi", [file]),
@@ -283,6 +294,11 @@ const livePorts = (
           throw error
         }
         process.on("SIGINT", onSigint)
+        const supervisor = request.env[SUPERVISOR_ENV]
+        if (supervisor !== undefined && supervisor !== "") {
+          link = supervisorLink(supervisor, request.env[SUPERVISOR_WORKTREE_ENV] ?? request.cwd)
+          report()
+        }
         return true
       }
       if (await listen()) return keys()
@@ -300,6 +316,7 @@ const livePorts = (
     publish: (next, at) => {
       phase = next
       commit = at
+      report()
     },
     reexec: (args) =>
       new Promise((resolve) => {
