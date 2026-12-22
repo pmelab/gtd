@@ -17,7 +17,15 @@ import type { Lifecycle } from "./Lifecycle.js"
 import { asFailure, byPath, type ProjectView, type ScanDeps } from "./Scan.js"
 import { listServices, type ServicesView } from "./Services.js"
 import { activityOf, driversRunning, holdsDrive, type Activity } from "./Drives.js"
-import { driverRuns, isOrphan, worktreeStatus, type DriverState } from "./Status.js"
+import {
+  DRIVE_GRACE_MS,
+  driverRuns,
+  isOrphan,
+  noDriver,
+  worktreeStatus,
+  type DriverState,
+  type WorktreeStatus,
+} from "./Status.js"
 
 /** A problem with the workspace itself, shown above every project. */
 export interface Banner {
@@ -48,6 +56,7 @@ export interface SnapshotDeps extends ScanDeps {
   readonly offlineHost?: (project: string) => string | undefined
   /** Called after a worktree status may have changed. */
   readonly changed?: () => void
+  readonly now?: () => number
 }
 
 /** The worktree statuses the supervisor keeps, and what keeps them current. */
@@ -237,8 +246,7 @@ const isWaiting = (next: SpawnOutcome): boolean => {
 const statusOf = ({ next, driver }: Seen) => worktreeStatus(next, driver)
 
 /** The status, with the workflow as the dashboard shows it. */
-const shownStatus = (seen: Seen, settings: WorkspaceSettings) => {
-  const status = statusOf(seen)
+const shownStatus = (status: WorktreeStatus, settings: WorkspaceSettings) => {
   if (status.workflow === undefined) return status
   const shown = settings.workflows?.[status.workflow]
   return {
@@ -276,6 +284,23 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     timers.add(cancel)
   }
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => later(ms, resolve))
+
+  // When each worktree, at its HEAD, began to wait for a drive.
+  const awaiting = new Map<string, { readonly head: string; readonly since: number }>()
+  const now = deps.now ?? Date.now
+  const graced = (w: Worktree, status: WorktreeStatus): WorktreeStatus => {
+    if (status.awaitsDrive !== true) {
+      awaiting.delete(w.path)
+      return status
+    }
+    const seen = awaiting.get(w.path)
+    if (seen === undefined || seen.head !== w.head) {
+      awaiting.set(w.path, { head: w.head, since: now() })
+      later(DRIVE_GRACE_MS, () => deps.changed?.())
+      return status
+    }
+    return now() - seen.since >= DRIVE_GRACE_MS ? noDriver(status) : status
+  }
 
   const orphans: { readonly project: string; readonly path: string }[] = []
   const look = async (
@@ -665,7 +690,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
               main: w.main,
               gate: gatePath(id, w),
               ...project.seen.get(w.path)!.gate,
-              ...shownStatus(project.seen.get(w.path)!, deps.settings()),
+              ...shownStatus(graced(w, statusOf(project.seen.get(w.path)!)), deps.settings()),
               ...servicesOf.get(w.path),
               ...lastAction(w.path),
               ...(unavailable !== undefined ? { unavailable } : {}),

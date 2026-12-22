@@ -128,6 +128,9 @@ describe("pressFor", () => {
     expect(pressFor(worktree("a", { status: "error" }))).toBe("retry")
     expect(pressFor(worktree("a", { status: "working" }))).toBeUndefined()
     expect(pressFor(worktree("a", { status: "idle" }))).toBeUndefined()
+    expect(pressFor(worktree("a", { status: "waiting", awaitsDrive: true }))).toBe("proceed")
+    expect(pressFor(worktree("a", { status: "waiting" }))).toBeUndefined()
+    expect(pressFor(worktree("a", { status: "queued", awaitsDrive: true }))).toBe("start")
   })
 })
 

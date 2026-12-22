@@ -153,9 +153,17 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       | project | worktree | status          | label                             |
       | portal  | main     | idle            | Idle                              |
       | portal  | crash    | error (crashed) | Build — the driver exited with 1  |
-      | portal  | ctrlc    | needsYou        | Build — no driver runs            |
-      | portal  | quit     | needsYou        | Build — no driver runs            |
-      | portal  | term     | needsYou        | Tests — no driver runs            |
+      | portal  | ctrlc    | waiting         | Build — waits for a drive         |
+      | portal  | quit     | waiting         | Build — waits for a drive         |
+      | portal  | term     | waiting         | Tests — waits for a drive         |
+    When the clock advances "2m"
+    Then the Projects view lists:
+      | project | worktree | status          | label                             |
+      | portal  | main     | idle            | Idle                              |
+      | portal  | crash    | error (crashed) | Build — the driver exited with 1  |
+      | portal  | ctrlc    | error (driver)  | Build — no driver runs            |
+      | portal  | quit     | error (driver)  | Build — no driver runs            |
+      | portal  | term     | error (driver)  | Tests — no driver runs            |
 
   Scenario: a crashed driver is not restarted, not even by the next supervisor
     Given the worktrees adapter reports these worktrees:

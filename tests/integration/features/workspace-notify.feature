@@ -32,7 +32,7 @@ Feature: gtd workspace sends notifications
     And 30 seconds pass
     Then gtd sent these notifications:
       | key                                       | kind     | title                  | body            | link                             | priority |
-      | needsYou:portal/plan:<HEAD of portal/plan> | needsYou | portal/plan needs you | Answer the plan | /?worktree=<path of portal/plan> | high     |
+      | needsYou:portal/plan::Answer the plan | needsYou | portal/plan needs you | Answer the plan | /?worktree=<path of portal/plan> | high     |
 
   Scenario: a worktree in error sends a notification that links to its detail
     When I start gtd workspace
@@ -45,6 +45,102 @@ Feature: gtd workspace sends notifications
     Then gtd sent these notifications:
       | key                                     | title               | body    | link                                  | priority |
       | error:portal/plan:<HEAD of portal/plan> | portal/plan: error | Stalled | /?worktree=<path of portal/plan>      | high     |
+
+  Scenario: a rest → sync → rest round of a PR tail sends no push and never needs you
+    Given the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And a driver that an earlier supervisor started runs in "portal/main"
+    And a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+      """
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "script", "actor": "check", "idle": false, "state": "sync", "label": "sync" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    Then the Projects view lists:
+      | project | worktree | status  | label                    |
+      | api     | main     | idle    | Idle                     |
+      | portal  | main     | working | Build                    |
+      | portal  | plan     | waiting | sync — waits for a drive |
+    When gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "state": "rest", "label": "rest", "signal": { "kinds": ["checks"] } }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "script", "actor": "check", "idle": false, "state": "sync", "label": "sync" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And 30 seconds pass
+    Then gtd sent no notification
+
+  Scenario: a gtd step with no driver and none on its way pushes once, after the grace period
+    When I start gtd workspace
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "state": "build", "label": "Build" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And the clock advances "1m"
+    Then gtd sent no notification
+    When the clock advances "1m"
+    And the clock advances "1m"
+    Then gtd sent these notifications:
+      | kind  | title              | body           | priority |
+      | error | portal/plan: error | no driver runs | high     |
+
+  Scenario: a human gate pushes once, and again only once the worktree came back to it
+    Given the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "state": "plan", "label": "Answer the plan" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "state": "rest", "label": "rest", "signal": { "kinds": ["checks"] } }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    And 30 seconds pass
+    Then the Projects view lists:
+      | project | worktree | status  | label |
+      | api     | main     | idle    | Idle  |
+      | portal  | main     | idle    | Idle  |
+      | portal  | plan     | waiting | rest  |
+    When gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "state": "plan", "label": "Answer the plan" }
+      """
+    And a commit lands on "portal/plan"
+    And 1 second passes
+    Then gtd sent these notifications:
+      | key                                       | title                 |
+      | needsYou:portal/plan:plan:Answer the plan | portal/plan needs you |
+      | needsYou:portal/plan:plan:Answer the plan | portal/plan needs you |
 
   Scenario: a failing feed sends a notification, and a new item sends none
     Given a workspace file "gtd.workspace.ts" with:
@@ -190,7 +286,7 @@ Feature: gtd workspace sends notifications
     And I start gtd workspace
     Then gtd sent these notifications:
       | key                                       |
-      | needsYou:portal/plan:<HEAD of portal/plan> |
+      | needsYou:portal/plan::Answer the plan |
 
   Scenario: what changed while the supervisor was down is sent once when it starts
     When I start gtd workspace
@@ -203,7 +299,7 @@ Feature: gtd workspace sends notifications
     And I start gtd workspace
     Then gtd sent these notifications:
       | key                                       |
-      | needsYou:portal/plan:<HEAD of portal/plan> |
+      | needsYou:portal/plan::Answer the plan |
 
   Scenario: without a state store, startup is a silent baseline
     Given a workspace file "gtd.workspace.ts" with:
