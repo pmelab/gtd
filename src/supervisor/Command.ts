@@ -362,6 +362,7 @@ export const runWorkspaceCommand = (
         refreshDriver: snapshot.refreshDriver,
         limited: (project) => dispatch.limited(project),
         serial: (run) => dispatch.serial(run),
+        reserve: (project, worktree) => dispatch.reserve(project, worktree),
         queue: queued,
         log,
         audit,

@@ -72,6 +72,19 @@ Feature: a Proceed or Retry press waits for a free drive
       | portal  | busy     | needsYou | Build — no driver runs     |
       | portal  | plan     | working  | Implement                  |
 
+  Scenario: a driver started at a person's gate holds its drive before it leaves the gate
+    Given gtd next --json in "portal/main" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the spec" }
+      """
+    When I start gtd workspace
+    And the driver in "portal/busy" exits 0
+    And I press Proceed on "portal/plan"
+    And I press Proceed on "portal/main"
+    Then gtd opened these driver panes:
+      | worktree    | argv                       |
+      | portal/plan | gtd drive --proceed <HEAD> |
+
   Scenario: a second press on a queued worktree is refused, and lands nothing
     When I start gtd workspace
     And I press Proceed on "portal/plan"

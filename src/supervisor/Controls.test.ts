@@ -59,6 +59,7 @@ const harness = (
       return () => undefined
     },
     refreshDriver: async () => undefined,
+    reserve: () => undefined,
     // Counts the drives before it answers, as a real count of panes does.
     limited: async () => {
       const full = maxDrives !== undefined && started.length >= maxDrives

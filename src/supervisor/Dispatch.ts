@@ -69,6 +69,8 @@ export interface Dispatcher {
   readonly limited: (project: string) => Promise<string | undefined>
   /** Runs `run` between passes, so its slot check and start never race a pass's. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
+  /** A press started the worktree's driver at a person's gate: it holds a drive until it leaves the gate. */
+  readonly reserve: (project: string, worktree: string) => void
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
   readonly drives: () => DrivesView
   /** The drives in use in the workspace, a project, or among a feed's items in its project. */
@@ -138,10 +140,27 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       ...starts.keys(),
     ])
 
-  // The worktrees an item is starting in (else the item's id), by project.
+  // The project of each worktree whose driver a press started at a person's gate. Such a driver
+  // holds no drive by its status until it leaves the gate, so a second press would take its slot.
+  const pressed = new Map<string, string>()
+  const prunePressed = (): void => {
+    for (const [worktree, project] of pressed) {
+      const view = deps
+        .projects()
+        .find((p) => p.id === project)
+        ?.worktrees.find((w) => w.path === worktree)
+      if (view?.humanRest !== true) pressed.delete(worktree)
+    }
+  }
+
+  // The worktrees an item or a press is starting in (else the item's id), by project.
   const startingIn = (): readonly (readonly [string, string])[] => {
     prune()
-    return [...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const)
+    prunePressed()
+    return [
+      ...[...starts].map(([id, s]) => [s.project, s.worktree ?? id] as const),
+      ...[...pressed].map(([worktree, project]) => [project, worktree] as const),
+    ]
   }
 
   // The worktrees that hold a drive by their driver, by project; with `any`, every one whose driver runs.
@@ -165,6 +184,9 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   // The starting items are read first: one that starts meanwhile then counts by its driver.
   const limited = async (project: string): Promise<string | undefined> => {
     if (!limitedAtAll(deps.settings(), project)) return undefined
+    // A driver that ended at the gate frees its drive.
+    for (const worktree of pressed.keys())
+      if (!driverRuns(await deps.drivers.state(worktree))) pressed.delete(worktree)
     const starting = startingIn()
     return limitReason(deps.settings(), project, drivesOf(await running(), starting))
   }
@@ -354,6 +376,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     pass,
     limited,
     serial,
+    reserve: (project, worktree) => void pressed.set(worktree, project),
     drives: () => {
       const max = deps.settings().limits?.maxDrives
       const inUse = total(drivesOf(deps.driving(), startingIn()))

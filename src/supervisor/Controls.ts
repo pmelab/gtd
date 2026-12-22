@@ -43,6 +43,8 @@ export interface ControlDeps {
   readonly limited: (project: string) => Promise<string | undefined>
   /** Runs one slot check and start at a time, shared with dispatch, so two never take one free slot. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
+  /** Counts a driver a Proceed started at a person's gate as a drive before it leaves the gate. */
+  readonly reserve: (project: string, worktree: string) => void
   readonly queue: PressQueue
   readonly log: (line: string) => void
   readonly audit: AuditLog
@@ -51,6 +53,7 @@ export interface ControlDeps {
 
 /** A press whose drive waits for a slot. */
 interface Queued {
+  readonly action: PressAction
   readonly project: string
   readonly argv: readonly string[]
   readonly reason: string
@@ -170,6 +173,7 @@ export const controls = (deps: ControlDeps): Controls => {
       }
     }
     deps.queue.entries.set(press.worktree, {
+      action: press.action,
       project,
       argv: lands ? ["--wait"] : argv,
       reason,
@@ -182,6 +186,7 @@ export const controls = (deps: ControlDeps): Controls => {
   const startQueued = async (worktree: string, queued: Queued): Promise<string | undefined> => {
     try {
       await deps.drivers.start(queued.project, worktree, queued.argv)
+      if (queued.action === "proceed") deps.reserve(queued.project, worktree)
       deps.queue.entries.delete(worktree)
       await deps.refreshDriver(worktree)
       return undefined
@@ -233,6 +238,7 @@ export const controls = (deps: ControlDeps): Controls => {
               : ["--retry", press.commit]
         const start = async () => {
           await deps.drivers.start(project, press.worktree, argv)
+          if (press.action === "proceed") deps.reserve(project, press.worktree)
           await deps.refreshDriver(press.worktree)
         }
         if (press.now === true) {
