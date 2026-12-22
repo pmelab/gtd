@@ -77,6 +77,12 @@ const rootRecord = (records: readonly RexRecord[]): StatusRecord | undefined => 
 // in its place run as its foreground job.
 const STARTUP_MS = 30_000
 
+// How long a pane's status is reused. While a watch is open its events drop the
+// status of a changed pane, so a pane is read again only as a rare safety check;
+// without one, reads in the same moment still share one.
+const WATCHED_STATUS_MS = 30_000
+const UNWATCHED_STATUS_MS = 1_000
+
 const idleLoginShell = ({ child, foreground }: RexProcess): boolean =>
   child?.argv0?.startsWith("-") === true && (foreground == null || foreground.pid === child.pid)
 
@@ -191,6 +197,7 @@ const sharedFeed = (start: () => EventsChild): Feed => {
  */
 const paneEvents = (
   feeds: readonly (readonly [Feed, (block: string) => string])[],
+  onChange: (handle: string) => void,
   onEnd: () => void,
 ): AsyncIterator<string> & {
   readonly end: () => void
@@ -210,6 +217,7 @@ const paneEvents = (
     wake()
   }
   const hint = (handle: string): void => {
+    onChange(handle)
     handles.push(handle)
     wake()
   }
@@ -294,6 +302,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   // The host servers seen in a run or a handle: a watch follows each.
   const servers = new Set<string>()
   const watching = new Set<{ readonly end: () => void; readonly hint: (handle: string) => void }>()
+  const statuses = new Map<string, { until: number; read: Promise<PaneStatus | undefined> }>()
   const seen = (server: string): void => {
     if (servers.has(server)) return
     servers.add(server)
@@ -407,6 +416,19 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
     }
   }
 
+  const readStatus = async (handle: string): Promise<PaneStatus | undefined> => {
+    const { block, server } = pane(handle)
+    const call = (args: readonly string[]): Promise<Outcome> => callOn(args, false, server)
+    const processOutcome = await call(["block", "call", "-b", block, "process"])
+    if (isGone(processOutcome)) return undefined
+    const process = json<RexProcess>("status", processOutcome)
+    const recordsOutcome = await call(["block", "call", "-b", block, "program_status"])
+    if (isGone(recordsOutcome)) return undefined
+    const { records } = json<{ records?: readonly RexRecord[] }>("status", recordsOutcome)
+    const starting = Date.now() - (openedAt.get(handle) ?? -Infinity) < STARTUP_MS
+    return paneStatus(process, records ?? [], starting)
+  }
+
   return {
     run: async (project, worktree, argv, env, runOptions) => {
       const server = serverOf(runOptions?.host)
@@ -456,19 +478,21 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
         ),
       )
     },
-    status: async (handle) => {
-      const { block, server } = pane(handle)
-      const call = (args: readonly string[]): Promise<Outcome> => callOn(args, false, server)
-      const processOutcome = await call(["block", "call", "-b", block, "process"])
-      if (isGone(processOutcome)) return undefined
-      const process = json<RexProcess>("status", processOutcome)
-      const recordsOutcome = await call(["block", "call", "-b", block, "program_status"])
-      if (isGone(recordsOutcome)) return undefined
-      const { records } = json<{ records?: readonly RexRecord[] }>("status", recordsOutcome)
-      const starting = Date.now() - (openedAt.get(handle) ?? -Infinity) < STARTUP_MS
-      return paneStatus(process, records ?? [], starting)
+    status: (handle) => {
+      const known = statuses.get(handle)
+      if (known !== undefined && Date.now() < known.until) return known.read
+      // Reading a pane on a new server ends the watch, so the ttl is chosen after.
+      const read = readStatus(handle)
+      const ttl = watching.size > 0 ? WATCHED_STATUS_MS : UNWATCHED_STATUS_MS
+      const entry = { until: Date.now() + ttl, read }
+      statuses.set(handle, entry)
+      entry.read.catch(() => {
+        if (statuses.get(handle) === entry) statuses.delete(handle)
+      })
+      return entry.read
     },
     close: async (handle) => {
+      statuses.delete(handle)
       const { block, server } = pane(handle)
       const outcome = await callOn(["block", "close", block], false, server)
       if (outcome.code !== 0 && !isGone(outcome)) fail("close", outcome)
@@ -516,8 +540,12 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
               (server) => [feedOf(server), (block: string) => `${block}@${server}`] as const,
             ),
           ],
-          // Stryker disable next-line all: deleting only frees memory
-          () => watching.delete(iterator),
+          (handle) => statuses.delete(handle),
+          // Events after the end are not seen: every status is read again.
+          () => {
+            watching.delete(iterator)
+            statuses.clear()
+          },
         )
         watching.add(iterator)
         return iterator
