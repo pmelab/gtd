@@ -43,3 +43,22 @@ Feature: gtd drive runs a real process against a claude on PATH
     Then it succeeds
     And stdout contains "undid 1 commit the agent made"
     And the git log does not contain "agent: out.txt"
+
+  Scenario: gtd drive keeps a connection to the supervisor that started it and reports on it
+    Given a test project
+    And a gtd config file at "gtd.config.ts" with:
+      """
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+        await human("idle", "write .gtd/NEXT.md to start")
+        await agent("build", "Build it.")
+      })
+      """
+    And a file ".gtd/NEXT.md" with:
+      """
+      build it
+      """
+    And a claude stand-in on PATH that writes "built" into "out.txt"
+    And a supervisor listens for drivers, for the worktree "/work/portal"
+    When I run gtd with "drive"
+    Then it succeeds
+    And the supervisor heard the driver of "/work/portal" end with the record "idle" "done"

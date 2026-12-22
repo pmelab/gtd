@@ -36,7 +36,7 @@ export interface InMemoryTerminal {
   /** The program in the pane reports a root OSC 7501 record. */
   readonly report: (handle: string, record: StatusRecord, quiet?: boolean) => void
   /** The pane's command exits; the terminal drops a `working` or `blocked` record then. */
-  readonly exit: (handle: string, code: number) => void
+  readonly exit: (handle: string, code: number, quiet?: boolean) => void
   /** The pane is lost with its terminal, as after a reboot. */
   readonly lose: (handle: string) => void
   /** The pane stays open with only its login shell: its command is gone, with no exit. */
@@ -72,7 +72,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
     if (pane === undefined) throw new Error(`no pane ${handle}`)
     return pane
   }
-  const exit = (handle: string, code: number): void => {
+  const exit = (handle: string, code: number, quiet = false): void => {
     const pane = paneOf(handle)
     if (pane.exit !== null) return
     pane.exit = { code }
@@ -80,7 +80,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
     if (pane.record?.state === "working" || pane.record?.state === "blocked") {
       pane.record = undefined
     }
-    hint(handle)
+    if (!quiet) hint(handle)
   }
   const report = (handle: string, record: StatusRecord, quiet = false): void => {
     paneOf(handle).record = record

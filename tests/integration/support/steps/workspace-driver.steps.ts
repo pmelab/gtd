@@ -1,5 +1,12 @@
 import { Given, Then, When, type DataTable } from "quickpickle"
 import assert from "node:assert"
+import { connect } from "node:net"
+import { join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
+import { isDeepStrictEqual } from "node:util"
+import { supervisorLink } from "../../../../src/platform/index.js"
+import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../../../../src/wire/index.js"
+import { stateDirectory } from "../../../../src/supervisor/index.js"
 import { settle } from "../../../../src/twins/index.js"
 import type { StatusRecord } from "../../../../src/workspace/index.js"
 import type { GtdWorld } from "../world.js"
@@ -90,4 +97,81 @@ Then("the driver in {string} still runs", async (world: GtdWorld, ref: string) =
   const b = bench(world)
   const status = await b.terminal.adapter.status(await b.paneOf(ref))
   assert.strictEqual(status?.alive, true, JSON.stringify(status))
+})
+
+Given(
+  "the driver in {string} connects to the supervisor, reporting:",
+  async (world: GtdWorld, ref: string, record: string) => {
+    const b = bench(world)
+    const handle = await b.paneOf(ref)
+    const pane = b.terminal.panes().find((p) => p.handle === handle)!
+    const path = pane.env[SUPERVISOR_ENV]
+    assert.ok(path !== undefined, `the driver in ${ref} was started without ${SUPERVISOR_ENV}`)
+    const link = supervisorLink(path, pane.env[SUPERVISOR_WORKTREE_ENV] ?? pane.worktree)
+    link.send({ record: JSON.parse(record) as StatusRecord })
+    b.links.set(ref, link)
+  },
+)
+
+When("the driver in {string} is killed with SIGKILL", async (world: GtdWorld, ref: string) => {
+  const b = bench(world)
+  // The terminal sends no hint: only the closed connection tells the supervisor.
+  b.terminal.exit(await b.paneOf(ref), 137, true)
+  b.links.get(ref)?.close()
+})
+
+Then(
+  "within {int} second(s) the Projects view lists:",
+  async (world: GtdWorld, seconds: number, table: DataTable) => {
+    const b = bench(world)
+    const rows = async () =>
+      (await b.projects()).flatMap((project) =>
+        project.worktrees.map((w) => ({
+          project: project.name,
+          worktree: w.branch ?? w.path,
+          status: [w.status, w.errorKind ?? w.kind]
+            .filter(Boolean)
+            .join(" ")
+            .replace(/ (.+)$/, " ($1)"),
+          label: [w.label, w.message].filter(Boolean).join(" — "),
+        })),
+      )
+    const deadline = Date.now() + seconds * 1000
+    let last = await rows()
+    while (!isDeepStrictEqual(last, table.hashes()) && Date.now() < deadline) {
+      await delay(20)
+      last = await rows()
+    }
+    assert.deepStrictEqual(last, table.hashes())
+  },
+)
+
+Then(
+  "the terminal was asked for the status of the driver in {string} {int} time(s)",
+  async (world: GtdWorld, ref: string, times: number) => {
+    const b = bench(world)
+    const handle = await b.paneOf(ref)
+    assert.strictEqual(b.statusReads.filter((h) => h === handle).length, times)
+  },
+)
+
+When(
+  "the connection of the driver in {string} closes before its pane exits with {int}",
+  async (world: GtdWorld, ref: string, code: number) => {
+    const b = bench(world)
+    const handle = await b.paneOf(ref)
+    const reads = b.statusReads.filter((h) => h === handle).length
+    b.links.get(ref)?.close()
+    // The supervisor reads the pane while it still runs; the terminal records the exit later, with no hint.
+    while (b.statusReads.filter((h) => h === handle).length === reads) await delay(10)
+    await delay(50)
+    b.terminal.exit(handle, code, true)
+  },
+)
+
+When("a process connects to the drivers' socket and sends nothing", async (world: GtdWorld) => {
+  const b = bench(world)
+  const socket = connect(join(stateDirectory(b.stateHome, b.root), "drivers.sock"))
+  await new Promise<void>((connected) => socket.once("connect", connected))
+  world.closers.push(async () => void socket.destroy())
 })

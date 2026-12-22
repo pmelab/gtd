@@ -613,6 +613,16 @@ worktree that waits for an agent or a check with no driver running (an orphan),
 and a worktree that rests at a wait that a signal reaches gets one too. It never
 restarts a driver that crashed.
 
+A driver the supervisor starts gets `GTD_SUPERVISOR` (the supervisor's driver
+socket) and `GTD_SUPERVISOR_WORKTREE` in its environment. It connects to that
+socket, keeps the connection open while it runs, and sends its status on it. The
+supervisor reads a connected driver's status from the connection, not from the
+terminal, and shows a driver whose connection closes (it exited, crashed or was
+killed) within a second. When the supervisor restarts, each driver connects
+again; the supervisor waits up to 3 seconds for them before it reads the
+terminal. A driver without the connection, such as one of an older gtd, is read
+from its terminal pane.
+
 A workspace config with a `driver` key fails with an error: the supervisor
 starts `gtd drive` itself, and the agent is configured in `gtd.config.ts`.
 
