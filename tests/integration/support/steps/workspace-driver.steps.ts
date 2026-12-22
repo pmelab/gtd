@@ -1,9 +1,12 @@
 import { Given, Then, When, type DataTable } from "quickpickle"
 import assert from "node:assert"
+import { connect } from "node:net"
+import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { isDeepStrictEqual } from "node:util"
 import { supervisorLink } from "../../../../src/platform/index.js"
 import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../../../../src/wire/index.js"
+import { stateDirectory } from "../../../../src/supervisor/index.js"
 import { settle } from "../../../../src/twins/index.js"
 import type { StatusRecord } from "../../../../src/workspace/index.js"
 import type { GtdWorld } from "../world.js"
@@ -151,3 +154,24 @@ Then(
     assert.strictEqual(b.statusReads.filter((h) => h === handle).length, times)
   },
 )
+
+When(
+  "the connection of the driver in {string} closes before its pane exits with {int}",
+  async (world: GtdWorld, ref: string, code: number) => {
+    const b = bench(world)
+    const handle = await b.paneOf(ref)
+    const reads = b.statusReads.filter((h) => h === handle).length
+    b.links.get(ref)?.close()
+    // The supervisor reads the pane while it still runs; the terminal records the exit later, with no hint.
+    while (b.statusReads.filter((h) => h === handle).length === reads) await delay(10)
+    await delay(50)
+    b.terminal.exit(handle, code, true)
+  },
+)
+
+When("a process connects to the drivers' socket and sends nothing", async (world: GtdWorld) => {
+  const b = bench(world)
+  const socket = connect(join(stateDirectory(b.stateHome, b.root), "drivers.sock"))
+  await new Promise<void>((connected) => socket.once("connect", connected))
+  world.closers.push(async () => void socket.destroy())
+})

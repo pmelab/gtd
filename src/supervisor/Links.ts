@@ -6,6 +6,8 @@ import type { PaneStatus, StatusRecord } from "../workspace/index.js"
 // Drivers retry at most every 2 s: this is how long a restarted supervisor waits for them.
 const GRACE_MS = 3_000
 const MAX_LINE_BYTES = 64 * 1024
+// The socket can close before the terminal records the driver's exit: read the pane again then.
+const REREAD_MS = [1_000, 5_000]
 
 /**
  * The drivers connected to the supervisor. A driver that connects keeps its
@@ -57,6 +59,8 @@ export const serveLinks = async (
   const write = (): void =>
     writeFileSync(file, `${JSON.stringify([...expected])}\n`, { mode: 0o600 })
   const connected = new Map<string, { socket: Socket; record?: StatusRecord }>()
+  const sockets = new Set<Socket>()
+  const rereads = new Set<() => void>()
   let closing = false
   let waiting: (() => void) | undefined
   const allBack = (): boolean => [...expected].every((w) => connected.has(w))
@@ -74,9 +78,11 @@ export const serveLinks = async (
   const serve = (socket: Socket): void => {
     let worktree: string | undefined
     let buffer = ""
+    sockets.add(socket)
     socket.setEncoding("utf8")
     socket.on("error", () => undefined)
     socket.on("data", (chunk: string) => {
+      if (closing) return
       buffer += chunk
       let end: number
       while ((end = buffer.indexOf("\n")) !== -1) {
@@ -90,11 +96,20 @@ export const serveLinks = async (
       if (buffer.length > MAX_LINE_BYTES) socket.destroy()
     })
     socket.on("close", () => {
+      sockets.delete(socket)
       if (closing || worktree === undefined || connected.get(worktree)?.socket !== socket) return
+      const gone = worktree
       connected.delete(worktree)
       expected.delete(worktree)
       write()
       changed(worktree)
+      for (const ms of REREAD_MS) {
+        const cancel = after(ms, () => {
+          rereads.delete(cancel)
+          if (!connected.has(gone)) changed(gone)
+        })
+        rereads.add(cancel)
+      }
     })
   }
 
@@ -138,7 +153,8 @@ export const serveLinks = async (
       new Promise((closed) => {
         closing = true
         rmSync(path, { force: true })
-        for (const { socket } of connected.values()) socket.destroy()
+        for (const cancel of rereads) cancel()
+        for (const socket of sockets) socket.destroy()
         server.close(() => closed())
       }),
   }

@@ -31,6 +31,10 @@ export const supervisorLink = (path: string, worktree: string): SupervisorLink =
     if (closed) return
     const s = connect(path)
     s.on("connect", () => {
+      if (closed) {
+        s.end()
+        return
+      }
       retry = FIRST_RETRY_MS
       socket = s
       s.write(line())

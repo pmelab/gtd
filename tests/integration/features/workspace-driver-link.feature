@@ -72,3 +72,30 @@ Feature: a driver the supervisor starts tells it its state over a connection
     And gtd opened these driver panes:
       | worktree     | argv             |
       | portal/build | gtd drive --wait |
+
+  Scenario: a driver whose connection closes before its pane records the exit still shows as crashed
+    When I start gtd workspace
+    And the driver in "portal/build" connects to the supervisor, reporting:
+      """
+      { "state": "working", "title": "Writing the tests" }
+      """
+    Then within 1 second the Projects view lists:
+      | project | worktree | status  | label             |
+      | portal  | main     | idle     | Idle               |
+      | portal  | build    | working | Writing the tests |
+    When the connection of the driver in "portal/build" closes before its pane exits with 137
+    And the clock advances "1s"
+    Then within 1 second the Projects view lists:
+      | project | worktree | status          | label                              |
+      | portal  | main     | idle             | Idle                                |
+      | portal  | build    | error (crashed) | Build — the driver exited with 137 |
+
+  Scenario: a connection that never speaks does not hold the supervisor open
+    When I start gtd workspace
+    And a process connects to the drivers' socket and sends nothing
+    And I stop gtd workspace
+    And I start gtd workspace
+    Then within 1 second the Projects view lists:
+      | project | worktree | status  | label |
+      | portal  | main     | idle    | Idle  |
+      | portal  | build    | working | Build |
