@@ -14,7 +14,12 @@ interface Pressed {
 const presses = new WeakMap<GtdWorld, Pressed>()
 
 /** Presses the button with the HEAD commit the dashboard shows, as the page does. */
-const press = async (world: GtdWorld, button: string, ref: string): Promise<Pressed> => {
+const press = async (
+  world: GtdWorld,
+  button: string,
+  ref: string,
+  now = false,
+): Promise<Pressed> => {
   const b = bench(world)
   const path = await b.pathOf(ref)
   const view = (await b.projects()).flatMap((p) => p.worktrees).find((w) => w.path === path)
@@ -22,6 +27,7 @@ const press = async (world: GtdWorld, button: string, ref: string): Promise<Pres
   const response = await b.post(`/trpc/${button.toLowerCase()}`, {
     worktree: path,
     commit: view.head,
+    ...(now ? { now } : {}),
   })
   const body = (await response.json()) as { error?: { message: string } }
   return {
@@ -34,6 +40,13 @@ When(
   /^I press (Proceed|Retry) on "([^"]+)"$/,
   async (world: GtdWorld, button: string, ref: string) => {
     presses.set(world, await press(world, button, ref))
+  },
+)
+
+When(
+  /^I press (Proceed|Retry) on "([^"]+)" with Start now$/,
+  async (world: GtdWorld, button: string, ref: string) => {
+    presses.set(world, await press(world, button, ref, true))
   },
 )
 

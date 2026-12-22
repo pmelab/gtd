@@ -35,9 +35,11 @@ const isNote = (value: unknown): value is Note =>
 type Noted<S> = Omit<S, "kind"> & WorktreeStatus & { readonly note?: Note }
 
 // An error the worktree has already says more than the note: Retry stays.
+// A queued drive stays queued: the person already pressed, and the note shows beside it.
 const applied = <S extends WorktreeStatus>(status: S, note: Note | undefined): Noted<S> => {
   if (note === undefined) return status
-  if (!note.error || status.status === "error") return { ...status, note }
+  if (!note.error || status.status === "error" || status.status === "queued")
+    return { ...status, note }
   const { kind: _kind, ...rest } = status
   return {
     ...rest,

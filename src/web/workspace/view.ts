@@ -47,8 +47,14 @@ export const noteText = (w: WorktreeView): string | undefined =>
   w.errorKind === "note" ? undefined : w.note?.message
 
 /** The control a worktree's status offers, if any. */
-export const pressFor = (w: WorktreeView): "proceed" | "retry" | undefined =>
-  w.status === "needsYou" ? "proceed" : w.status === "error" ? "retry" : undefined
+export const pressFor = (w: WorktreeView): "proceed" | "retry" | "start" | undefined =>
+  w.status === "needsYou"
+    ? "proceed"
+    : w.status === "error"
+      ? "retry"
+      : w.status === "queued"
+        ? "start"
+        : undefined
 
 export type View = "now" | "projects" | "inbox"
 

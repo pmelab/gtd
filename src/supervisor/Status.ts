@@ -2,7 +2,8 @@ import type { SpawnOutcome } from "../ui/index.js"
 import { SIGNAL_PATH } from "../wire/index.js"
 import type { PaneStatus } from "../workspace/index.js"
 
-export type StatusName = "needsYou" | "working" | "error" | "idle" | "waiting"
+/** `queued`: a press was taken, and its drive waits for a slot. */
+export type StatusName = "needsYou" | "working" | "error" | "idle" | "waiting" | "queued"
 
 /** Why a worktree is in error. */
 export type ErrorKind = "stalled" | "crashed" | "driver" | "note"
@@ -26,6 +27,8 @@ export interface WorktreeStatus {
   }
   /** A signal is delivered but no driver is known to run: it waits for a drive to land it. */
   readonly delivered?: true
+  /** With `queued`: the place in the queue, from 1, and why the drive limits hold it. */
+  readonly queued?: { readonly position: number; readonly reason: string }
   /** The workflow the running process was started with; absent when none runs. */
   readonly workflow?: string
 }

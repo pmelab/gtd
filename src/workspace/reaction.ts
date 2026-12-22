@@ -14,7 +14,7 @@ const REACTION = Symbol.for("@pmelab/gtd/workspace/reaction")
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 
-const STATUSES = ["needsYou", "working", "error", "idle"]
+const STATUSES = ["needsYou", "working", "error", "idle", "queued"]
 
 // The values each filter key allows; `undefined` = any non-empty string.
 const FILTER_VALUES: Readonly<Record<keyof ReactionFilter, readonly string[] | undefined>> = {

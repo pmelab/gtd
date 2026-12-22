@@ -10,7 +10,7 @@ describe("reaction", () => {
         every: "5m",
       } as never),
     ).toThrow(
-      "reaction.every: is not a known key; reaction.on.to: must be one of needsYou, working, error, idle, cleaned, or an array of them; reaction.on.errorKind: must be one of stalled, crashed, driver, note, or an array of them; reaction.on.status: is not a known key; reaction.run: must be a function",
+      "reaction.every: is not a known key; reaction.on.to: must be one of needsYou, working, error, idle, queued, cleaned, or an array of them; reaction.on.errorKind: must be one of stalled, crashed, driver, note, or an array of them; reaction.on.status: is not a known key; reaction.run: must be a function",
     )
   })
 
