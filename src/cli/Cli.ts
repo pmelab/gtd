@@ -288,6 +288,16 @@ const FLAGS: readonly FlagRow[] = [
     },
   },
   {
+    name: "--now",
+    arity: 0,
+    repeatable: false,
+    scope: (_kind, token) => token === "workspace proceed" || token === "workspace retry",
+    decode: () => Result.succeed(true),
+    scopeError: "gtd: --now is only valid for `gtd workspace proceed` and `gtd workspace retry`",
+    valueHint: "",
+    help: "Start the drive at once, even when the drive limits would queue it",
+  },
+  {
     name: "--proceed",
     arity: 1,
     repeatable: false,
@@ -664,7 +674,7 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
     arity: { name: "worktree", second: "commit" },
     group: "Inspect",
     summary: "Press Proceed on a worktree",
-    details: `Press Proceed on the worktree at the path <worktree>, as the dashboard does. <commit> is the full HEAD commit you saw: gtd refuses when the worktree's HEAD is now another commit, and else runs the driver's \`proceed <commit>\` in the worktree.
+    details: `Press Proceed on the worktree at the path <worktree>, as the dashboard does. <commit> is the full HEAD commit you saw: gtd refuses when the worktree's HEAD is now another commit, and else runs the driver's \`proceed <commit>\` in the worktree. When no driver runs at a person's gate, gtd lands the gate at once. The new drive starts when the drive limits allow it; until then the worktree waits in the queue. --now starts the drive at once.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. A refusal exits 1 with the reason; so does a supervisor that is not running.`,
   },
@@ -674,7 +684,7 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
     arity: { name: "worktree", second: "commit" },
     group: "Inspect",
     summary: "Press Retry on a worktree",
-    details: `Press Retry on the worktree at the path <worktree>, as the dashboard does. <commit> is the full HEAD commit you saw: gtd refuses when the worktree's HEAD is now another commit, and else runs the driver's \`retry <commit>\` in the worktree.
+    details: `Press Retry on the worktree at the path <worktree>, as the dashboard does. <commit> is the full HEAD commit you saw: gtd refuses when the worktree's HEAD is now another commit, and else runs the driver's \`retry <commit>\` in the worktree. When no driver runs and the drive limits hold a new drive, the worktree waits in the queue until a drive is free; --now starts the drive at once.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. A refusal exits 1 with the reason; so does a supervisor that is not running.`,
   },
@@ -1443,6 +1453,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     readonly "--notify"?: boolean
     readonly "--clear"?: boolean
     readonly "--wait"?: boolean
+    readonly "--now"?: boolean
     readonly "--proceed"?: string
     readonly "--retry"?: string
     readonly "--working"?: boolean
@@ -1601,6 +1612,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         command: row.token === "workspace proceed" ? "proceed" : "retry",
         worktree,
         commit,
+        ...(bag["--now"] === true ? { now: true } : {}),
         ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
       },
       json,

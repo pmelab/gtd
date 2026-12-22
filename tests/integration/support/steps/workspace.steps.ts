@@ -51,6 +51,14 @@ Given(
 )
 
 Given(
+  "gtd next --json in {string} prints, once gtd land ran there:",
+  async (world: GtdWorld, ref: string, stdout: string) => {
+    const b = bench(world)
+    b.landsAt.set(await b.pathOf(ref), { status: 0, stdout, stderr: "" })
+  },
+)
+
+Given(
   "gtd next --json in {string} prints, once gtd creates it:",
   (world: GtdWorld, ref: string, stdout: string) => {
     bench(world).answerLater(ref, { status: 0, stdout, stderr: "" })

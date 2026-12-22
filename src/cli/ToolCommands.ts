@@ -43,6 +43,7 @@ export interface WorkspaceControlRequest {
         readonly command: "proceed" | "retry"
         readonly worktree: string
         readonly commit: string
+        readonly now?: boolean
       }
     | {
         readonly command: "note"

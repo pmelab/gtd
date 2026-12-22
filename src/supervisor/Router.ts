@@ -22,7 +22,7 @@ interface WorkspaceRouterContext {
   /** Proceed or Retry, as the identity that sent the request. */
   readonly press: (
     action: PressAction,
-    input: { readonly worktree: string; readonly commit: string },
+    input: { readonly worktree: string; readonly commit: string; readonly now?: boolean },
   ) => Promise<PressOutcome>
   /** Sends a `person` signal to the worktree's wait; the refusal, if any. */
   readonly continueWaiting: (
@@ -176,14 +176,18 @@ const refusals = async <A>(body: () => Promise<A>): Promise<A> => {
   }
 }
 
-const pressInput = (input: unknown): { worktree: string; commit: string } => {
-  const { worktree, commit } = (input ?? {}) as Record<string, unknown>
-  if (typeof worktree !== "string" || typeof commit !== "string")
+const pressInput = (input: unknown): { worktree: string; commit: string; now?: boolean } => {
+  const { worktree, commit, now } = (input ?? {}) as Record<string, unknown>
+  if (
+    typeof worktree !== "string" ||
+    typeof commit !== "string" ||
+    (now !== undefined && typeof now !== "boolean")
+  )
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "expected { worktree, commit }",
+      message: "expected { worktree, commit, now? }",
     })
-  return { worktree, commit }
+  return { worktree, commit, ...(now === true ? { now } : {}) }
 }
 
 const pressed = async (outcome: Promise<PressOutcome>): Promise<void> => {

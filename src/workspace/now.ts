@@ -1,6 +1,6 @@
 /** What the Now view needs of a worktree: shared by the dashboard and the terminal. */
 export interface NowWorktree {
-  readonly status: "needsYou" | "working" | "error" | "idle" | "waiting"
+  readonly status: "needsYou" | "working" | "error" | "idle" | "waiting" | "queued"
   readonly kind?: string | undefined
   readonly errorKind?: string | undefined
   readonly label?: string | undefined
@@ -11,6 +11,8 @@ export interface NowWorktree {
   readonly signal?: { readonly kinds: readonly string[]; readonly timeout?: string } | undefined
   /** When the wait began, in ms since the epoch. */
   readonly waitingSince?: number | undefined
+  /** With `queued`: the place in the queue, from 1, and why the drive limits hold it. */
+  readonly queued?: { readonly position: number; readonly reason: string } | undefined
 }
 
 export interface NowProject<W extends NowWorktree = NowWorktree> {
@@ -28,6 +30,8 @@ export const nowView = <P extends NowProject<NowWorktree>>(
   readonly attention: readonly NowEntry<P>[]
   readonly working: readonly NowEntry<P>[]
   readonly waiting: readonly NowEntry<P>[]
+  /** The worktrees whose drive waits for a slot, in queue order. */
+  readonly queued: readonly NowEntry<P>[]
 } => {
   const all = projects.flatMap((project) =>
     project.worktrees.map((worktree) => ({ project, worktree })),
@@ -38,6 +42,9 @@ export const nowView = <P extends NowProject<NowWorktree>>(
     ),
     working: all.filter(({ worktree }) => worktree.status === "working"),
     waiting: all.filter(({ worktree }) => worktree.status === "waiting"),
+    queued: all
+      .filter(({ worktree }) => worktree.status === "queued")
+      .sort((a, b) => (a.worktree.queued?.position ?? 0) - (b.worktree.queued?.position ?? 0)),
   }
 }
 
@@ -58,6 +65,7 @@ const STATUS_TEXT: Readonly<Record<NowWorktree["status"], string>> = {
   error: "error",
   idle: "idle",
   waiting: "waiting",
+  queued: "queued",
 }
 
 /** The status in words: `needs you (question)`, `error (crashed)`. */

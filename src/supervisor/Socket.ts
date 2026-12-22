@@ -27,6 +27,8 @@ export type ControlRequest =
       /** The worktree's path. */
       readonly worktree: string
       readonly commit: string
+      /** Start the drive even when the drive limits would queue it. */
+      readonly now?: boolean
     }
   | {
       readonly command: "note"
@@ -105,6 +107,7 @@ const parseWorktreeRequest = ({
   worktree,
   commit,
   note,
+  now,
 }: Record<string, unknown>): ControlRequest | undefined => {
   if (typeof worktree !== "string") return undefined
   if (command === "note") {
@@ -112,8 +115,18 @@ const parseWorktreeRequest = ({
     return parsed === undefined ? undefined : { command, worktree, note: parsed }
   }
   if (command !== "proceed" && command !== "retry") return undefined
-  if (typeof commit !== "string") return undefined
-  return { command, worktree, commit }
+  return parsePress(command, worktree, commit, now)
+}
+
+const parsePress = (
+  command: "proceed" | "retry",
+  worktree: string,
+  commit: unknown,
+  now: unknown,
+): ControlRequest | undefined => {
+  if (typeof commit !== "string" || (now !== undefined && typeof now !== "boolean"))
+    return undefined
+  return { command, worktree, commit, ...(now === true ? { now } : {}) }
 }
 
 const parsePause = (

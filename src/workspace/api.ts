@@ -306,7 +306,7 @@ export interface InboxItem extends FeedItem {
 // ── Reactions ───────────────────────────────────────────────────────────────
 
 /** The status a worktree rests in. */
-export type ReactionStatus = "needsYou" | "working" | "error" | "idle" | "waiting"
+export type ReactionStatus = "needsYou" | "working" | "error" | "idle" | "waiting" | "queued"
 
 /** What went wrong when a worktree's status is `error`. */
 export type ReactionErrorKind = "stalled" | "crashed" | "driver" | "note"
