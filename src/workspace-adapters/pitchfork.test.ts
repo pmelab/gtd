@@ -186,7 +186,8 @@ describe("the pitchfork adapter's publicPort", () => {
   })
 })
 
-// Fakes on disk: `pitchfork` logs each call and prints `list.json` for `list`;
+// Fakes on disk: `pitchfork` logs each call, prints `list.json` for `list` and
+// `proxy.json` for `proxy`;
 // `mise` logs each call and defines a task when `tasks/<task>` exists.
 describe("the pitchfork adapter's service stacks", () => {
   let dir = ""
@@ -244,12 +245,14 @@ describe("the pitchfork adapter's service stacks", () => {
     )
     git(main, "worktree", "add", "-q", "-b", "feat", feat)
     daemons([])
+    writeFileSync(join(fakes, "proxy.json"), "{}")
     writeFileSync(
       join(fakes, "pitchfork"),
       [
         "#!/bin/sh",
         `echo "$*" >> '${fakes}/pitchfork.log'`,
         `[ "$1" = list ] && cat '${fakes}/list.json'`,
+        `[ "$1" = proxy ] && cat '${fakes}/proxy.json'`,
         "exit 0",
         "",
       ].join("\n"),
@@ -314,7 +317,79 @@ describe("the pitchfork adapter's service stacks", () => {
     expect(await services.list("demo", feat)).toEqual(ofFeat)
     expect(ofFeat.map((s) => s.name)).toEqual(["web"])
     expect(ofMain.map((s) => s.name)).toEqual(["db"])
+    expect(calls("pitchfork")).toEqual(["list --json", "proxy status --json"])
+  })
+
+  const hostnames = (): void =>
+    writeFileSync(
+      join(fakes, "proxy.json"),
+      JSON.stringify({
+        projects: [
+          {
+            project: "demo",
+            dir: main,
+            daemons: [{ daemon: "web", url: "https://web.demo.test:8443", status: "available" }],
+            worktrees: [
+              {
+                worktree: "feat",
+                dir: feat,
+                daemons: [
+                  { daemon: "web", url: "https://web.feat.demo.test:8443", status: "available" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+  it("links a stopped service to its proxy hostname, and starts nothing", async () => {
+    hostnames()
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "available", url: null },
+      { namespace: "demo-feat", name: "db", status: "available", url: null },
+      { namespace: "demo", name: "web", status: "available", url: null },
+    ])
+    const services = adapter()
+    expect(await services.list("demo", feat)).toEqual([
+      { name: "web", url: "https://web.feat.demo.test:8443", running: false, error: undefined },
+      // No port, so no hostname.
+      { name: "db", url: undefined, running: false, error: undefined },
+    ])
+    expect((await services.list("demo", main)).map((s) => s.url)).toEqual([
+      "https://web.demo.test:8443",
+    ])
+    expect(calls("pitchfork").filter((c) => c.startsWith("start"))).toEqual([])
+  })
+
+  it("prefers the URL pitchfork lists for a running service", async () => {
+    hostnames()
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "running", url: "https://own.test:8443" },
+    ])
+    expect((await adapter().list("demo", feat)).map((s) => s.url)).toEqual([
+      "https://own.test:8443",
+    ])
     expect(calls("pitchfork")).toEqual(["list --json"])
+  })
+
+  it("gives a proxy hostname the public port", async () => {
+    hostnames()
+    daemons([{ namespace: "demo-feat", name: "web", status: "available", url: null }])
+    const services = pitchfork({
+      bin: join(fakes, "pitchfork"),
+      projects: { demo: { template } },
+      publicPort: 443,
+    })
+    expect((await services.list("demo", feat)).map((s) => s.url)).toEqual([
+      "https://web.feat.demo.test",
+    ])
+  })
+
+  it("lists a service without a URL when the proxy reports no hostnames", async () => {
+    writeFileSync(join(fakes, "proxy.json"), "not json")
+    daemons([{ namespace: "demo-feat", name: "web", status: "available", url: null }])
+    expect((await adapter().list("demo", feat)).map((s) => s.url)).toEqual([undefined])
   })
 
   it("lists again after a change of the stacks", async () => {
