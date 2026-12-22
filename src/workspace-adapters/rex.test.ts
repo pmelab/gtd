@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -817,6 +818,101 @@ exit 0
     } finally {
       vi.useRealTimers()
       await iterator.return!()
+    }
+  })
+})
+
+describe("status reads", () => {
+  const made: string[] = []
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+  const exited = JSON.stringify({
+    type: "session_event",
+    payload: { event: { type: "block_event", payload: { block_id: "B1", name: "child_exited" } } },
+  })
+  // A rex whose `process` answer is the file `process`, and whose events are the lines of `events`.
+  const setup = () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-rex-reads-")))
+    made.push(dir)
+    const log = join(dir, "calls")
+    const events = join(dir, "events")
+    const answer = join(dir, "process")
+    writeFileSync(events, "")
+    writeFileSync(answer, '{"last_exit":null,"child":{"pid":7,"argv0":"node"}}')
+    const bin = join(dir, "rex")
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+case "$*" in
+  *events*) exec tail -n +1 -f ${events} ;;
+esac
+printf '%s\\n' "$*" >> ${log}
+case "$*" in
+  *"block call -b B1 process"*) cat ${answer} ;;
+  *"block call -b B1 program_status"*) echo '{"records":[]}' ;;
+esac
+exit 0
+`,
+      { mode: 0o755 },
+    )
+    const reads = (): number =>
+      existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").length : 0
+    return { bin, events, answer, reads }
+  }
+
+  it("starts one read for statuses asked in the same moment", async () => {
+    const { bin, reads } = setup()
+    const adapter = rex({ bin })
+    await Promise.all([adapter.status("B1"), adapter.status("B1"), adapter.status("B1")])
+    expect(reads()).toBe(2)
+  })
+
+  it("does not ask rex again while a watch is open and names no change, until 30 seconds have passed", async () => {
+    const { bin, reads } = setup()
+    const adapter = rex({ bin })
+    const iterator = adapter.watch!()[Symbol.asyncIterator]()
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000)
+    try {
+      await adapter.status("B1")
+      now.mockReturnValue(1_000_000 + 29_999)
+      await adapter.status("B1")
+      expect(reads()).toBe(2)
+      now.mockReturnValue(1_000_000 + 30_000)
+      await adapter.status("B1")
+      expect(reads()).toBe(4)
+    } finally {
+      now.mockRestore()
+      await iterator.return!()
+    }
+  })
+
+  it("reads a pane again once a rex event names it, and sees its exit", async () => {
+    const { bin, events, answer } = setup()
+    const adapter = rex({ bin })
+    const iterator = adapter.watch!()[Symbol.asyncIterator]()
+    try {
+      expect((await adapter.status("B1"))?.exit).toBeNull()
+      writeFileSync(answer, '{"last_exit":{"exit_code":3},"child":null}')
+      appendFileSync(events, exited + "\n")
+      expect(await iterator.next()).toEqual({ done: false, value: "B1" })
+      expect((await adapter.status("B1"))?.exit).toEqual({ code: 3 })
+    } finally {
+      await iterator.return!()
+    }
+  })
+
+  it("reads a pane again after one second when no watch is open", async () => {
+    const { bin, reads } = setup()
+    const adapter = rex({ bin })
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000)
+    try {
+      await adapter.status("B1")
+      now.mockReturnValue(1_000_000 + 1_000)
+      await adapter.status("B1")
+      expect(reads()).toBe(4)
+    } finally {
+      now.mockRestore()
     }
   })
 })
