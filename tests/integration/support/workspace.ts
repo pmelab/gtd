@@ -290,7 +290,7 @@ export class WorkspaceBench {
   async seedDriver(ref: string, rex?: string): Promise<void> {
     const [project] = ref.split("/") as [string]
     const path = await this.pathOf(ref)
-    const host = rex === undefined ? undefined : { host: { name: "host", rex } }
+    const host = rex === undefined ? undefined : { host: { name: "host", machine: "host", rex } }
     const handle = await this.terminal.adapter.run(project, path, ["drive"], {}, host)
     this.seeded.add(handle)
     driverPanes(stateDirectory(this.stateHome, this.root)).set(path, handle)
@@ -484,6 +484,13 @@ export class WorkspaceBench {
     return { status: 0, stdout: "", stderr: "" }
   }
 
+  private hostCommand(argv: readonly string[], worktree: string): Promise<ExecResult> {
+    const gtd = argv[0] === "gtd" ? argv[1] : undefined
+    if (gtd === "land") return this.land(argv, worktree)
+    if (gtd === "drive") return this.oneShot(argv, worktree)
+    return this.exec(argv, worktree)
+  }
+
   /** A driver one-shot: answered while the driver listens, else exit 2. */
   private async oneShot(argv: readonly string[], worktree: string): Promise<ExecResult> {
     this.oneShots.push({ worktree, argv })
@@ -544,12 +551,7 @@ export class WorkspaceBench {
         return () => void watches.delete(changed)
       },
       // A host process runs a driver one-shot, `gtd land` and any other command in a worktree alike.
-      oneShot: (argv, worktree) =>
-        argv[0] === "gtd" && argv[1] === "land"
-          ? this.land(argv, worktree)
-          : argv[0] === "gtd" && argv[1] === "drive"
-            ? this.oneShot(argv, worktree)
-            : this.exec(argv, worktree),
+      oneShot: (argv, worktree) => this.hostCommand(argv, worktree),
       runAction: (argv, worktree, env) => this.runAction(argv, worktree, env),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
