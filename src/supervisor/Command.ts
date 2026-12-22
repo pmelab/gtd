@@ -57,7 +57,7 @@ import { worktreeChanges } from "./WorktreeChanges.js"
 import { openedPanes } from "./Panes.js"
 import { worktreeStatus } from "./Status.js"
 import { idleWorktrees } from "./Drives.js"
-import type { Reaction } from "../workspace/index.js"
+import type { Reaction, ServicesAdapter } from "../workspace/index.js"
 
 // How often waits are checked for a timeout.
 const TIMEOUT_CHECK_MS = 30_000
@@ -399,10 +399,27 @@ export const runWorkspaceCommand = (
           }),
         signaled: (feed, project, news) => signalRunner.fromFeed(feed, project, news),
       })
+      // A new worktree's services are listed once `up` attached them; `up` may attach the main checkout's too.
+      const listedUp: ServicesAdapter = {
+        ...services,
+        up: async (project, path) => {
+          try {
+            await services.up(project, path)
+          } finally {
+            const main = snapshot
+              .projects()
+              .find((p) => p.id === project)
+              ?.worktrees.find((w) => w.main)?.path
+            void snapshot.refreshServices(
+              main === undefined || main === path ? [path] : [path, main],
+            )
+          }
+        },
+      }
       const dispatch = dispatcher({
         feeds,
         worktrees,
-        services,
+        services: listedUp,
         actions,
         drivers: driverRuns,
         lifecycle: facts,
@@ -484,7 +501,7 @@ export const runWorkspaceCommand = (
       }
       const changes = worktreeChanges({
         worktrees,
-        services,
+        services: listedUp,
         terminal,
         drivers: driverRuns,
         lifecycle: facts,

@@ -38,7 +38,7 @@ export interface SnapshotDeps extends ScanDeps {
   readonly configName: string
   /** Runs `run` once after `ms`; the result cancels it. */
   readonly after: (ms: number, run: () => void) => () => void
-  /** Listed at `pollEvery`, never per request: a listing can take seconds. */
+  /** Listed once per worktree and on demand, never on a timer: a listing can take seconds. */
   readonly services?: ServicesAdapter
   /** The last action gtd ran in the worktree while this supervisor runs. */
   readonly lastAction?: (path: string) => ActionRun | undefined
@@ -60,8 +60,8 @@ export interface Snapshot {
   readonly drives: () => ReadonlySet<string>
   /** Each listed worktree's driver activity, by path, as last read. */
   readonly activity: () => ReadonlyMap<string, Activity>
-  /** Lists every worktree's services again. */
-  readonly refreshServices: () => Promise<void>
+  /** Lists the services of `paths` again, or of every worktree not listed yet. */
+  readonly refreshServices: (paths?: readonly string[]) => Promise<void>
   /** Runs `gtd next` in the worktree at once, in turn with its project's other rechecks. */
   readonly recheckWorktree: (path: string) => void
   /** Finds a worktree no recheck listed yet and reads only that one; false when no project lists it. */
@@ -265,8 +265,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     const action = deps.lastAction?.(path)
     return action === undefined ? {} : { action }
   }
-  let servicesOf = new Map<string, ServicesView>()
-  let listing: Promise<void> | undefined
+  const servicesOf = new Map<string, ServicesView>()
+  const listing = new Map<string, Promise<void>>()
 
   const later = (ms: number, run: () => void): void => {
     const cancel = deps.after(ms, () => {
@@ -393,27 +393,48 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     })
   }
 
-  /** Lists every kept worktree's services; asked while it runs, it joins that run. */
-  const refreshServices = (): Promise<void> => {
+  const limitServices = limiter(SERVICES_CONCURRENCY)
+  /**
+   * Unasked, a path whose listing runs joins it, and a failed listing is tried
+   * again. Asked, it is listed after that listing, and a path no project keeps
+   * yet is listed once one does.
+   */
+  const refreshServices = async (paths?: readonly string[]): Promise<void> => {
     const services = deps.services
-    if (services === undefined || listing !== undefined) return listing ?? Promise.resolve()
-    const limit = limiter(SERVICES_CONCURRENCY)
+    if (services === undefined) return
+    for (const path of paths ?? []) servicesOf.delete(path)
     const all = [...kept].flatMap(([id, p]) => p.worktrees.map((w) => [id, w.path] as const))
-    listing = Promise.all(
-      all.map(([id, path]) =>
-        limit(async () => [path, await listServices(services, id, path)] as const),
-      ),
+    const due = all.filter(([, path]) =>
+      paths === undefined
+        ? servicesOf.get(path)?.servicesFailure !== undefined || !servicesOf.has(path)
+        : paths.includes(path),
     )
-      .then((listed) => {
-        if (!closed) servicesOf = new Map(listed)
-      })
-      .finally(() => (listing = undefined))
-    return listing
+    if (due.length === 0) return
+    await Promise.all(
+      due.map(([id, path]) => {
+        const before = listing.get(path)
+        if (before !== undefined && paths === undefined) return before
+        const run = (before ?? Promise.resolve())
+          .then(() =>
+            limitServices(async () => {
+              const view = await listServices(services, id, path)
+              if (!closed) servicesOf.set(path, view)
+            }),
+          )
+          .finally(() => listing.get(path) === run && listing.delete(path))
+        listing.set(path, run)
+        return run
+      }),
+    )
+    deps.changed?.()
   }
 
   const forgetGone = (before: Kept | undefined, listed: readonly Worktree[]): void => {
     for (const w of before?.worktrees ?? [])
-      if (!listed.some((l) => l.path === w.path)) deps.drivers.forget(w.path)
+      if (!listed.some((l) => l.path === w.path)) {
+        deps.drivers.forget(w.path)
+        servicesOf.delete(w.path)
+      }
   }
 
   const recheckProject = async (id: string, want: Want): Promise<void> => {
@@ -479,6 +500,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     }
     added.set(id, (added.get(id) ?? new Map()).set(w.path, { w, at: ++tick }))
     deps.changed?.()
+    // Not awaited: a stalled listing must not hold up the worktree or its job.
+    void refreshServices()
     return true
   }
 
@@ -496,6 +519,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       wanted.delete(id)
       await recheckProject(id, want).catch(() => {})
       deps.changed?.()
+      void refreshServices()
     }
     running.delete(id)
   }
@@ -719,8 +743,6 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       await readAll(true)
       pruneDrivers()
       await restartOrphans()
-      await refreshServices()
-      every(pollMs, refreshServices)
       every(FINGERPRINT_MS, checkPrints)
       every(NET_MS, net)
       if (watch === undefined) every(pollMs, () => readAll())

@@ -47,7 +47,7 @@ export interface WorktreeChangesDeps {
   /** Reads the project again, so the Projects view shows the change at once. */
   readonly refresh: (project: string) => Promise<void>
   /** Lists the services again, so the Projects view shows a hold at once. */
-  readonly refreshServices?: () => Promise<void>
+  readonly refreshServices?: (paths: readonly string[]) => Promise<void>
   /** The end of a process removed the worktree; called before the project is read again. */
   readonly cleaned?: (project: string, worktree: Worktree) => void
   /** `nameWorktree` from the config as last loaded. */
@@ -202,7 +202,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
         refuse("notFound", `no worktree ${path} in ${project}`)
       await hold.call(deps.services, project, path, held)
       audited(caller, project, nameOf(worktree), held ? "holdServices" : "releaseServices")
-      await deps.refreshServices?.()
+      await deps.refreshServices?.([path])
     },
 
     remove: async (project, path, confirmed, caller) => {

@@ -177,6 +177,8 @@ export class WorkspaceBench {
   readonly notifications = inMemoryNotifications()
   /** The changing calls the supervisor made to the worktrees, services and terminal adapters, in order. */
   readonly calls: { call: string; worktree: string }[] = []
+  /** The worktrees whose services gtd listed, in order. */
+  readonly listings: string[] = []
   /** The description each worktree was created with, by `project/branch`. */
   readonly descriptions: Record<string, string> = {}
   private readonly answers = new Map<string, SpawnOutcome>()
@@ -380,6 +382,7 @@ export class WorkspaceBench {
     return {
       ...adapter,
       list: async (project, path) => {
+        this.listings.push(await this.refOf(path))
         const held = this.heldListings
         if (held !== undefined) await new Promise<void>((resume) => held.push(resume))
         return adapter.list(project, path)
