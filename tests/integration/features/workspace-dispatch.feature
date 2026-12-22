@@ -265,7 +265,8 @@ Feature: gtd starts the workflow of each unclaimed item
       """
     When I start gtd workspace
     And I stop gtd workspace
-    And I start gtd workspace
+    Then gtd killed its running actions
+    When I start gtd workspace
     Then gtd ran these actions:
       | worktree       | argv                      |
       | portal/board/7 | ["gtd","start","feature"] |

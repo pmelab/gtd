@@ -257,7 +257,7 @@ Feature: a project on a host is served by that host's gtd workspace host
       """
       { "id": 1, "kind": "worktrees.list", "args": ["portal"] }
       { "id": 2, "kind": "hello", "args": [{ "version": 0, "roots": [] }] }
-      { "id": 3, "kind": "hello", "args": [{ "version": 1, "roots": [] }] }
+      { "id": 3, "kind": "hello", "args": [{ "version": 2, "roots": [] }] }
       { "id": 4, "kind": "worktrees.constructor", "args": [] }
       { "id": 5, "kind": "rm -rf", "args": [] }
       not json
@@ -265,8 +265,8 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the host process replied:
       """
       { "id": 1, "ok": false, "error": { "message": "worktrees.list: send hello first" } }
-      { "id": 2, "ok": false, "error": { "message": "protocol version 0 is not this host's 1: install the same gtd on both" } }
-      { "id": 3, "ok": true, "value": { "version": 1 } }
+      { "id": 2, "ok": false, "error": { "message": "protocol version 0 is not this host's 2: install the same gtd on both" } }
+      { "id": 3, "ok": true, "value": { "version": 2 } }
       { "id": 4, "ok": false, "error": { "message": "unknown request kind: worktrees.constructor" } }
       { "id": 5, "ok": false, "error": { "message": "unknown request kind: rm -rf" } }
       { "id": null, "ok": false, "error": { "message": "not a request: not json" } }

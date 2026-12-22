@@ -213,6 +213,18 @@ describe("runAction", () => {
     expect(result.status).toBe(143)
   })
 
+  it("keeps only the start of a chatty action's output", async () => {
+    const result = await live.runAction(["sh", "-c", "yes | head -c 200000"], dir, {})
+    expect(result.stdout).toHaveLength(64 * 1024)
+  })
+
+  it("kills the running actions when told to stop them", async () => {
+    const action = live.runAction(["sleep", "30"], dir, {})
+    await delay(50)
+    live.stopActions()
+    expect((await action).status).toBe(143)
+  })
+
   it("fails when the program does not exist", async () => {
     await expect(live.runAction(["gtd-no-such-program"], dir, {})).rejects.toThrow("ENOENT")
   })

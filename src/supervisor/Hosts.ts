@@ -43,7 +43,12 @@ interface HostConnection {
   readonly state: () => HostState
   /** Settles once the first connection is online or has ended. */
   readonly ready: Promise<void>
-  readonly call: (kind: string, args: readonly unknown[], timeoutMs?: number) => Promise<unknown>
+  /** `timeoutMs: null` waits for the reply as long as the host is online. */
+  readonly call: (
+    kind: string,
+    args: readonly unknown[],
+    timeoutMs?: number | null,
+  ) => Promise<unknown>
   /**
    * `event` for each event; `ended` if the host refuses it. Offline, it does
    * nothing. The result unsubscribes.
@@ -61,7 +66,11 @@ interface HostConnection {
 
 const errorOf = (failure: HostFailure): Error =>
   failure.adapter !== undefined && failure.op !== undefined
-    ? new AdapterError({ adapter: failure.adapter, op: failure.op, message: failure.message })
+    ? new AdapterError({
+        adapter: failure.adapter,
+        op: failure.op,
+        message: failure.message,
+      })
     : new Error(failure.message)
 
 /** A failure of a request of `kind`, as its adapter's when it names one. */
@@ -219,7 +228,9 @@ const hostConnection = (deps: {
     state: () => state,
     ready,
     call: (kind, args, timeoutMs = REQUEST_TIMEOUT_MS) =>
-      state === "online" ? request(kind, args, timeoutMs).reply : Promise.reject(offline(kind)),
+      state === "online"
+        ? request(kind, args, timeoutMs ?? undefined).reply
+        : Promise.reject(offline(kind)),
     subscribe: (kind, args, event, ended) => {
       if (state !== "online") return () => {}
       const { id, reply } = request(kind, args, REQUEST_TIMEOUT_MS)
@@ -402,7 +413,10 @@ export const hostedWorkspace = (deps: {
       hostConnection({
         name,
         open: () => deps.connect(argv),
-        hello: { version: HOST_PROTOCOL, roots: host!.roots ?? [`${deps.root}/*`] },
+        hello: {
+          version: HOST_PROTOCOL,
+          roots: host!.roots ?? [`${deps.root}/*`],
+        },
         after: deps.after,
         log: deps.log,
       }),
@@ -591,7 +605,13 @@ export const hostedWorkspace = (deps: {
         stderr: `${message}\n`,
       })),
       readFile: perPath("readFile", reads.readFile, 0, () => undefined),
-      runAction: perPath("runAction", reads.runAction, 1),
+      // An action runs as long as it takes: a deadline would stop following a child that still runs.
+      runAction: (argv, worktree, env) => {
+        const connection = byPath(worktree)
+        return connection === undefined
+          ? reads.runAction(argv, worktree, env)
+          : (connection.call("runAction", [argv, worktree, env], null) as Promise<ExecResult>)
+      },
       watchFile: (file, changed) => {
         const connection = byPath(file)
         return connection === undefined

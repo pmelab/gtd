@@ -196,6 +196,8 @@ export class WorkspaceBench {
   }[] = []
   /** Exit codes of actions that end as soon as they start, by the argv prefix they start with. */
   readonly endingActions = new Map<string, number>()
+  /** How often the supervisor killed its running actions. */
+  stoppedActions = 0
   /** The terminal adapter no longer answers status reads. */
   terminalStopped = false
   /** Pane handles whose status the terminal adapter cannot tell. */
@@ -330,7 +332,10 @@ export class WorkspaceBench {
       },
       switch: async (project, branch) => {
         const path = await adapter.switch!(project, branch)
-        this.calls.push({ call: "worktrees.switch", worktree: `${project}/${branch}` })
+        this.calls.push({
+          call: "worktrees.switch",
+          worktree: `${project}/${branch}`,
+        })
         return path
       },
       remove: async (project, path, options) => {
@@ -638,6 +643,7 @@ export class WorkspaceBench {
     }
     const host = Layer.succeed(SupervisorHost, {
       ...this.reads(),
+      stopActions: () => void this.stoppedActions++,
       defaultWorktrees: (roots) => {
         this.defaultRoots = roots
         return this.defaultWorktrees()

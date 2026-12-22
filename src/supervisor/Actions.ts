@@ -185,7 +185,18 @@ const endOf = (result: ExecResult): Omit<ActionRun, "id" | "label"> => {
 
 export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
   const runs = new Map<string, ActionRun>()
+  // Apart from `runs`: several actions may run in a worktree, and each one's end replaces the last.
+  const active = new Map<string, number>()
   let stopped = false
+
+  const begin = (path: string): (() => void) => {
+    active.set(path, (active.get(path) ?? 0) + 1)
+    return () => {
+      const left = (active.get(path) ?? 1) - 1
+      if (left === 0) active.delete(path)
+      else active.set(path, left)
+    }
+  }
 
   const worktreeOf = async (project: string, path: string): Promise<Worktree> => {
     const listed = await deps.worktrees.list(project).catch(() => [])
@@ -219,18 +230,22 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
       if (run.exit !== null || run.message !== undefined) ended(full)
     }
     set({ exit: null })
-    void deps.exec(builtIn.argv(status), path).then(
-      (result) => {
-        const answer = result.stdout.trim()
-        const message = result.status === 0 ? undefined : firstLine(result.stderr)
-        set({
-          exit: result.status,
-          ...(answer !== "" ? { answer } : {}),
-          ...(message !== undefined ? { message } : {}),
-        })
-      },
-      (error: unknown) => set({ exit: null, message: messageOf(error) }),
-    )
+    const end = begin(path)
+    void deps
+      .exec(builtIn.argv(status), path)
+      .finally(end)
+      .then(
+        (result) => {
+          const answer = result.stdout.trim()
+          const message = result.status === 0 ? undefined : firstLine(result.stderr)
+          set({
+            exit: result.status,
+            ...(answer !== "" ? { answer } : {}),
+            ...(message !== undefined ? { message } : {}),
+          })
+        },
+        (error: unknown) => set({ exit: null, message: messageOf(error) }),
+      )
   }
 
   // The person asked for the start: the new driver lands the gate it finds at this commit.
@@ -260,6 +275,7 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
     ended: (run: ActionRun) => void,
   ): Promise<void> => {
     runs.set(path, { id: action.id, label: action.label, exit: null })
+    const end = begin(path)
     const set = (fields: Omit<ActionRun, "id" | "label">): void => {
       if (stopped) return
       const run = { id: action.id, label: action.label, ...fields }
@@ -276,6 +292,8 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
       set(endOf(result))
     } catch (error) {
       set({ exit: null, message: messageOf(error) })
+    } finally {
+      end()
     }
   }
 
@@ -297,7 +315,12 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
         const argv = await deps.actions.argv(path, id, checked)
         void follow(project, path, action, argv, statusVariable(status, worktree), env, ended)
       } catch (error) {
-        runs.set(path, { id, label: action.label, exit: null, message: messageOf(error) })
+        runs.set(path, {
+          id,
+          label: action.label,
+          exit: null,
+          message: messageOf(error),
+        })
         throw error
       }
     },
@@ -312,10 +335,7 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
       void follow(project, path, action, argv, statusVariable(status, worktree), {}, ended)
     },
     last: (path) => runs.get(path),
-    running: (path) => {
-      const run = runs.get(path)
-      return run !== undefined && run.exit === null && run.message === undefined
-    },
+    running: (path) => active.has(path),
     stop: () => {
       stopped = true
     },

@@ -149,6 +149,7 @@ const setup = (
     branchHistory: local("branchHistory"),
     fingerprint: local("fingerprint"),
     oneShot: local("oneShot"),
+    runAction: local("runAction"),
     readFile: local("readFile"),
     watchFile: vi.fn(() => () => {}),
   } as unknown as Parameters<typeof hostedWorkspace>[0]["reads"]
@@ -246,7 +247,10 @@ describe("hostedWorkspace", () => {
   it("runs a host's command instead of ssh, and names it in the banner", async () => {
     const command = ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]
     const { hosted, links } = setup({
-      settings: { hosts: { mbp: { command, rex: "mbp" } }, projects: { remote: { host: "mbp" } } },
+      settings: {
+        hosts: { mbp: { command, rex: "mbp" } },
+        projects: { remote: { host: "mbp" } },
+      },
       answer: () => {},
     })
     expect(links.map((l) => [l.argv, l.kinds()])).toEqual([[command, ["hello"]]])
@@ -829,6 +833,31 @@ describe("hostedWorkspace", () => {
       await expect(answered).resolves.toEqual([])
       expect(h.timers.at(-1)!.cancelled).toBe(true)
     })
+
+    it("follows an action on the host past the deadline, until it ends", async () => {
+      const h = setup({
+        answer: answering({ "worktrees.list": [{ path: "/h/w" }] }),
+      })
+      await flush()
+      await h.hosted.worktrees.list("remote")
+      const deadlines = h.timers.filter((t) => t.ms === REQUEST_TIMEOUT_MS).length
+      const action = h.hosted.reads.runAction(["make"], "/h/w", { A: "1" })
+      expect(h.links[0]!.last()).toMatchObject({
+        kind: "runAction",
+        args: [["make"], "/h/w", { A: "1" }],
+      })
+      expect(h.timers.filter((t) => t.ms === REQUEST_TIMEOUT_MS)).toHaveLength(deadlines)
+      h.links[0]!.reply(h.links[0]!.last().id, {
+        status: 0,
+        stdout: "",
+        stderr: "",
+      })
+      await expect(action).resolves.toEqual({
+        status: 0,
+        stdout: "",
+        stderr: "",
+      })
+    })
   })
 
   it("routes a path to the host of its deepest listed project, as paths nest across machines", async () => {
@@ -884,7 +913,10 @@ describe("hostedWorkspace", () => {
       ],
       [
         "a command instead of the ssh target",
-        { ...twoProjects, hosts: { mbp: { command: ["socat", "-", "UNIX:/s"], rex: "mbp" } } },
+        {
+          ...twoProjects,
+          hosts: { mbp: { command: ["socat", "-", "UNIX:/s"], rex: "mbp" } },
+        },
         "moved",
       ],
     ] as const)("with %s", (_name, next, refused) => {
@@ -902,7 +934,10 @@ describe("hostedWorkspace", () => {
       }
       const { hosted } = setup({ settings })
       expect(
-        hosted.reloadRefusal({ ...settings, projects: { b: { host: "mbp" }, a: { host: "mbp" } } }),
+        hosted.reloadRefusal({
+          ...settings,
+          projects: { b: { host: "mbp" }, a: { host: "mbp" } },
+        }),
       ).toBeUndefined()
     })
 

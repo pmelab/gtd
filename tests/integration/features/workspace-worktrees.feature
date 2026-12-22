@@ -136,6 +136,25 @@ Feature: the dashboard creates and removes worktrees
       """
     And gtd made no adapter calls
 
+  Scenario: Remove keeps a worktree while another action still runs in it
+    Given the actions adapter offers these actions:
+      """
+      [
+        { "id": "any:lint", "label": "Lint", "status": "any", "fields": [] },
+        { "id": "any:test", "label": "Test", "status": "any", "fields": [] }
+      ]
+      """
+    When I start gtd workspace
+    And I run the action "any:lint" in "portal/login"
+    And I run the action "any:test" in "portal/login"
+    And the action in "portal/login" exits 0
+    And I remove "portal/login" and confirm
+    Then gtd refuses the worktree change with:
+      """
+      gtd keeps portal/login: an action runs in it
+      """
+    And gtd made no adapter calls
+
   Scenario: Remove keeps a worktree with an error note
     When I start gtd workspace
     And I run "gtd workspace note portal.wt/login 'deploy failed' --error" in the workspace
@@ -208,6 +227,21 @@ Feature: the dashboard creates and removes worktrees
       | time                     | identity          | endpoint              | project | worktree | action          | outcome  |
       | 2026-01-01T00:00:00.000Z | owner@example.com | /trpc/restartWorktree | portal  | login    | restartWorktree | accepted |
 
+  Scenario: Restart keeps a worktree while an action runs in it
+    Given "portal/login" holds the claim "board/7"
+    And the actions adapter offers these actions:
+      """
+      [{ "id": "any:lint", "label": "Lint", "status": "any", "fields": [] }]
+      """
+    When I start gtd workspace
+    And I run the action "any:lint" in "portal/login"
+    And I restart "portal/login" and confirm
+    Then gtd refuses the worktree change with:
+      """
+      gtd keeps portal/login: an action runs in it
+      """
+    And gtd made no adapter calls
+
   Scenario: Restart takes a worktree in error, and the item starts again
     Given a workspace file "gtd.workspace.ts" with:
       """
@@ -255,7 +289,7 @@ Feature: the dashboard creates and removes worktrees
     And I restart "portal/board/7" and confirm
     Then gtd refuses the worktree change with:
       """
-      gtd keeps portal/board/7: an item is starting in it
+      gtd keeps portal/board/7: an item is starting in it, an action runs in it
       """
 
   Scenario: Restart takes another worktree while an item is starting

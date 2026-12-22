@@ -81,6 +81,7 @@ export interface Lifecycle {
   /** The live panes of the worktree: its drivers', and those gtd opened in it. */
   readonly panes: (worktree: string) => Promise<readonly PaneState[]>
   readonly starting: (worktree: string) => boolean
+  readonly actionRuns: (worktree: string) => boolean
   /**
    * After each snapshot: a worktree whose `gtd next` reports no process after it
    * reported one has ended its process; cleanup runs until it settles.
@@ -162,7 +163,10 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
     const opened = deps.panes.of(path)
     const handles = [...driver, ...opened.map((p) => p.handle)]
     const states = await Promise.all(
-      handles.map(async (handle) => ({ handle, pane: await deps.terminal.status(handle) })),
+      handles.map(async (handle) => ({
+        handle,
+        pane: await deps.terminal.status(handle),
+      })),
     )
     return states.flatMap(({ handle, pane }) =>
       pane === undefined ? [] : [{ handle, busy: pane.busy }],
@@ -170,6 +174,7 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
   }
 
   const starting = (path: string): boolean => deps.starting?.(path) ?? false
+  const actionRuns = (path: string): boolean => deps.actionRuns?.(path) ?? false
 
   const factsOf = async (w: Worktree, withPanes: boolean): Promise<WorktreeFacts> => {
     const [outcome, driver, live] = await Promise.all([
@@ -183,7 +188,7 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
       driverRuns: driverRuns(driver),
       paneBusy: live.some((p) => p.busy),
       starting: starting(w.path),
-      actionRuns: deps.actionRuns?.(w.path) ?? false,
+      actionRuns: actionRuns(w.path),
       errorNote: deps.errorNote?.(w.path) ?? false,
       dirty: w.dirty !== false,
     }
@@ -228,6 +233,7 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
     removable: async (w) => blockers(await factsOf(w, true), "remove"),
     panes,
     starting,
+    actionRuns,
     settle: async (projects) => {
       const listed = new Map(
         projects.flatMap((p) => p.worktrees.map((w) => [w.path, p.id] as const)),

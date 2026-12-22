@@ -685,7 +685,12 @@ export const runWorkspaceCommand = (
       yield* Effect.never.pipe(
         Effect.ensuring(Effect.sync(feeds.stop)),
         Effect.ensuring(Effect.sync(stopTimeouts)),
-        Effect.ensuring(Effect.sync(() => actions.stop())),
+        Effect.ensuring(
+          Effect.sync(() => {
+            actions.stop()
+            host.stopActions()
+          }),
+        ),
         Effect.ensuring(close),
       )
     }).pipe(

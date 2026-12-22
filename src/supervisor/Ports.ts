@@ -50,6 +50,8 @@ interface SupervisorHostOps {
     worktree: string,
     env: Readonly<Record<string, string>>,
   ) => Promise<ExecResult>
+  /** Kills the running actions: a signal death skips Node's `exit` event. */
+  readonly stopActions: () => void
   /** What `.gtd/` and the index hold, as a string that changes with them. */
   readonly fingerprint: (worktree: string) => Promise<string>
   /** A file's text, or `undefined` when it cannot be read. */
@@ -134,6 +136,14 @@ const watchGtd = (worktree: string, changed: () => void): (() => void) => {
 
 const runningActions = new Set<ChildProcess>()
 
+/** Output an action keeps per stream: only its first line is shown, and a chatty one runs for hours. */
+const ACTION_OUTPUT_LIMIT = 64 * 1024
+
+const capped = (kept: string, chunk: Buffer): string =>
+  kept.length >= ACTION_OUTPUT_LIMIT
+    ? kept
+    : (kept + chunk.toString()).slice(0, ACTION_OUTPUT_LIMIT)
+
 const runAction = (
   argv: readonly string[],
   cwd: string,
@@ -151,8 +161,8 @@ const runAction = (
     runningActions.add(child)
     let stdout = ""
     let stderr = ""
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()))
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()))
+    child.stdout.on("data", (chunk: Buffer) => (stdout = capped(stdout, chunk)))
+    child.stderr.on("data", (chunk: Buffer) => (stderr = capped(stderr, chunk)))
     const done = (): void => {
       runningActions.delete(child)
       if (runningActions.size === 0) process.off("exit", killActions)
@@ -201,6 +211,7 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
     watchFile,
     oneShot: (argv, worktree) => exec(argv, worktree),
     runAction,
+    stopActions: killActions,
     fingerprint: worktreeFingerprint,
     readFile: (path) => readFile(path, "utf8").catch(() => undefined),
     watchGtd,
@@ -221,14 +232,21 @@ const exec = (argv: readonly string[], cwd: string): Promise<ExecResult> =>
     execFile(file, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       // A string code (ENOENT, …) means the command never ran.
       if (error !== null && typeof error.code !== "number") return reject(error)
-      resolve({ status: error === null ? 0 : (error.code as number), stdout, stderr })
+      resolve({
+        status: error === null ? 0 : (error.code as number),
+        stdout,
+        stderr,
+      })
     })
   })
 
 export class UserlandTools extends Context.Service<UserlandTools, UserlandToolsOps>()(
   "UserlandTools",
 ) {
-  static readonly Live = Layer.succeed(UserlandTools, { exec, fetch: globalThis.fetch })
+  static readonly Live = Layer.succeed(UserlandTools, {
+    exec,
+    fetch: globalThis.fetch,
+  })
 }
 
 /** Time for the supervisor's schedules; tests move it by hand. */

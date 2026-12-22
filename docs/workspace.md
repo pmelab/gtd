@@ -1259,8 +1259,8 @@ JSON message per line on stdout:
   file.
 
 The first request must be
-`{ "id": 1, "kind": "hello", "args": [{ "version": 1, "roots": ["~/src/*"] }] }`.
-A host answers `{ "version": 1 }`, or an error when the version is not its own.
+`{ "id": 1, "kind": "hello", "args": [{ "version": 2, "roots": ["~/src/*"] }] }`.
+A host answers `{ "version": 2 }`, or an error when the version is not its own.
 Every request before `hello`, and an unknown kind, gets an error reply; the
 process goes on.
 

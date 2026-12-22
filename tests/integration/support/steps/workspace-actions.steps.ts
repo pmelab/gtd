@@ -108,6 +108,10 @@ const exits = async (world: GtdWorld, ref: string, code: number, stderr = "") =>
 
 When("the action in {string} exits {int}", exits)
 
+Then("gtd killed its running actions", (world: GtdWorld) => {
+  assert.ok(bench(world).stoppedActions > 0, "gtd never killed its running actions")
+})
+
 When(
   "the action in {string} exits {int}, printing to stderr:",
   (world: GtdWorld, ref: string, code: number, stderr: string) => exits(world, ref, code, stderr),
