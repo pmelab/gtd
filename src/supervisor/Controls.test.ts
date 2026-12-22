@@ -13,11 +13,16 @@ const harness = (
     paths = [worktree],
     failStarts = 0,
     maxDrives,
+    driver = { kind: "none" },
+    seen,
   }: {
     humanRest?: boolean
     paths?: string[]
     failStarts?: number
     maxDrives?: number
+    driver?: { kind: string }
+    /** The view the snapshot shows until a refresh, when it lags behind HEAD. */
+    seen?: { head: string; status: string; humanRest: boolean }
   } = {},
 ) => {
   const starts: (readonly string[])[] = []
@@ -32,7 +37,7 @@ const harness = (
       list: async () => paths.map((path) => ({ path, head: commit })),
     },
     drivers: {
-      state: async () => (running ? { kind: "pane", pane: { alive: true } } : { kind: "none" }),
+      state: async () => (running ? { kind: "pane", pane: { alive: true } } : driver),
       start: async (_p: string, w: string, args: readonly string[]) => {
         if (failStarts > 0) {
           failStarts--
@@ -47,12 +52,15 @@ const harness = (
       {
         id: "p",
         name: "p",
-        worktrees: paths.map((path) => ({
-          path,
-          head: commit,
-          status: "needsYou",
-          ...(humanRest ? { humanRest: true } : {}),
-        })),
+        worktrees: paths.map((path) => {
+          const view = seen ?? { head: commit, status: "needsYou", humanRest }
+          return {
+            path,
+            head: view.head,
+            status: view.status,
+            ...(view.humanRest ? { humanRest: true } : {}),
+          }
+        }),
       },
     ],
     discover: async () => false,
@@ -65,7 +73,9 @@ const harness = (
       run()
       return () => undefined
     },
-    refresh: async () => undefined,
+    refresh: async () => {
+      seen = undefined
+    },
     refreshDriver: async () => undefined,
     // Counts the drives before it answers, as a real count of panes does.
     limited: async () => {
@@ -217,5 +227,45 @@ describe("controls press", () => {
       outcome: "accepted",
     })
     expect(h.starts).toEqual([["--wait"]])
+  })
+
+  it("keeps a queued drive while its driver's state is unknown", async () => {
+    const limit: { reason?: string } = { reason: "full" }
+    const driver = { kind: "none" }
+    const h = harness([2, 0], false, limit, { driver })
+    await h.press(proceed)
+    delete limit.reason
+    driver.kind = "unknown"
+    await h.drain()
+    expect(h.starts).toEqual([])
+    expect(h.queue.entries.size).toBe(1)
+    driver.kind = "none"
+    await h.drain()
+    expect(h.starts).toEqual([["--wait"]])
+  })
+
+  it("starts an older queued press before a new one takes the free slot", async () => {
+    const limit: { reason?: string } = { reason: "full" }
+    const h = harness([2, 0, 2, 0], false, limit, { paths: ["/wt/a", "/wt/b"], maxDrives: 1 })
+    await h.press({ ...proceed, worktree: "/wt/a" })
+    delete limit.reason
+    expect(await h.press({ ...proceed, worktree: "/wt/b" })).toEqual({ outcome: "accepted" })
+    expect(h.started).toEqual(["/wt/a"])
+    expect([...h.queue.entries.keys()]).toEqual(["/wt/b"])
+  })
+
+  it("starts the agent's step unlanded when the view still shows a rest landed elsewhere", async () => {
+    const h = harness(
+      [2],
+      false,
+      {},
+      {
+        humanRest: false,
+        seen: { head: "b".repeat(40), status: "needsYou", humanRest: true },
+      },
+    )
+    expect(await h.press(proceed)).toEqual({ outcome: "accepted" })
+    expect(h.argvs.filter((argv) => argv[1] === "land")).toEqual([])
+    expect(h.starts).toEqual([["--proceed", commit]])
   })
 })

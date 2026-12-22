@@ -3,7 +3,7 @@ import type { ExecResult, WorktreesAdapter } from "../workspace/index.js"
 import type { AuditLog } from "./Audit.js"
 import type { Drivers } from "./Drivers.js"
 import type { ProjectView, WorktreeView } from "./Scan.js"
-import { driverRuns } from "./Status.js"
+import { driverKnownRuns, driverRuns } from "./Status.js"
 
 export type PressAction = "proceed" | "retry"
 
@@ -179,6 +179,26 @@ export const controls = (deps: ControlDeps): Controls => {
     return undefined
   }
 
+  // A driver in an unknown state may not run: its entry stays until a read shows it.
+  const drain = async () => {
+    for (const [worktree, queued] of deps.queue.entries) {
+      if (locate(deps.projects(), worktree) === undefined) {
+        deps.queue.entries.delete(worktree)
+        continue
+      }
+      const driver = await deps.drivers.state(worktree)
+      if (driverKnownRuns(driver)) {
+        deps.queue.entries.delete(worktree)
+        continue
+      }
+      if (driverRuns(driver)) continue
+      const reason = await deps.limited(queued.project)
+      if (reason === undefined) await startQueued(worktree, queued)
+      else if (deps.queue.entries.has(worktree))
+        deps.queue.entries.set(worktree, { ...queued, reason })
+    }
+  }
+
   // Starts the drive when a slot is free, else queues it. The slot check and the start run as
   // one, so two presses never take one free slot.
   const startOrWait = async (
@@ -193,11 +213,13 @@ export const controls = (deps: ControlDeps): Controls => {
         ? { outcome: "accepted" }
         : { outcome: "refused", message: failed }
     }
+    // Joins the end of the queue: an older queued press takes a free slot first.
     await deps.serial(async () => {
-      const reason = await deps.limited(entry.project)
-      deps.queue.entries.set(worktree, { ...entry, reason: reason ?? entry.reason })
-      if (reason === undefined) await startQueued(worktree, entry)
-      else deps.log(`${entry.action} on ${worktree} queued: ${reason}\n`)
+      deps.queue.entries.set(worktree, entry)
+      await drain()
+      const queued = deps.queue.entries.get(worktree)
+      if (queued !== undefined)
+        deps.log(`${entry.action} on ${worktree} queued: ${queued.reason}\n`)
     })
     return { outcome: "accepted" }
   }
@@ -233,8 +255,9 @@ export const controls = (deps: ControlDeps): Controls => {
   const decide = async (
     press: Press,
     project: string,
-    view: WorktreeView,
+    seen: WorktreeView,
   ): Promise<PressOutcome> => {
+    let view = seen
     const queued = deps.queue.entries.get(press.worktree)
     if (queued !== undefined && press.now === true) {
       const failed = await startQueued(press.worktree, queued)
@@ -253,6 +276,17 @@ export const controls = (deps: ControlDeps): Controls => {
       return {
         outcome: "stale",
         message: "HEAD moved since the page loaded; reload and look again",
+      }
+    }
+    // A view of an older HEAD may still show a person's rest that was landed elsewhere.
+    if (view.head !== press.commit) {
+      await deps.refresh(project)
+      view = locate(deps.projects(), press.worktree)?.view ?? view
+      if (view.head !== press.commit || view.status !== WANTED[press.action]) {
+        return {
+          outcome: "stale",
+          message: "HEAD moved since the page loaded; reload and look again",
+        }
       }
     }
     let result = await send(["gtd", "drive", press.action, press.commit], press.worktree)
@@ -286,19 +320,7 @@ export const controls = (deps: ControlDeps): Controls => {
   }
 
   return {
-    drain: async () => {
-      for (const [worktree, queued] of deps.queue.entries) {
-        const gone = locate(deps.projects(), worktree) === undefined
-        if (gone || driverRuns(await deps.drivers.state(worktree))) {
-          deps.queue.entries.delete(worktree)
-          continue
-        }
-        const reason = await deps.limited(queued.project)
-        if (reason === undefined) await startQueued(worktree, queued)
-        else if (deps.queue.entries.has(worktree))
-          deps.queue.entries.set(worktree, { ...queued, reason })
-      }
-    },
+    drain,
     press: async (press) => {
       let found = locate(deps.projects(), press.worktree)
       if (found === undefined && (await deps.discover(press.worktree))) {
