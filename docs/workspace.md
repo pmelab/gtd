@@ -120,7 +120,8 @@ the bottom:
 ## Now in the terminal
 
 `gtd workspace now` shows the dashboard's Now view in the terminal: the
-worktrees that need you or are in error, then a count of those that work. It
+worktrees that need you or are in error, then those waiting for a slot (queued
+presses, in queue order, with the reason), then a count of those that work. It
 redraws as statuses change. Up, down, `j` and `k` select a row; Enter, or `1` to
 `9`, calls the terminal adapter's `focus(handle)` with the driver pane of that
 worktree. Without `focus`, or without a pane, it shows the handle and the
@@ -440,8 +441,9 @@ export const autofix = reaction({
 
 - **`on`**: the change must match each key given; an array matches any of its
   values. Keys: `project`, `from` and `to` (`needsYou`, `working`, `error`,
-  `idle`; `to` also `cleaned`), `errorKind` (`stalled`, `crashed`, `driver`,
-  `note`) and `kind` (what the driver waits for). `{}` matches every change.
+  `idle`, `queued`; `to` also `cleaned`), `errorKind` (`stalled`, `crashed`,
+  `driver`, `note`) and `kind` (what the driver waits for). `{}` matches every
+  change.
 - **`run(change, ctx)`**: `change` has `project`, `worktree` (the path),
   `branch`, `from` (absent for a worktree gtd had not seen), `to`, `errorKind`,
   `kind`, `label`, `message`, `commit` (the HEAD commit at the change) and
@@ -607,6 +609,7 @@ driver reports in its terminal pane.
 | working   | The driver reports that it works, or it runs while the process waits for an agent or check.                                                                           |
 | error     | The driver reports an error, the driver crashed, the process stalled, `gtd next` failed, or an error note is on the worktree.                                         |
 | idle      | The process has ended, or the worktree has none.                                                                                                                      |
+| queued    | Proceed or Retry was pressed, and its drive waits for a free drive ("Queued: <reason>"). See [Proceed and Retry](#proceed-and-retry).                                 |
 
 The supervisor starts `gtd drive` in its own terminal pane. The driver outlives
 the supervisor. When the supervisor starts, it starts `gtd drive --wait` in each
@@ -658,15 +661,29 @@ status no longer fits the button, or when its HEAD is now a different commit.
 Else, when a driver runs in the worktree, it runs `gtd drive proceed <commit>`
 or `gtd drive retry <commit>` there. When no driver runs, it starts
 `gtd drive --proceed <commit>` or `gtd drive --retry <commit>` in a pane of the
-worktree; Retry at a person's rest starts `gtd drive --wait` instead, so the
-driver waits at the gate. A refusal shows on the worktree, with the first line
-of its stderr, until the next accepted press or a new HEAD. A press never waits
-on `limits.maxDrives` or `wip`.
+worktree; at a person's rest it starts `gtd drive --wait` instead: Proceed has
+landed the gate first, and Retry's driver waits at the gate. A refusal shows on
+the worktree, with the first line of its stderr, until the next accepted press
+or a new HEAD.
+
+A press where no driver runs starts a new drive. Proceed at a person's gate
+first runs `gtd land` in the worktree, so the decision is recorded and HEAD
+moves; a refused landing starts nothing. Then `limits.maxDrives`, the host's
+`maxDrives` and `wip` hold the drive like any other: the worktree is queued, its
+status is queued, with the limit's reason, and the Now view lists it under
+"Waiting for a slot", in queue order. Proceed at an agent's or a check's step,
+and Retry, land nothing: the drive runs the step once it starts. gtd starts the
+queued drives in queue order once the limits allow (`gtd drive --wait` after a
+landed Proceed), before the next Inbox item. A drive whose start fails stays
+queued, with the failure as its reason. Proceed or Retry on a queued worktree is
+refused. Start now, the button a queued worktree has, starts its drive at once,
+and so does a press sent with `now: true` (`--now` from a script). The queue
+lives in the supervisor: after a restart, a landed Proceed starts as an orphan.
 
 The API is the tRPC mutations `proceed` and `retry` under `/trpc`, each with
-`{ worktree, commit }`: `worktree` is the worktree's `path` and `commit` is its
-`head` as the query `projects` returns them. A refusal answers 409 with the
-reason; an unknown worktree answers 404.
+`{ worktree, commit, now? }`: `worktree` is the worktree's `path` and `commit`
+is its `head` as the query `projects` returns them. A refusal answers 409 with
+the reason; an unknown worktree answers 404.
 
 From a script, `gtd workspace proceed <worktree> <commit>` and
 `gtd workspace retry <worktree> <commit>` press the same buttons. `<worktree>`

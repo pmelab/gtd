@@ -7,7 +7,9 @@ Feature: Proceed and Retry from the dashboard
   worktree. Exit 0 accepts, exit 1 refuses with the driver's stderr, exit 2
   means no driver runs: gtd then starts `gtd drive --proceed <commit>` or
   `gtd drive --retry <commit>` (`gtd drive --wait` when the process rests on a
-  person, so a refused landing is not repeated), and the press never waits for a free drive. Each press writes a line to the audit log. A step stands in for the
+  person, so a refused landing is not repeated). When a drive limit holds the
+  new drive, the press waits in the queue: see workspace-press-queue.feature.
+  Each press writes a line to the audit log. A step stands in for the
   driver's one-shots: they answer 0 while the driver's pane runs, else 2.
 
   Background:
@@ -91,26 +93,27 @@ Feature: Proceed and Retry from the dashboard
       | identity          | endpoint      | project | worktree | action  | outcome |
       | owner@example.com | /trpc/proceed | portal  | plan     | proceed | refused |
 
-  Scenario: Proceed with no driver starts the driver with --proceed, and never waits
+  Scenario: Proceed with no driver lands the gate, then starts a driver that waits
     When I start gtd workspace
     And I press Proceed on "portal/plan"
     Then gtd accepts the press
     And gtd opened these driver panes:
-      | worktree     | argv                      |
-      | portal/build | gtd drive --wait          |
-      | portal/plan  | gtd drive --proceed <HEAD> |
+      | worktree     | argv             |
+      | portal/build | gtd drive --wait |
+      | portal/plan  | gtd drive --wait |
     And the driver one-shots ran:
-      | worktree    | argv                     |
-      | portal/plan | gtd drive proceed <HEAD> |
+      | worktree    | argv                                                       |
+      | portal/plan | gtd drive proceed 0000000000000000000000000000000000000001 |
+      | portal/plan | gtd land                                                   |
 
   Scenario: two Proceed presses at once start one driver
     When I start gtd workspace
     And I press Proceed on "portal/plan" twice at once
     Then gtd accepts the press
     And gtd opened these driver panes:
-      | worktree     | argv                      |
-      | portal/build | gtd drive --wait          |
-      | portal/plan  | gtd drive --proceed <HEAD> |
+      | worktree     | argv             |
+      | portal/build | gtd drive --wait |
+      | portal/plan  | gtd drive --wait |
 
   Scenario: Retry after a crash starts the driver again
     When I start gtd workspace

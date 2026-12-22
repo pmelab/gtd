@@ -23,7 +23,7 @@ import { actionRuns } from "./Actions.js"
 import { autotriage } from "./Autotriage.js"
 import { auditLog } from "./Audit.js"
 import { findWorkspaceModule, loadWorkspace, reloadWorkspace } from "./Config.js"
-import { controls, type Controls } from "./Controls.js"
+import { controls, pressQueue, type Controls } from "./Controls.js"
 import { dispatcher, type Dispatcher } from "./Dispatch.js"
 import { driverPanes, drivers } from "./Drivers.js"
 import { serveLinks } from "./Links.js"
@@ -147,6 +147,7 @@ const controlHandler =
       action: request.command,
       worktree: request.worktree,
       commit: request.commit,
+      ...(request.now === true ? { now: true } : {}),
       endpoint,
     })
     return outcome.outcome === "accepted" ? { ok: true } : { ok: false, message: outcome.message }
@@ -333,6 +334,7 @@ export const runWorkspaceCommand = (
         void services.idle?.(project, path).catch((error: unknown) => {
           log(`idle ${path}: ${error instanceof Error ? error.message : String(error)}\n`)
         })
+      const queued = pressQueue()
       const snapshot = liveSnapshot({
         worktrees,
         lifecycle: facts,
@@ -351,8 +353,8 @@ export const runWorkspaceCommand = (
         offlineHost: hosted.offlineHost,
         changed: () => {
           // Notes notify only when sent with --notify: the raw statuses, without them.
-          notify.worktrees(snapshot.projects())
-          reactions.worktrees(noted.withNotes(snapshot.projects()))
+          notify.worktrees(queued.annotate(snapshot.projects()))
+          reactions.worktrees(noted.withNotes(queued.annotate(snapshot.projects())))
           void facts.settle(snapshot.projects())
           driversStopped()
         },
@@ -367,11 +369,17 @@ export const runWorkspaceCommand = (
         discover: snapshot.discover,
         oneShot: reads.oneShot,
         after: host.after,
+        refresh: snapshot.refresh,
         refreshDriver: snapshot.refreshDriver,
+        limited: (project) => dispatch.limited(project),
+        serial: (run) => dispatch.serial(run),
+        queue: queued,
+        log,
         audit,
         now: clock.now,
       })
-      const projects = () => noted.withNotes(control.withRefusals(snapshot.projects()))
+      const projects = () =>
+        noted.withNotes(control.withRefusals(queued.annotate(snapshot.projects())))
       const feeds = feedRunner({
         feeds: loaded.feeds,
         root,
@@ -430,12 +438,13 @@ export const runWorkspaceCommand = (
         driving: snapshot.driving,
         refresh: snapshot.refresh,
         settings: config,
+        before: () => control.drain(),
         paused: (item) => paused.holds(item),
         offlineHost: hosted.offlineHost,
         nameWorktree: () => current.nameWorktree,
         note: (path, message) => {
           noted.note(path, { message, error: true }, "dispatch")
-          reactions.worktrees(noted.withNotes(snapshot.projects()))
+          reactions.worktrees(noted.withNotes(queued.annotate(snapshot.projects())))
         },
         log,
       })
@@ -509,7 +518,7 @@ export const runWorkspaceCommand = (
         refreshServices: snapshot.refreshServices,
         noteError: (path, message) => {
           noted.note(path, { message, error: true }, "end")
-          reactions.worktrees(noted.withNotes(snapshot.projects()))
+          reactions.worktrees(noted.withNotes(queued.annotate(snapshot.projects())))
         },
         nameWorktree: () => current.nameWorktree,
         cleaned: (project, worktree) => {
@@ -528,7 +537,8 @@ export const runWorkspaceCommand = (
         control,
         notify,
         projects: snapshot.projects,
-        noteChanged: () => reactions.worktrees(noted.withNotes(snapshot.projects())),
+        noteChanged: () =>
+          reactions.worktrees(noted.withNotes(queued.annotate(snapshot.projects()))),
         shared: () =>
           projects().map((project) => ({
             ...project,
@@ -701,14 +711,18 @@ export const runWorkspaceCommand = (
       const publicUrl = linkBase(settings.ui, url)
       announceUrl(notifications, publicUrl)
       notify.begin(publicUrl, snapshot.projects())
-      reactions.begin(noted.withNotes(snapshot.projects()))
+      reactions.begin(noted.withNotes(queued.annotate(snapshot.projects())))
       out.write(`${url}\n`)
       out.write(loopbackLine(publicUrl))
       out.write(yield* Effect.promise(() => push.startLine(publicUrl)))
       out.write(spoolRefusals.map((refusal) => `spool ${refusal}\n`).join(""))
       out.flush()
       feeds.start()
-      const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, () => signalRunner.tick())
+      // A queued press takes a free drive before a held signal does.
+      const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, async () => {
+        await dispatch.serial(control.drain)
+        await signalRunner.tick()
+      })
       yield* Effect.never.pipe(
         Effect.ensuring(Effect.sync(feeds.stop)),
         Effect.ensuring(Effect.sync(stopTimeouts)),

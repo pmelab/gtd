@@ -67,6 +67,7 @@ describe("nowView", () => {
       attention: [],
       working: [],
       waiting: [],
+      queued: [],
     })
   })
 
