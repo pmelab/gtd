@@ -52,7 +52,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       [{ "key": "c1", "title": "Tidy up", "workflow": "chore", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree         | argv                      |
       | portal/bugs/b2   | ["gtd","start","bugfix"]  |
       | portal/chores/c1 | ["gtd","start","chore"]   |
@@ -90,7 +90,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       [{ "key": "2", "title": "Ranks second", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree      | argv                      |
       | portal/alpha/1 | ["gtd","start","feature"] |
     And the Inbox lists:
@@ -123,7 +123,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       """
     And a driver that an earlier supervisor started runs in "portal/login"
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree    | argv                      |
       | api/board/1 | ["gtd","start","feature"] |
     And the Inbox lists:
@@ -132,7 +132,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
     And the Inbox counts "2 of 2" drives in use
     When the driver in "portal/login" exits 0
     And the clock advances "5m"
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree    | argv                      |
       | api/board/1 | ["gtd","start","feature"] |
       | api/board/2 | ["gtd","start","feature"] |
@@ -207,7 +207,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
     And gtd opened these driver panes:
       | worktree  | argv             |
       | web/merge | gtd drive --wait |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree    | argv                      |
       | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 3" drives in use
@@ -345,7 +345,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       0
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree    | argv                      |
       | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 1" drives in use
@@ -511,7 +511,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web/m1   | gtd drive --wait |
       | web/m2   | gtd drive --wait |
       | web/m3   | gtd drive --wait |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree    | argv                      |
       | web/board/7 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 5" drives in use
@@ -682,7 +682,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
         { "key": "3", "title": "Add export", "workflow": "feature", "params": {} }
       ]
       """
-    And the program "gtd start" exits 0 as soon as it starts
+    And the action "gtd start" exits 0 as soon as it starts
     And gtd next --json in "api/board/1" prints, once gtd creates it:
       """
       { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
@@ -696,7 +696,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree    | argv                      |
       | api/board/1 | ["gtd","start","feature"] |
       | api/board/2 | ["gtd","start","feature"] |
@@ -755,7 +755,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       ]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree      | argv                      |
       | api/backend/1 | ["gtd","start","feature"] |
       | portal/web/1  | ["gtd","start","feature"] |
@@ -801,7 +801,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       [{ "key": "1", "title": "Add auth", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree      | argv                      |
       | api/backend/1 | ["gtd","start","feature"] |
       | portal/web/1  | ["gtd","start","feature"] |
@@ -809,8 +809,6 @@ Feature: gtd starts unclaimed items in rank order within the limits
     And the Inbox lists:
       | feed | key | title      | message                                         |
       | web  | 3   | Add header | work: 2 of 2 drives in use (hosts.work.maxDrives) |
-    And the panes of "portal" opened on the rex server "unix:///mbp"
-    And the panes of "api" opened with no host
 
   Scenario: a machine's maxDrives holds the items of every host on it, and the wait text names the machine
     Given a workspace file "gtd.workspace.ts" with:
@@ -848,7 +846,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       [{ "key": "1", "title": "Add auth", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree     | argv                      |
       | portal/web/1 | ["gtd","start","feature"] |
       | portal/web/2 | ["gtd","start","feature"] |
@@ -930,7 +928,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       [{ "key": "2", "title": "Ranks second", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree      | argv                      |
       | portal/beta/2 | ["gtd","start","feature"] |
 
@@ -1006,6 +1004,6 @@ Feature: gtd starts unclaimed items in rank order within the limits
         poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "beta"])).stdout),
       })
       """
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree       | argv                      |
       | portal/alpha/1 | ["gtd","start","feature"] |

@@ -378,7 +378,7 @@ export interface ReactionNotification {
 
 /** What a reaction's `run` receives. */
 export interface ReactionContext {
-  /** Runs the worktree's action in a pane of its own, as the action picker does. */
+  /** Runs the worktree's action as a child process, as the action picker does. */
   readonly action: (id: string, values?: ActionValues) => Promise<ReactionOutcome>
   /** Proceed from the rest at `commit`, as the dashboard does. */
   readonly proceed: (commit: string) => Promise<ReactionOutcome>
@@ -690,8 +690,8 @@ export interface Action {
 export type ActionValues = Readonly<Record<string, string | true>>
 
 /**
- * The actions adapter only describes actions. gtd runs the argv in a pane of
- * its own, never through a shell.
+ * The actions adapter only describes actions. gtd runs the argv as its own
+ * child process, never in a pane and never through a shell.
  */
 export interface ActionsAdapter {
   /** The actions of the worktree. */

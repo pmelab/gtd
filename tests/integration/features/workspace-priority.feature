@@ -41,7 +41,7 @@ Feature: priority rules rank the Inbox across the workspace
       [{ "key": "b1", "title": "b1", "workflow": "w", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
       | api/b/b1 | ["gtd","start","w"] |
       | portal/a/a1 | ["gtd","start","w"] |
@@ -74,7 +74,7 @@ Feature: priority rules rank the Inbox across the workspace
       [{ "key": "r1", "title": "r1", "workflow": "w", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
       | portal/prReviews/r1 | ["gtd","start","w"] |
       | portal/bugs/b1 | ["gtd","start","w"] |
@@ -97,7 +97,7 @@ Feature: priority rules rank the Inbox across the workspace
       [{ "key": "a1", "title": "a1", "workflow": "w", "params": {} }, { "key": "a2", "title": "a2", "workflow": "w", "params": {}, "tags": ["bug"] }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
       | portal/a/a2 | ["gtd","start","w"] |
       | portal/a/a1 | ["gtd","start","w"] |
@@ -130,7 +130,7 @@ Feature: priority rules rank the Inbox across the workspace
       [{ "key": "b1", "title": "b1", "workflow": "w", "params": {}, "tags": ["bug"] }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
       | portal/b/b1 | ["gtd","start","w"] |
       | portal/a/a1 | ["gtd","start","w"] |
@@ -163,7 +163,7 @@ Feature: priority rules rank the Inbox across the workspace
       [{ "key": "b1", "title": "b1", "workflow": "w", "params": {} }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
       | portal/a/a1 | ["gtd","start","w"] |
       | api/b/b1 | ["gtd","start","w"] |
@@ -196,7 +196,7 @@ Feature: priority rules rank the Inbox across the workspace
       [{ "key": "b1", "title": "b1", "workflow": "w", "params": {}, "tags": ["bug"] }]
       """
     When I start gtd workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
       | portal/a/a1 | ["gtd","start","w"] |
       | portal/b/b1 | ["gtd","start","w"] |

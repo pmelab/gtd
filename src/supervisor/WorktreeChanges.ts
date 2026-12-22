@@ -39,8 +39,8 @@ export interface WorktreeChangesDeps {
   readonly terminal: Pick<TerminalAdapter, "close">
   readonly drivers: Pick<Drivers, "forget">
   /** Why gtd keeps a worktree, and its live panes. */
-  readonly lifecycle: Pick<Lifecycle, "removable" | "panes" | "starting">
-  /** The action and shell panes gtd opened in the worktree. */
+  readonly lifecycle: Pick<Lifecycle, "removable" | "panes" | "starting" | "actionRuns">
+  /** The shell panes gtd opened in the worktree. */
   readonly panes: Pick<OpenedPanes, "forget">
   /** Puts an error note on the worktree. */
   readonly noteError?: (worktree: string, message: string) => void
@@ -235,6 +235,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       const kept = [
         worktree.main && "it is the main checkout",
         deps.lifecycle.starting(worktree.path) && "an item is starting in it",
+        deps.lifecycle.actionRuns(worktree.path) && "an action runs in it",
       ].filter((reason): reason is string => reason !== false)
       if (kept.length > 0) {
         refuse("protected", `gtd keeps ${project}/${nameOf(worktree)}: ${kept.join(", ")}`)

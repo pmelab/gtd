@@ -5,12 +5,10 @@ import {
   type ActionsAdapter,
   type ActionValues,
   type ExecResult,
-  type TerminalAdapter,
   type Worktree,
   type WorktreesAdapter,
 } from "../workspace/index.js"
 import type { Drivers } from "./Drivers.js"
-import type { OpenedPanes } from "./Panes.js"
 import type { StatusName, WorktreeStatus } from "./Status.js"
 
 /** The last action gtd ran in a worktree, while this supervisor runs. */
@@ -41,13 +39,17 @@ export class ActionRefusal extends Error {
 export interface ActionRunsDeps {
   readonly worktrees: WorktreesAdapter
   readonly actions: ActionsAdapter
-  readonly terminal: TerminalAdapter
   readonly drivers: Drivers
-  readonly panes: Pick<OpenedPanes, "add" | "of">
   /** The worktree's status as of now. */
   readonly status: (worktree: Worktree) => Promise<WorktreeStatus>
   /** Runs Triage and Resolve, which need no pane: their answer is shown on the dashboard. */
   readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
+  /** Runs an action as a child process, on the project's host when it has one. */
+  readonly runAction: (
+    argv: readonly string[],
+    cwd: string,
+    env: Readonly<Record<string, string>>,
+  ) => Promise<ExecResult>
   /** Reads the worktree's driver again, so the Projects view shows the driver a start action started. */
   readonly refreshDriver?: (worktree: string) => Promise<void>
 }
@@ -57,8 +59,11 @@ export interface ActionRuns {
   readonly offered: (
     project: string,
     worktree: string,
-  ) => Promise<{ readonly status: StatusName; readonly actions: readonly Action[] }>
-  /** Opens a pane running the action; a start action that exits 0 then starts the driver. */
+  ) => Promise<{
+    readonly status: StatusName
+    readonly actions: readonly Action[]
+  }>
+  /** Runs the action as a child process; a start action that exits 0 then starts the driver. */
   readonly run: (
     project: string,
     worktree: string,
@@ -68,26 +73,19 @@ export interface ActionRuns {
     /** Told how the action ended, once its exit is known (`exit: null` when it is not). */
     ended?: (run: ActionRun) => void,
   ) => Promise<void>
-  /** Opens a pane running the start command `argv`, and follows it as `run` does a start action. */
+  /** Runs the start command `argv`, and follows it as `run` does a start action. */
   readonly launch: (
     project: string,
     worktree: string,
     argv: readonly string[],
     ended: (run: ActionRun) => void,
   ) => Promise<void>
-  /** Follows the worktree's `start` pane when it still runs, as `launch` does; whether it does. */
-  readonly resume: (
-    project: string,
-    worktree: string,
-    ended: (run: ActionRun) => void,
-  ) => Promise<boolean>
   readonly last: (worktree: string) => ActionRun | undefined
-  /** Stops waiting for the panes of running actions. */
+  /** Whether an action runs in the worktree now. */
+  readonly running: (worktree: string) => boolean
+  /** Stops reporting how running actions end. */
   readonly stop: () => void
 }
-
-// How often a running action's pane is read when the terminal sends no hint.
-const POLL_MS = 2_000
 
 const refuse = (reason: ActionRefusalReason, message: string): never => {
   throw new ActionRefusal(reason, message)
@@ -179,53 +177,25 @@ const builtInAction = (b: BuiltIn, status: WorktreeStatus): Action => ({
 const firstLine = (text: string): string | undefined =>
   text.trim() === "" ? undefined : text.trim().split("\n")[0]
 
+/** How an action's exit shows: a failure with the first line of its output. */
+const endOf = (result: ExecResult): Omit<ActionRun, "id" | "label"> => {
+  const message = result.status === 0 ? undefined : firstLine(result.stderr || result.stdout)
+  return { exit: result.status, ...(message === undefined ? {} : { message }) }
+}
+
 export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
   const runs = new Map<string, ActionRun>()
-  const waiting = new Map<string, Set<() => void>>()
-  let hints: AsyncIterator<string> | undefined
+  // Apart from `runs`: several actions may run in a worktree, and each one's end replaces the last.
+  const active = new Map<string, number>()
   let stopped = false
 
-  const listen = (): void => {
-    if (hints !== undefined || deps.terminal.watch === undefined) return
-    const iterator = deps.terminal.watch()[Symbol.asyncIterator]()
-    hints = iterator
-    void (async () => {
-      for (;;) {
-        const hint = await iterator.next()
-        if (hint.done === true) break
-        for (const wake of waiting.get(hint.value) ?? []) wake()
-      }
-    })()
-      .catch(() => {})
-      .finally(() => {
-        if (hints === iterator) hints = undefined
-      })
-  }
-
-  // Resolves on a hint for the pane, after POLL_MS, or when the runs stop.
-  const wake = (handle: string): Promise<void> =>
-    new Promise((resolve) => {
-      const set = waiting.get(handle) ?? new Set()
-      waiting.set(handle, set)
-      const done = (): void => {
-        clearTimeout(timer)
-        set.delete(done)
-        if (set.size === 0) waiting.delete(handle)
-        resolve()
-      }
-      const timer = setTimeout(done, POLL_MS)
-      set.add(done)
-    })
-
-  const exitOf = async (handle: string): Promise<number | undefined> => {
-    listen()
-    while (!stopped) {
-      const pane = await deps.terminal.status(handle)
-      if (pane === undefined) return undefined
-      if (pane.exit !== null) return pane.exit.code
-      await wake(handle)
+  const begin = (path: string): (() => void) => {
+    active.set(path, (active.get(path) ?? 0) + 1)
+    return () => {
+      const left = (active.get(path) ?? 1) - 1
+      if (left === 0) active.delete(path)
+      else active.set(path, left)
     }
-    return undefined
   }
 
   const worktreeOf = async (project: string, path: string): Promise<Worktree> => {
@@ -260,53 +230,70 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
       if (run.exit !== null || run.message !== undefined) ended(full)
     }
     set({ exit: null })
-    void deps.exec(builtIn.argv(status), path).then(
-      (result) => {
-        const answer = result.stdout.trim()
-        const message = result.status === 0 ? undefined : firstLine(result.stderr)
-        set({
-          exit: result.status,
-          ...(answer !== "" ? { answer } : {}),
-          ...(message !== undefined ? { message } : {}),
-        })
-      },
-      (error: unknown) => set({ exit: null, message: messageOf(error) }),
+    const end = begin(path)
+    void deps
+      .exec(builtIn.argv(status), path)
+      .finally(end)
+      .then(
+        (result) => {
+          const answer = result.stdout.trim()
+          const message = result.status === 0 ? undefined : firstLine(result.stderr)
+          set({
+            exit: result.status,
+            ...(answer !== "" ? { answer } : {}),
+            ...(message !== undefined ? { message } : {}),
+          })
+        },
+        (error: unknown) => set({ exit: null, message: messageOf(error) }),
+      )
+  }
+
+  // The person asked for the start: the new driver lands the gate it finds at this commit.
+  const startDriver = async (
+    project: string,
+    path: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<void> => {
+    const head = (await deps.worktrees.list(project)).find((w) => w.path === path)?.head
+    await deps.drivers.start(
+      project,
+      path,
+      head === undefined ? ["--wait"] : ["--proceed", head],
+      env,
     )
+    await deps.refreshDriver?.(path)
   }
 
   const follow = async (
     project: string,
     path: string,
     action: Pick<Action, "id" | "label" | "status">,
-    handle: string,
+    argv: readonly string[],
+    /** The value of `GTD_WORKSPACE_STATUS`. */
+    status: string,
     env: Readonly<Record<string, string>>,
     ended: (run: ActionRun) => void,
   ): Promise<void> => {
+    runs.set(path, { id: action.id, label: action.label, exit: null })
+    const end = begin(path)
     const set = (fields: Omit<ActionRun, "id" | "label">): void => {
+      if (stopped) return
       const run = { id: action.id, label: action.label, ...fields }
       runs.set(path, run)
       ended(run)
     }
     try {
-      const code = await exitOf(handle)
-      if (code === undefined) {
-        if (!stopped) set({ exit: null, message: "the action's pane is gone" })
-        return
-      }
-      if (code === 0 && action.status === "idle") {
-        // The person asked for the start: the new driver lands the gate it finds at this commit.
-        const head = (await deps.worktrees.list(project)).find((w) => w.path === path)?.head
-        await deps.drivers.start(
-          project,
-          path,
-          head === undefined ? ["--wait"] : ["--proceed", head],
-          env,
-        )
-        await deps.refreshDriver?.(path)
-      }
-      set({ exit: code })
+      const result = await deps.runAction(argv, path, {
+        GTD_WORKSPACE_STATUS: status,
+        ...env,
+      })
+      if (stopped) return
+      if (result.status === 0 && action.status === "idle") await startDriver(project, path, env)
+      set(endOf(result))
     } catch (error) {
       set({ exit: null, message: messageOf(error) })
+    } finally {
+      end()
     }
   }
 
@@ -326,49 +313,31 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
       if (builtIn !== undefined) return runBuiltIn(path, builtIn, status, ended)
       try {
         const argv = await deps.actions.argv(path, id, checked)
-        const handle = await deps.terminal.run(project, path, argv, {
-          GTD_WORKSPACE_STATUS: statusVariable(status, worktree),
-          ...env,
-        })
-        deps.panes.add(path, {
-          handle,
-          action: { id, label: action.label, status: action.status },
-        })
-        runs.set(path, { id, label: action.label, exit: null })
-        void follow(project, path, action, handle, env, ended)
+        void follow(project, path, action, argv, statusVariable(status, worktree), env, ended)
       } catch (error) {
-        runs.set(path, { id, label: action.label, exit: null, message: messageOf(error) })
+        runs.set(path, {
+          id,
+          label: action.label,
+          exit: null,
+          message: messageOf(error),
+        })
         throw error
       }
     },
     launch: async (project, path, argv, ended) => {
       const worktree = await worktreeOf(project, path)
       const status = await deps.status(worktree)
-      const action = { id: "start", label: argv.join(" "), status: "idle" } as const
-      const handle = await deps.terminal.run(project, path, argv, {
-        GTD_WORKSPACE_STATUS: statusVariable(status, worktree),
-      })
-      deps.panes.add(path, { handle, action })
-      runs.set(path, { id: action.id, label: action.label, exit: null })
-      void follow(project, path, action, handle, {}, ended)
-    },
-    resume: async (project, path, ended) => {
-      let followed = false
-      for (const pane of deps.panes.of(path)) {
-        if (pane.action?.id !== "start") continue
-        if ((await deps.terminal.status(pane.handle).catch(() => undefined))?.exit !== null)
-          continue
-        runs.set(path, { id: pane.action.id, label: pane.action.label, exit: null })
-        void follow(project, path, pane.action, pane.handle, {}, ended)
-        followed = true
-      }
-      return followed
+      const action = {
+        id: "start",
+        label: argv.join(" "),
+        status: "idle",
+      } as const
+      void follow(project, path, action, argv, statusVariable(status, worktree), {}, ended)
     },
     last: (path) => runs.get(path),
+    running: (path) => active.has(path),
     stop: () => {
       stopped = true
-      for (const set of waiting.values()) for (const wake of set) wake()
-      void hints?.return?.()
     },
   }
 }

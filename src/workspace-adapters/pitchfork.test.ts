@@ -292,11 +292,38 @@ describe("the pitchfork adapter's service stacks", () => {
   })
 
   it("lists a templated worktree's daemons by its namespace", async () => {
-    daemons([{ namespace: "demo-feat", name: "web", status: "running", url: null }])
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "running", url: null },
+      { namespace: "demo", name: "web", status: "stopped", url: null },
+    ])
     expect(await adapter().list("demo", feat)).toEqual([
       { name: "web", url: undefined, running: true, error: undefined },
     ])
-    expect(calls("pitchfork")).toEqual(["list --json --namespace demo-feat"])
+  })
+
+  it("lists every templated worktree of a round with one pitchfork list", async () => {
+    daemons([
+      { namespace: "demo-feat", name: "web", status: "running" },
+      { namespace: "demo", name: "db", status: "stopped" },
+    ])
+    const services = adapter()
+    const [ofFeat, ofMain] = await Promise.all([
+      services.list("demo", feat),
+      services.list("demo", main),
+    ])
+    expect(await services.list("demo", feat)).toEqual(ofFeat)
+    expect(ofFeat.map((s) => s.name)).toEqual(["web"])
+    expect(ofMain.map((s) => s.name)).toEqual(["db"])
+    expect(calls("pitchfork")).toEqual(["list --json"])
+  })
+
+  it("lists again after a change of the stacks", async () => {
+    const services = adapter()
+    await services.list("demo", feat)
+    daemons([{ namespace: "demo-feat", name: "web", status: "running" }])
+    await services.hold!("demo", feat, true)
+    expect((await services.list("demo", feat)).map((s) => s.name)).toEqual(["web"])
+    expect(calls("pitchfork").filter((c) => c === "list --json")).toHaveLength(2)
   })
 
   it("on removal stops the running services and detaches the template", async () => {

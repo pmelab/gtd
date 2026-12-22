@@ -13,7 +13,7 @@ import { SupervisorHost } from "./Ports.js"
 import { signalCommand, type Delivery } from "./Signals.js"
 
 /** Bumped when a message changes shape; `hello` refuses any other version. */
-export const HOST_PROTOCOL = 1
+export const HOST_PROTOCOL = 2
 
 /** The first request: the protocol version and where the host's projects are. */
 export interface HostHello {
@@ -29,6 +29,11 @@ export interface HostReads {
   readonly readFile: (path: string) => Promise<string | undefined>
   readonly isPidAlive: (pid: number) => boolean
   readonly oneShot: (argv: readonly string[], worktree: string) => Promise<ExecResult>
+  readonly runAction: (
+    argv: readonly string[],
+    worktree: string,
+    env: Readonly<Record<string, string>>,
+  ) => Promise<ExecResult>
   readonly watchFile: (file: string, changed: () => Promise<void>) => () => void
 }
 
@@ -65,7 +70,11 @@ export interface HostFailure {
 /** A reply ends a request; an event belongs to the subscription its request opened. */
 export type HostMessage =
   | { readonly id: number | null; readonly ok: true; readonly value?: unknown }
-  | { readonly id: number | null; readonly ok: false; readonly error: HostFailure }
+  | {
+      readonly id: number | null
+      readonly ok: false
+      readonly error: HostFailure
+    }
   | { readonly id: number; readonly event: unknown }
 
 const failureOf = (error: unknown): HostFailure => {
@@ -210,7 +219,11 @@ export const serveHost = (
         request = JSON.parse(text) as HostRequest
         if (typeof request.id !== "number" || typeof request.kind !== "string") throw new Error()
       } catch {
-        write({ id: null, ok: false, error: { message: `not a request: ${text}` } })
+        write({
+          id: null,
+          ok: false,
+          error: { message: `not a request: ${text}` },
+        })
         return
       }
       answer(request).then(
@@ -248,6 +261,7 @@ export const runHostCommand = (
           )
           eachLine(input, served.line, () => {
             served.close()
+            host.stopActions()
             resolve()
           })
         }),

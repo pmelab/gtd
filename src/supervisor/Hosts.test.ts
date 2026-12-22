@@ -785,6 +785,31 @@ describe("hostedWorkspace", () => {
       await expect(answered).resolves.toEqual([])
       expect(h.timers.at(-1)!.cancelled).toBe(true)
     })
+
+    it("follows an action on the host past the deadline, until it ends", async () => {
+      const h = setup({
+        answer: answering({ "worktrees.list": [{ path: "/h/w" }] }),
+      })
+      await flush()
+      await h.hosted.worktrees.list("remote")
+      const deadlines = h.timers.filter((t) => t.ms === REQUEST_TIMEOUT_MS).length
+      const action = h.hosted.reads.runAction(["make"], "/h/w", { A: "1" })
+      expect(h.links[0]!.last()).toMatchObject({
+        kind: "runAction",
+        args: [["make"], "/h/w", { A: "1" }],
+      })
+      expect(h.timers.filter((t) => t.ms === REQUEST_TIMEOUT_MS)).toHaveLength(deadlines)
+      h.links[0]!.reply(h.links[0]!.last().id, {
+        status: 0,
+        stdout: "",
+        stderr: "",
+      })
+      await expect(action).resolves.toEqual({
+        status: 0,
+        stdout: "",
+        stderr: "",
+      })
+    })
   })
 
   it("routes a path to the host of its deepest listed project, as paths nest across machines", async () => {
@@ -857,7 +882,10 @@ describe("hostedWorkspace", () => {
       }
       const { hosted } = setup({ settings })
       expect(
-        hosted.reloadRefusal({ ...settings, projects: { b: { host: "mbp" }, a: { host: "mbp" } } }),
+        hosted.reloadRefusal({
+          ...settings,
+          projects: { b: { host: "mbp" }, a: { host: "mbp" } },
+        }),
       ).toBeUndefined()
     })
 

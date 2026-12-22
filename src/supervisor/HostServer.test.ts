@@ -362,8 +362,9 @@ describe("serveHost", () => {
 })
 
 describe("runHostCommand", () => {
-  it("serves stdin's requests on stdout and stops watching when stdin ends", async () => {
+  it("serves stdin's requests on stdout, and stops watching and kills its actions when stdin ends", async () => {
     const stopGtd = vi.fn()
+    const stopActions = vi.fn()
     const defaultWorktrees = vi.fn((_roots: readonly string[]) => ({
       list: async () => [worktree("/p/a")],
     }))
@@ -372,6 +373,7 @@ describe("runHostCommand", () => {
       defaultServices: () => ({}),
       defaultActions: () => ({}),
       watchGtd: () => stopGtd,
+      stopActions,
     } as never)
     const input = new PassThrough()
     let output = ""
@@ -398,5 +400,6 @@ describe("runHostCommand", () => {
       { id: 1, ok: true, value: [worktree("/p/a")] },
     ])
     expect(stopGtd).toHaveBeenCalledTimes(1)
+    expect(stopActions).toHaveBeenCalledTimes(1)
   })
 })

@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
+import type { SupervisorLink } from "../../../src/platform/index.js"
 import { runCli } from "../../../src/cli/index.js"
 import { GtdError, GtdUsageError, NodeServices } from "../../../src/platform/index.js"
 import {
@@ -45,7 +46,6 @@ import {
   settle,
   makeCapturingCliIo,
   type CapturedCliResult,
-  type InMemoryPane,
 } from "../../../src/twins/index.js"
 import { createTRPCClient, httpLink } from "@trpc/client"
 import {
@@ -66,9 +66,6 @@ import { noFilter, type WorktreeFilter } from "../../../src/workspace/internal.j
 import { fakeTailnet, inMemoryUiLayers, TAILNET_OWNER, TAILNET_PEER } from "./ui-host.js"
 
 type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]>
-
-/** A pane gtd opened for an action, not for a driver. */
-const isActionPane = (pane: InMemoryPane): boolean => "GTD_WORKSPACE_STATUS" in pane.env
 
 const entryOf = <K, V>(map: Map<K, V>, key: K, empty: () => V): V => {
   const found = map.get(key) ?? empty()
@@ -203,10 +200,25 @@ export class WorkspaceBench {
   }[] = []
   /** Worktrees whose driver refuses every one-shot, with its stderr. */
   readonly refusing = new Map<string, string>()
+  /** Each action the supervisor ran, in order; `exit` ends it. */
+  readonly actionRuns: {
+    readonly worktree: string
+    readonly argv: readonly string[]
+    readonly env: Readonly<Record<string, string>>
+    readonly exit: (code: number, stderr?: string) => void
+  }[] = []
+  /** Exit codes of actions that end as soon as they start, by the argv prefix they start with. */
+  readonly endingActions = new Map<string, number>()
+  /** How often the supervisor killed its running actions. */
+  stoppedActions = 0
   /** The terminal adapter no longer answers status reads. */
   terminalStopped = false
   /** Pane handles whose status the terminal adapter cannot tell. */
   readonly untold = new Set<string>()
+  /** The supervisor connection of each driver a step connected, by `project/branch`. */
+  readonly links = new Map<string, SupervisorLink>()
+  /** The handle of each status read the supervisor made, in order. */
+  readonly statusReads: string[] = []
   /** A feed's `ctx.exec` answers, by argv joined with spaces. */
   readonly commands = new Map<string, ExecResult>()
   /** Answers for every command whose argv, joined with spaces, starts with the key. */
@@ -288,24 +300,36 @@ export class WorkspaceBench {
     throw new Error(`no worktree at ${path}`)
   }
 
-  /** The handle of the newest driver pane opened in the worktree. */
+  /** The handle of the newest pane opened in the worktree. */
   async paneOf(ref: string): Promise<string> {
-    return this.newestPane(ref, (pane) => !isActionPane(pane))
-  }
-
-  /** The handle of the newest action pane opened in the worktree. */
-  async actionPaneOf(ref: string): Promise<string> {
-    return this.newestPane(ref, isActionPane)
-  }
-
-  private async newestPane(ref: string, kind: (pane: InMemoryPane) => boolean): Promise<string> {
     const path = await this.pathOf(ref)
     const pane = this.terminal
       .panes()
-      .filter((p) => p.worktree === path && kind(p))
+      .filter((p) => p.worktree === path)
       .at(-1)
     if (pane === undefined) throw new Error(`no pane in ${ref}`)
     return pane.handle
+  }
+
+  /** The newest action run in the worktree. */
+  async actionOf(ref: string): Promise<WorkspaceBench["actionRuns"][number]> {
+    const path = await this.pathOf(ref)
+    const run = this.actionRuns.filter((r) => r.worktree === path).at(-1)
+    if (run === undefined) throw new Error(`no action ran in ${ref}`)
+    return run
+  }
+
+  private runAction(
+    argv: readonly string[],
+    worktree: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<ExecResult> {
+    return new Promise((resolve) => {
+      const exit = (status: number, stderr = "") => resolve({ status, stdout: "", stderr })
+      this.actionRuns.push({ worktree, argv, env, exit })
+      const ending = [...this.endingActions].find(([prefix]) => argv.join(" ").startsWith(prefix))
+      if (ending !== undefined) exit(ending[1])
+    })
   }
 
   private loggedWorktrees(): WorktreesAdapter {
@@ -377,12 +401,14 @@ export class WorkspaceBench {
     const adapter = this.terminal.adapter
     return {
       ...adapter,
-      status: (handle) =>
-        this.terminalStopped
+      status: (handle) => {
+        this.statusReads.push(handle)
+        return this.terminalStopped
           ? new Promise(() => {})
           : this.untold.has(handle)
             ? Promise.reject(new Error("the terminal cannot tell"))
-            : adapter.status(handle),
+            : adapter.status(handle)
+      },
       close: async (handle) => {
         const pane = this.terminal.panes().find((p) => p.handle === handle)
         this.calls.push({
@@ -506,6 +532,7 @@ export class WorkspaceBench {
         argv[0] === "gtd" && argv[1] === "drive"
           ? this.oneShot(argv, worktree)
           : this.exec(argv, worktree),
+      runAction: (argv, worktree, env) => this.runAction(argv, worktree, env),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
     }
@@ -660,6 +687,7 @@ export class WorkspaceBench {
     }
     const host = Layer.succeed(SupervisorHost, {
       ...this.reads(),
+      stopActions: () => void this.stoppedActions++,
       defaultWorktrees: (roots) => this.defaultWorktrees(roots),
       defaultTerminal: () => this.loggedTerminal(),
       defaultServices: () => this.loggedServices(),
@@ -1050,6 +1078,7 @@ export class WorkspaceBench {
   }
 
   async dispose(): Promise<void> {
+    for (const link of this.links.values()) link.close()
     await this.stopAll()
     rmSync(this.root, { recursive: true, force: true })
     rmSync(this.stateHome, { recursive: true, force: true })

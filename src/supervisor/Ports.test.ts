@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
@@ -224,5 +224,41 @@ for await (const chunk of process.stdin) {
     const { reasons } = connect("echo")
     await until(() => reasons.length > 0)
     expect(reasons[0]).toBe("spawn ssh ENOENT")
+  })
+})
+
+describe("runAction", () => {
+  it("runs argv in the worktree with env added and ends with its exit and output", async () => {
+    const result = await live.runAction(
+      ["sh", "-c", 'pwd; printf "%s\\n" "$GTD_WORKSPACE_STATUS" >&2; exit 3'],
+      dir,
+      { GTD_WORKSPACE_STATUS: "idle" },
+    )
+    expect(result).toEqual({
+      status: 3,
+      stdout: `${realpathSync(dir)}\n`,
+      stderr: "idle\n",
+    })
+  })
+
+  it("reports a command killed by a signal as 128 + signal", async () => {
+    const result = await live.runAction(["sh", "-c", "kill -TERM $$"], dir, {})
+    expect(result.status).toBe(143)
+  })
+
+  it("keeps only the start of a chatty action's output", async () => {
+    const result = await live.runAction(["sh", "-c", "yes | head -c 200000"], dir, {})
+    expect(result.stdout).toHaveLength(64 * 1024)
+  })
+
+  it("kills the running actions when told to stop them", async () => {
+    const action = live.runAction(["sleep", "30"], dir, {})
+    await delay(50)
+    live.stopActions()
+    expect((await action).status).toBe(143)
+  })
+
+  it("fails when the program does not exist", async () => {
+    await expect(live.runAction(["gtd-no-such-program"], dir, {})).rejects.toThrow("ENOENT")
   })
 })

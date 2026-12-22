@@ -26,6 +26,7 @@ import { findWorkspaceModule, loadWorkspace, reloadWorkspace } from "./Config.js
 import { controls, type Controls } from "./Controls.js"
 import { dispatcher, type Dispatcher } from "./Dispatch.js"
 import { driverPanes, drivers } from "./Drivers.js"
+import { serveLinks } from "./Links.js"
 import { gateOf, isGatePath } from "./Gate.js"
 import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
@@ -194,6 +195,7 @@ export const runWorkspaceCommand = (
     let closeLifecycle = (): void => {}
     let closeReload = (): void => {}
     let closeSocket = async (): Promise<void> => {}
+    let closeLinks = async (): Promise<void> => {}
     let closeHosts = (): void => {}
     yield* Effect.gen(function* () {
       const loaded = yield* Effect.tryPromise({
@@ -229,7 +231,14 @@ export const runWorkspaceCommand = (
       const services = hosted.services
       const panes = driverPanes(directory)
       const opened = openedPanes(directory)
-      const driverRuns = drivers(terminal, panes)
+      // A driver's connection closing, or its news, reads its worktree again.
+      let linkChanged = (_worktree: string): void => {}
+      const links = yield* Effect.tryPromise({
+        try: () => serveLinks(directory, (worktree) => linkChanged(worktree), host.after),
+        catch: asUiError,
+      })
+      closeLinks = links.close
+      const driverRuns = drivers(terminal, panes, links)
       const store = openStore(directory)
       const audit = auditLog(directory)
       // `changes` and `dispatch` are built after the snapshot starts, which already
@@ -243,6 +252,7 @@ export const runWorkspaceCommand = (
         terminal,
         panes: opened,
         starting: (path) => dispatch.starting(path),
+        actionRuns: (path) => actions.running(path),
         errorNote: (path) => noted.errorNote(path),
         cleanup: async (project, path) => {
           await wiring
@@ -275,10 +285,9 @@ export const runWorkspaceCommand = (
       const actions = actionRuns({
         worktrees,
         actions: hosted.actions,
-        terminal,
         drivers: driverRuns,
-        panes: opened,
         exec,
+        runAction: reads.runAction,
         refreshDriver: (path) => snapshot.refreshDriver(path),
         status: async (worktree) =>
           noted.withNote(
@@ -346,6 +355,7 @@ export const runWorkspaceCommand = (
         },
       })
       closeSnapshot = snapshot.close
+      linkChanged = (worktree) => void snapshot.refreshDriver(worktree)
       yield* Effect.tryPromise({ try: snapshot.start, catch: asUiError })
       const control = controls({
         worktrees,
@@ -681,13 +691,17 @@ export const runWorkspaceCommand = (
       out.write(yield* Effect.promise(() => push.startLine(publicUrl)))
       out.write(spoolRefusals.map((refusal) => `spool ${refusal}\n`).join(""))
       out.flush()
-      yield* Effect.promise(() => dispatch.resume())
       feeds.start()
       const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, () => signalRunner.tick())
       yield* Effect.never.pipe(
         Effect.ensuring(Effect.sync(feeds.stop)),
         Effect.ensuring(Effect.sync(stopTimeouts)),
-        Effect.ensuring(Effect.sync(() => actions.stop())),
+        Effect.ensuring(
+          Effect.sync(() => {
+            actions.stop()
+            host.stopActions()
+          }),
+        ),
         Effect.ensuring(close),
       )
     }).pipe(
@@ -698,6 +712,7 @@ export const runWorkspaceCommand = (
           closeSnapshot()
           closeHosts()
           await closeSocket()
+          await closeLinks()
           lock.release()
         }),
       ),

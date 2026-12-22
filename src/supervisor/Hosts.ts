@@ -46,7 +46,12 @@ interface HostConnection {
   readonly watches: () => boolean
   /** Settles once the first connection is online or has ended. */
   readonly ready: Promise<void>
-  readonly call: (kind: string, args: readonly unknown[], timeoutMs?: number) => Promise<unknown>
+  /** `timeoutMs: null` waits for the reply as long as the host is online. */
+  readonly call: (
+    kind: string,
+    args: readonly unknown[],
+    timeoutMs?: number | null,
+  ) => Promise<unknown>
   /**
    * `event` for each event; `ended` if the host refuses it. Offline, it does
    * nothing. The result unsubscribes.
@@ -233,7 +238,9 @@ const hostConnection = (deps: {
     watches: () => watches,
     ready,
     call: (kind, args, timeoutMs = REQUEST_TIMEOUT_MS) =>
-      state === "online" ? request(kind, args, timeoutMs).reply : Promise.reject(offline(kind)),
+      state === "online"
+        ? request(kind, args, timeoutMs ?? undefined).reply
+        : Promise.reject(offline(kind)),
     subscribe: (kind, args, event, ended) => {
       if (state !== "online") return () => {}
       const { id, reply } = request(kind, args, REQUEST_TIMEOUT_MS)
@@ -545,6 +552,13 @@ export const hostedWorkspace = (deps: {
         stderr: `${message}\n`,
       })),
       readFile: perPath("readFile", 0, () => undefined),
+      // An action runs as long as it takes: a deadline would stop following a child that still runs.
+      runAction: (argv, worktree, env) => {
+        const connection = byPath(worktree)
+        return connection === undefined
+          ? Promise.reject(unserved("runAction", worktree))
+          : (connection.call("runAction", [argv, worktree, env], null) as Promise<ExecResult>)
+      },
       watchFile: (file, changed) => {
         const connection = byPath(file)
         return connection === undefined

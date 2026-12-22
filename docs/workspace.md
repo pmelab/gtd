@@ -109,8 +109,9 @@ the bottom:
   review base, and links to the gate page in a tab of its own.
 - **Actions**: the actions offered in the worktree status now, with their fields
   (see [`actions`](#actions)), and gtd's own
-  [Triage and Resolve](#triage-and-resolve). Run starts the chosen one in a pane
-  of its own; Triage and Resolve show their answer instead.
+  [Triage and Resolve](#triage-and-resolve). Run starts the chosen one as a
+  child process of the supervisor and shows its exit; Triage and Resolve show
+  their answer too.
 - **Retrospective**: every process on the worktree's branch, newest first, read
   from git: each step's actor, states, time and gap, what each agent turn cost,
   judge verdicts, check exit codes and what a person ticked or wrote. Free-text
@@ -560,15 +561,15 @@ To dispatch an item, gtd:
 2. writes the claim on the branch. When that fails, the item waits like after a
    failure before the worktree exists,
 3. starts the worktree's services,
-4. runs `gtd start <workflow> --param name=value …` in a pane of its own, with
-   the item's `params`,
+4. runs `gtd start <workflow> --param name=value …` as a child process, with the
+   item's `params`,
 5. when the command exits 0, starts `gtd drive --proceed <commit>` in a pane,
    for the commit the command left at HEAD.
 
 A failure after step 2 leaves the worktree in error, with the reason as an error
-note, and the worktree keeps the claim: the item does not start again. This
-holds after a supervisor restart too: gtd follows each claimed worktree's
-running start command again. Remove the worktree to start the item again. A
+note, and the worktree keeps the claim: the item does not start again. A start
+command that runs when the supervisor stops is stopped with it, and leaves its
+worktree idle with the claim. Remove the worktree to start the item again. A
 failure before the worktree exists only shows in the Inbox, and gtd tries again
 at the next dispatch.
 
@@ -620,6 +621,16 @@ the supervisor. When the supervisor starts, it starts `gtd drive --wait` in each
 worktree that waits for an agent or a check with no driver running (an orphan),
 and a worktree that rests at a wait that a signal reaches gets one too. It never
 restarts a driver that crashed.
+
+A driver the supervisor starts gets `GTD_SUPERVISOR` (the supervisor's driver
+socket) and `GTD_SUPERVISOR_WORKTREE` in its environment. It connects to that
+socket, keeps the connection open while it runs, and sends its status on it. The
+supervisor reads a connected driver's status from the connection, not from the
+terminal, and shows a driver whose connection closes (it exited, crashed or was
+killed) within a second. When the supervisor restarts, each driver connects
+again; the supervisor waits up to 3 seconds for them before it reads the
+terminal. A driver without the connection, such as one of an older gtd, is read
+from its terminal pane.
 
 A workspace config with a `driver` key fails with an error: the supervisor
 starts `gtd drive` itself, and the agent is configured in `gtd.config.ts`.
@@ -783,8 +794,8 @@ the project.
 
 gtd closes every pane it opened for the process: the pane of each driver run
 (each run keeps its own tab until the process ends, also when the driver
-crashed) and the action and shell panes. A pane that gtd did not open is never
-closed, whatever its directory or label.
+crashed) and the shell panes. A pane that gtd did not open is never closed,
+whatever its directory or label.
 
 The removal stops the services and runs worktrunk's `pre-remove` hooks
 (`wt remove --force --force-delete`). It waits while a driver or a command runs,
@@ -1124,13 +1135,15 @@ default, and URLs stay as pitchfork reports them.
   string otherwise. Each value must reach the action unchanged. The adapter may
   refuse a value with an adapter error, but it must never change it.
 
-The supervisor checks the values against the fields, then runs the argv in a new
-terminal pane in the worktree, never in the driver's pane and never through a
-shell. Every action gets `GTD_WORKSPACE_STATUS`, a JSON object with `status`
-(`idle`, `needsYou`, `working` or `error`), `errorKind` (`stalled`, `crashed`,
-`driver` or `note`) and `message` (when the worktree has them) and `commit` (the
-worktree's HEAD commit). When a start action exits 0, the supervisor starts the
-driver.
+The supervisor checks the values against the fields, then runs the argv in the
+worktree as its own child process, never in a pane and never through a shell,
+with the supervisor's environment. The Projects view shows the action's exit
+code, and the first line of its stderr (else its stdout) when it fails. An
+action that runs when the supervisor stops is stopped with it. Every action gets
+`GTD_WORKSPACE_STATUS`, a JSON object with `status` (`idle`, `needsYou`,
+`working` or `error`), `errorKind` (`stalled`, `crashed`, `driver` or `note`)
+and `message` (when the worktree has them) and `commit` (the worktree's HEAD
+commit). When a start action exits 0, the supervisor starts the driver.
 
 `mise()` makes the mise tasks of the worktree into actions: `start:*` for idle,
 `gate:*` for needs you, `error:*` for error and `any:*` for any status. Hidden
@@ -1211,16 +1224,16 @@ process, which runs, on its machine:
   (pitchfork) and `actions` (mise) adapters.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
-- the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
-  data, the time a wait began, a reaction's `exec`), and the reads and writes of
-  its gate page.
+- the commands gtd runs in a worktree (actions, Triage, Resolve, `gtd signal`
+  with its data, the time a wait began, a reaction's `exec`), and the reads and
+  writes of its gate page.
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 
 The supervisor itself keeps the feeds, dispatch, the limits, the dashboard and
-the notifications. Driver and action panes open on the `rex` server of the
-project's machine. Install the same gtd on each machine with `ssh` or `command`,
-on the `PATH` of its user.
+the notifications. Driver panes open on the `rex` server of the project's
+machine. Install the same gtd on each machine with `ssh` or `command`, on the
+`PATH` of its user.
 
 A machine that ssh cannot reach takes a `command` that connects to
 `gtd workspace host` some other way. For example, on the machine, serve it on a
@@ -1273,8 +1286,8 @@ JSON message per line on stdout:
   which the supervisor watches again and reads every project.
 
 The first request must be
-`{ "id": 1, "kind": "hello", "args": [{ "version": 1, "roots": ["~/src/*"] }] }`.
-A host answers `{ "version": 1, "watches": true }`, or an error when the version
+`{ "id": 1, "kind": "hello", "args": [{ "version": 2, "roots": ["~/src/*"] }] }`.
+A host answers `{ "version": 2, "watches": true }`, or an error when the version
 is not its own. `watches` is `false` when its worktrees adapter has no
 `watch()`: the supervisor then reads that host's projects each `pollEvery`.
 Every request before `hello`, and an unknown kind, gets an error reply; the

@@ -4,7 +4,7 @@ Feature: gtd starts the workflow of each unclaimed item
   For an unclaimed item gtd makes the item's worktree, or adopts the clean,
   idle worktree on the item's `branch`; writes the claim `<feed>/<key>` on the
   branch; starts the worktree's services; and runs `gtd start <workflow>
-  --param name=value` in a pane. When the command exits 0 the driver starts.
+  --param name=value` as a child process. When it exits 0 the driver starts.
   An item without a `branch` is named once through `nameWorktree`, else it
   starts on the branch `<feed>/<key>`. A worktree holds the claim: while one
   exists on the branch, the item does not start again. A failure after the
@@ -42,7 +42,7 @@ Feature: gtd starts the workflow of each unclaimed item
       | services.up      | portal/board/7 |
     And the worktree "portal/board/7" was created with the description "Add signup"
     And the worktree "portal/board/7" holds the claim "board/7"
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree       | argv                                                                  |
       | portal/board/7 | ["gtd","start","feature","--param","issue=7","--param","mode=fast"] |
     And the Inbox lists:
@@ -60,7 +60,7 @@ Feature: gtd starts the workflow of each unclaimed item
     And the worktree "portal/login" is claimed by "board/7"
     When I start gtd workspace
     Then gtd made no adapter calls
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree | argv |
     And the Inbox lists:
       | feed | key | title | workflow |
@@ -75,7 +75,7 @@ Feature: gtd starts the workflow of each unclaimed item
     And the driver in "portal/board/7" exits 0
     And I remove "portal/board/7" and confirm
     And the clock advances "5m"
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree       | argv                             |
       | portal/board/7 | ["gtd","start","feature"]        |
       | portal/board/7 | ["gtd","start","feature"]        |
@@ -96,7 +96,7 @@ Feature: gtd starts the workflow of each unclaimed item
     And the worktree "portal/board/7" holds the claim "board/7"
     And the Inbox lists:
       | feed | key | title | workflow |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree       | argv                      |
       | portal/board/7 | ["gtd","start","feature"] |
 
@@ -110,7 +110,7 @@ Feature: gtd starts the workflow of each unclaimed item
       | call              | worktree     |
       | services.up       | portal/login |
     And the worktree "portal/login" holds the claim "board/pr-12"
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree     | argv                                              |
       | portal/login | ["gtd","start","review","--param","pr=12"]        |
 
@@ -202,7 +202,7 @@ Feature: gtd starts the workflow of each unclaimed item
       | project | worktree | status | label |
       | portal  | main     | idle   | Idle  |
       | portal  | login    | idle   | Idle  |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree | argv |
     And the dispatches logged:
       """
@@ -240,10 +240,10 @@ Feature: gtd starts the workflow of each unclaimed item
     Then the Inbox lists:
       | feed  | key   | title       | message                                   |
       | board | pr-12 | Review main | portal/main is the project's main checkout |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree | argv |
 
-  Scenario: after a restart a start that still runs counts as a drive
+  Scenario: a start that ran when gtd workspace stopped holds no drive after a restart
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
@@ -265,11 +265,13 @@ Feature: gtd starts the workflow of each unclaimed item
       """
     When I start gtd workspace
     And I stop gtd workspace
-    And I start gtd workspace
-    Then gtd opened these action panes:
-      | worktree      | argv                      |
+    Then gtd killed its running actions
+    When I start gtd workspace
+    Then gtd ran these actions:
+      | worktree       | argv                      |
       | portal/board/7 | ["gtd","start","feature"] |
-    And the Inbox counts "1 of 1" drives in use
+      | portal/board/8 | ["gtd","start","feature"] |
+    And the Projects view shows no note on "portal/board/7"
 
   Scenario: after a restart a claimed worktree whose process is past its start holds no drive
     Given a workspace file "gtd.workspace.ts" with:
@@ -296,8 +298,6 @@ Feature: gtd starts the workflow of each unclaimed item
       """
     When I start gtd workspace
     And I stop gtd workspace
-    And the action pane of "portal/board/1" is gone
-    And the action pane of "portal/board/2" is gone
     And gtd next --json in "portal/board/1" prints:
       """
       { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
@@ -338,7 +338,7 @@ Feature: gtd starts the workflow of each unclaimed item
     And gtd opened these driver panes:
       | worktree       | argv             |
       | portal/board/5 | gtd drive --wait |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree       | argv                      |
       | portal/board/1 | ["gtd","start","feature"] |
       | portal/board/2 | ["gtd","start","feature"] |
@@ -347,19 +347,3 @@ Feature: gtd starts the workflow of each unclaimed item
       | portal/board/5 | ["gtd","start","feature"] |
       | portal/board/6 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 5" drives in use
-
-  Scenario: after a restart a failed start still leaves an error note
-    Given the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
-      """
-    When I start gtd workspace
-    And I stop gtd workspace
-    And I start gtd workspace
-    And the action in "portal/board/7" exits 1
-    And the clock advances "5m"
-    Then the Projects view lists:
-      | project | worktree | status       | label                     |
-      | portal  | main     | idle         | Idle                      |
-      | portal  | board/7  | error (note) | Idle — gtd start exited 1 |
-      | portal  | login    | idle         | Idle                      |
