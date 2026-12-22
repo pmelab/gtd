@@ -66,7 +66,7 @@ Feature: pause and resume dispatch
       [{ "key": "1", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When the clock advances "5m"
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree | argv |
     And the Inbox lists:
       | feed  | key | message                         |
@@ -77,7 +77,7 @@ Feature: pause and resume dispatch
       |         |      |
     When I run "gtd workspace resume" in the workspace
     Then the command exits 0
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree       | argv              |
       | api/board/1    | ["gtd","start","feature"] |
       | portal/bugs/b1 | ["gtd","start","feature"] |
@@ -101,14 +101,14 @@ Feature: pause and resume dispatch
       [{ "key": "1", "title": "Add signup", "workflow": "feature", "params": {} }]
       """
     When the clock advances "5m"
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree    | argv              |
       | api/board/1 | ["gtd","start","feature"] |
     And the Inbox lists:
       | feed | key | message                      |
       | bugs | b1  | dispatch is paused in portal |
     When I run "gtd workspace resume portal" in the workspace
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree       | argv              |
       | api/board/1    | ["gtd","start","feature"] |
       | portal/bugs/b1 | ["gtd","start","feature"] |
@@ -126,7 +126,7 @@ Feature: pause and resume dispatch
       [{ "key": "c1", "title": "Tidy up", "workflow": "feature", "params": {} }]
       """
     When the clock advances "5m"
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree         | argv              |
       | portal/chores/c1 | ["gtd","start","feature"] |
     And the Inbox lists:
@@ -250,7 +250,7 @@ Feature: pause and resume dispatch
     When gtd next in "portal/login" gives its answer
     And 1 second passes
     Then the command exits 0
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree | argv |
     And the Inbox lists:
       | feed | key | title | message                         |

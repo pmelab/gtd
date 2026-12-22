@@ -1,14 +1,17 @@
 @inmem
-Feature: gtd workspace offers actions for the worktree status and runs them in panes of their own
+Feature: gtd workspace offers actions for the worktree status and runs them as child processes
 
   The actions adapter only describes actions: which worktree status each one
   is for, and its fields. The action picker offers the actions for the
   worktree's status now. gtd checks the values against the fields, asks the
-  adapter for the argv, and runs it through the terminal adapter in a new
-  pane, never the driver's, with `GTD_WORKSPACE_STATUS` set. A start action
-  (one for idle) that exits 0 starts the driver. Scenarios run the supervisor
-  in-process with the actions and terminal twins; the actions twin's argv is
-  the action id, then `--<field>` or `--<field>=<value>` for each value.
+  adapter for the argv, and runs it as a child process of gtd workspace, with
+  `GTD_WORKSPACE_STATUS` set. It opens no pane: only drivers get one. The
+  Projects view shows the action's exit, and the first line of its output when
+  it fails. An action that runs when gtd workspace stops is stopped with it. A
+  start action (one for idle) that exits 0 starts the driver in a pane.
+  Scenarios run the supervisor in-process with the actions and terminal twins;
+  the actions twin's argv is the action id, then `--<field>` or
+  `--<field>=<value>` for each value.
 
   Background:
     Given a workspace file "gtd.workspace.ts" with:
@@ -79,7 +82,7 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
       | status  | action    | fields |
       | working | any:shell |        |
 
-  Scenario: an action runs in a pane of its own and gets the worktree status
+  Scenario: an action runs as a child process and gets the worktree status
     Given the worktrees adapter reports these worktrees:
       | project | branch |
       | portal  | main   |
@@ -98,17 +101,27 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
       """
       { "hint": "it's $HOME; `id` | x" }
       """
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree     | argv                                         |
       | portal/broke | ["error:fix","--hint=it's $HOME; `id` \| x"] |
     And the action in "portal/broke" got GTD_WORKSPACE_STATUS:
       """
       { "status": "error", "errorKind": "driver", "message": "the API key is missing", "commit": "<HEAD>" }
       """
+    And gtd opened no pane for an action
     And the driver in "portal/broke" still runs
     And the Projects view shows these last actions:
       | worktree     | action    | exit    |
       | portal/broke | error:fix | running |
+    When the action in "portal/broke" exits 3, printing to stderr:
+      """
+      lint failed: 2 errors
+      src/a.ts:1 unused import
+      """
+    Then the Projects view shows these last actions:
+      | worktree     | action    | exit |
+      | portal/broke | error:fix | 3    |
+    And the Projects view shows the message "lint failed: 2 errors" on "portal/broke"
 
   Scenario: a start action that exits 0 starts the driver
     Given the worktrees adapter reports these worktrees:
@@ -120,7 +133,7 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
       """
       { "title": "Add a login page", "mode": "fast", "dry": true }
       """
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree     | argv                                                           |
       | portal/fresh | ["start:work","--title=Add a login page","--mode=fast","--dry"] |
     And the action in "portal/fresh" got GTD_WORKSPACE_STATUS:
@@ -182,5 +195,5 @@ Feature: gtd workspace offers actions for the worktree status and runs them in p
       """
       no field force
       """
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree | argv |

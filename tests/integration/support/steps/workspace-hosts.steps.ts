@@ -233,6 +233,7 @@ When("the box connects to the host through a fake ssh", async (world: GtdWorld) 
       branchHistory: never,
       fingerprint: never,
       oneShot: never,
+      runAction: never,
       readFile: never,
       watchFile: never,
     },

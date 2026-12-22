@@ -14,8 +14,9 @@ export interface WorktreeFacts {
   readonly main: boolean
   readonly processEnded: boolean
   readonly driverRuns: boolean
-  /** A pane of the worktree runs a command: a person's, or an action's. */
+  /** A pane of the worktree runs a person's command. */
   readonly paneBusy: boolean
+  readonly actionRuns: boolean
   readonly starting: boolean
   readonly errorNote: boolean
   readonly dirty: boolean
@@ -32,6 +33,7 @@ export const blockers = (facts: WorktreeFacts, purpose: "remove" | "item"): read
     !facts.processEnded && "its process has not ended",
     facts.driverRuns && "its driver runs",
     removing && facts.paneBusy && "a pane runs a command",
+    removing && facts.actionRuns && "an action runs in it",
     facts.starting && "an item is starting in it",
     removing && facts.errorNote && "it has an error note",
     !removing && facts.dirty && "the tree has uncommitted changes",
@@ -45,9 +47,10 @@ export interface LifecycleDeps {
   readonly fingerprint?: (worktree: string) => Promise<string>
   readonly drivers: Pick<Drivers, "state" | "panes">
   readonly terminal: Pick<TerminalAdapter, "status">
-  /** The action and shell panes gtd opened in the worktree. */
+  /** The shell panes gtd opened in the worktree. */
   readonly panes: Pick<OpenedPanes, "of">
   readonly starting?: (worktree: string) => boolean
+  readonly actionRuns?: (worktree: string) => boolean
   readonly errorNote?: (worktree: string) => boolean
   /**
    * Cleanup after a process ended: true once it is settled (done, or nothing to do),
@@ -78,6 +81,7 @@ export interface Lifecycle {
   /** The live panes of the worktree: its drivers', and those gtd opened in it. */
   readonly panes: (worktree: string) => Promise<readonly PaneState[]>
   readonly starting: (worktree: string) => boolean
+  readonly actionRuns: (worktree: string) => boolean
   /**
    * After each snapshot: a worktree whose `gtd next` reports no process after it
    * reported one has ended its process; cleanup runs until it settles.
@@ -159,17 +163,18 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
     const opened = deps.panes.of(path)
     const handles = [...driver, ...opened.map((p) => p.handle)]
     const states = await Promise.all(
-      handles.map(async (handle) => ({ handle, pane: await deps.terminal.status(handle) })),
+      handles.map(async (handle) => ({
+        handle,
+        pane: await deps.terminal.status(handle),
+      })),
     )
-    // A shell keeps the worktree only while it runs a command; an action while it runs.
-    const quiet = (handle: string): boolean =>
-      driver.includes(handle) || opened.some((p) => p.handle === handle && p.action === undefined)
     return states.flatMap(({ handle, pane }) =>
-      pane === undefined ? [] : [{ handle, busy: pane.busy || (!quiet(handle) && pane.alive) }],
+      pane === undefined ? [] : [{ handle, busy: pane.busy }],
     )
   }
 
   const starting = (path: string): boolean => deps.starting?.(path) ?? false
+  const actionRuns = (path: string): boolean => deps.actionRuns?.(path) ?? false
 
   const factsOf = async (w: Worktree, withPanes: boolean): Promise<WorktreeFacts> => {
     const [outcome, driver, live] = await Promise.all([
@@ -183,6 +188,7 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
       driverRuns: driverRuns(driver),
       paneBusy: live.some((p) => p.busy),
       starting: starting(w.path),
+      actionRuns: actionRuns(w.path),
       errorNote: deps.errorNote?.(w.path) ?? false,
       dirty: w.dirty !== false,
     }
@@ -227,6 +233,7 @@ export const lifecycle = (deps: LifecycleDeps): Lifecycle => {
     removable: async (w) => blockers(await factsOf(w, true), "remove"),
     panes,
     starting,
+    actionRuns,
     settle: async (projects) => {
       const listed = new Map(
         projects.flatMap((p) => p.worktrees.map((w) => [w.path, p.id] as const)),

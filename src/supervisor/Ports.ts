@@ -1,6 +1,7 @@
-import { execFile, spawn } from "node:child_process"
+import { execFile, spawn, type ChildProcess } from "node:child_process"
 import { watch, type FSWatcher } from "node:fs"
 import { readFile } from "node:fs/promises"
+import { constants } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { Context, Layer } from "effect"
 import type { HostLink } from "./Hosts.js"
@@ -43,6 +44,14 @@ interface SupervisorHostOps {
   readonly watchFile: (file: string, changed: () => Promise<void>) => () => void
   /** A driver one-shot (`<driver> proceed <commit>`, …), run with the worktree as cwd. */
   readonly oneShot: (argv: readonly string[], worktree: string) => Promise<ExecResult>
+  /** An action, run with the worktree as cwd and `env` added; it dies with this process. */
+  readonly runAction: (
+    argv: readonly string[],
+    worktree: string,
+    env: Readonly<Record<string, string>>,
+  ) => Promise<ExecResult>
+  /** Kills the running actions: a signal death skips Node's `exit` event. */
+  readonly stopActions: () => void
   /** What `.gtd/` and the index hold, as a string that changes with them. */
   readonly fingerprint: (worktree: string) => Promise<string>
   /** A file's text, or `undefined` when it cannot be read. */
@@ -125,6 +134,54 @@ const watchGtd = (worktree: string, changed: () => void): (() => void) => {
   }
 }
 
+const runningActions = new Set<ChildProcess>()
+
+/** Output an action keeps per stream: only its first line is shown, and a chatty one runs for hours. */
+const ACTION_OUTPUT_LIMIT = 64 * 1024
+
+const capped = (kept: string, chunk: Buffer): string =>
+  kept.length >= ACTION_OUTPUT_LIMIT
+    ? kept
+    : (kept + chunk.toString()).slice(0, ACTION_OUTPUT_LIMIT)
+
+const runAction = (
+  argv: readonly string[],
+  cwd: string,
+  env: Readonly<Record<string, string>>,
+): Promise<ExecResult> =>
+  new Promise((resolve, reject) => {
+    const [file, ...args] = argv
+    if (file === undefined) return reject(new Error("runAction: argv is empty"))
+    if (runningActions.size === 0) process.once("exit", killActions)
+    const child = spawn(file, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    runningActions.add(child)
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", (chunk: Buffer) => (stdout = capped(stdout, chunk)))
+    child.stderr.on("data", (chunk: Buffer) => (stderr = capped(stderr, chunk)))
+    const done = (): void => {
+      runningActions.delete(child)
+      if (runningActions.size === 0) process.off("exit", killActions)
+    }
+    child.on("error", (error) => {
+      done()
+      reject(error)
+    })
+    child.on("close", (code, signal) => {
+      done()
+      const status = code ?? 128 + (signal === null ? 0 : (constants.signals[signal] ?? 0))
+      resolve({ status, stdout, stderr })
+    })
+  })
+
+const killActions = (): void => {
+  for (const child of runningActions) child.kill()
+}
+
 const isPidAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -153,6 +210,8 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
     },
     watchFile,
     oneShot: (argv, worktree) => exec(argv, worktree),
+    runAction,
+    stopActions: killActions,
     fingerprint: worktreeFingerprint,
     readFile: (path) => readFile(path, "utf8").catch(() => undefined),
     watchGtd,
@@ -173,14 +232,21 @@ const exec = (argv: readonly string[], cwd: string): Promise<ExecResult> =>
     execFile(file, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       // A string code (ENOENT, …) means the command never ran.
       if (error !== null && typeof error.code !== "number") return reject(error)
-      resolve({ status: error === null ? 0 : (error.code as number), stdout, stderr })
+      resolve({
+        status: error === null ? 0 : (error.code as number),
+        stdout,
+        stderr,
+      })
     })
   })
 
 export class UserlandTools extends Context.Service<UserlandTools, UserlandToolsOps>()(
   "UserlandTools",
 ) {
-  static readonly Live = Layer.succeed(UserlandTools, { exec, fetch: globalThis.fetch })
+  static readonly Live = Layer.succeed(UserlandTools, {
+    exec,
+    fetch: globalThis.fetch,
+  })
 }
 
 /** Time for the supervisor's schedules; tests move it by hand. */

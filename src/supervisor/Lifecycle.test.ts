@@ -11,6 +11,7 @@ const free: WorktreeFacts = {
   processEnded: true,
   driverRuns: false,
   paneBusy: false,
+  actionRuns: false,
   starting: false,
   errorNote: false,
   dirty: false,
@@ -27,6 +28,7 @@ describe("blockers", () => {
     [{ processEnded: false }, "its process has not ended"],
     [{ driverRuns: true }, "its driver runs"],
     [{ paneBusy: true }, "a pane runs a command"],
+    [{ actionRuns: true }, "an action runs in it"],
     [{ starting: true }, "an item is starting in it"],
     [{ errorNote: true }, "it has an error note"],
   ])("keeps a worktree when %j", (fact, reason) => {

@@ -45,7 +45,6 @@ import {
   settle,
   makeCapturingCliIo,
   type CapturedCliResult,
-  type InMemoryPane,
 } from "../../../src/twins/index.js"
 import { createTRPCClient, httpLink } from "@trpc/client"
 import {
@@ -66,9 +65,6 @@ import { noFilter, type WorktreeFilter } from "../../../src/workspace/internal.j
 import { fakeTailnet, inMemoryUiLayers, TAILNET_OWNER, TAILNET_PEER } from "./ui-host.js"
 
 type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]>
-
-/** A pane gtd opened for an action, not for a driver. */
-const isActionPane = (pane: InMemoryPane): boolean => "GTD_WORKSPACE_STATUS" in pane.env
 
 /** What a worktree with no scripted `gtd next` answer reports: a process that has ended. */
 const IDLE_NEXT = JSON.stringify({
@@ -192,6 +188,17 @@ export class WorkspaceBench {
   }[] = []
   /** Worktrees whose driver refuses every one-shot, with its stderr. */
   readonly refusing = new Map<string, string>()
+  /** Each action the supervisor ran, in order; `exit` ends it. */
+  readonly actionRuns: {
+    readonly worktree: string
+    readonly argv: readonly string[]
+    readonly env: Readonly<Record<string, string>>
+    readonly exit: (code: number, stderr?: string) => void
+  }[] = []
+  /** Exit codes of actions that end as soon as they start, by the argv prefix they start with. */
+  readonly endingActions = new Map<string, number>()
+  /** How often the supervisor killed its running actions. */
+  stoppedActions = 0
   /** The terminal adapter no longer answers status reads. */
   terminalStopped = false
   /** Pane handles whose status the terminal adapter cannot tell. */
@@ -281,24 +288,36 @@ export class WorkspaceBench {
     throw new Error(`no worktree at ${path}`)
   }
 
-  /** The handle of the newest driver pane opened in the worktree. */
+  /** The handle of the newest pane opened in the worktree. */
   async paneOf(ref: string): Promise<string> {
-    return this.newestPane(ref, (pane) => !isActionPane(pane))
-  }
-
-  /** The handle of the newest action pane opened in the worktree. */
-  async actionPaneOf(ref: string): Promise<string> {
-    return this.newestPane(ref, isActionPane)
-  }
-
-  private async newestPane(ref: string, kind: (pane: InMemoryPane) => boolean): Promise<string> {
     const path = await this.pathOf(ref)
     const pane = this.terminal
       .panes()
-      .filter((p) => p.worktree === path && kind(p))
+      .filter((p) => p.worktree === path)
       .at(-1)
     if (pane === undefined) throw new Error(`no pane in ${ref}`)
     return pane.handle
+  }
+
+  /** The newest action run in the worktree. */
+  async actionOf(ref: string): Promise<WorkspaceBench["actionRuns"][number]> {
+    const path = await this.pathOf(ref)
+    const run = this.actionRuns.filter((r) => r.worktree === path).at(-1)
+    if (run === undefined) throw new Error(`no action ran in ${ref}`)
+    return run
+  }
+
+  private runAction(
+    argv: readonly string[],
+    worktree: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<ExecResult> {
+    return new Promise((resolve) => {
+      const exit = (status: number, stderr = "") => resolve({ status, stdout: "", stderr })
+      this.actionRuns.push({ worktree, argv, env, exit })
+      const ending = [...this.endingActions].find(([prefix]) => argv.join(" ").startsWith(prefix))
+      if (ending !== undefined) exit(ending[1])
+    })
   }
 
   private loggedWorktrees(): WorktreesAdapter {
@@ -318,7 +337,10 @@ export class WorkspaceBench {
       },
       switch: async (project, branch) => {
         const path = await adapter.switch!(project, branch)
-        this.calls.push({ call: "worktrees.switch", worktree: `${project}/${branch}` })
+        this.calls.push({
+          call: "worktrees.switch",
+          worktree: `${project}/${branch}`,
+        })
         return path
       },
       remove: async (project, path, options) => {
@@ -490,6 +512,7 @@ export class WorkspaceBench {
         return () => void watches.delete(changed)
       },
       oneShot: (argv, worktree) => this.oneShot(argv, worktree),
+      runAction: (argv, worktree, env) => this.runAction(argv, worktree, env),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
     }
@@ -557,8 +580,14 @@ export class WorkspaceBench {
     this.hostRequests.set(ssh, requests)
     return {
       send: (line) => {
-        const { kind, args } = JSON.parse(line) as { kind: string; args?: unknown[] }
-        requests.push({ kind, subject: args?.find((arg) => typeof arg === "string") })
+        const { kind, args } = JSON.parse(line) as {
+          kind: string
+          args?: unknown[]
+        }
+        requests.push({
+          kind,
+          subject: args?.find((arg) => typeof arg === "string"),
+        })
         served.line(line)
       },
       listen: (line, ended) => {
@@ -621,6 +650,7 @@ export class WorkspaceBench {
     }
     const host = Layer.succeed(SupervisorHost, {
       ...this.reads(),
+      stopActions: () => void this.stoppedActions++,
       defaultWorktrees: (roots) => {
         this.defaultRoots = roots
         return this.defaultWorktrees()
