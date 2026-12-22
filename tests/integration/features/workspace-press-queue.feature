@@ -2,8 +2,8 @@
 Feature: a Proceed or Retry press waits for a free drive
 
   A press on a worktree where no driver runs starts a new drive, and the drive
-  limits hold it like any other new drive. When a limit holds it, Proceed
-  lands the gate at once with `gtd land`, so the person's decision is
+  limits hold it like any other new drive. When a limit holds it, Proceed at a
+  person's gate lands it at once with `gtd land`, so the person's decision is
   recorded, and the worktree waits in the queue with the limit's reason. It
   shows as queued, in its own section of the Now view, not as needing you.
   gtd starts the queued drives in queue order once a drive is free, before
@@ -115,6 +115,22 @@ Feature: a Proceed or Retry press waits for a free drive
     Then gtd opened these driver panes:
       | worktree    | argv                     |
       | portal/plan | gtd drive --retry <HEAD> |
+
+  Scenario: Proceed on an agent's step queues the drive and lands nothing, so the agent still runs
+    Given gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Implement" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/plan"
+    When I start gtd workspace
+    And the driver in "portal/plan" exits 0
+    And I press Proceed on "portal/plan"
+    Then gtd accepts the press
+    When the driver in "portal/busy" exits 0
+    And the clock advances "30s"
+    Then gtd opened these driver panes:
+      | worktree    | argv                       |
+      | portal/plan | gtd drive --proceed <HEAD> |
 
   Scenario: gtd workspace proceed --now skips the queue from the command line
     When I start gtd workspace

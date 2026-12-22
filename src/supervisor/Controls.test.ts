@@ -4,22 +4,49 @@ import { controls, pressQueue, type ControlDeps } from "./Controls.js"
 const worktree = "/wt/a"
 const commit = "a".repeat(40)
 
-const harness = (answers: number[], running: boolean, limit: { reason?: string } = {}) => {
+const harness = (
+  answers: number[],
+  running: boolean,
+  limit: { reason?: string } = {},
+  {
+    humanRest = true,
+    paths = [worktree],
+    failStarts = 0,
+    maxDrives,
+  }: { humanRest?: boolean; paths?: string[]; failStarts?: number; maxDrives?: number } = {},
+) => {
   const starts: (readonly string[])[] = []
+  const started: string[] = []
+  const logs: string[] = []
+  let chain: Promise<unknown> = Promise.resolve()
   const sent: number[] = []
   const argvs: (readonly string[])[] = []
   const queue = pressQueue()
   const deps = {
-    worktrees: { list: async () => [{ path: worktree, head: commit }] },
+    worktrees: { list: async () => paths.map((path) => ({ path, head: commit })) },
     drivers: {
       state: async () => (running ? { kind: "pane", pane: { alive: true } } : { kind: "none" }),
-      start: async (_p: string, _w: string, args: readonly string[]) => {
+      start: async (_p: string, w: string, args: readonly string[]) => {
+        if (failStarts > 0) {
+          failStarts--
+          throw new Error("no pane")
+        }
         starts.push(args)
+        started.push(w)
         return true
       },
     },
     projects: () => [
-      { id: "p", name: "p", worktrees: [{ path: worktree, head: commit, status: "needsYou" }] },
+      {
+        id: "p",
+        name: "p",
+        worktrees: paths.map((path) => ({
+          path,
+          head: commit,
+          status: "needsYou",
+          ...(humanRest ? { humanRest: true } : {}),
+        })),
+      },
     ],
     discover: async () => false,
     oneShot: async (argv: readonly string[]) => {
@@ -32,14 +59,24 @@ const harness = (answers: number[], running: boolean, limit: { reason?: string }
       return () => undefined
     },
     refreshDriver: async () => undefined,
-    limited: async () => limit.reason,
+    // Counts the drives before it answers, as a real count of panes does.
+    limited: async () => {
+      const full = maxDrives !== undefined && started.length >= maxDrives
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      return full ? "full" : limit.reason
+    },
+    serial: <T>(run: () => Promise<T>): Promise<T> => {
+      const next = chain.then(run)
+      chain = next.catch(() => undefined)
+      return next
+    },
     queue,
-    log: () => undefined,
+    log: (line: string) => logs.push(line),
     audit: { write: () => undefined },
     now: () => 0,
   } as unknown as ControlDeps
   const control = controls(deps)
-  return { press: control.press, drain: control.drain, queue, starts, sent, argvs }
+  return { press: control.press, drain: control.drain, queue, starts, started, sent, argvs, logs }
 }
 
 const proceed = { action: "proceed", worktree, commit, endpoint: "/t" } as const
@@ -84,6 +121,40 @@ describe("controls press", () => {
     const h = harness([2, 2, 0, 0], false, { reason: "full" })
     await Promise.all([h.press(proceed), h.press(proceed)])
     expect(h.argvs.filter((argv) => argv[1] === "land")).toHaveLength(1)
+  })
+
+  it("queues an agent's step unlanded, so the drive runs it once a slot frees", async () => {
+    const limit: { reason?: string } = { reason: "full" }
+    const h = harness([2], false, limit, { humanRest: false })
+    expect(await h.press(proceed)).toEqual({ outcome: "accepted" })
+    expect(h.argvs.filter((argv) => argv[1] === "land")).toEqual([])
+    delete limit.reason
+    await h.drain()
+    expect(h.starts).toEqual([["--proceed", commit]])
+  })
+
+  it("lets two presses at once take one free slot only", async () => {
+    const h = harness([2, 2, 0], false, {}, { paths: ["/wt/a", "/wt/b"], maxDrives: 1 })
+    await Promise.all([
+      h.press({ ...proceed, worktree: "/wt/a" }),
+      h.press({ ...proceed, worktree: "/wt/b" }),
+    ])
+    expect(h.started).toHaveLength(1)
+    expect(h.queue.entries.size).toBe(1)
+  })
+
+  it("keeps a queued drive whose start failed, and refuses Start now with why", async () => {
+    const limit: { reason?: string } = { reason: "full" }
+    const h = harness([2, 0], false, limit, { failStarts: 2 })
+    await h.press(proceed)
+    delete limit.reason
+    await h.drain()
+    expect(h.queue.entries.get(worktree)?.reason).toMatch(/no pane/)
+    const outcome = await h.press({ ...proceed, now: true })
+    expect(outcome).toMatchObject({ outcome: "refused", message: expect.stringMatching(/no pane/) })
+    await h.drain()
+    expect(h.starts).toEqual([["--wait"]])
+    expect(h.queue.entries.size).toBe(0)
   })
 
   it("starts the drive at once with now, whatever the limits", async () => {

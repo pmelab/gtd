@@ -361,6 +361,7 @@ export const runWorkspaceCommand = (
         after: host.after,
         refreshDriver: snapshot.refreshDriver,
         limited: (project) => dispatch.limited(project),
+        serial: (run) => dispatch.serial(run),
         queue: queued,
         log,
         audit,
@@ -692,7 +693,7 @@ export const runWorkspaceCommand = (
       feeds.start()
       // A queued press takes a free drive before a held signal does.
       const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, async () => {
-        await control.drain()
+        await dispatch.serial(control.drain)
         await signalRunner.tick()
       })
       yield* Effect.never.pipe(

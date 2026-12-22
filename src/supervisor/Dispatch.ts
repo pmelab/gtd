@@ -67,6 +67,8 @@ export interface Dispatcher {
   readonly pass: () => Promise<void>
   /** Why `limits.maxDrives`, the project's host or its `wip` holds a new drive now; none when it may start. */
   readonly limited: (project: string) => Promise<string | undefined>
+  /** Runs `run` between passes, so its slot check and start never race a pass's. */
+  readonly serial: <T>(run: () => Promise<T>) => Promise<T>
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
   readonly drives: () => DrivesView
   /** The drives in use in the workspace, a project, or among a feed's items in its project. */
@@ -316,8 +318,16 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       (await limited(item.project))
     )
   }
-  const pass = (): Promise<void> => {
-    const run = queue.then(async () => {
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = queue.then(work)
+    queue = run.then(
+      () => {},
+      () => {},
+    )
+    return run
+  }
+  const pass = (): Promise<void> =>
+    serial(async () => {
       // Until every feed has polled, a feed may still hold work that ranks first.
       if (!deps.feeds.ready()) return
       await deps.before?.()
@@ -333,9 +343,6 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
         }
       }
     })
-    queue = run.catch(() => {})
-    return run
-  }
 
   return {
     items: () =>
@@ -346,6 +353,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     claimed,
     pass,
     limited,
+    serial,
     drives: () => {
       const max = deps.settings().limits?.maxDrives
       const inUse = total(drivesOf(deps.driving(), startingIn()))

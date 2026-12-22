@@ -653,16 +653,18 @@ driver waits at the gate. A refusal shows on the worktree, with the first line
 of its stderr, until the next accepted press or a new HEAD.
 
 A press that starts a driver starts a new drive, so `limits.maxDrives`, the
-host's `maxDrives` and `wip` hold it like any other. Then Proceed runs
-`gtd land` in the worktree at once, so the decision is recorded and HEAD moves,
-and the worktree is queued: its status is queued, with the limit's reason, and
-the Now view lists it under "Waiting for a slot", in queue order. A queued Retry
-lands nothing. gtd starts the queued drives in queue order once the limits allow
-(`gtd drive --wait` after Proceed), before the next Inbox item. Proceed or Retry
-on a queued worktree is refused. Start now, the button a queued worktree has,
-starts its drive at once, and so does a press sent with `now: true` (`--now`
-from a script). The queue lives in the supervisor: after a restart, a landed
-Proceed starts as an orphan.
+host's `maxDrives` and `wip` hold it like any other. Then Proceed at a person's
+gate runs `gtd land` in the worktree at once, so the decision is recorded and
+HEAD moves, and the worktree is queued: its status is queued, with the limit's
+reason, and the Now view lists it under "Waiting for a slot", in queue order.
+Proceed at an agent's or a check's step, and Retry, land nothing: the drive runs
+the step once it starts. gtd starts the queued drives in queue order once the
+limits allow (`gtd drive --wait` after a landed Proceed), before the next Inbox
+item. A queued drive whose start fails stays queued, with the failure as its
+reason. Proceed or Retry on a queued worktree is refused. Start now, the button
+a queued worktree has, starts its drive at once, and so does a press sent with
+`now: true` (`--now` from a script). The queue lives in the supervisor: after a
+restart, a landed Proceed starts as an orphan.
 
 The API is the tRPC mutations `proceed` and `retry` under `/trpc`, each with
 `{ worktree, commit, now? }`: `worktree` is the worktree's `path` and `commit`

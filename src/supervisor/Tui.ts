@@ -209,10 +209,11 @@ const runSession = (
     if (closed) return
     const rows = attention()
     selected = keepSelected(rows, selected)
-    const waitingRows = nowView(current).waiting.length
+    const { waiting, queued } = nowView(current)
     const below =
       2 +
-      (waitingRows === 0 ? 0 : waitingRows + 1) +
+      (queued.length === 0 ? 0 : queued.length + 1) +
+      (waiting.length === 0 ? 0 : waiting.length + 1) +
       (notice === undefined ? 0 : 1) +
       (message === undefined ? 0 : 1)
     const height = Math.max((output.rows ?? 24) - below, 1)
