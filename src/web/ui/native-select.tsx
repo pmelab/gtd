@@ -2,8 +2,12 @@ import { ChevronDown } from "lucide-react"
 import { cn } from "../cn.js"
 
 // Native, so a phone opens its own picker.
-export const NativeSelect = ({ className, ...props }: React.ComponentProps<"select">) => (
-  <div className="relative w-full min-w-0">
+export const NativeSelect = ({
+  className,
+  containerClassName,
+  ...props
+}: React.ComponentProps<"select"> & { readonly containerClassName?: string }) => (
+  <div className={cn("relative w-full min-w-0", containerClassName)}>
     <select
       data-slot="native-select"
       className={cn(
