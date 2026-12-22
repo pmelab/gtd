@@ -532,7 +532,7 @@ export const DetailErrorNote: Story = detailOf(
   "gh: not logged in",
 )
 
-/** The detail page keeps every service: name, status, error, state colour and link. */
+/** The detail page keeps every service: its name and link, without a running state. */
 export const ShowsServiceChips: Story = {
   args: {
     entry: {
@@ -548,13 +548,7 @@ export const ShowsServiceChips: Story = {
   },
   play: async ({ canvasElement }) => {
     const chips = within(canvasElement).getAllByTestId("service-chip")
-    await expect(chips.map((c) => c.textContent)).toEqual([
-      "web running",
-      "web stopped",
-      "jobs error: exit code 3",
-    ])
-    const dots = chips.map((c) => getComputedStyle(c.firstElementChild!).backgroundColor)
-    await expect(dots).toEqual([token("success"), token("muted-foreground"), token("destructive")])
+    await expect(chips.map((c) => c.textContent)).toEqual(["web", "web", "jobs"])
     for (const chip of chips) {
       await expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(24)
     }

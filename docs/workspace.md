@@ -199,9 +199,9 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   the bundled `worktrees` adapter takes its `roots` (default:
   `<workspace root>/*`, the same path as on this machine). Without `ssh` or
   `command`, a project on a host is read on this machine.
-- **`pollEvery`** (duration, default `"10s"`): how often the services are
-  listed, and how often a worktrees or terminal adapter without `watch()` is
-  read. A duration is a whole number with `ms`, `s`, `m` or `h`.
+- **`pollEvery`** (duration, default `"10s"`): how often a worktrees or terminal
+  adapter without `watch()` is read. A duration is a whole number with `ms`,
+  `s`, `m` or `h`.
 - **`projects`**: settings per project id, as the worktrees adapter names the
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
   `host` (a key of `hosts`: the host the project runs on), `notify` (as below,
@@ -632,10 +632,12 @@ projects shows the error. Both go away after the next good read.
 
 ## Service chips
 
-Each worktree shows its services as chips: the name, whether the service runs,
-and its error. A chip with a URL links to it. gtd owns no DNS: the URL is the
-one the services adapter reports. The supervisor lists the services when it
-starts and then every `pollEvery`.
+A worktree's detail shows its services as chips: the name, and a link when the
+service has a URL. gtd owns no DNS: the URL is the one the services adapter
+reports. With pitchfork, opening the link starts a stopped service. The
+supervisor lists a worktree's services once: when it first sees the worktree,
+after `up`, and after a hold or release. It never lists them on a timer, and the
+chips show no running state.
 
 ## Proceed and Retry
 

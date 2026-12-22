@@ -83,3 +83,10 @@ Then(
     assert.strictEqual(worktree?.servicesHeld, state === "held")
   },
 )
+
+Then("gtd listed the services of:", (world: GtdWorld, table: DataTable) => {
+  assert.deepStrictEqual(
+    bench(world).listings,
+    table.hashes().map((row: { worktree: string }) => row.worktree),
+  )
+})
