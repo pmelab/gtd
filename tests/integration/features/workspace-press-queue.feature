@@ -69,7 +69,7 @@ Feature: a Proceed or Retry press waits for a free drive
     And the Projects view lists:
       | project | worktree | status   | label                      |
       | portal  | main     | idle     | Idle                       |
-      | portal  | busy     | needsYou | Build — no driver runs     |
+      | portal  | busy     | waiting  | Build — waits for a drive  |
       | portal  | plan     | working  | Implement                  |
 
   Scenario: a driver a press started holds its drive, so a second press waits

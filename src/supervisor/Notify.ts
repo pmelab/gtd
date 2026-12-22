@@ -66,6 +66,10 @@ const nameOf = (w: WorktreeView): string => w.branch ?? basename(w.path)
 const reportedByDriver = (w: WorktreeView): boolean =>
   w.kind !== undefined || w.errorKind === "driver" || w.errorKind === "crashed"
 
+// A gate is the same while its rest is: gtd's own commits there push nothing new.
+const gateKey = (where: string, w: WorktreeView): string =>
+  ["needsYou", where, w.state ?? "", w.label, ...(w.kind === undefined ? [] : [w.kind])].join(":")
+
 const PRIORITY: Readonly<Record<Kind | "note", NotificationPriority>> = {
   needsYou: "high",
   error: "high",
@@ -163,7 +167,10 @@ export const notifier = (deps: NotifierDeps): Notifier => {
         if (w.status !== "needsYou" && w.status !== "error") return []
         const where = `${project.id}/${nameOf(w)}`
         const label = w.status === "error" ? (w.message ?? w.label) : w.label
-        const key = `${w.status}:${where}:${w.head}${reportedByDriver(w) ? `:${label}` : ""}`
+        const key =
+          w.status === "needsYou"
+            ? gateKey(where, w)
+            : `error:${where}:${w.head}${reportedByDriver(w) ? `:${label}` : ""}`
         return [
           w.status === "needsYou"
             ? {
@@ -194,7 +201,11 @@ export const notifier = (deps: NotifierDeps): Notifier => {
       for (const run of waiting.splice(0)) run()
     },
     worktrees: (projects) => {
-      if (url !== undefined) send(worktreeNews(projects), false)
+      if (url === undefined) return
+      const news = worktreeNews(projects)
+      const gates = new Set(news.map((p) => p.key))
+      forget((key) => !key.startsWith("needsYou:") || gates.has(key))
+      send(news, false)
     },
     polled: (feed, feeds) => {
       if (url === undefined) return

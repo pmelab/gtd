@@ -286,11 +286,12 @@ export class WorkspaceBench {
     return found.path
   }
 
-  /** A driver pane that an earlier supervisor started in the worktree, still running. */
-  async seedDriver(ref: string): Promise<void> {
+  /** A driver pane that an earlier supervisor started in the worktree, still running; on `rex` when given. */
+  async seedDriver(ref: string, rex?: string): Promise<void> {
     const [project] = ref.split("/") as [string]
     const path = await this.pathOf(ref)
-    const handle = await this.terminal.adapter.run(project, path, ["drive"], {})
+    const host = rex === undefined ? undefined : { host: { name: "host", rex } }
+    const handle = await this.terminal.adapter.run(project, path, ["drive"], {}, host)
     this.seeded.add(handle)
     driverPanes(stateDirectory(this.stateHome, this.root)).set(path, handle)
   }

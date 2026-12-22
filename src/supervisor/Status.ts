@@ -27,6 +27,10 @@ export interface WorktreeStatus {
   }
   /** A signal is delivered but no driver is known to run: it waits for a drive to land it. */
   readonly delivered?: true
+  /** The next step is gtd's, and no driver runs it yet: a fault once it lasts. */
+  readonly awaitsDrive?: true
+  /** The process's state at its rest, from `gtd next`. */
+  readonly state?: string
   /** With `queued`: the place in the queue, from 1, and why the drive limits hold it. */
   readonly queued?: { readonly position: number; readonly reason: string }
   /** The workflow the running process was started with; absent when none runs. */
@@ -121,7 +125,10 @@ export const driverKnownRuns = (driver: DriverState): boolean =>
 export const worktreeStatus = (outcome: SpawnOutcome, driver: DriverState): WorktreeStatus => {
   const next = parseNext(outcome)
   if (!next.ok) return next.status
-  const rest = restStatus(next, driver)
+  const rest = {
+    ...restStatus(next, driver),
+    ...(typeof next.state === "string" ? { state: next.state } : {}),
+  }
   const status =
     next.idle !== true && next.initial !== true && typeof next.workflow === "string"
       ? { ...rest, workflow: next.workflow }
@@ -193,7 +200,16 @@ const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
   }
   if (!driven(next)) return { status: "needsYou", label, humanRest: true }
   if (live) return { status: "working", label }
-  return { status: "needsYou", label, message: "no driver runs" }
+  return { status: "waiting", label, message: "waits for a drive", awaitsDrive: true }
+}
+
+/** How long a gtd step may wait for a drive before it is a fault. */
+export const DRIVE_GRACE_MS = 120_000
+
+/** A wait for a drive that lasted past the grace: the driver is gone, not on its way. */
+export const noDriver = (status: WorktreeStatus): WorktreeStatus => {
+  const { awaitsDrive: _awaitsDrive, ...rest } = status
+  return { ...rest, status: "error", errorKind: "driver", message: "no driver runs" }
 }
 
 /**

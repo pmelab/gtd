@@ -610,13 +610,14 @@ The supervisor runs `gtd next --json` in each worktree, so a process that was
 handed over runs on its own pin. It also reads the status that the worktree's
 driver reports in its terminal pane.
 
-| Status    | When                                                                                                                                                                  |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| needs you | The process waits for a person or a judge, the driver reports that it is blocked, or the process waits for an agent or a check and no driver runs ("no driver runs"). |
-| working   | The driver reports that it works, or it runs while the process waits for an agent or check.                                                                           |
-| error     | The driver reports an error, the driver crashed, the process stalled, `gtd next` failed, or an error note is on the worktree.                                         |
-| idle      | The process has ended, or the worktree has none.                                                                                                                      |
-| queued    | Proceed or Retry was pressed, and its drive waits for a free drive ("Queued: <reason>"). See [Proceed and Retry](#proceed-and-retry).                                 |
+| Status    | When                                                                                                                                                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| needs you | The process waits for a person or a judge, or the driver reports that it is blocked.                                                                                                                                          |
+| working   | The driver reports that it works, or it runs while the process waits for an agent or check.                                                                                                                                   |
+| error     | The driver reports an error, the driver crashed, the process stalled, `gtd next` failed, an error note is on the worktree, or the process waited 2 minutes for an agent or a check with no driver running ("no driver runs"). |
+| waiting   | The process rests at a wait step, or it waits for an agent or a check and its drive is not up yet ("waits for a drive"). Proceed starts the drive.                                                                            |
+| idle      | The process has ended, or the worktree has none.                                                                                                                                                                              |
+| queued    | Proceed or Retry was pressed, and its drive waits for a free drive ("Queued: <reason>"). See [Proceed and Retry](#proceed-and-retry).                                                                                         |
 
 The supervisor starts `gtd drive` in its own terminal pane. The driver outlives
 the supervisor. When the supervisor starts, it starts `gtd drive --wait` in each
@@ -906,10 +907,13 @@ chat service ([Adapters](#adapters)).
 
 Each notification has a key, and no key is sent twice, also after a restart:
 
-- `needsYou:<project>/<worktree>:<commit>` and
-  `error:<project>/<worktree>:<commit>`, where `<commit>` is the worktree's HEAD
-  commit. When the driver reports the status (what it waits for, an error, a
-  crash), its label follows the commit.
+- `needsYou:<project>/<worktree>:<state>:<label>`, the gate the process rests
+  at. When the driver reports what it waits for, its kind follows the label.
+  gtd's own commits at the same gate send nothing new; a worktree that leaves
+  the gate and comes back notifies again.
+- `error:<project>/<worktree>:<commit>`, where `<commit>` is the worktree's HEAD
+  commit. When the driver reports the status (an error, a crash), its label
+  follows the commit.
 - `feedFailing:<feed>`, `configError:<findings>` and `mainStale:<project>`. A
   feed that recovers, a config that reloads, or a main checkout that refreshes,
   can notify again the next time it fails.

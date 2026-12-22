@@ -48,7 +48,7 @@ export const noteText = (w: WorktreeView): string | undefined =>
 
 /** The control a worktree's status offers, if any. */
 export const pressFor = (w: WorktreeView): "proceed" | "retry" | "start" | undefined =>
-  w.status === "needsYou"
+  w.status === "needsYou" || (w.status === "waiting" && w.awaitsDrive === true)
     ? "proceed"
     : w.status === "error"
       ? "retry"
