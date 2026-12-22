@@ -1067,7 +1067,9 @@ client if none is); outside Rex, the latest-connected app client.
   held, or `undefined` when the worktree has no holds.
 
 `pitchfork()` uses the daemons of the worktree's own `pitchfork.toml`, and
-reports the URL of pitchfork's proxy as each daemon's URL.
+reports the URL of pitchfork's proxy as each daemon's URL. A daemon that is not
+running gets the hostname `pitchfork proxy status` gives it, so its link starts
+it. A daemon without a `port` has no URL.
 
 `pitchfork({ projects })` gives each worktree of the listed projects its own
 service stack. `projects` maps a project id to `{ template }`, where `template`

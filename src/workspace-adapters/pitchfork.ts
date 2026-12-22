@@ -88,14 +88,41 @@ const failure = (op: string, message: string, detail?: unknown): AdapterError =>
     ...(detail !== undefined && detail !== "" ? { detail } : {}),
   })
 
-const serviceOf = (daemon: Daemon, publicPort?: number): Service => ({
+const urlOf = (url: string | null | undefined): string | undefined =>
+  typeof url === "string" && url !== "" ? url : undefined
+
+/** A project or worktree in `pitchfork proxy status --json`. */
+interface Hostnames {
+  readonly dir?: string
+  readonly daemons?: readonly { readonly daemon?: string; readonly url?: string | null }[]
+  readonly worktrees?: readonly Hostnames[]
+}
+
+const hostnamesOf = (stdout: string): Map<string, string> => {
+  const byDaemon = new Map<string, string>()
+  const visit = (at: Hostnames): void => {
+    for (const d of at.daemons ?? []) {
+      const url = urlOf(d.url)
+      if (at.dir !== undefined && d.daemon !== undefined && url !== undefined) {
+        byDaemon.set(`${at.dir}\n${d.daemon}`, url)
+      }
+    }
+    for (const w of at.worktrees ?? []) visit(w)
+  }
+  try {
+    for (const p of (JSON.parse(stdout) as { projects?: Hostnames[] }).projects ?? []) visit(p)
+  } catch {
+    // No hostnames: the services keep no URL.
+  }
+  return byDaemon
+}
+
+const linkOf = (url: string | undefined, publicPort?: number): string | undefined =>
+  url === undefined || publicPort === undefined ? url : withPort(url, publicPort)
+
+const serviceOf = (daemon: Daemon, hostname?: string, publicPort?: number): Service => ({
   name: daemon.name!,
-  url:
-    typeof daemon.url === "string" && daemon.url !== ""
-      ? publicPort === undefined
-        ? daemon.url
-        : withPort(daemon.url, publicPort)
-      : undefined,
+  url: linkOf(urlOf(daemon.url) ?? hostname, publicPort),
   running: daemon.status === "running",
   error:
     typeof daemon.error === "string" && daemon.error !== ""
@@ -170,19 +197,28 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     return parsed as Daemon[]
   }
 
-  // One list of every namespace serves a whole status round; a change of the stacks drops it.
-  let shared: { readonly at: number; readonly list: Promise<Daemon[]> } | undefined
-  const everyDaemon = (cwd: string): Promise<Daemon[]> => {
-    if (shared === undefined || Date.now() - shared.at > SHARED_MS) {
-      const list = parsedList("list", [], cwd)
-      shared = { at: Infinity, list }
-      list.then(
-        () => shared?.list === list && (shared = { at: Date.now(), list }),
-        () => shared?.list === list && (shared = undefined),
-      )
+  // One read serves a whole status round; a change of the stacks drops it.
+  const reads: (() => void)[] = []
+  const shared = <T>(read: (cwd: string) => Promise<T>): ((cwd: string) => Promise<T>) => {
+    let last: { at: number; value: Promise<T> } | undefined
+    reads.push(() => (last = undefined))
+    return (cwd) => {
+      if (last === undefined || Date.now() - last.at > SHARED_MS) {
+        const entry = { at: Infinity, value: read(cwd) }
+        last = entry
+        entry.value.then(
+          () => (entry.at = Date.now()),
+          () => last === entry && (last = undefined),
+        )
+      }
+      return last.value
     }
-    return shared.list
   }
+  const everyDaemon = shared((cwd) => parsedList("list", [], cwd))
+  // A stopped daemon reports no URL, yet its proxy hostname starts it.
+  const hostnames = shared(async (cwd) =>
+    hostnamesOf((await run(bin, ["proxy", "status", "--json"], cwd)).stdout),
+  )
 
   const changes =
     <A extends unknown[]>(change: (...args: A) => Promise<void>) =>
@@ -190,7 +226,7 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
       try {
         await change(...args)
       } finally {
-        shared = undefined
+        for (const drop of reads) drop()
       }
     }
 
@@ -259,8 +295,13 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     (await run(miseBin, ["tasks", "info", task], worktree)).status === 0
 
   return {
-    list: async (project, worktree) =>
-      (await daemons("list", project, worktree, false)).map((d) => serviceOf(d, publicPort)),
+    list: async (project, worktree) => {
+      const listed = await daemons("list", project, worktree, false)
+      const named = listed.every((d) => urlOf(d.url) !== undefined)
+        ? new Map<string, string>()
+        : await hostnames(worktree)
+      return listed.map((d) => serviceOf(d, named.get(`${worktree}\n${d.name}`), publicPort))
+    },
     up: changes(async (project, worktree) => {
       if (stackOf(project) === undefined) {
         await pf("up", ["start", "--local", "--quiet"], worktree)
