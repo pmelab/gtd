@@ -815,8 +815,21 @@ export const FilterLivesInTheAddress: Story = {
   },
 }
 
-/** On a phone the selects and "Clear filters" share one row, two at most. */
-export const FilterBarIsCompactOnAPhone: Story = {
+/** The width of a text in a select's own font. */
+const textWidth = (select: HTMLSelectElement, text: string) => {
+  const context = document.createElement("canvas").getContext("2d")!
+  context.font = getComputedStyle(select).font
+  return context.measureText(text).width
+}
+
+/** The room a select leaves for its text, between its padding. */
+const textRoom = (select: HTMLSelectElement) => {
+  const style = getComputedStyle(select)
+  return select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+}
+
+/** On a phone each select gets its own row at the bar's full width and shows its whole value; "Clear filters" follows below. */
+export const FilterBarStacksOnAPhone: Story = {
   play: async ({ canvasElement }) => {
     await viewport(375, 800)
     resetAddress()
@@ -824,16 +837,42 @@ export const FilterBarIsCompactOnAPhone: Story = {
     await canvas.findAllByTestId("filter-select")
     await pick(canvas, "kind", "none")
     const bar = canvas.getByTestId("filter-bar")
-    const tops = new Set([...bar.children].map((c) => Math.round(c.getBoundingClientRect().top)))
-    await expect(tops.size).toBeLessThanOrEqual(2)
-    for (const select of canvas.getAllByTestId("filter-select")) {
+    const selects = canvas.getAllByTestId("filter-select") as HTMLSelectElement[]
+    const tops = selects.map((s) => Math.round(s.getBoundingClientRect().top))
+    await expect(new Set(tops).size).toBe(selects.length)
+    const clear = canvas.getByTestId("filter-clear")
+    await expect(clear.getBoundingClientRect().top).toBeGreaterThan(Math.max(...tops))
+    for (const select of selects) {
+      await expect(select.getBoundingClientRect().width).toBe(bar.getBoundingClientRect().width)
       await expect(select.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      await expect(textRoom(select)).toBeGreaterThanOrEqual(
+        textWidth(select, select.selectedOptions[0]!.text),
+      )
     }
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
       document.documentElement.clientWidth,
     )
     resetAddress()
     await viewport(1440, 900)
+  },
+}
+
+/** On a desktop the selects share one row, each as wide as its longest option, so the arrow sits next to the value. */
+export const FilterSelectsFitTheirValueOnADesktop: Story = {
+  play: async ({ canvasElement }) => {
+    await viewport(1440, 900)
+    resetAddress()
+    const canvas = within(canvasElement)
+    await canvas.findAllByTestId("filter-select")
+    const selects = canvas.getAllByTestId("filter-select") as HTMLSelectElement[]
+    const tops = selects.map((s) => Math.round(s.getBoundingClientRect().top))
+    await expect(new Set(tops).size).toBe(1)
+    for (const select of selects) {
+      await expect(select.dataset.slot).toBe("native-select")
+      const longest = Math.max(...[...select.options].map((o) => textWidth(select, o.text)))
+      await expect(textRoom(select)).toBeGreaterThanOrEqual(longest)
+      await expect(textRoom(select)).toBeLessThanOrEqual(Math.max(longest + 32, 128))
+    }
   },
 }
 

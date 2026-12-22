@@ -1,5 +1,6 @@
 import { X } from "lucide-react"
 import { cn } from "../cn.js"
+import { NativeSelect } from "../ui/native-select.js"
 import {
   DIMENSIONS,
   NO_WORKFLOW,
@@ -51,7 +52,7 @@ export const FilterBar = ({
   const names = optionNames(projects)
   return (
     <div
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
       role="group"
       aria-label="Filter"
       data-testid="filter-bar"
@@ -59,15 +60,16 @@ export const FilterBar = ({
       {DIMENSIONS.filter((d) => d !== "host" || hosts.length > 0).map((dimension) => {
         const selected = filter[dimension]
         return (
-          <select
+          <NativeSelect
             key={dimension}
+            containerClassName="sm:w-auto"
             aria-label={TITLE[dimension]}
             data-testid="filter-select"
             data-dimension={dimension}
             value={selected.length === 0 ? "" : selected.length === 1 ? selected[0] : SEVERAL}
             className={cn(
-              "min-h-11 min-w-0 flex-1 basis-20 rounded-md border bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:max-w-56",
-              selected.length > 0 ? "border-primary" : "border-border",
+              "sm:w-auto sm:max-w-64 sm:min-w-32",
+              selected.length > 0 ? "border-primary" : "border-input",
             )}
             onChange={(event) => {
               const value = event.target.value
@@ -90,14 +92,14 @@ export const FilterBar = ({
                 </option>
               ),
             )}
-          </select>
+          </NativeSelect>
         )
       })}
       {isFiltered(filter) && (
         <button
           type="button"
           data-testid="filter-clear"
-          className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex min-h-11 items-center gap-1 self-start rounded-full px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => {
             onChange(noFilter)
           }}
