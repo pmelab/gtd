@@ -52,7 +52,7 @@ Feature: each worktree shows its service chips
       | portal/main |
 
   @inmem
-  Scenario: a new worktree's services are listed once they are up
+  Scenario: a new worktree's and the main checkout's services are listed once they are up
     Given a workspace file "gtd.workspace.ts" with:
       """
       export const workspace = {}
@@ -69,6 +69,7 @@ Feature: each worktree shows its service chips
       | services.up      | portal/login |
     And gtd listed the services of:
       | worktree     |
+      | portal/main  |
       | portal/main  |
       | portal/login |
 
@@ -87,6 +88,27 @@ Feature: each worktree shows its service chips
       | project | worktree | status | label |
       | portal  | main     | idle   | Idle  |
     And the Projects view shows "portal/main" with services unavailable: "the pitchfork supervisor is not running"
+
+  @inmem
+  Scenario: a failed listing is tried again on the next read of the worktree
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    And the services adapter reports these services:
+      | worktree    | service | url | running | error |
+      | portal/main | web     |     | yes     |       |
+    And the services adapter fails with "the pitchfork supervisor is not running"
+    When I start gtd workspace
+    And the services adapter answers again
+    And a commit lands on "portal/main"
+    And 1 second passes
+    Then the Projects view shows these service chips:
+      | worktree    | service | url | running | error |
+      | portal/main | web     |     | yes     |       |
 
   @inmem
   Scenario: a services adapter written in gtd.workspace.ts replaces the default

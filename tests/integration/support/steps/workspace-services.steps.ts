@@ -28,6 +28,10 @@ Given("the services adapter fails with {string}", (world: GtdWorld, message: str
   bench(world).services.unavailable(message)
 })
 
+When("the services adapter answers again", (world: GtdWorld) => {
+  bench(world).services.unavailable(undefined)
+})
+
 const blank = (value: string | undefined): string => value ?? ""
 
 const chipRow = (worktree: string, s: Service): ChipRow => ({

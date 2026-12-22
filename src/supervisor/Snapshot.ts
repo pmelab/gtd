@@ -395,8 +395,9 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
 
   const limitServices = limiter(SERVICES_CONCURRENCY)
   /**
-   * Unasked, a path whose listing runs joins it. Asked, it is listed after
-   * that listing, and a path no project keeps yet is listed once one does.
+   * Unasked, a path whose listing runs joins it, and a failed listing is tried
+   * again. Asked, it is listed after that listing, and a path no project keeps
+   * yet is listed once one does.
    */
   const refreshServices = async (paths?: readonly string[]): Promise<void> => {
     const services = deps.services
@@ -404,7 +405,9 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     for (const path of paths ?? []) servicesOf.delete(path)
     const all = [...kept].flatMap(([id, p]) => p.worktrees.map((w) => [id, w.path] as const))
     const due = all.filter(([, path]) =>
-      paths === undefined ? !servicesOf.has(path) : paths.includes(path),
+      paths === undefined
+        ? servicesOf.get(path)?.servicesFailure !== undefined || !servicesOf.has(path)
+        : paths.includes(path),
     )
     if (due.length === 0) return
     await Promise.all(
@@ -497,7 +500,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     }
     added.set(id, (added.get(id) ?? new Map()).set(w.path, { w, at: ++tick }))
     deps.changed?.()
-    await refreshServices()
+    // Not awaited: a stalled listing must not hold up the worktree or its job.
+    void refreshServices()
     return true
   }
 
@@ -515,7 +519,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       wanted.delete(id)
       await recheckProject(id, want).catch(() => {})
       deps.changed?.()
-      await refreshServices()
+      void refreshServices()
     }
     running.delete(id)
   }
