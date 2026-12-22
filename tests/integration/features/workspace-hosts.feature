@@ -495,3 +495,79 @@ Feature: a project on a host is served by that host's gtd workspace host
       | needsYou:shop/review::Answer the plan | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
       | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
       | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
+
+  Rule: when its process ends on a host, gtd removes the worktree it owns there and closes its drive pane on the host's rex server
+
+    Background:
+      Given a workspace file "gtd.workspace.ts" with:
+        """
+        import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+        export const workspace = defineWorkspace({
+          hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+          projects: { portal: { host: "mbp" } },
+        })
+        """
+      And the worktrees adapter reports these worktrees:
+        | project | branch |
+        | portal  | main   |
+        | portal  | login  |
+      And a commit lands on "portal/login"
+      And gtd owns the worktree "portal/login"
+      And the commits of "portal/login" are pushed
+
+    @inmem
+    Scenario: an owned worktree on a host whose process finished is removed there
+      Given gtd next --json in "portal/login" prints:
+        """
+        { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+        """
+      And a driver that an earlier supervisor started on the rex server "unix:///mbp" runs in "portal/login"
+      When I start gtd workspace
+      And gtd next --json in "portal/login" prints:
+        """
+        { "idle": true, "label": "Done" }
+        """
+      And the driver in "portal/login" exits 0
+      And the .gtd files of "portal/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call                     | worktree     |
+        | services.idle            | portal/login |
+        | services.down            | portal/login |
+        | terminal.close           | portal/login |
+        | worktrees.remove (force) | portal/login |
+      And the branch "portal/login" is gone
+      And every driver pane on the rex server "unix:///mbp" is closed
+      And the host process on "me@mbp" got these requests, among others:
+        | kind             | subject |
+        | services.down    | portal  |
+        | worktrees.remove | portal  |
+
+    @inmem
+    Scenario: an owned worktree on a host is removed there after gtd abandon at a human wait
+      Given gtd next --json in "portal/login" prints:
+        """
+        { "kind": "message", "actor": "human", "idle": false, "label": "Nothing needs you" }
+        """
+      And a driver that an earlier supervisor started on the rex server "unix:///mbp" runs in "portal/login"
+      When I start gtd workspace
+      And gtd next --json in "portal/login" prints:
+        """
+        { "initial": true, "label": "Idle" }
+        """
+      And the driver in "portal/login" exits 0
+      And the .gtd files of "portal/login" change
+      And 1 second passes
+      Then gtd made these adapter calls:
+        | call                     | worktree     |
+        | services.idle            | portal/login |
+        | services.down            | portal/login |
+        | terminal.close           | portal/login |
+        | worktrees.remove (force) | portal/login |
+      And the branch "portal/login" is gone
+      And every driver pane on the rex server "unix:///mbp" is closed
+      And the host process on "me@mbp" got these requests, among others:
+        | kind             | subject |
+        | services.down    | portal  |
+        | worktrees.remove | portal  |

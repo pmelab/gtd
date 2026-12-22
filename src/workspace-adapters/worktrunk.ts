@@ -100,7 +100,9 @@ interface ListItem {
   readonly worktree?: {
     readonly path?: string
     readonly main?: boolean
-    readonly changes?: Readonly<Record<string, unknown>>
+    readonly changes?: Readonly<Record<string, unknown>> | null
+    /** Set when the worktree's directory is gone; `changes` is null then. */
+    readonly prunable?: unknown
   }
   readonly vars?: Readonly<Record<string, string>>
   readonly default_branch?: {
@@ -185,7 +187,7 @@ const integratedOf = async (item: ListItem, path: string): Promise<boolean | und
 const CHANGES = ["staged", "modified", "untracked", "renamed", "deleted", "conflicted"]
 
 const dirtyOf = (item: ListItem): boolean | undefined => {
-  const changes = item.worktree?.changes
+  const changes = item.worktree?.changes ?? undefined
   return changes === undefined ? undefined : CHANGES.some((kind) => changes[kind] === true)
 }
 
@@ -280,7 +282,9 @@ const worktreesOf = async (project: Project): Promise<readonly Worktree[]> => {
   if (parsed.schema !== 2 || !Array.isArray(parsed.items)) {
     throw failure("list", `wt list printed schema ${String(parsed.schema)}, not 2`)
   }
-  const items = parsed.items.filter((item) => typeof item.worktree?.path === "string")
+  const items = parsed.items.filter(
+    (item) => typeof item.worktree?.path === "string" && item.worktree.prunable === undefined,
+  )
   const descriptions = await descriptionsOf(project.path)
   const owned = await ownedOf(project.path)
   return Promise.all(

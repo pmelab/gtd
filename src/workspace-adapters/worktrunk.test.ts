@@ -195,6 +195,26 @@ describe("worktrunk list", () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  // `wt list` reports such a worktree with `changes: null`; one of them must not fail the project.
+  it("leaves out a worktree whose directory is gone, and lists the others", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-worktrunk-prunable-")))
+    try {
+      const main = join(root, "demo")
+      execFileSync("git", ["init", "-q", "-b", "main", main], { env })
+      git(main, "commit", "-q", "--allow-empty", "-m", "first")
+      git(main, "worktree", "add", "-q", "-b", "gone", join(root, "demo.gone"))
+      git(main, "worktree", "add", "-q", "-b", "kept", join(root, "demo.kept"))
+      rmSync(join(root, "demo.gone"), { recursive: true, force: true })
+      const listed = await worktrunk({ roots: [join(root, "*")] }).list("demo")
+      expect(listed.map((w) => [w.branch, w.dirty])).toEqual([
+        ["main", false],
+        ["kept", false],
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 // A project `demo` with one commit, and a fake `wt` on PATH; `$ROOT` in the script is its parent.

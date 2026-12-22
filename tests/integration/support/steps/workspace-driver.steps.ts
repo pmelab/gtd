@@ -20,6 +20,24 @@ Given(
 )
 
 Given(
+  "a driver that an earlier supervisor started on the rex server {string} runs in {string}",
+  async (world: GtdWorld, rex: string, ref: string) => {
+    await bench(world).seedDriver(ref, rex)
+  },
+)
+
+Then(
+  "every driver pane on the rex server {string} is closed",
+  async (world: GtdWorld, rex: string) => {
+    const b = bench(world)
+    const panes = b.terminal.panes().filter((p) => p.rex === rex)
+    assert.ok(panes.length > 0, `no pane was opened on ${rex}`)
+    for (const pane of panes)
+      assert.strictEqual(await b.terminal.adapter.status(pane.handle), undefined, pane.handle)
+  },
+)
+
+Given(
   "the terminal cannot tell whether the driver in {string} runs",
   async (world: GtdWorld, ref: string) => {
     const b = bench(world)
