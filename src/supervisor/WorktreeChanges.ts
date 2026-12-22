@@ -40,7 +40,7 @@ export interface WorktreeChangesDeps {
   readonly drivers: Pick<Drivers, "forget">
   /** Why gtd keeps a worktree, and its live panes. */
   readonly lifecycle: Pick<Lifecycle, "removable" | "panes" | "starting">
-  /** The action and shell panes gtd opened in the worktree. */
+  /** The shell panes gtd opened in the worktree. */
   readonly panes: Pick<OpenedPanes, "forget">
   /** Puts an error note on the worktree. */
   readonly noteError?: (worktree: string, message: string) => void

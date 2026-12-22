@@ -1,7 +1,6 @@
 import { Given, Then, When, type DataTable } from "quickpickle"
 import assert from "node:assert"
 import { setTimeout as delay } from "node:timers/promises"
-import { inMemoryTerminal } from "../../../../src/twins/index.js"
 import type { Action } from "../../../../src/workspace/index.js"
 import type { GtdWorld } from "../world.js"
 import { bench } from "./workspace.steps.js"
@@ -18,12 +17,9 @@ Given("the actions adapter offers these actions:", (world: GtdWorld, actions: st
 })
 
 Given(
-  "the program {string} exits {int} as soon as it starts",
+  "the action {string} exits {int} as soon as it starts",
   (world: GtdWorld, program: string, code: number) => {
-    bench(world).terminal = inMemoryTerminal({
-      programs: (argv) =>
-        argv.join(" ").startsWith(program) ? (process) => process.exit(code) : undefined,
-    })
+    bench(world).endingActions.set(program, code)
   },
 )
 
@@ -64,43 +60,22 @@ Then("gtd refuses the action with:", (world: GtdWorld, message: string) => {
   assert.strictEqual(error?.message, message.trim(), JSON.stringify(error))
 })
 
-Then("gtd opened these action panes:", async (world: GtdWorld, table: DataTable) => {
+Then("gtd ran these actions:", async (world: GtdWorld, table: DataTable) => {
   const b = bench(world)
-  const opened = await Promise.all(
-    b.terminal
-      .panes()
-      .filter((pane) => "GTD_WORKSPACE_STATUS" in pane.env)
-      .map(async (pane) => ({
-        worktree: await b.refOf(pane.worktree),
-        argv: JSON.stringify(pane.argv),
-      })),
+  const ran = await Promise.all(
+    b.actionRuns.map(async (run) => ({
+      worktree: await b.refOf(run.worktree),
+      argv: JSON.stringify(run.argv),
+    })),
   )
-  assert.deepStrictEqual(opened, table.hashes())
+  assert.deepStrictEqual(ran, table.hashes())
 })
 
-Then(
-  "the panes of {string} opened on the rex server {string}",
-  (world: GtdWorld, project: string, rex: string) => {
-    const panes = bench(world)
-      .terminal.panes()
-      .filter((pane) => pane.project === project)
-    assert.ok(panes.length > 0)
-    assert.deepStrictEqual(
-      panes.map((pane) => pane.rex),
-      panes.map(() => rex),
-    )
-  },
-)
-
-Then("the panes of {string} opened with no host", (world: GtdWorld, project: string) => {
-  const panes = bench(world)
+Then("gtd opened no pane for an action", (world: GtdWorld) => {
+  const opened = bench(world)
     .terminal.panes()
-    .filter((pane) => pane.project === project)
-  assert.ok(panes.length > 0)
-  assert.deepStrictEqual(
-    panes.map((pane) => pane.rex),
-    panes.map(() => undefined),
-  )
+    .filter((pane) => "GTD_WORKSPACE_STATUS" in pane.env)
+  assert.deepStrictEqual(opened, [])
 })
 
 // `<HEAD>` stands for the worktree's HEAD commit.
@@ -108,28 +83,45 @@ Then(
   "the action in {string} got GTD_WORKSPACE_STATUS:",
   async (world: GtdWorld, ref: string, expected: string) => {
     const b = bench(world)
-    const handle = await b.actionPaneOf(ref)
-    const pane = b.terminal.panes().find((p) => p.handle === handle)!
+    const run = await b.actionOf(ref)
     const [project, branch] = ref.split("/") as [string, string]
     const head = (await b.worktrees.adapter.list(project)).find((w) => w.branch === branch)!.head
     assert.deepStrictEqual(
-      JSON.parse(pane.env["GTD_WORKSPACE_STATUS"]!),
+      JSON.parse(run.env["GTD_WORKSPACE_STATUS"]!),
       JSON.parse(expected.replaceAll("<HEAD>", head)),
     )
   },
 )
 
 // Returns once the supervisor shows the exit on the worktree, so whatever
-// follows a start action's exit has happened.
-When("the action in {string} exits {int}", async (world: GtdWorld, ref: string, code: number) => {
+// follows a start action's exit has happened; fails unless it shows within 1 s.
+const exits = async (world: GtdWorld, ref: string, code: number, stderr = "") => {
   const b = bench(world)
-  b.terminal.exit(await b.actionPaneOf(ref), code)
+  ;(await b.actionOf(ref)).exit(code, stderr)
   const path = await b.pathOf(ref)
   const shownExit = async () =>
     (await b.projects()).flatMap((p) => p.worktrees).find((w) => w.path === path)?.action?.exit
-  for (let i = 0; i < 200 && (await shownExit()) !== code; i++) await delay(10)
+  const until = Date.now() + 1_000
+  while (Date.now() < until && (await shownExit()) !== code) await delay(10)
   assert.strictEqual(await shownExit(), code, `the supervisor never showed exit ${code} in ${ref}`)
-})
+}
+
+When("the action in {string} exits {int}", exits)
+
+When(
+  "the action in {string} exits {int}, printing to stderr:",
+  (world: GtdWorld, ref: string, code: number, stderr: string) => exits(world, ref, code, stderr),
+)
+
+Then(
+  "the Projects view shows the message {string} on {string}",
+  async (world: GtdWorld, message: string, ref: string) => {
+    const b = bench(world)
+    const path = await b.pathOf(ref)
+    const shown = (await b.projects()).flatMap((p) => p.worktrees).find((w) => w.path === path)
+    assert.strictEqual(shown?.action?.message, message)
+  },
+)
 
 Then("the Projects view shows these last actions:", async (world: GtdWorld, table: DataTable) => {
   const rows = (await bench(world).projects()).flatMap((project) =>

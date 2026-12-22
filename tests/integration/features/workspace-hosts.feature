@@ -4,7 +4,7 @@ Feature: a project on a host is served by that host's gtd workspace host
   `command` runs that command, whose stdin and stdout are the host process. The supervisor
   reads the worktrees, services, actions, `gtd next`, the branch history, the
   files and the gate pages of the host's projects through that one process, and
-  runs their commands and signals there. The host process sends a change in a
+  runs their commands, actions and signals there. The host process sends a change in a
   worktree's `.gtd/` as an event. A host is online from the
   host process's reply to `hello` until the process ends; gtd starts it again
   with a backoff. Scenarios run the supervisor in-process, and the host process
@@ -58,6 +58,7 @@ Feature: a project on a host is served by that host's gtd workspace host
       | oneShot            | portal/plan |
       | actions.list       | portal/plan |
       | actions.argv       | portal/plan |
+      | runAction          | portal/plan |
       | branchHistory      | portal/plan |
       | ui.run             | portal/plan |
     And the host process on "me@mbp" got no request about "shop"
@@ -371,7 +372,7 @@ Feature: a project on a host is served by that host's gtd workspace host
     And the Inbox lists:
       | feed  | key | message             |
       | board | 7   | host mbp is offline |
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree        | argv                      |
       | shop/orders/9   | ["gtd","start","feature"] |
     And the dispatches logged:

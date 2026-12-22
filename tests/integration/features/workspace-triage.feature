@@ -48,7 +48,7 @@ Feature: gtd workspace offers Triage and Resolve, and can triage on its own
       REDRIVE
       """
     And the command "gtd triage Build: the API key is missing" ran 1 time
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree | argv |
 
   Scenario: Resolve after a failed ship runs a headless agent and shows its answer

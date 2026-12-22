@@ -246,6 +246,7 @@ export const runWorkspaceCommand = (
         terminal,
         panes: opened,
         starting: (path) => dispatch.starting(path),
+        actionRuns: (path) => actions.running(path),
         errorNote: (path) => noted.errorNote(path),
         cleanup: async (project, path) => {
           await wiring
@@ -278,10 +279,9 @@ export const runWorkspaceCommand = (
       const actions = actionRuns({
         worktrees,
         actions: hosted.actions,
-        terminal,
         drivers: driverRuns,
-        panes: opened,
         exec,
+        runAction: reads.runAction,
         refreshDriver: (path) => snapshot.refreshDriver(path),
         status: async (worktree) =>
           noted.withNote(
@@ -680,7 +680,6 @@ export const runWorkspaceCommand = (
       out.write(yield* Effect.promise(() => push.startLine(publicUrl)))
       out.write(spoolRefusals.map((refusal) => `spool ${refusal}\n`).join(""))
       out.flush()
-      yield* Effect.promise(() => dispatch.resume())
       feeds.start()
       const stopTimeouts = clock.every(TIMEOUT_CHECK_MS, () => signalRunner.tick())
       yield* Effect.never.pipe(

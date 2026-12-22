@@ -591,6 +591,7 @@ export const hostedWorkspace = (deps: {
         stderr: `${message}\n`,
       })),
       readFile: perPath("readFile", reads.readFile, 0, () => undefined),
+      runAction: perPath("runAction", reads.runAction, 1),
       watchFile: (file, changed) => {
         const connection = byPath(file)
         return connection === undefined

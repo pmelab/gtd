@@ -1,6 +1,6 @@
 # A host process serves a remote host
 
-Status: accepted. Amended by ADR 0035.
+Status: accepted. Amended by ADR 0035 and ADR 0036.
 
 A project can live on another machine than the supervisor: its worktrees and
 their `.gtd/` are on the host. Every adapter and every supervisor read assumes

@@ -109,8 +109,9 @@ the bottom:
   review base, and links to the gate page in a tab of its own.
 - **Actions**: the actions offered in the worktree status now, with their fields
   (see [`actions`](#actions)), and gtd's own
-  [Triage and Resolve](#triage-and-resolve). Run starts the chosen one in a pane
-  of its own; Triage and Resolve show their answer instead.
+  [Triage and Resolve](#triage-and-resolve). Run starts the chosen one as a
+  child process of the supervisor and shows its exit; Triage and Resolve show
+  their answer too.
 - **Retrospective**: every process on the worktree's branch, newest first, read
   from git: each step's actor, states, time and gap, what each agent turn cost,
   judge verdicts, check exit codes and what a person ticked or wrote. Free-text
@@ -552,15 +553,15 @@ To dispatch an item, gtd:
 2. writes the claim on the branch. When that fails, the item waits like after a
    failure before the worktree exists,
 3. starts the worktree's services,
-4. runs `gtd start <workflow> --param name=value …` in a pane of its own, with
-   the item's `params`,
+4. runs `gtd start <workflow> --param name=value …` as a child process, with the
+   item's `params`,
 5. when the command exits 0, starts `gtd drive --proceed <commit>` in a pane,
    for the commit the command left at HEAD.
 
 A failure after step 2 leaves the worktree in error, with the reason as an error
-note, and the worktree keeps the claim: the item does not start again. This
-holds after a supervisor restart too: gtd follows each claimed worktree's
-running start command again. Remove the worktree to start the item again. A
+note, and the worktree keeps the claim: the item does not start again. A start
+command that runs when the supervisor stops is stopped with it, and leaves its
+worktree idle with the claim. Remove the worktree to start the item again. A
 failure before the worktree exists only shows in the Inbox, and gtd tries again
 at the next dispatch.
 
@@ -775,8 +776,8 @@ the project.
 
 gtd closes every pane it opened for the process: the pane of each driver run
 (each run keeps its own tab until the process ends, also when the driver
-crashed) and the action and shell panes. A pane that gtd did not open is never
-closed, whatever its directory or label.
+crashed) and the shell panes. A pane that gtd did not open is never closed,
+whatever its directory or label.
 
 The removal stops the services and runs worktrunk's `pre-remove` hooks
 (`wt remove --force --force-delete`). It waits while a driver or a command runs,
@@ -1113,13 +1114,15 @@ default, and URLs stay as pitchfork reports them.
   string otherwise. Each value must reach the action unchanged. The adapter may
   refuse a value with an adapter error, but it must never change it.
 
-The supervisor checks the values against the fields, then runs the argv in a new
-terminal pane in the worktree, never in the driver's pane and never through a
-shell. Every action gets `GTD_WORKSPACE_STATUS`, a JSON object with `status`
-(`idle`, `needsYou`, `working` or `error`), `errorKind` (`stalled`, `crashed`,
-`driver` or `note`) and `message` (when the worktree has them) and `commit` (the
-worktree's HEAD commit). When a start action exits 0, the supervisor starts the
-driver.
+The supervisor checks the values against the fields, then runs the argv in the
+worktree as its own child process, never in a pane and never through a shell,
+with the supervisor's environment. The Projects view shows the action's exit
+code, and the first line of its stderr (else its stdout) when it fails. An
+action that runs when the supervisor stops is stopped with it. Every action gets
+`GTD_WORKSPACE_STATUS`, a JSON object with `status` (`idle`, `needsYou`,
+`working` or `error`), `errorKind` (`stalled`, `crashed`, `driver` or `note`)
+and `message` (when the worktree has them) and `commit` (the worktree's HEAD
+commit). When a start action exits 0, the supervisor starts the driver.
 
 `mise()` makes the mise tasks of the worktree into actions: `start:*` for idle,
 `gate:*` for needs you, `error:*` for error and `any:*` for any status. Hidden
@@ -1199,14 +1202,14 @@ runs, on the host:
   only the projects on no such host.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
-- the commands gtd runs in a worktree (Triage, Resolve, `gtd signal` with its
-  data, the time a wait began, a reaction's `exec`), and the reads and writes of
-  its gate page.
+- the commands gtd runs in a worktree (actions, Triage, Resolve, `gtd signal`
+  with its data, the time a wait began, a reaction's `exec`), and the reads and
+  writes of its gate page.
 - a watch of each worktree's `.gtd/`: a change to `SIGNAL.json` or a steering
   file reaches the supervisor at once, as an event.
 
-Driver and action panes still open on the host's `rex` server. Install the same
-gtd on the host, on the ssh user's `PATH`.
+Driver panes still open on the host's `rex` server. Install the same gtd on the
+host, on the ssh user's `PATH`.
 
 A host that ssh cannot reach takes a `command` that connects to
 `gtd workspace host` some other way. For example, on the host, serve it on a

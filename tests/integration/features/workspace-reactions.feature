@@ -329,7 +329,7 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
       reaction triage: action: {"ok":true}
       """
-    And gtd opened these action panes:
+    And gtd ran these actions:
       | worktree    | argv                              |
       | portal/plan | ["error:fix","--hint=flaky test"] |
     And gtd sent these notifications:

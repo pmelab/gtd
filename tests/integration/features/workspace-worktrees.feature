@@ -122,6 +122,20 @@ Feature: the dashboard creates and removes worktrees
       """
     And gtd made no adapter calls
 
+  Scenario: Remove keeps a worktree while an action runs in it
+    Given the actions adapter offers these actions:
+      """
+      [{ "id": "any:lint", "label": "Lint", "status": "any", "fields": [] }]
+      """
+    When I start gtd workspace
+    And I run the action "any:lint" in "portal/login"
+    And I remove "portal/login" and confirm
+    Then gtd refuses the worktree change with:
+      """
+      gtd keeps portal/login: an action runs in it
+      """
+    And gtd made no adapter calls
+
   Scenario: Remove keeps a worktree with an error note
     When I start gtd workspace
     And I run "gtd workspace note portal.wt/login 'deploy failed' --error" in the workspace
@@ -215,7 +229,7 @@ Feature: the dashboard creates and removes worktrees
     And the action in "portal/board/7" exits 1
     And I restart "portal/board/7" and confirm
     And the clock advances "5m"
-    Then gtd opened these action panes:
+    Then gtd ran these actions:
       | worktree       | argv                      |
       | portal/board/7 | ["gtd","start","feature"] |
       | portal/board/7 | ["gtd","start","feature"] |
@@ -304,43 +318,7 @@ Feature: the dashboard creates and removes worktrees
       | worktrees.create         | web/board/7 |
       | services.up              | web/board/7 |
       | services.down            | web/board/7 |
-      | terminal.close           | web/board/7 |
       | worktrees.remove (force) | web/board/7 |
-
-  Scenario: after a restart the closed start pane of a restarted worktree leaves no error note
-    Given a workspace file "gtd.workspace.ts" with:
-      """
-      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({})
-
-      export const board = feed({
-        project: "web",
-        every: "5m",
-        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
-      })
-      """
-    And the worktrees adapter reports these worktrees:
-      | project | branch |
-      | web     | main   |
-    And the command "gh issue list" prints:
-      """
-      [{ "key": "7", "title": "Add signup", "workflow": "feature", "params": {} }]
-      """
-    When I start gtd workspace
-    And I stop gtd workspace
-    And gtd next --json in "web/board/7" prints:
-      """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
-      """
-    And I start gtd workspace
-    And I restart "web/board/7" and confirm
-    And the clock advances "5m"
-    Then gtd opened these action panes:
-      | worktree    | argv                      |
-      | web/board/7 | ["gtd","start","feature"] |
-      | web/board/7 | ["gtd","start","feature"] |
-    And the Projects view shows no note on "web/board/7"
 
   Rule: when its process ends, gtd removes the worktree it owns and its branch, whatever the merge state
 
