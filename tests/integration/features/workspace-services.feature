@@ -2,8 +2,10 @@ Feature: each worktree shows its service chips
 
   The services adapter reports the services of each worktree: name, URL,
   running, error. The Projects view shows them next to the worktree, and each
-  URL is a link, so the running app opens with one tap. gtd owns no DNS: it
-  links to the URLs the adapter reports. Scenarios run the supervisor
+  URL is a link, so the app opens with one tap. gtd owns no DNS: it links to
+  the URLs the adapter reports. gtd lists a worktree's services once, when it
+  first sees the worktree or brings its services up, and again when a person
+  holds or releases them, never on a timer. Scenarios run the supervisor
   in-process with the services adapter's twin.
 
   @inmem
@@ -30,7 +32,7 @@ Feature: each worktree shows its service chips
       | portal/login | jobs    |                                         | no      | exit code 3 |
 
   @inmem
-  Scenario: the services are listed again every pollEvery, not on each request
+  Scenario: the services are listed once per worktree, never on a timer
     Given a workspace file "gtd.workspace.ts" with:
       """
       export const workspace = { pollEvery: "20s" }
@@ -42,13 +44,34 @@ Feature: each worktree shows its service chips
     And the services adapter reports these services:
       | worktree    | service | url | running | error |
       | portal/main | web     |     | yes     |       |
-    And 10 seconds pass
+    And 700 seconds pass
     Then the Projects view shows these service chips:
       | worktree | service | url | running | error |
-    When 10 seconds pass
-    Then the Projects view shows these service chips:
-      | worktree    | service | url | running | error |
-      | portal/main | web     |     | yes     |       |
+    And gtd listed the services of:
+      | worktree    |
+      | portal/main |
+
+  @inmem
+  Scenario: a new worktree's and the main checkout's services are listed once they are up
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    When I start gtd workspace
+    And I create the worktree "login" in "portal"
+    And 1 second passes
+    Then gtd made these adapter calls:
+      | call             | worktree     |
+      | worktrees.create | portal/login |
+      | services.up      | portal/login |
+    And gtd listed the services of:
+      | worktree     |
+      | portal/main  |
+      | portal/main  |
+      | portal/login |
 
   @inmem
   Scenario: a services adapter that fails keeps the worktrees and says so
@@ -65,6 +88,27 @@ Feature: each worktree shows its service chips
       | project | worktree | status | label |
       | portal  | main     | idle   | Idle  |
     And the Projects view shows "portal/main" with services unavailable: "the pitchfork supervisor is not running"
+
+  @inmem
+  Scenario: a failed listing is tried again on the next read of the worktree
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    And the services adapter reports these services:
+      | worktree    | service | url | running | error |
+      | portal/main | web     |     | yes     |       |
+    And the services adapter fails with "the pitchfork supervisor is not running"
+    When I start gtd workspace
+    And the services adapter answers again
+    And a commit lands on "portal/main"
+    And 1 second passes
+    Then the Projects view shows these service chips:
+      | worktree    | service | url | running | error |
+      | portal/main | web     |     | yes     |       |
 
   @inmem
   Scenario: a services adapter written in gtd.workspace.ts replaces the default
@@ -239,3 +283,9 @@ Feature: each worktree shows its service chips
       | call             | worktree     |
       | services.hold    | portal/login |
       | services.release | portal/login |
+    And gtd listed the services of:
+      | worktree     |
+      | portal/main  |
+      | portal/login |
+      | portal/login |
+      | portal/login |

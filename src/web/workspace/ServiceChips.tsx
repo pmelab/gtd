@@ -2,23 +2,9 @@ import { CircleX, ExternalLink } from "lucide-react"
 import { cn } from "../cn.js"
 import type { Service, WorktreeView } from "./view.js"
 
-const DOT = {
-  error: "bg-destructive",
-  running: "bg-success",
-  stopped: "bg-muted-foreground",
-} as const
-
+// No running state: it is read once per worktree, and a link starts its service on request.
 const Chip = ({ service }: { readonly service: Service }) => {
-  const kind = service.error !== undefined ? "error" : service.running ? "running" : "stopped"
-  const content = (
-    <>
-      <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT[kind])} />
-      <span className="font-medium">{service.name}</span>{" "}
-      <span className={kind === "error" ? "text-destructive" : "text-muted-foreground"}>
-        {service.error !== undefined ? `error: ${service.error}` : kind}
-      </span>
-    </>
-  )
+  const content = <span className="font-medium">{service.name}</span>
   const chip =
     "inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-foreground"
   return service.url === undefined ? (
@@ -53,7 +39,7 @@ export const ServicesFailure = ({ worktree }: { readonly worktree: WorktreeView 
     </p>
   )
 
-/** A worktree's services: name, running or not, the error; a chip with a URL opens it. */
+/** A worktree's services by name; a chip with a URL opens it. */
 export const ServiceChips = ({ worktree }: { readonly worktree: WorktreeView }) => {
   if (worktree.servicesFailure !== undefined) return <ServicesFailure worktree={worktree} />
   const services = worktree.services ?? []
