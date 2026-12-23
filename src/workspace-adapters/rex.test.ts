@@ -585,9 +585,9 @@ exit 0
       return false
     }
   }
-  // Every `rex events` child the watches started has exited.
+  // Every `rex events` child the watches started has exited. A watch may stop a
+  // child before it logs its pid, so no file means none still runs.
   const allGone = async (pids: string): Promise<boolean> => {
-    // A child killed before its shell wrote its pid leaves no file.
     if (!existsSync(pids)) return true
     const started = readFileSync(pids, "utf8").trim().split("\n").map(Number)
     for (let i = 0; i < 100 && started.some(alive); i++) await delay(20)
@@ -596,7 +596,7 @@ exit 0
   // The watch's next answer, or "still waiting" when it has none within a second.
   const within = <A>(next: Promise<A>): Promise<A | "still waiting"> =>
     Promise.race([next, delay(1000).then(() => "still waiting" as const)])
-  const host = { name: "mbp", rex: "unix:///mbp", maxDrives: 2 }
+  const host = { name: "mbp", rex: "unix:///mbp", machine: "mbp" }
 
   it("opens the pane on the host's server, and asks that server for its status and close", async () => {
     const f = setup()

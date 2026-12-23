@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { defineWorkspace, durationMs, workspaceProblems } from "./config.js"
 
-const worktrees = { projects: async () => [], list: async () => [] }
 const terminal = { run: async () => "h", status: async () => undefined, close: async () => {} }
-const services = { list: async () => [], up: async () => {}, down: async () => {} }
-const actions = { list: async () => [], argv: async () => [] }
 const notifications = {
   init: async () => {},
   publicKey: async () => "key",
@@ -21,17 +18,22 @@ describe("workspaceProblems", () => {
     const fresh = await import("./config.js")
     expect(
       fresh.workspaceProblems({
-        adapters: { worktrees, terminal, services, actions, notifications },
+        adapters: { terminal, notifications },
         limits: { maxDrives: 3, wip: 2 },
+        machines: {
+          mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 },
+          mini: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mini.sock"], rex: "unix:///mini" },
+          box: { rex: "unix:///box" },
+        },
         hosts: {
-          mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2, roots: ["~/Workbench/*/main"] },
-          box: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/box.sock"], rex: "unix:///box" },
+          work: { machine: "mbp", maxDrives: 1, roots: ["~/Workbench/*/main"] },
+          play: { machine: "mbp" },
         },
         pollEvery: "30s",
         autotriage: 2,
         workflows: { lean: { label: "Lean", color: "#2e7d32", kind: "own" } },
         projects: {
-          portal: { name: "Portal", wip: 4, host: "mbp", notify: { error: false } },
+          portal: { name: "Portal", wip: 4, host: "work", notify: { error: false } },
         },
         notify: {
           needsYou: true,
@@ -74,21 +76,15 @@ describe("workspaceProblems", () => {
     expect(
       workspaceProblems({
         pollEvery: "soon",
-        adapters: {
-          worktrees: { projects: async () => [] },
-          terminal: { run: async () => "h" },
-          actions: { list: async () => [] },
-        },
+        adapters: { terminal: { run: async () => "h" } },
         projects: { portal: { wip: 0 } },
         autotriage: 0,
         workflows: { lean: { kind: 1 } },
         ui: { publicUrl: "bench.internal" },
       }),
     ).toEqual([
-      { path: ["adapters", "worktrees", "list"], message: "must be a function" },
       { path: ["adapters", "terminal", "status"], message: "must be a function" },
       { path: ["adapters", "terminal", "close"], message: "must be a function" },
-      { path: ["adapters", "actions", "argv"], message: "must be a function" },
       { path: ["pollEvery"], message: 'must be a duration like "30s", "5m" or "1h"' },
       { path: ["projects", "portal", "wip"], message: "must be a positive integer" },
       { path: ["workflows", "lean", "kind"], message: "must be a string" },
@@ -97,38 +93,102 @@ describe("workspaceProblems", () => {
     ])
   })
 
-  it("rejects an unknown host, a host with no rex server, a non-positive maxDrives and empty roots", async () => {
+  it("rejects an unknown host or machine, a host without machine, a machine without rex, a non-positive maxDrives and empty roots", async () => {
     vi.resetModules()
     const fresh = await import("./config.js")
     expect(
       fresh.workspaceProblems({
-        hosts: { mbp: { ssh: "me@mbp", maxDrives: 0, roots: [] } },
-        projects: { portal: { host: "leyden" }, shop: { host: "mbp" } },
+        machines: { mbp: { ssh: "me@mbp", maxDrives: 0 } },
+        hosts: { work: { machine: "mini", roots: [] }, play: { maxDrives: 1 } },
+        projects: { portal: { host: "leyden" }, shop: { host: "work" } },
       }),
     ).toEqual([
-      { path: ["hosts", "mbp", "rex"], message: "is required" },
-      { path: ["hosts", "mbp", "maxDrives"], message: "must be a positive integer" },
-      { path: ["hosts", "mbp", "roots"], message: "must be a non-empty array of paths" },
+      { path: ["machines", "mbp", "rex"], message: "is required" },
+      { path: ["machines", "mbp", "maxDrives"], message: "must be a positive integer" },
+      { path: ["hosts", "work", "roots"], message: "must be a non-empty array of paths" },
+      { path: ["hosts", "play", "machine"], message: "is required" },
       { path: ["projects", "portal", "host"], message: "names no entry of `hosts`: leyden" },
+      { path: ["hosts", "work", "machine"], message: "names no entry of `machines`: mini" },
     ])
   })
 
-  it("accepts a host's command, and rejects an empty one or one set with ssh", () => {
+  it("accepts two hosts on one machine", () => {
     expect(
       workspaceProblems({
-        hosts: { mbp: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"], rex: "r" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { work: { machine: "mbp" }, play: { machine: "mbp" } },
+        projects: { portal: { host: "work" }, shop: { host: "play" } },
+      }),
+    ).toEqual([])
+  })
+
+  it("names where the keys of a former host and the removed adapters went", async () => {
+    // The messages are built at import: a fresh import lets mutation testing see this test cover them.
+    vi.resetModules()
+    const fresh = await import("./config.js")
+    const messages = fresh
+      .workspaceProblems({
+        adapters: { worktrees: {}, services: {}, actions: {} },
+        hosts: { mbp: { machine: "mbp", ssh: "me@mbp", command: ["socat"], rex: "unix:///mbp" } },
+        machines: { mbp: { rex: "unix:///mbp" } },
+      })
+      .map((p) => `${p.path.join(".")}: ${p.message}`)
+    expect(messages).toEqual([
+      expect.stringMatching(/^adapters\.worktrees: was removed: a host process runs the bundled/),
+      expect.stringMatching(/^adapters\.services: was removed/),
+      expect.stringMatching(/^adapters\.actions: was removed/),
+      expect.stringMatching(/^hosts\.mbp\.ssh: moved to `machines`/),
+      expect.stringMatching(/^hosts\.mbp\.command: moved to `machines`/),
+      expect.stringMatching(/^hosts\.mbp\.rex: moved to `machines`/),
+    ])
+  })
+
+  it("keeps other problems at keys that look like removed ones", () => {
+    expect(
+      workspaceProblems({
+        adapters: { bogus: {} },
+        hosts: { mbp: { machine: "mbp", bogus: 1 } },
+        machines: { mbp: { rex: "unix:///mbp" } },
+        projects: { driver: 1, p: { ssh: "me@mbp" } },
+        ui: { worktrees: 1 },
+      }),
+    ).toEqual([
+      { path: ["adapters", "bogus"], message: "is not a known key" },
+      { path: ["hosts", "mbp", "bogus"], message: "is not a known key" },
+      { path: ["projects", "driver"], message: expect.not.stringContaining("gtd drive") },
+      { path: ["projects", "p", "ssh"], message: "is not a known key" },
+      { path: ["ui", "worktrees"], message: "is not a known key" },
+    ])
+  })
+
+  it("rejects machine and host names that start with gtd:, which gtd reserves for the box", () => {
+    expect(
+      workspaceProblems({
+        machines: { "gtd:box": { ssh: "me@remote", rex: "r" } },
+        hosts: { "gtd:box": { machine: "gtd:box" } },
+      }),
+    ).toEqual([
+      { path: ["machines", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
+      { path: ["hosts", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
+    ])
+  })
+
+  it("accepts a machine's command, and rejects an empty one or one set with ssh", () => {
+    expect(
+      workspaceProblems({
+        machines: { mbp: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"], rex: "r" } },
       }),
     ).toEqual([])
     expect(
       workspaceProblems({
-        hosts: {
+        machines: {
           mbp: { command: [], rex: "r" },
           box: { ssh: "me@box", command: ["socat", "-", "UNIX-CONNECT:/s"], rex: "r" },
         },
       }),
     ).toEqual([
-      { path: ["hosts", "mbp", "command"], message: "must be a non-empty argv" },
-      { path: ["hosts", "box", "command"], message: "cannot be set together with `ssh`" },
+      { path: ["machines", "mbp", "command"], message: "must be a non-empty argv" },
+      { path: ["machines", "box", "command"], message: "cannot be set together with `ssh`" },
     ])
   })
 
@@ -143,15 +203,8 @@ describe("workspaceProblems", () => {
     )
   })
 
-  it("names each method a services adapter lacks", () => {
-    expect(workspaceProblems({ adapters: { services: { list: services.list } } })).toEqual([
-      { path: ["adapters", "services", "up"], message: "must be a function" },
-      { path: ["adapters", "services", "down"], message: "must be a function" },
-    ])
-  })
-
   it("leaves an adapter object's own extra members alone", () => {
-    expect(workspaceProblems({ adapters: { worktrees: { ...worktrees, cache: 1 } } })).toEqual([])
+    expect(workspaceProblems({ adapters: { terminal: { ...terminal, cache: 1 } } })).toEqual([])
   })
 })
 

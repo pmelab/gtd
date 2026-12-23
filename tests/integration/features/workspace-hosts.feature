@@ -1,15 +1,21 @@
-Feature: a project on a host is served by that host's gtd workspace host
+Feature: every project is served by its host's gtd workspace host
 
-  A host with an `ssh` target runs `gtd workspace host` there; a host with a
-  `command` runs that command, whose stdin and stdout are the host process. The supervisor
-  reads the worktrees, services, actions, `gtd next`, the branch history, the
-  files and the gate pages of the host's projects through that one process, and
-  runs their commands, actions and signals there. The host process sends a change in a
-  worktree's `.gtd/` as an event. A host is online from the
+  A host is a group of projects that one `gtd workspace host` process serves,
+  on the machine the host names. On a machine with an `ssh` target, the
+  supervisor starts the host process through ssh; on a machine with a
+  `command`, it runs that command, whose stdin and stdout are the host process;
+  on the box (the machine without either), it starts it as its own child
+  process. The projects without a host are served by a host process on the
+  box. The supervisor reads the worktrees, services, actions, `gtd next`, the
+  branch history, the files and the gate pages of a host's projects through
+  that one process, and runs their commands, actions and signals there. The
+  host process sends a change in a worktree's `.gtd/` as an event. A host is
+  online from the
   host process's reply to `hello` until the process ends; gtd starts it again
-  with a backoff. Scenarios run the supervisor in-process, and the host process
-  in-process too, on the same twins. The live scenario runs the bundled host
-  process through a fake `ssh`.
+  with a backoff, and the drives keep running in their panes meanwhile.
+  Scenarios run the supervisor in-process, and the host process in-process too,
+  on the same twins. The live scenario runs the bundled host process through a
+  fake `ssh`.
 
   @inmem
   Scenario: the supervisor reads a project on a host through the host process
@@ -18,7 +24,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", roots: ["~/Workbench/*/main"] } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp", roots: ["~/Workbench/*/main"] } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -67,15 +74,16 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the host process on "me@mbp" was closed
 
   @inmem
-  Scenario: a host with a command is served by the host process that command reaches
+  Scenario: a host on a machine with a command is served by the host process that command reaches
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: {
+        machines: {
           mbp: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"], rex: "unix:///mbp" },
         },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -99,20 +107,23 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the dashboard shows the banner "host mbp is offline: socat - UNIX-CONNECT:/run/gtd/mbp.sock does not answer"
 
   @inmem
-  Scenario: a host with both an ssh target and a command stops gtd workspace at startup
+  Scenario: a machine with both an ssh target and a command stops gtd workspace at startup
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", command: ["socat", "-", "UNIX-CONNECT:/s"], rex: "unix:///mbp" } },
+        machines: {
+          mbp: { ssh: "me@mbp", command: ["socat", "-", "UNIX-CONNECT:/s"], rex: "unix:///mbp" },
+        },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
       """
     When I start gtd workspace
     Then gtd workspace exits 1, printing:
       """
-      gtd.workspace.ts: workspace.hosts.mbp.command: cannot be set together with `ssh`
+      gtd.workspace.ts: workspace.machines.mbp.command: cannot be set together with `ssh`
       """
 
   @inmem
@@ -122,7 +133,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -149,7 +161,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
 
@@ -194,7 +207,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace, reaction } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
 
@@ -226,7 +240,8 @@ Feature: a project on a host is served by that host's gtd workspace host
     Then the host process on "me@mbp" got these requests, among others:
       | kind    | subject     |
       | oneShot | portal/plan |
-    And the command "make notify portal" ran 0 times
+    And the host process on "box" got no request about "portal"
+    And the command "make notify portal" ran in "portal/plan"
     And the command "make notify shop" ran in "shop/cart"
 
   @inmem
@@ -236,7 +251,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -266,7 +282,7 @@ Feature: a project on a host is served by that host's gtd workspace host
       """
       { "id": 1, "ok": false, "error": { "message": "worktrees.list: send hello first" } }
       { "id": 2, "ok": false, "error": { "message": "protocol version 0 is not this host's 2: install the same gtd on both" } }
-      { "id": 3, "ok": true, "value": { "version": 2 } }
+      { "id": 3, "ok": true, "value": { "version": 2, "watches": true } }
       { "id": 4, "ok": false, "error": { "message": "unknown request kind: worktrees.constructor" } }
       { "id": 5, "ok": false, "error": { "message": "unknown request kind: rm -rf" } }
       { "id": null, "ok": false, "error": { "message": "not a request: not json" } }
@@ -293,7 +309,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, box: { ssh: "me@box", rex: "unix:///box" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, mini: { ssh: "me@mini", rex: "unix:///mini" } },
+        hosts: { mbp: { machine: "mbp" }, mini: { machine: "mini" } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -306,8 +323,9 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, box: { ssh: "me@box", rex: "unix:///box" } },
-        projects: { portal: { host: "box", name: "Portal" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" }, mini: { ssh: "me@mini", rex: "unix:///mini" } },
+        hosts: { mbp: { machine: "mbp" }, mini: { machine: "mini" } },
+        projects: { portal: { host: "mini", name: "Portal" } },
       })
       """
     Then the dashboard shows the banner:
@@ -317,7 +335,7 @@ Feature: a project on a host is served by that host's gtd workspace host
     And the Projects view lists:
       | project | worktree | status | label |
       | portal  | main     | idle   | Idle  |
-    And the host process on "me@box" got no request about "portal"
+    And the host process on "me@mini" got no request about "portal"
 
   @inmem
   Scenario: a project on an offline host shows offline, keeps its worktrees and starts no drive
@@ -326,7 +344,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
 
@@ -386,7 +405,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -431,7 +451,8 @@ Feature: a project on a host is served by that host's gtd workspace host
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
-        hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { portal: { host: "mbp" } },
       })
       """
@@ -444,18 +465,19 @@ Feature: a project on a host is served by that host's gtd workspace host
     And gtd sent no notification
 
   @inmem
-  Scenario: each host that drops sends its own push, counting only its own drives
+  Scenario: each machine that drops sends its own push, counting only its own drives, and again once it was back
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
         ui: { publicUrl: "https://bench.internal/gtd/" },
-        hosts: {
+        machines: {
           mbp: { ssh: "me@mbp", rex: "unix:///mbp" },
-          box: { ssh: "me@box", rex: "unix:///box" },
+          mini: { ssh: "me@mini", rex: "unix:///mini" },
         },
-        projects: { portal: { host: "mbp" }, docs: { host: "box" } },
+        hosts: { mbp: { machine: "mbp" }, mini: { machine: "mini" } },
+        projects: { portal: { host: "mbp" }, docs: { host: "mini" } },
       })
       """
     And the worktrees adapter reports these worktrees:
@@ -481,20 +503,139 @@ Feature: a project on a host is served by that host's gtd workspace host
     And 1 second passes
     And 30 seconds pass
     And the host on "me@mbp" goes offline
-    And the host on "me@box" goes offline
+    And the host on "me@mini" goes offline
     Then gtd sent these notifications:
-      | key             | title                            | body                                          | link |
+      | key              | title                             | body                                          | link |
       | needsYou:shop/review::Answer the plan | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
-      | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
-      | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
+      | hostOffline:mbp  | mbp is offline: 2 drives running  | gtd picks them up again when the host is back | /    |
+      | hostOffline:mini | mini is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
     When the host on "me@mbp" answers again
     And 60 seconds pass
     Then the host "mbp" is online
     And gtd sent these notifications:
-      | key             | title                            | body                                          | link |
+      | key              | title                             | body                                          | link |
       | needsYou:shop/review::Answer the plan | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
-      | hostOffline:mbp | mbp is offline: 2 drives running | gtd picks them up again when the host is back | /    |
-      | hostOffline:box | box is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
+      | hostOffline:mbp  | mbp is offline: 2 drives running  | gtd picks them up again when the host is back | /    |
+      | hostOffline:mini | mini is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
+    When the host on "me@mbp" goes offline
+    Then gtd sent these notifications:
+      | key              | title                             | body                                          | link |
+      | needsYou:shop/review::Answer the plan | shop/review needs you | Answer the plan | /?worktree=<path of shop/review> |
+      | hostOffline:mbp  | mbp is offline: 2 drives running  | gtd picks them up again when the host is back | /    |
+      | hostOffline:mini | mini is offline: 1 drive running  | gtd picks them up again when the host is back | /    |
+      | hostOffline:mbp  | mbp is offline: 2 drives running  | gtd picks them up again when the host is back | /    |
+
+  @inmem
+  Scenario: two hosts on one machine that drop together send one push for the machine, and no more while one of them is down
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { work: { machine: "mbp" }, play: { machine: "mbp" } },
+        projects: { portal: { host: "work" }, docs: { host: "play" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+      | docs    | main   |
+      | docs    | guide  |
+    And a driver that an earlier supervisor started runs in "portal/plan"
+    And a driver that an earlier supervisor started runs in "docs/guide"
+    When I start gtd workspace
+    And 1 second passes
+    And the host on "me@mbp" goes offline
+    Then the host "work" is offline
+    And the host "play" is offline
+    And gtd sent these notifications:
+      | key             | title                            | link |
+      | hostOffline:mbp | mbp is offline: 2 drives running | /    |
+    When the host "play" goes offline
+    And the host on "me@mbp" answers again
+    And 60 seconds pass
+    Then the host "work" is online
+    And the host "play" is offline
+    When the host "work" goes offline
+    Then gtd sent these notifications:
+      | key             | title                            | link |
+      | hostOffline:mbp | mbp is offline: 2 drives running | /    |
+
+  @inmem
+  Scenario: the projects without a host are served by a host process on the box, started without ssh
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { box: { rex: "unix:///box" }, mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { local: { machine: "box" }, mbp: { machine: "mbp" } },
+        projects: { portal: { host: "local" }, docs: { host: "mbp" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | docs    | main   |
+      | shop    | main   |
+    And gtd next --json in "shop/main" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      """
+    When I start gtd workspace
+    Then the Projects view lists:
+      | project | worktree | status   | label           |
+      | docs    | main     | idle     | Idle            |
+      | portal  | main     | idle     | Idle            |
+      | shop    | main     | needsYou | Answer the plan |
+    And the box started these host processes without ssh:
+      | host    |
+      | local   |
+      | gtd:box |
+    And the host process on "me@mbp" got no request about "shop"
+    And the host process on "me@mbp" got no request about "portal"
+    And the host process on "box" got these requests, among others:
+      | kind               | subject   |
+      | hello              |           |
+      | worktrees.projects |           |
+      | worktrees.list     | portal    |
+      | worktrees.list     | shop      |
+      | next               | shop/main |
+
+  @inmem
+  Scenario: a host process on the box that ends is started again, and the drives in its projects keep running
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {}
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | portal  | plan   |
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "portal/plan"
+    And the driver in "portal/plan" reports:
+      """
+      { "state": "working", "title": "Writing the tests" }
+      """
+    When I start gtd workspace
+    And the host process on "box" ends
+    Then the host "gtd:box" is offline
+    And the dashboard shows the banner "host gtd:box is offline: gtd workspace host does not answer"
+    When 1 second passes
+    Then the host "gtd:box" is online
+    And the host process on "box" got 2 hello requests
+    And the Projects view lists:
+      | project | worktree | status  | label             |
+      | portal  | main     | idle    | Idle              |
+      | portal  | plan     | working | Writing the tests |
+    And gtd opened these driver panes:
+      | worktree | argv |
 
   Rule: when its process ends on a host, gtd removes the worktree it owns there and closes its drive pane on the host's rex server
 
@@ -504,7 +645,8 @@ Feature: a project on a host is served by that host's gtd workspace host
         import { defineWorkspace } from "@pmelab/gtd/workspace"
 
         export const workspace = defineWorkspace({
-          hosts: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+          machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+          hosts: { mbp: { machine: "mbp" } },
           projects: { portal: { host: "mbp" } },
         })
         """

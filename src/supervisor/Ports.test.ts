@@ -109,7 +109,7 @@ describe("connectHost", () => {
   })
 
   const connect = (target: string) => {
-    const link = live.connectHost(["ssh", target, "gtd", "workspace", "host"])
+    const link = live.connectHost({ name: "work", machine: "mbp", ssh: target })
     const lines: string[] = []
     const reasons: string[] = []
     link.listen(
@@ -129,8 +129,41 @@ describe("connectHost", () => {
     await until(() => reasons.length > 0)
   })
 
-  it("runs any argv, such as a tunnel's, and names its program when it ends", async () => {
-    const link = live.connectHost(["cat"])
+  it("runs `gtd workspace host` as a child process of this gtd on the box, without ssh", async () => {
+    const gtd = join(dir, "fake-gtd.mjs")
+    writeFileSync(
+      gtd,
+      `console.log("argv " + process.argv.slice(2).join(" "))
+let rest = ""
+for await (const chunk of process.stdin) {
+  const lines = (rest + chunk).split("\\n")
+  rest = lines.pop()
+  for (const line of lines) console.log("got " + line)
+}
+`,
+    )
+    const script = process.argv[1]
+    process.argv[1] = gtd
+    onTestFinished(() => void (process.argv[1] = script!))
+    // No ssh on PATH: the box never reaches itself through it.
+    process.env.PATH = join(dir, "empty")
+    const link = live.connectHost({ name: "gtd:box", machine: "box" })
+    const lines: string[] = []
+    const reasons: string[] = []
+    link.listen(
+      (text) => lines.push(text),
+      (reason) => reasons.push(reason),
+    )
+    link.send("hello")
+    await until(() => lines.length === 2)
+    expect(lines).toEqual(["argv workspace host", "got hello"])
+    link.close()
+    await until(() => reasons.length > 0)
+    expect(reasons).toEqual(["gtd workspace host exited null"])
+  })
+
+  it("runs a machine's command, such as a tunnel's, and names its program when it ends", async () => {
+    const link = live.connectHost({ name: "work", machine: "mbp", command: ["cat"] })
     const lines: string[] = []
     const reasons: string[] = []
     link.listen(

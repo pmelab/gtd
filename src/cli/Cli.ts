@@ -746,7 +746,7 @@ It reads the running supervisor of the workspace whose gtd.workspace.ts is inner
     arity: "none",
     group: "Inspect",
     summary: "Serve a supervisor on another machine",
-    details: `Serve the supervisor of a workspace with a project on this machine, as its host reaches it: the supervisor runs \`ssh <target> gtd workspace host\` for \`hosts.<name>.ssh\`, or the argv in \`hosts.<name>.command\`, such as a tunnel, whose stdin and stdout reach this process. It reads one JSON request per line on stdin and writes one reply or event per line on stdout, and runs the worktrees, services and actions adapters and the reads of gtd next, the branch history and the files of each worktree here, with this machine's paths. It ends when stdin ends.`,
+    details: `Serve the projects of one host of a workspace to its supervisor: the supervisor runs \`ssh <target> gtd workspace host\` for a host on a machine with \`machines.<name>.ssh\`, the argv in \`machines.<name>.command\` (such as a tunnel whose stdin and stdout reach this process) for one on a machine with \`command\`, and \`gtd workspace host\` as its own child process for one on the box. It reads one JSON request per line on stdin and writes one reply or event per line on stdout, and runs the worktrees, services and actions adapters and the reads of gtd next, the branch history and the files of each worktree here, with this machine's paths. It ends when stdin ends.`,
   },
   {
     token: "bundle",

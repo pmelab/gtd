@@ -65,7 +65,8 @@ describe("liveSnapshot", () => {
     const snapshot = snapshotOf([], {
       ids: ["p", "q"],
       settings: () => ({
-        hosts: { mbp: { rex: "mbp" } },
+        machines: { mbp: { rex: "mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
         projects: { p: { host: "mbp" } },
       }),
     })

@@ -5,6 +5,7 @@ import { constants } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { Context, Layer } from "effect"
 import type { HostLink } from "./Hosts.js"
+import { remoteArgv, type ServedHost } from "./Machines.js"
 import { eachLine } from "./Lines.js"
 import { worktreeFingerprint } from "./Snapshot.js"
 import { liveRunInWorktree, type SpawnOutcome } from "../ui/index.js"
@@ -58,8 +59,8 @@ interface SupervisorHostOps {
   readonly readFile: (path: string) => Promise<string | undefined>
   /** Calls `changed` after a file in the worktree's `.gtd/` changed; the result stops watching. */
   readonly watchGtd: (worktree: string, changed: () => void) => () => void
-  /** `gtd workspace host` on a host, as the stdio of `argv`. */
-  readonly connectHost: (argv: readonly string[]) => HostLink
+  /** `gtd workspace host` for the host: over ssh or the machine's command, or a child process on the box. */
+  readonly connectHost: (host: ServedHost) => HostLink
 }
 
 // An editor's save is several events (write, rename, chmod); one call after they stop covers them.
@@ -80,7 +81,11 @@ const watchFile = (file: string, changed: () => Promise<void>): (() => void) => 
   }
 }
 
-const connectHost = ([command, ...args]: readonly string[]): HostLink => {
+const connectHost = (host: ServedHost): HostLink => {
+  const remote = remoteArgv(host)
+  // On the box, this same gtd starts the host process: no ssh to itself.
+  const [command, ...args] = remote ?? [process.argv[0]!, process.argv[1]!, "workspace", "host"]
+  const program = remote === undefined ? "gtd workspace host" : command
   const child = spawn(command!, args)
   let stderr = ""
   child.stderr.on("data", (chunk: Buffer) => (stderr = (stderr + chunk.toString()).slice(-2000)))
@@ -90,7 +95,7 @@ const connectHost = ([command, ...args]: readonly string[]): HostLink => {
     listen: (line, ended) => {
       eachLine(child.stdout, line)
       child.on("error", (error) => ended(error.message))
-      child.on("close", (code) => ended(stderr.trim() || `${command} exited ${code}`))
+      child.on("close", (code) => ended(stderr.trim() || `${program} exited ${code}`))
     },
     close: () => void child.kill(),
   }

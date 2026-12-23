@@ -102,7 +102,7 @@ Feature: gtd workspace keeps worktree statuses current
     And the worktrees adapter adds the worktree "portal/build"
     And 4 seconds pass
     Then the Projects view does not list "portal/build"
-    When 1 second passes
+    When 1.5 seconds pass
     Then the Projects view shows "portal/build" as "idle" with "Idle"
     And gtd next has run 1 time in "portal/plan"
 

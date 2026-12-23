@@ -3,11 +3,11 @@ import {
   durationMs,
   type ActionsAdapter,
   type ExecResult,
-  type HostSettings,
   type Project,
   type ServicesAdapter,
   type WatchHint,
   type WorkspaceSettings,
+  type Worktree,
   type WorktreesAdapter,
 } from "../workspace/index.js"
 import type { UiHostOps } from "../ui/index.js"
@@ -19,7 +19,8 @@ import {
   type HostReads,
   type HostUi,
 } from "./HostServer.js"
-import type { SignalCommand } from "./Signals.js"
+import { BOX_HOST, hostOf, remoteArgv, servedHosts, type ServedHost } from "./Machines.js"
+import type { Delivery, SignalCommand } from "./Signals.js"
 import { DEFAULT_POLL, type Banner } from "./Snapshot.js"
 
 /** The two pipes of one `gtd workspace host` process. */
@@ -41,6 +42,8 @@ export const REQUEST_TIMEOUT_MS = 10 * 60_000
 
 interface HostConnection {
   readonly state: () => HostState
+  /** Whether the host's worktrees adapter watches, as its last `hello` reply said. */
+  readonly watches: () => boolean
   /** Settles once the first connection is online or has ended. */
   readonly ready: Promise<void>
   /** `timeoutMs: null` waits for the reply as long as the host is online. */
@@ -98,6 +101,10 @@ const hostConnection = (deps: {
   readonly log: (line: string) => void
 }): HostConnection => {
   let state: HostState = "offline"
+  // Stryker disable next-line BooleanLiteral: read only once online, after hello set it
+  let watches = true
+  /** Whether a connection ended: only then is coming online news worth a log line. */
+  let dropped = false
   let link: HostLink | undefined
   let closed = false
   let retryMs = FIRST_RETRY_MS
@@ -184,6 +191,7 @@ const hostConnection = (deps: {
     const drop = (reason: string): void => {
       if (ended) return
       ended = true
+      dropped = true
       cancelHello()
       link = undefined
       for (const [id, waiting] of pending) {
@@ -207,10 +215,11 @@ const hostConnection = (deps: {
       drop(`no answer to hello within ${HELLO_TIMEOUT_MS / 1000}s`)
     })
     request("hello", [deps.hello]).reply.then(
-      () => {
+      (value) => {
         cancelHello()
+        watches = (value as { readonly watches?: boolean } | undefined)?.watches !== false
         retryMs = FIRST_RETRY_MS
-        deps.log(`host ${deps.name}: online\n`)
+        if (dropped) deps.log(`host ${deps.name}: online\n`)
         setState("online")
         settleReady()
       },
@@ -226,6 +235,7 @@ const hostConnection = (deps: {
 
   return {
     state: () => state,
+    watches: () => watches,
     ready,
     call: (kind, args, timeoutMs = REQUEST_TIMEOUT_MS) =>
       state === "online"
@@ -260,10 +270,15 @@ const hostConnection = (deps: {
 /** The reads `hostedWorkspace` routes by path. */
 type RoutedReads = Omit<HostReads, "isPidAlive">
 
-/** Hints from the local stream and every online host; it ends when a host goes online or offline. */
+/**
+ * Hints from every online host; it ends when a host goes online or offline.
+ * A host whose worktrees adapter has no watch gets a hint for every project
+ * each `pollMs`, as polling reads them.
+ */
 const mergedWatch = (
-  local: AsyncIterable<WatchHint>,
   hosts: readonly HostConnection[],
+  pollMs: number,
+  after: (ms: number, run: () => void) => () => void,
 ): AsyncIterator<WatchHint> => {
   const queue: WatchHint[] = []
   let done = false
@@ -273,30 +288,41 @@ const mergedWatch = (
     if (done) return
     done = true
     for (const stop of stops) stop()
-    void stream.return?.()
     wake?.()
   }
   const push = (hint: WatchHint): void => {
     queue.push(hint)
     wake?.()
   }
-  const stream = local[Symbol.asyncIterator]()
+  let cancelPoll: (() => void) | undefined
+  const poll = (): void => {
+    if (cancelPoll !== undefined) return
+    const tick = (): void => {
+      cancelPoll = after(pollMs, () => {
+        push({})
+        tick()
+      })
+    }
+    tick()
+    stops.push(() => cancelPoll?.())
+  }
   // An offline host ends the stream only when it comes online; an online one also when it drops.
   for (const host of hosts) {
     void host.ready.then(() => {
       if (done) return
       stops.push(host.onChange(finish))
-      stops.push(host.subscribe("worktrees.watch", [], (hint) => push(hint as WatchHint), finish))
+      if (host.state() !== "online") return
+      if (!host.watches()) poll()
+      stops.push(
+        host.subscribe(
+          "worktrees.watch",
+          [],
+          (hint) => (hint === null ? finish() : push(hint as WatchHint)),
+          finish,
+        ),
+      )
     })
   }
-  void (async () => {
-    try {
-      for (let r = await stream.next(); !r.done && !done; r = await stream.next()) push(r.value)
-    } catch {
-      // Ends like a finished stream: the snapshot watches again.
-    }
-    finish()
-  })()
   const next = async (): Promise<IteratorResult<WatchHint>> => {
     for (;;) {
       const hint = queue.shift()
@@ -315,26 +341,6 @@ const mergedWatch = (
   }
 }
 
-/** For a local adapter without `watch`: a hint for every project each `ms`, as polling reads them. */
-const polling = (
-  ms: number,
-  after: (ms: number, run: () => void) => () => void,
-): AsyncIterable<WatchHint> => ({
-  [Symbol.asyncIterator]: () => {
-    let cancel = (): void => {}
-    return {
-      next: () =>
-        new Promise<IteratorResult<WatchHint>>((resolve) => {
-          cancel = after(ms, () => resolve({ value: {}, done: false }))
-        }),
-      return: async () => {
-        cancel()
-        return { value: undefined, done: true }
-      },
-    }
-  },
-})
-
 type Exec = (argv: readonly string[], cwd: string) => Promise<ExecResult>
 
 export interface HostedWorkspace {
@@ -342,9 +348,10 @@ export interface HostedWorkspace {
   readonly services: ServicesAdapter
   readonly actions: ActionsAdapter
   readonly reads: RoutedReads
-  /** `local`, with a worktree of a project on a host run there. */
-  readonly exec: (local: Exec) => Exec
-  readonly signal: (local: SignalCommand) => SignalCommand
+  /** A command in a worktree, run by the host process that serves it. */
+  readonly exec: Exec
+  readonly signal: SignalCommand
+  /** `local`, with the reads and writes of a gate page run by the host process that serves the worktree. */
   readonly ui: (local: UiHostOps) => UiHostOps
   /** Why `next` cannot be applied without a restart: it moves a project to another host. */
   readonly reloadRefusal: (next: WorkspaceSettings) => string | undefined
@@ -356,45 +363,40 @@ export interface HostedWorkspace {
   readonly offlineHost: (project: string) => string | undefined
   /** Calls `changed` each time a host goes online or offline. */
   readonly onHostChange: (changed: (host: string, online: boolean) => void) => void
+  /** Whether the host process of the host is offline. */
+  readonly offline: (host: string) => boolean
   readonly close: () => void
 }
-
-/** The argv whose stdio is the host's `gtd workspace host`, when the host is remote. */
-const hostArgv = (host: HostSettings | undefined): readonly string[] | undefined =>
-  host?.command ??
-  (host?.ssh === undefined ? undefined : ["ssh", host.ssh, "gtd", "workspace", "host"])
 
 /** Each project on a host, with what reaches that host. */
 const hostRouting = (settings: WorkspaceSettings): string =>
   JSON.stringify(
     Object.entries(settings.projects ?? {})
       .filter(([, p]) => p.host !== undefined)
-      .map(([id, { host }]) => [
-        id,
-        host,
-        hostArgv(settings.hosts?.[host!]),
-        settings.hosts?.[host!]?.roots,
-      ])
+      .map(([id]) => {
+        const host = servedHosts(settings).get(hostOf(settings, id))
+        return [id, host?.name, host && remoteArgv(host), host?.roots]
+      })
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   )
 
+/** The paths no host process serves: the supervisor reads none of them itself. */
+const unserved = (kind: string, path: string): Error =>
+  failureOf(kind, `no host process serves ${path}`)
+
 /**
- * The adapters and reads of the supervisor, with each project on a host with
- * an `ssh` target or a `command` served by that host's process. Without such a project, they
- * are the local ones, unchanged.
+ * The adapters and reads of the supervisor, each project served by the host
+ * process of its host: one on the box for the projects without a host, one
+ * per host a project names, a local child process on the box and over ssh or
+ * the machine's command elsewhere.
  */
 export const hostedWorkspace = (deps: {
   readonly settings: WorkspaceSettings
   /** The workspace root: `<root>/*` is a host's default root. */
   readonly root: string
-  /** Spawns the argv whose stdio is the host process. */
-  readonly connect: (argv: readonly string[]) => HostLink
+  readonly connect: (host: ServedHost) => HostLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly log: (line: string) => void
-  readonly worktrees: WorktreesAdapter
-  readonly services: ServicesAdapter
-  readonly actions: ActionsAdapter
-  readonly reads: RoutedReads
 }): HostedWorkspace => {
   const { settings } = deps
   const routing = hostRouting(settings)
@@ -402,50 +404,31 @@ export const hostedWorkspace = (deps: {
     hostRouting(next) === routing
       ? undefined
       : "a change to a project's host takes a restart of gtd workspace"
+  const served = servedHosts(settings)
+  const named = new Set([
+    ...Object.keys(settings.projects ?? {}).map((id) => hostOf(settings, id)),
+    BOX_HOST,
+  ])
   const connections = new Map<string, HostConnection>()
-  for (const project of Object.values(settings.projects ?? {})) {
-    const name = project.host
-    const host = name === undefined ? undefined : settings.hosts?.[name]
-    const argv = hostArgv(host)
-    if (name === undefined || argv === undefined || connections.has(name)) continue
+  for (const name of named) {
+    const host = served.get(name)!
     connections.set(
       name,
       hostConnection({
         name,
-        open: () => deps.connect(argv),
+        open: () => deps.connect(host),
         hello: {
           version: HOST_PROTOCOL,
-          roots: host!.roots ?? [`${deps.root}/*`],
+          roots: host.roots ?? [`${deps.root}/*`],
         },
         after: deps.after,
         log: deps.log,
       }),
     )
   }
-  if (connections.size === 0) {
-    const { worktrees, services, actions, reads } = deps
-    return {
-      worktrees,
-      services,
-      actions,
-      reads,
-      exec: (local) => local,
-      signal: (local) => local,
-      ui: (local) => local,
-      reloadRefusal,
-      banners: () => [],
-      onHost: () => false,
-      offlineHost: () => undefined,
-      onHostChange: () => {},
-      close: () => {},
-    }
-  }
 
-  const byProject = (project: string): HostConnection | undefined => {
-    const name = settings.projects?.[project]?.host
-    return name === undefined ? undefined : connections.get(name)
-  }
-  /** Each path listed (main checkouts, worktrees, here or on a host), with its project. */
+  const byProject = (project: string): HostConnection => connections.get(hostOf(settings, project))!
+  /** Each path listed (main checkouts, worktrees), with its project. */
   const paths = new Map<string, string>()
   const learn = (project: string, path: string): void => void paths.set(path, project)
   /** The host of the project of the deepest listed path that holds `path`, as paths may nest across machines. */
@@ -459,46 +442,29 @@ export const hostedWorkspace = (deps: {
     return found === undefined ? undefined : byProject(paths.get(found)!)
   }
 
-  /** A method that runs on the project's host, else on the local adapter, which may lack it. */
-  const perProject = <A extends readonly unknown[], R>(
-    kind: string,
-    local: ((project: string, ...rest: A) => Promise<R>) | undefined,
-    seen?: (project: string, value: R) => void,
-  ) => {
-    const here =
-      local ??
-      (async () => {
-        throw failureOf(kind, `the local adapter has no ${kind}`)
-      })
-    return async (project: string, ...rest: A): Promise<R> => {
-      const connection = byProject(project)
-      const value =
-        connection === undefined
-          ? await here(project, ...rest)
-          : ((await connection.call(kind, [project, ...rest])) as R)
+  /** A method the project's host process runs. */
+  const perProject =
+    <A extends readonly unknown[], R>(kind: string, seen?: (project: string, value: R) => void) =>
+    async (project: string, ...rest: A): Promise<R> => {
+      const value = (await byProject(project).call(kind, [project, ...rest])) as R
       seen?.(project, value)
       return value
     }
-  }
-  /** A method the local adapter lacks stays absent: only `create`, `claim` and `remove` must reach a host. */
-  const optional = <A extends readonly unknown[], R>(
-    kind: string,
-    local: ((project: string, ...rest: A) => Promise<R>) | undefined,
-    seen?: (project: string, value: R) => void,
-  ) => (local === undefined ? undefined : perProject(kind, local, seen))
-  /** A read that runs on the host whose worktree holds `path`, else here; `failed` answers for a host that cannot. */
+  /** A read the host process that serves `path` runs; `failed` answers for one that cannot. */
   const perPath =
     <A extends readonly unknown[], R>(
       kind: string,
-      local: (...args: A) => Promise<R>,
       /** Which argument is the path. */
       at: number,
       failed?: (message: string) => R,
     ) =>
     (...args: A): Promise<R> => {
-      const connection = byPath(args[at] as string)
-      if (connection === undefined) return local(...args)
-      const reply = connection.call(kind, args) as Promise<R>
+      const path = args[at] as string
+      const connection = byPath(path)
+      const reply =
+        connection === undefined
+          ? Promise.reject(unserved(kind, path))
+          : (connection.call(kind, args) as Promise<R>)
       return failed === undefined
         ? reply
         : reply.catch((error: unknown) =>
@@ -513,21 +479,12 @@ export const hostedWorkspace = (deps: {
   })
 
   const known = new Map<string, readonly Project[]>()
-  const local = deps.worktrees
-  /** The methods that are there: an absent one is no key, not `undefined`. */
-  const present = <T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } =>
-    Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as {
-      [K in keyof T]?: Exclude<T[K], undefined>
-    }
-  const bound = <F>(method: F | undefined): F | undefined =>
-    (method as ((...args: unknown[]) => unknown) | undefined)?.bind(local) as F | undefined
   const pollMs = durationMs(settings.pollEvery ?? DEFAULT_POLL)
+  const ownedBy = (name: string, project: string): boolean => hostOf(settings, project) === name
 
   const worktrees: WorktreesAdapter = {
     projects: async () => {
-      const here = (await local.projects()).filter((p) => byProject(p.id) === undefined)
-      for (const p of here) learn(p.id, p.path)
-      const remote = await Promise.all(
+      const listed = await Promise.all(
         [...connections].map(async ([name, connection]) => {
           try {
             await connection.ready
@@ -537,7 +494,7 @@ export const hostedWorkspace = (deps: {
                 [],
                 HELLO_TIMEOUT_MS,
               )) as readonly Project[]
-            ).filter((p) => settings.projects?.[p.id]?.host === name)
+            ).filter((p) => ownedBy(name, p.id))
             known.set(name, found)
             for (const p of found) learn(p.id, p.path)
           } catch {
@@ -546,76 +503,66 @@ export const hostedWorkspace = (deps: {
           return known.get(name) ?? []
         }),
       )
-      return [...here, ...remote.flat()]
+      return listed.flat()
     },
-    list: perProject("worktrees.list", bound(local.list), (project, found) => {
+    list: perProject("worktrees.list", (project, found: readonly Worktree[]) => {
       for (const w of found) learn(project, w.path)
     }),
-    create: perProject("worktrees.create", bound(local.create), learn),
-    claim: perProject("worktrees.claim", bound(local.claim)),
-    remove: perProject("worktrees.remove", bound(local.remove)),
-    ...present({
-      switch: optional("worktrees.switch", bound(local.switch), learn),
-      unpushed: optional("worktrees.unpushed", bound(local.unpushed)),
-      own: optional("worktrees.own", bound(local.own)),
-      disown: optional("worktrees.disown", bound(local.disown)),
-      branches: optional("worktrees.branches", bound(local.branches)),
-      claims: optional("worktrees.claims", bound(local.claims)),
-      refresh: optional("worktrees.refresh", bound(local.refresh)),
-    }),
+    create: perProject("worktrees.create", learn),
+    claim: perProject("worktrees.claim"),
+    remove: perProject("worktrees.remove"),
+    switch: perProject("worktrees.switch", learn),
+    unpushed: perProject("worktrees.unpushed"),
+    own: perProject("worktrees.own"),
+    disown: perProject("worktrees.disown"),
+    branches: perProject("worktrees.branches"),
+    claims: perProject("worktrees.claims"),
+    refresh: perProject("worktrees.refresh"),
     watch: () => ({
-      [Symbol.asyncIterator]: () =>
-        mergedWatch(
-          local.watch === undefined ? polling(pollMs, deps.after) : local.watch.call(local),
-          [...connections.values()],
-        ),
+      [Symbol.asyncIterator]: () => mergedWatch([...connections.values()], pollMs, deps.after),
     }),
   }
 
-  const services = deps.services
-  const hostedServices: ServicesAdapter = {
-    list: perProject("services.list", services.list.bind(services)),
-    up: perProject("services.up", services.up.bind(services)),
-    down: perProject("services.down", services.down.bind(services)),
-    ...present({
-      idle: optional("services.idle", services.idle?.bind(services)),
-      hold: optional("services.hold", services.hold?.bind(services)),
-      held: optional("services.held", services.held?.bind(services)),
-    }),
+  const services: ServicesAdapter = {
+    list: perProject("services.list"),
+    up: perProject("services.up"),
+    down: perProject("services.down"),
+    idle: perProject("services.idle"),
+    hold: perProject("services.hold"),
+    held: perProject("services.held"),
   }
 
-  const actions = deps.actions
-  const reads = deps.reads
+  const offline = (name: string): boolean => connections.get(name)?.state() === "offline"
 
   return {
     worktrees,
-    services: hostedServices,
+    services,
     actions: {
-      list: perPath("actions.list", actions.list.bind(actions), 0),
-      argv: perPath("actions.argv", actions.argv.bind(actions), 0),
+      list: perPath("actions.list", 0),
+      argv: perPath("actions.argv", 0),
     },
     reads: {
-      next: perPath("next", reads.next, 0, spawnFailed),
-      branchHistory: perPath("branchHistory", reads.branchHistory, 0, spawnFailed),
+      next: perPath("next", 0, spawnFailed),
+      branchHistory: perPath("branchHistory", 0, spawnFailed),
       // A host that cannot answer reads as changed: its worktrees are read again once it can.
-      fingerprint: perPath("fingerprint", reads.fingerprint, 0, (message) => message),
-      oneShot: perPath("oneShot", reads.oneShot, 1, (message) => ({
+      fingerprint: perPath("fingerprint", 0, (message) => message),
+      oneShot: perPath("oneShot", 1, (message) => ({
         status: 255,
         stdout: "",
         stderr: `${message}\n`,
       })),
-      readFile: perPath("readFile", reads.readFile, 0, () => undefined),
+      readFile: perPath("readFile", 0, () => undefined),
       // An action runs as long as it takes: a deadline would stop following a child that still runs.
       runAction: (argv, worktree, env) => {
         const connection = byPath(worktree)
         return connection === undefined
-          ? reads.runAction(argv, worktree, env)
+          ? Promise.reject(unserved("runAction", worktree))
           : (connection.call("runAction", [argv, worktree, env], null) as Promise<ExecResult>)
       },
       watchFile: (file, changed) => {
         const connection = byPath(file)
         return connection === undefined
-          ? reads.watchFile(file, changed)
+          ? () => {}
           : connection.subscribe(
               "watchFile",
               [file],
@@ -624,42 +571,39 @@ export const hostedWorkspace = (deps: {
             )
       },
     },
-    exec: (here) => perPath("oneShot", here, 1),
-    signal: (here) => perPath("signal", here, 0),
+    exec: perPath<[readonly string[], string], ExecResult>("oneShot", 1),
+    signal: perPath<[string, Delivery], ExecResult>("signal", 0),
     ui: (here) => {
       const routed: HostUi = {
-        run: perPath("ui.run", here.run, 0, spawnFailed),
-        headSha: perPath("ui.headSha", here.headSha, 0, () => undefined),
-        readLocalGtdVersion: perPath(
-          "ui.readLocalGtdVersion",
-          here.readLocalGtdVersion,
-          0,
-          () => undefined,
-        ),
-        readFile: perPath("ui.readFile", here.readFile, 0, () => ({
+        run: perPath("ui.run", 0, spawnFailed),
+        headSha: perPath("ui.headSha", 0, () => undefined),
+        readLocalGtdVersion: perPath("ui.readLocalGtdVersion", 0, () => undefined),
+        readFile: perPath("ui.readFile", 0, () => ({
           kind: "unreadable" as const,
         })),
-        writeFile: perPath("ui.writeFile", here.writeFile, 0),
+        writeFile: perPath("ui.writeFile", 0),
       }
       return { ...here, ...routed }
     },
     reloadRefusal,
     banners: () =>
-      [...connections]
-        .filter(([, c]) => c.state() === "offline")
-        .map(([name]) => ({
+      [...connections.keys()].filter(offline).map((name) => {
+        const host = served.get(name)!
+        return {
           kind: "hostOffline" as const,
-          message: `host ${name} is offline: ${hostArgv(settings.hosts![name])!.join(" ")} does not answer`,
-        })),
-    onHost: (project) => byProject(project) !== undefined,
+          message: `host ${name} is offline: ${(remoteArgv(host) ?? ["gtd", "workspace", "host"]).join(" ")} does not answer`,
+        }
+      }),
+    onHost: (project) => remoteArgv(served.get(hostOf(settings, project))!) !== undefined,
     offlineHost: (project) => {
-      const name = settings.projects?.[project]?.host
-      return name !== undefined && connections.get(name)?.state() === "offline" ? name : undefined
+      const name = hostOf(settings, project)
+      return offline(name) ? name : undefined
     },
     onHostChange: (changed) => {
       for (const [name, connection] of connections)
         connection.onChange(() => changed(name, connection.state() === "online"))
     },
+    offline,
     close: () => {
       for (const connection of connections.values()) connection.close()
     },

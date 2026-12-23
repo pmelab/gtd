@@ -150,15 +150,19 @@ export const serveHost = (
     const send = (hint: WatchHint): void => write({ id, event: hint })
     hinted.add(send)
     const stream = side!.worktrees.watch?.()[Symbol.asyncIterator]()
+    let stopped = false
     void (async () => {
+      if (stream === undefined) return
       try {
-        for (let r = await stream?.next(); r !== undefined && !r.done; r = await stream!.next())
-          send(r.value)
+        for (let r = await stream.next(); !r.done; r = await stream.next()) send(r.value)
       } catch {
-        // The box watches again once the stream it reads ends.
+        // Ends like a finished stream.
       }
+      // A `null` event ends the box's watch: it watches again and reads everything.
+      if (!stopped) write({ id, event: null })
     })()
     return () => {
+      stopped = true
       hinted.delete(send)
       void stream?.return?.()
     }
@@ -172,7 +176,8 @@ export const serveHost = (
       )
     }
     side ??= open({ version: HOST_PROTOCOL, roots: asked.roots ?? [] })
-    return { version: HOST_PROTOCOL }
+    // Without a watch, the box polls this host's projects.
+    return { version: HOST_PROTOCOL, watches: side.worktrees.watch !== undefined }
   }
 
   /** The requests that open or end a subscription instead of calling a method. */
@@ -240,25 +245,26 @@ export const runHostCommand = (
   Effect.gen(function* () {
     const host = yield* SupervisorHost
     const ui = yield* UiHost
-    yield* Effect.promise(
-      () =>
-        new Promise<void>((resolve) => {
-          const served = serveHost(
-            ({ roots }) => ({
-              worktrees: host.defaultWorktrees(roots),
-              services: host.defaultServices(),
-              actions: host.defaultActions(),
-              reads: host,
-              ui,
-              watchGtd: host.watchGtd,
-            }),
-            (message) => void output.write(`${JSON.stringify(message)}\n`),
-          )
-          eachLine(input, served.line, () => {
-            served.close()
-            host.stopActions()
-            resolve()
-          })
+    const served = serveHost(
+      ({ roots }) => ({
+        worktrees: host.defaultWorktrees(roots),
+        services: host.defaultServices(),
+        actions: host.defaultActions(),
+        reads: host,
+        ui,
+        watchGtd: host.watchGtd,
+      }),
+      (message) => void output.write(`${JSON.stringify(message)}\n`),
+    )
+    // A signal interrupts this fiber before stdin ends: the cleanup must run then too.
+    yield* Effect.callback<void>((resume) => {
+      eachLine(input, served.line, () => resume(Effect.void))
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          served.close()
+          host.stopActions()
         }),
+      ),
     )
   })

@@ -72,26 +72,20 @@ Feature: gtd workspace lists every worktree with its worktree status
     And the default worktrees adapter looks for repositories at "*" in the workspace root
 
   @inmem
-  Scenario: a worktrees adapter written in gtd.workspace.ts replaces the default
+  Scenario: a worktrees, services or actions adapter in gtd.workspace.ts stops gtd workspace at startup
     Given a workspace file "gtd.workspace.ts" with:
       """
-      import { defineWorkspace } from "@pmelab/gtd/workspace"
-
-      export const workspace = defineWorkspace({
+      export const workspace = {
         adapters: {
-          worktrees: {
-            projects: async () => [{ id: "solo", path: "/elsewhere/solo" }],
-            list: async () => [
-              { path: "/elsewhere/solo", branch: "trunk", head: "a".repeat(40), main: true, integrated: false },
-            ],
-          },
+          worktrees: { projects: async () => [], list: async () => [] },
         },
-      })
+      }
       """
     When I start gtd workspace
-    Then the Projects view lists:
-      | project | worktree | status | label |
-      | solo    | trunk    | idle   | Idle  |
+    Then gtd workspace exits 1, printing:
+      """
+      workspace.adapters.worktrees: was removed: a host process runs the bundled worktrees, services and actions adapters for every project
+      """
 
   @inmem
   Scenario: an unknown key at any depth stops gtd workspace at startup

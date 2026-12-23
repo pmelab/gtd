@@ -119,17 +119,24 @@ describe("titledTerminal", () => {
     return given[0]
   }
 
-  it("titles the pane with the worktree's description and opens it on the project's host", async () => {
-    const hosts = { mbp: { rex: "unix:///mbp", maxDrives: 2 } }
+  it("titles the pane with the worktree's description and opens it on the rex server of the project's machine", async () => {
+    const machines = { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } }
+    const hosts = { work: { machine: "mbp" } }
     expect(
-      await opened(() => ({ hosts, projects: { demo: { host: "mbp" } } }), "Add signup"),
+      await opened(() => ({ machines, hosts, projects: { demo: { host: "work" } } }), "Add signup"),
     ).toEqual({
       title: "Add signup",
-      host: { name: "mbp", rex: "unix:///mbp", maxDrives: 2 },
+      host: { name: "work", machine: "mbp", rex: "unix:///mbp" },
     })
   })
 
-  it("gives neither without a description or a host", async () => {
+  it("opens a pane of a project without a host on the box's rex server", async () => {
+    expect(await opened(() => ({ machines: { box: { rex: "unix:///box" } } }))).toEqual({
+      host: { name: "gtd:box", machine: "box", rex: "unix:///box" },
+    })
+  })
+
+  it("gives neither without a description or a configured box", async () => {
     expect(await opened(() => ({}))).toEqual({})
   })
 })

@@ -74,10 +74,7 @@ const notify = object(
 
 const settings = object({
   adapters: object({
-    worktrees: adapter(["projects", "list"]),
     terminal: adapter(["run", "status", "close"]),
-    services: adapter(["list", "up", "down"]),
-    actions: adapter(["list", "argv"]),
     notifications: adapter(["init", "publicKey", "subscribe", "unsubscribe", "device", "publish"]),
   }),
   limits: object({ maxDrives: positiveInt, wip: positiveInt }),
@@ -88,16 +85,25 @@ const settings = object({
           object({ project: text, feed: text, tag: text })(rule, [...path, String(i)]),
         )
       : [{ path, message: "must be an array of rules" }],
-  hosts: recordOf(
+  machines: recordOf(
     object(
       {
         ssh: text,
         command: rule(isNonEmptyStrings, "must be a non-empty argv"),
         rex: text,
         maxDrives: positiveInt,
-        roots: rule(isNonEmptyStrings, "must be a non-empty array of paths"),
       },
       ["rex"],
+    ),
+  ),
+  hosts: recordOf(
+    object(
+      {
+        machine: text,
+        maxDrives: positiveInt,
+        roots: rule(isNonEmptyStrings, "must be a non-empty array of paths"),
+      },
+      ["machine"],
     ),
   ),
   projects: recordOf(
@@ -127,38 +133,73 @@ const settings = object({
 
 /** Every way `value` is not `WorkspaceSettings`, at any depth. */
 export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] => [
-  ...settings(value, []).map((problem) =>
-    problem.path.at(-1) === "driver" && problem.message === "is not a known key"
-      ? { ...problem, message: REMOVED_DRIVER }
-      : problem,
-  ),
-  ...unknownHosts(value),
+  ...settings(value, []).map(removed),
+  ...unknownNames(value, "projects", "host", "hosts"),
+  ...unknownNames(value, "hosts", "machine", "machines"),
   ...twoTransports(value),
+  ...reservedNames(value, "machines"),
+  ...reservedNames(value, "hosts"),
 ]
 
+/** gtd names its own box host and machine `gtd:…`; a configured one would replace them. */
+const reservedNames = (value: unknown, section: string): WorkspaceProblem[] =>
+  isRecord(value) && isRecord(value[section])
+    ? Object.keys(value[section])
+        .filter((name) => name.startsWith("gtd:"))
+        .map((name) => ({
+          path: [section, name],
+          message: "is reserved: gtd names its own `gtd:` entries",
+        }))
+    : []
+
 const twoTransports = (value: unknown): WorkspaceProblem[] => {
-  if (!isRecord(value) || !isRecord(value.hosts)) return []
-  return Object.entries(value.hosts).flatMap(([name, host]) =>
-    isRecord(host) && host.ssh !== undefined && host.command !== undefined
-      ? [{ path: ["hosts", name, "command"], message: "cannot be set together with `ssh`" }]
+  if (!isRecord(value) || !isRecord(value.machines)) return []
+  return Object.entries(value.machines).flatMap(([name, machine]) =>
+    isRecord(machine) && machine.ssh !== undefined && machine.command !== undefined
+      ? [{ path: ["machines", name, "command"], message: "cannot be set together with `ssh`" }]
       : [],
   )
 }
 
-const unknownHosts = (value: unknown): WorkspaceProblem[] => {
-  if (!isRecord(value) || !isRecord(value.projects)) return []
-  const hosts = isRecord(value.hosts) ? value.hosts : {}
-  return Object.entries(value.projects).flatMap(([id, project]) =>
-    isRecord(project) && typeof project.host === "string" && !Object.hasOwn(hosts, project.host)
+/** A key that once existed gets the reason it is gone, not "is not a known key". */
+const removed = (problem: WorkspaceProblem): WorkspaceProblem => {
+  if (problem.message !== "is not a known key") return problem
+  const [first, second] = problem.path
+  if (problem.path.at(-1) === "driver") return { ...problem, message: REMOVED_DRIVER }
+  // Stryker disable next-line StringLiteral: no listed adapter matches either fallback
+  if (first === "adapters" && ["worktrees", "services", "actions"].includes(second ?? ""))
+    return { ...problem, message: REMOVED_ADAPTER }
+  if (first === "hosts" && ["ssh", "command", "rex"].includes(problem.path[2] ?? ""))
+    return { ...problem, message: MOVED_TO_MACHINE }
+  return problem
+}
+
+/** Each entry of `section` whose `key` names no entry of `target`. */
+const unknownNames = (
+  value: unknown,
+  section: string,
+  key: string,
+  target: string,
+): WorkspaceProblem[] => {
+  if (!isRecord(value) || !isRecord(value[section])) return []
+  const named = isRecord(value[target]) ? value[target] : {}
+  return Object.entries(value[section]).flatMap(([id, entry]) =>
+    isRecord(entry) && typeof entry[key] === "string" && !Object.hasOwn(named, entry[key])
       ? [
           {
-            path: ["projects", id, "host"],
-            message: `names no entry of \`hosts\`: ${project.host}`,
+            path: [section, id, key],
+            message: `names no entry of \`${target}\`: ${entry[key]}`,
           },
         ]
       : [],
   )
 }
+
+const REMOVED_ADAPTER =
+  "was removed: a host process runs the bundled worktrees, services and actions adapters for every project"
+
+const MOVED_TO_MACHINE =
+  "moved to `machines`: a host names its machine with `machine`, and the machine has `ssh` or `command`, and `rex`"
 
 const REMOVED_DRIVER =
   "was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts"

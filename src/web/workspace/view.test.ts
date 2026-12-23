@@ -176,6 +176,9 @@ describe("waitText", () => {
     expect(waitText("mbp: 2 of 2 drives in use (hosts.mbp.maxDrives)")).toBe(
       "2 of 2 drives in use — the limit of host mbp",
     )
+    expect(waitText("mbp: 3 of 3 drives in use (machines.mbp.maxDrives)")).toBe(
+      "3 of 3 drives in use — the limit of machine mbp",
+    )
     expect(waitText("paused")).toBeUndefined()
   })
 })

@@ -28,8 +28,6 @@ const env = {
 const wtConfig = mkdtempSync(join(tmpdir(), "gtd-worktrunk-config-"))
 process.env["WORKTRUNK_CONFIG_PATH"] = join(wtConfig, "config.toml")
 process.env["WORKTRUNK_APPROVALS_PATH"] = join(wtConfig, "approvals.toml")
-process.env["GIT_CONFIG_GLOBAL"] = "/dev/null"
-process.env["GIT_CONFIG_NOSYSTEM"] = "1"
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", args, { cwd, env, encoding: "utf8" })
