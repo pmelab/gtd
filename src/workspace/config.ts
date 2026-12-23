@@ -100,6 +100,7 @@ const settings = object({
     object(
       {
         machine: text,
+        rex: text,
         maxDrives: positiveInt,
         roots: rule(isNonEmptyStrings, "must be a non-empty array of paths"),
       },
@@ -183,7 +184,7 @@ const removed = (problem: WorkspaceProblem): WorkspaceProblem => {
   // Stryker disable next-line StringLiteral: no listed adapter matches either fallback
   if (first === "adapters" && ["worktrees", "services", "actions"].includes(second ?? ""))
     return { ...problem, message: REMOVED_ADAPTER }
-  if (first === "spaces" && ["ssh", "command", "rex"].includes(problem.path[2] ?? ""))
+  if (first === "spaces" && ["ssh", "command"].includes(problem.path[2] ?? ""))
     return { ...problem, message: MOVED_TO_MACHINE }
   return problem
 }
@@ -227,7 +228,7 @@ const REMOVED_ADAPTER =
   "was removed: a space process runs the bundled worktrees, services and actions adapters for every project"
 
 const MOVED_TO_MACHINE =
-  "moved to `machines`: a space names its machine with `machine`, and the machine has `ssh` or `command`, and `rex`"
+  "moved to `machines`: a space names its machine with `machine`, and the machine has `ssh` or `command`"
 
 const REMOVED_DRIVER =
   "was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts"

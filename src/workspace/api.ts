@@ -91,6 +91,8 @@ export interface SpaceSettings {
    * its `roots` (on the machine). Default: the workspace root's `*`.
    */
   readonly roots?: readonly string[]
+  /** The space's rex server, as `rex -S` takes it. Default: its machine's `rex`. */
+  readonly rex?: string
   /** The most drivers that run at once in this space's projects. */
   readonly maxDrives?: number
 }
@@ -101,7 +103,7 @@ export interface PaneSpace {
   readonly name: string
   /** The key of `machines`. */
   readonly machine: string
-  /** The machine's rex server, as `rex -S` takes it. */
+  /** The space's rex server, else its machine's, as `rex -S` takes it. */
   readonly rex: string
 }
 

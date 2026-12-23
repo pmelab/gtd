@@ -27,7 +27,7 @@ describe("workspaceProblems", () => {
         },
         spaces: {
           work: { machine: "mbp", maxDrives: 1, roots: ["~/Workbench/*/main"] },
-          play: { machine: "mbp" },
+          play: { machine: "mbp", rex: "unix:///play" },
         },
         pollEvery: "30s",
         autotriage: 2,
@@ -137,7 +137,7 @@ describe("workspaceProblems", () => {
     const messages = fresh
       .workspaceProblems({
         adapters: { worktrees: {}, services: {}, actions: {} },
-        spaces: { mbp: { machine: "mbp", ssh: "me@mbp", command: ["socat"], rex: "unix:///mbp" } },
+        spaces: { mbp: { machine: "mbp", ssh: "me@mbp", command: ["socat"] } },
         machines: { mbp: { rex: "unix:///mbp" } },
       })
       .map((p) => `${p.path.join(".")}: ${p.message}`)
@@ -147,7 +147,6 @@ describe("workspaceProblems", () => {
       expect.stringMatching(/^adapters\.actions: was removed/),
       expect.stringMatching(/^spaces\.mbp\.ssh: moved to `machines`/),
       expect.stringMatching(/^spaces\.mbp\.command: moved to `machines`/),
-      expect.stringMatching(/^spaces\.mbp\.rex: moved to `machines`/),
     ])
   })
 

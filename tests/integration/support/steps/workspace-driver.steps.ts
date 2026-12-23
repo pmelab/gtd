@@ -92,6 +92,7 @@ Then("gtd opened these driver panes:", async (world: GtdWorld, table: DataTable)
       .map(async (pane) => ({
         worktree: await b.refOf(pane.worktree),
         argv: pane.argv.map((arg) => (arg === heads.get(pane.worktree) ? "<HEAD>" : arg)).join(" "),
+        ...(table.raw()[0]?.includes("rex") ? { rex: pane.rex ?? "" } : {}),
       })),
   )
   assert.deepStrictEqual(opened, table.hashes())

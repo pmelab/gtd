@@ -606,8 +606,8 @@ exit 0
     await a.status(handle)
     await a.close(handle)
     expect(calls(f.log)).toEqual([
-      "-S unix:///mbp session ls --json",
-      expect.stringMatching(/^-S unix:\/\/\/mbp new proj --window T /),
+      "-S unix:///mbp --autostart=false session ls --json",
+      expect.stringMatching(/^-S unix:\/\/\/mbp --autostart=false new proj --window T /),
       "-S unix:///mbp --autostart=false block call -b B1 process",
       "-S unix:///mbp --autostart=false block call -b B1 program_status",
       "-S unix:///mbp --autostart=false block close B1",
@@ -620,6 +620,19 @@ exit 0
     expect(await a.run("proj", f.worktree, ["true"], {}, { title: "T" })).toBe("B1")
     await a.status("B1")
     for (const line of calls(f.log)) expect(line.startsWith("-S unix:///own ")).toBe(true)
+  })
+
+  it("reads a bare handle from before a space's switch on the adapter's own server", async () => {
+    const f = setup()
+    const a = rex({ bin: f.bin, server: "unix:///own" })
+    await a.run("proj", f.worktree, ["true"], {}, { space })
+    await a.status("B0")
+    await a.close("B0")
+    expect(calls(f.log).slice(-3)).toEqual([
+      "-S unix:///own --autostart=false block call -b B0 process",
+      "-S unix:///own --autostart=false block call -b B0 program_status",
+      "-S unix:///own --autostart=false block close B0",
+    ])
   })
 
   it("keeps a bare block id for a space on the adapter's own server", async () => {
