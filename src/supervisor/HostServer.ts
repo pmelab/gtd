@@ -2,9 +2,11 @@ import { Effect } from "effect"
 import type {
   ActionsAdapter,
   ExecResult,
+  ProjectServices,
   ServicesAdapter,
   WatchHint,
   Worktree,
+  WorkspaceServices,
   WorktreesAdapter,
 } from "../workspace/index.js"
 import { UiHost, type SpawnOutcome, type UiHostOps } from "../ui/index.js"
@@ -13,12 +15,18 @@ import { SupervisorHost } from "./Ports.js"
 import { signalCommand, type Delivery } from "./Signals.js"
 
 /** Bumped when a message changes shape; `hello` refuses any other version. */
-export const HOST_PROTOCOL = 2
+export const HOST_PROTOCOL = 3
 
-/** The first request: the protocol version and where the host's projects are. */
+/** The options of the host's services adapter: the workspace's `services`, and the stack of each of the host's projects that has one. */
+export interface HostServices extends WorkspaceServices {
+  readonly projects?: Readonly<Record<string, ProjectServices>>
+}
+
+/** The first request: the protocol version, where the host's projects are, and their services. */
 export interface HostHello {
   readonly version: number
   readonly roots: readonly string[]
+  readonly services?: HostServices
 }
 
 /** The reads the supervisor makes beside the adapters, run on the host. */
@@ -175,7 +183,11 @@ export const serveHost = (
         `protocol version ${String(asked?.version)} is not this host's ${HOST_PROTOCOL}: install the same gtd on both`,
       )
     }
-    side ??= open({ version: HOST_PROTOCOL, roots: asked.roots ?? [] })
+    side ??= open({
+      version: HOST_PROTOCOL,
+      roots: asked.roots ?? [],
+      ...(asked.services === undefined ? {} : { services: asked.services }),
+    })
     // Without a watch, the box polls this host's projects.
     return { version: HOST_PROTOCOL, watches: side.worktrees.watch !== undefined }
   }
@@ -246,9 +258,9 @@ export const runHostCommand = (
     const host = yield* SupervisorHost
     const ui = yield* UiHost
     const served = serveHost(
-      ({ roots }) => ({
+      ({ roots, services }) => ({
         worktrees: host.defaultWorktrees(roots),
-        services: host.defaultServices(),
+        services: host.defaultServices(services),
         actions: host.defaultActions(),
         reads: host,
         ui,

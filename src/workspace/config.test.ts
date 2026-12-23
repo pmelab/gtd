@@ -33,8 +33,16 @@ describe("workspaceProblems", () => {
         autotriage: 2,
         workflows: { lean: { label: "Lean", color: "#2e7d32", kind: "own" } },
         projects: {
-          portal: { name: "Portal", wip: 4, host: "work", notify: { error: false } },
+          portal: {
+            name: "Portal",
+            wip: 4,
+            host: "work",
+            notify: { error: false },
+            services: { template: "~/stacks/portal.toml" },
+          },
+          shop: { services: {} },
         },
+        services: { publicPort: 443, setupTask: "bench:setup", teardownTask: "bench:teardown" },
         notify: {
           needsYou: true,
           error: true,
@@ -234,6 +242,33 @@ describe("the removed driver key", () => {
     for (const value of [{ driver: ["d"] }, { projects: { p: { driver: ["d"] } } }]) {
       const [problem] = workspaceProblems(value)
       expect(problem?.message).toContain("gtd drive")
+    }
+  })
+})
+
+describe("the services options", () => {
+  it("rejects a relative template, a publicPort out of range and a task that is no string", () => {
+    expect(
+      workspaceProblems({
+        projects: { portal: { services: { template: "stacks/portal.toml", start: true } } },
+        services: { publicPort: 70000, setupTask: 1 },
+      }),
+    ).toEqual([
+      { path: ["projects", "portal", "services", "start"], message: "is not a known key" },
+      {
+        path: ["projects", "portal", "services", "template"],
+        message: "must be an absolute path or start with ~/",
+      },
+      { path: ["services", "publicPort"], message: "must be an integer from 1 to 65535" },
+      { path: ["services", "setupTask"], message: "must be a string" },
+    ])
+  })
+
+  it("rejects a publicPort that is no integer or below 1", () => {
+    for (const publicPort of [0, 8443.5, "443"]) {
+      expect(workspaceProblems({ services: { publicPort } })).toEqual([
+        { path: ["services", "publicPort"], message: "must be an integer from 1 to 65535" },
+      ])
     }
   })
 })

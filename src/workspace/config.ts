@@ -112,8 +112,22 @@ const settings = object({
       wip: positiveInt,
       host: text,
       notify,
+      services: object({
+        template: rule(
+          (v) => typeof v === "string" && (v.startsWith("/") || v.startsWith("~/")),
+          "must be an absolute path or start with ~/",
+        ),
+      }),
     }),
   ),
+  services: object({
+    publicPort: rule(
+      (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 65535,
+      "must be an integer from 1 to 65535",
+    ),
+    setupTask: text,
+    teardownTask: text,
+  }),
   notify,
   workflows: recordOf(object({ label: text, color: text, kind: text })),
   autotriage: positiveInt,
