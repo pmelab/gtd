@@ -34,8 +34,8 @@ export interface DispatchDeps {
   readonly settings: () => WorkspaceSettings
   /** The worktrees that hold a drive, by project, as the snapshot last read them. */
   readonly driving: () => ReadonlyMap<string, readonly string[]>
-  /** The project's host, when it is offline: no drive starts there. */
-  readonly offlineHost?: (project: string) => string | undefined
+  /** The project's space, when it is offline: no drive starts there. */
+  readonly offlineSpace?: (project: string) => string | undefined
   /** Runs first in each pass: a queued press ranks before every item. */
   readonly before?: () => Promise<void>
   /** Why a pause holds an item now; none when no pause does. */
@@ -65,7 +65,7 @@ export interface Dispatcher {
   readonly claimed: () => ReadonlySet<string>
   /** Starts each unclaimed item that may start now, in rank order. */
   readonly pass: () => Promise<void>
-  /** Why `limits.maxDrives`, the project's host or its `wip` holds a new drive now; none when it may start. */
+  /** Why `limits.maxDrives`, the project's space or its `wip` holds a new drive now; none when it may start. */
   readonly limited: (project: string) => Promise<string | undefined>
   /** Runs `run` between passes, so its slot check and start never race a pass's. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
@@ -287,10 +287,10 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   let queue: Promise<void> = Promise.resolve()
   const heldReason = async (item: InboxItem): Promise<string | undefined> => {
     const listed = deps.projects().find((p) => p.id === item.project)
-    const offline = deps.offlineHost?.(item.project)
+    const offline = deps.offlineSpace?.(item.project)
     return (
       deps.paused?.(item) ??
-      (offline !== undefined ? `host ${offline} is offline` : undefined) ??
+      (offline !== undefined ? `space ${offline} is offline` : undefined) ??
       (listed === undefined || listed.failure !== undefined
         ? `${item.project} lists no worktrees`
         : undefined) ??

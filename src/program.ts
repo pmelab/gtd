@@ -84,12 +84,12 @@ export const liveToolCommands = Layer.effect(
               Effect.mapError((error) => new GtdError(error.message, error.detail)),
             )
         }),
-      workspaceHost: () =>
+      workspaceServe: () =>
         lazy("workspace", async () => {
-          const { runHostCommand, SupervisorHost } = await import("./supervisor/index.js")
+          const { runServeCommand, SupervisorHost } = await import("./supervisor/index.js")
           const { liveUiHost } = await import("./ui/index.js")
           return () =>
-            runHostCommand(process.stdin, process.stdout).pipe(
+            runServeCommand(process.stdin, process.stdout).pipe(
               Effect.provide(SupervisorHost.Live),
               Effect.provide(liveUiHost),
             )

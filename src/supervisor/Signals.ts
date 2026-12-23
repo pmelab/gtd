@@ -44,7 +44,7 @@ export const signalCommand =
   }
 
 export interface SignalDeps {
-  /** Runs in the worktree, on its project's host. */
+  /** Runs in the worktree, on its project's space. */
   readonly exec: Exec
   readonly signal: SignalCommand
   readonly drivers: Drivers
@@ -52,7 +52,7 @@ export interface SignalDeps {
   readonly refreshDriver: (worktree: string) => Promise<void>
   /** Why a pause holds signals of the feed; none when no pause does. */
   readonly holds: (scope: { readonly project: string; readonly feed: string }) => string | undefined
-  /** Why `limits.maxDrives`, a host's `maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
+  /** Why `limits.maxDrives`, a space's `maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
   readonly limited: (project: string) => Promise<string | undefined>
   readonly now: () => number
   readonly log: (line: string) => void
@@ -225,7 +225,7 @@ export const signals = (deps: SignalDeps): Signals => {
     for (const project of deps.projects())
       for (const w of project.worktrees) {
         if (w.delivered !== true || (await deps.limited(project.id)) !== undefined) continue
-        // A failed start, say on a host gone offline, is retried on a later tick.
+        // A failed start, say on a space gone offline, is retried on a later tick.
         try {
           await deps.drivers.start(project.id, w.path, ["--wait"])
           await deps.refreshDriver(w.path)

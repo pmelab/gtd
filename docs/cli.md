@@ -44,7 +44,7 @@ Inspect:
                             Resume dispatch
   workspace paused          List the dispatch pauses
   workspace now             Show the Now view in the terminal
-  workspace host            Serve a supervisor on another machine
+  workspace serve           Serve a space of a workspace to its supervisor
 
 Driver plumbing:
   bundle                    Print the pin of the current workflow
@@ -852,16 +852,16 @@ Options:
   -v, --verbose       Narrate on stderr what gtd resolved
 ```
 
-### `gtd workspace host`
+### `gtd workspace serve`
 
 ```
-Usage: gtd workspace host
+Usage: gtd workspace serve
 
-Serve the projects of one host of a workspace to its supervisor: the supervisor
-runs `ssh <target> gtd workspace host` for a host on a machine with
+Serve the projects of one space of a workspace to its supervisor: the supervisor
+runs `ssh <target> gtd workspace serve` for a space on a machine with
 `machines.<name>.ssh`, the argv in `machines.<name>.command` (such as a tunnel
 whose stdin and stdout reach this process) for one on a machine with `command`,
-and `gtd workspace host` as its own child process for one on the box. It reads
+and `gtd workspace serve` as its own child process for one on the box. It reads
 one JSON request per line on stdin and writes one reply or event per line on
 stdout, and runs the worktrees, services and actions adapters and the reads of
 gtd next, the branch history and the files of each worktree here, with this

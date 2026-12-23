@@ -67,7 +67,7 @@ const meta: Meta<typeof Dashboard> = {
       <WorkspaceTrpcTestProvider
         resolvers={{
           projects: () => workspace,
-          hosts: () => ["mbp", "studio"],
+          spaces: () => ["mbp", "studio"],
           banners: () => [
             {
               kind: "configError",
@@ -764,24 +764,24 @@ export const SelectsFilterProjects: Story = {
   },
 }
 
-/** Every configured host is an option; one narrows to its projects' worktrees and combines with the other selects. */
-export const SelectsFilterByHost: Story = {
+/** Every configured space is an option; one narrows to its projects' worktrees and combines with the other selects. */
+export const SelectsFilterBySpace: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openProjects(canvasElement)
-    await expect(options(canvas, "host")).toEqual([
+    await expect(options(canvas, "space")).toEqual([
       ["mbp", 3],
       ["studio", 0],
       ["none", 3],
     ])
-    await pick(canvas, "host", "mbp")
+    await pick(canvas, "space", "mbp")
     await expect(rowTitles(canvas)).toEqual(["main", "plan", "login"])
-    await expect(window.location.search).toBe("?view=projects&host=mbp")
+    await expect(window.location.search).toBe("?view=projects&space=mbp")
     await pick(canvas, "workflow", "lean")
     await expect(rowTitles(canvas)).toEqual(["plan"])
     await pick(canvas, "workflow", "")
     await pick(canvas, "project", "api")
     await expect(rowTitles(canvas)).toEqual([])
-    await pick(canvas, "host", "none")
+    await pick(canvas, "space", "none")
     await expect(rowTitles(canvas)).toEqual(["main", "broken", "build"])
     resetAddress()
   },
@@ -886,8 +886,8 @@ export const DetailNamesTheWorkflowKind: Story = {
   },
 }
 
-/** A project on an offline host keeps its last known worktrees, each marked offline, under the host's banner. */
-export const ShowsAnOfflineHost: Story = {
+/** A project on an offline space keeps its last known worktrees, each marked offline, under the space's banner. */
+export const ShowsAnOfflineSpace: Story = {
   decorators: [
     (Story) => (
       <WorkspaceTrpcTestProvider
@@ -898,8 +898,8 @@ export const ShowsAnOfflineHost: Story = {
             ),
           banners: () => [
             {
-              kind: "hostOffline",
-              message: "host mbp is offline: ssh me@mbp gtd workspace host does not answer",
+              kind: "spaceOffline",
+              message: "space mbp is offline: ssh me@mbp gtd workspace serve does not answer",
             },
           ],
           inbox: () => inbox,
@@ -911,12 +911,12 @@ export const ShowsAnOfflineHost: Story = {
   ],
   play: async ({ canvasElement }) => {
     const canvas = await openProjects(canvasElement)
-    await canvas.findByText("host mbp is offline: ssh me@mbp gtd workspace host does not answer")
+    await canvas.findByText("space mbp is offline: ssh me@mbp gtd workspace serve does not answer")
     const [api, portal] = canvas.getAllByTestId("project")
     await expect(within(api!).queryByTestId("offline")).not.toBeInTheDocument()
     const portalView = within(portal!)
     await expect(portalView.getAllByTestId("offline").map((b) => b.title)).toEqual(
-      Array(4).fill("host mbp is offline"),
+      Array(4).fill("space mbp is offline"),
     )
     await expect(portalView.getAllByTestId("worktree-row").map((r) => r.textContent)).toEqual([
       expect.stringContaining("main"),

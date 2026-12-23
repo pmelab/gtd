@@ -39,8 +39,8 @@ export interface FeedDeps {
   readonly feeds: ReadonlyMap<string, Feed>
   readonly root: string
   readonly worktrees: WorktreesAdapter
-  /** Whether a host process serves the project: its paths are on that host, not here. */
-  readonly onHost?: (project: string) => boolean
+  /** Whether a space process serves the project: its paths are on that space, not here. */
+  readonly onSpace?: (project: string) => boolean
   readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
   readonly fetch: typeof globalThis.fetch
   readonly every: (ms: number, task: () => Promise<void>) => () => void
@@ -111,9 +111,9 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
   const polled = new Set<string>()
 
   // The project's main checkout, where a feed's commands run by default. A feed
-  // runs here, so a project on a host runs them in the workspace root.
+  // runs here, so a project on a space runs them in the workspace root.
   const projectPath = async (project: string): Promise<string> => {
-    if (deps.onHost?.(project) === true) return deps.root
+    if (deps.onSpace?.(project) === true) return deps.root
     try {
       return (await deps.worktrees.projects()).find((p) => p.id === project)?.path ?? deps.root
     } catch {

@@ -447,7 +447,7 @@ describe("signals tick with a failing driver start", () => {
       signal: signalCommand(exec),
       drivers: {
         start: async (_p: string, w: string, args: readonly string[]) => {
-          if (w === "/w/offline") throw new Error("host mbp: offline")
+          if (w === "/w/offline") throw new Error("space mbp: offline")
           return !!started.push(`${w} ${args.join(" ")}`)
         },
       } as unknown as Drivers,
@@ -459,7 +459,7 @@ describe("signals tick with a failing driver start", () => {
       log: (line) => void logged.push(line),
     })
     await expect(deliver.tick()).resolves.toBeUndefined()
-    expect(logged).toEqual(["start the driver of /w/offline: Error: host mbp: offline\n"])
+    expect(logged).toEqual(["start the driver of /w/offline: Error: space mbp: offline\n"])
     expect(started).toEqual(["/w/next --wait", "/w/rest --wait"])
     expect(runs.find((r) => r[0] === "gtd")?.slice(2, 4)).toEqual(["/w/rest", "timeout"])
   })

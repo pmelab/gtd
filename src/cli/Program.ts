@@ -149,7 +149,7 @@ export type Command =
     }
   | {
       readonly kind: "workspaceControl"
-      readonly command: "host"
+      readonly command: "serve"
       readonly config?: string
     }
   | {
@@ -1090,7 +1090,7 @@ const stateHomeOf = (host: HostOps, paths: Path.Path): string =>
 type ControlCommand = Extract<Command, { kind: "workspaceControl" }>
 
 const controlRequestOf = (
-  command: Exclude<ControlCommand, { command: "now" | "paused" | "host" }>,
+  command: Exclude<ControlCommand, { command: "now" | "paused" | "serve" }>,
 ): WorkspaceControlRequest["request"] => {
   switch (command.command) {
     case "note":
@@ -1130,8 +1130,8 @@ const runWorkspaceControlCliCommand = (
       stateHome: stateHomeOf(host, paths),
     }
     const tools = yield* ToolCommands
-    if (command.command === "host") {
-      yield* tools.workspaceHost()
+    if (command.command === "serve") {
+      yield* tools.workspaceServe()
       return
     }
     if (command.command === "now") {

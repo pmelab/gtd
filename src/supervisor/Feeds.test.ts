@@ -3,7 +3,7 @@ import { feed, type WorktreesAdapter } from "../workspace/index.js"
 import { feedRunner } from "./Feeds.js"
 
 /** The cwds of the `ctx.exec` calls of the first polls of a feed of `portal` and one of `shop`, sorted. */
-const cwdsOf = async (onHost: (project: string) => boolean): Promise<string[]> => {
+const cwdsOf = async (onSpace: (project: string) => boolean): Promise<string[]> => {
   const cwds: string[] = []
   const worktrees = {
     projects: async () => [
@@ -28,7 +28,7 @@ const cwdsOf = async (onHost: (project: string) => boolean): Promise<string[]> =
     ),
     root: "/srv/workspace",
     worktrees,
-    onHost,
+    onSpace,
     exec: async (_, cwd) => {
       cwds.push(cwd)
       return { status: 0, stdout: "", stderr: "" }
@@ -50,7 +50,7 @@ describe("feedRunner", () => {
     expect(await cwdsOf(() => false)).toEqual(["/Users/me/Workbench/portal/main", "/srv/shop/main"])
   })
 
-  it("runs the commands of a feed of a project on a host in the workspace root", async () => {
+  it("runs the commands of a feed of a project on a space in the workspace root", async () => {
     expect(await cwdsOf((project) => project === "portal")).toEqual([
       "/srv/shop/main",
       "/srv/workspace",

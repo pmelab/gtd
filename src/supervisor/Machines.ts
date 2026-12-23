@@ -1,17 +1,17 @@
 import type { MachineSettings, WorkspaceSettings } from "../workspace/index.js"
 
-/** The host that serves every project without `projects.<p>.host`. */
-export const BOX_HOST = "gtd:box"
+/** The space that serves every project without `projects.<p>.space`. */
+export const BOX_SPACE = "gtd:box"
 /** The box's name when no machine without `ssh` is configured. */
 const BOX_MACHINE = "gtd:box"
 
-/** One host process: where it runs and what it serves. */
-export interface ServedHost {
+/** One space process: where it runs and what it serves. */
+export interface ServedSpace {
   readonly name: string
   readonly machine: string
-  /** Absent with `command`: the box, where the host process is a local child process. */
+  /** Absent with `command`: the box, where the space process is a local child process. */
   readonly ssh?: string
-  /** The argv whose stdin and stdout are the host process, instead of ssh. */
+  /** The argv whose stdin and stdout are the space process, instead of ssh. */
   readonly command?: readonly string[]
   /** Absent: the terminal adapter's own server. */
   readonly rex?: string
@@ -28,43 +28,43 @@ const boxMachine = (
   return found === undefined ? { name: BOX_MACHINE } : { name: found[0], machine: found[1] }
 }
 
-/** The host that serves the project. */
-export const hostOf = (settings: WorkspaceSettings, project: string): string =>
-  settings.projects?.[project]?.host ?? BOX_HOST
+/** The space that serves the project. */
+export const spaceOf = (settings: WorkspaceSettings, project: string): string =>
+  settings.projects?.[project]?.space ?? BOX_SPACE
 
-/** Every host process the workspace runs: the configured hosts and the box host. */
-export const servedHosts = (settings: WorkspaceSettings): ReadonlyMap<string, ServedHost> => {
+/** Every space process the workspace runs: the configured spaces and the box space. */
+export const servedSpaces = (settings: WorkspaceSettings): ReadonlyMap<string, ServedSpace> => {
   const box = boxMachine(settings)
-  const served = new Map<string, ServedHost>([
+  const served = new Map<string, ServedSpace>([
     [
-      BOX_HOST,
+      BOX_SPACE,
       {
-        name: BOX_HOST,
+        name: BOX_SPACE,
         machine: box.name,
         ...(box.machine === undefined ? {} : { rex: box.machine.rex }),
       },
     ],
   ])
-  for (const [name, host] of Object.entries(settings.hosts ?? {})) {
-    const machine = settings.machines?.[host.machine]
+  for (const [name, space] of Object.entries(settings.spaces ?? {})) {
+    const machine = settings.machines?.[space.machine]
     served.set(name, {
       name,
-      machine: host.machine,
+      machine: space.machine,
       ...(machine?.ssh === undefined ? {} : { ssh: machine.ssh }),
       ...(machine?.command === undefined ? {} : { command: machine.command }),
       ...(machine === undefined ? {} : { rex: machine.rex }),
       // Stryker disable next-line ConditionalExpression: an undefined roots reads as an absent one
-      ...(host.roots === undefined ? {} : { roots: host.roots }),
+      ...(space.roots === undefined ? {} : { roots: space.roots }),
     })
   }
   return served
 }
 
-/** The argv whose stdio is the host's process when it is not on the box. */
-export const remoteArgv = (host: ServedHost): readonly string[] | undefined =>
-  host.command ??
-  (host.ssh === undefined ? undefined : ["ssh", host.ssh, "gtd", "workspace", "host"])
+/** The argv whose stdio is the space's process when it is not on the box. */
+export const remoteArgv = (space: ServedSpace): readonly string[] | undefined =>
+  space.command ??
+  (space.ssh === undefined ? undefined : ["ssh", space.ssh, "gtd", "workspace", "serve"])
 
-/** The machine whose host serves the project. */
+/** The machine whose space serves the project. */
 export const machineOf = (settings: WorkspaceSettings, project: string): string =>
-  settings.hosts?.[hostOf(settings, project)]?.machine ?? boxMachine(settings).name
+  settings.spaces?.[spaceOf(settings, project)]?.machine ?? boxMachine(settings).name

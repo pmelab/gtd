@@ -7,7 +7,7 @@ import {
   type WorktreesAdapter,
   type WorkspaceSettings,
 } from "../workspace/index.js"
-import { hostOf, servedHosts } from "./Machines.js"
+import { spaceOf, servedSpaces } from "./Machines.js"
 
 // The one place that knows `<b>` and `gtd/<b>` are one branch: adapters only ever see `<b>`.
 const PREFIX = "gtd/"
@@ -144,12 +144,12 @@ export const titledTerminal = (
     ) => {
       const listed = await worktrees.list(project).catch(() => [])
       const title = listed.find((w) => w.path === worktree)?.description
-      const host = servedHosts(settings()).get(hostOf(settings(), project))
+      const space = servedSpaces(settings()).get(spaceOf(settings(), project))
       return terminal.run(project, worktree, argv, env, {
         ...(title === undefined ? {} : { title }),
-        ...(host?.rex === undefined
+        ...(space?.rex === undefined
           ? {}
-          : { host: { name: host.name, machine: host.machine, rex: host.rex } }),
+          : { space: { name: space.name, machine: space.machine, rex: space.rex } }),
       })
     },
   })

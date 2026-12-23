@@ -131,18 +131,18 @@ export const waitingText = (w: NowWorktree, now: number): string =>
     .join(" — ")
 
 /** The dimensions the Now and Projects views filter by. */
-export type FilterDimension = "host" | "project" | "workflow" | "kind"
+export type FilterDimension = "space" | "project" | "workflow" | "kind"
 
 /** Per dimension, the values to keep: empty keeps all; several match any (OR); dimensions combine with AND. */
 export type WorktreeFilter = Readonly<Record<FilterDimension, readonly string[]>>
 
-/** The value that matches a worktree without a running process (no workflow, no kind), or of a project without a host. */
+/** The value that matches a worktree without a running process (no workflow, no kind), or of a project without a space. */
 export const NO_WORKFLOW = "none"
 
-export const DIMENSIONS: readonly FilterDimension[] = ["host", "project", "workflow", "kind"]
+export const DIMENSIONS: readonly FilterDimension[] = ["space", "project", "workflow", "kind"]
 
 export const noFilter: WorktreeFilter = {
-  host: [],
+  space: [],
   project: [],
   workflow: [],
   kind: [],
@@ -155,24 +155,24 @@ interface FilterWorktree {
 
 interface FilterProject<W extends FilterWorktree> {
   readonly id: string
-  readonly host?: string | undefined
+  readonly space?: string | undefined
   readonly worktrees: readonly W[]
 }
 
 /** A worktree's value in one dimension. */
 const filterValue = (
-  project: { readonly id: string; readonly host?: string | undefined },
+  project: { readonly id: string; readonly space?: string | undefined },
   worktree: FilterWorktree,
   dimension: FilterDimension,
 ): string =>
   dimension === "project"
     ? project.id
-    : dimension === "host"
-      ? (project.host ?? NO_WORKFLOW)
+    : dimension === "space"
+      ? (project.space ?? NO_WORKFLOW)
       : ((dimension === "workflow" ? worktree.workflow : worktree.workflowKind) ?? NO_WORKFLOW)
 
 const matches = (
-  project: { readonly id: string; readonly host?: string | undefined },
+  project: { readonly id: string; readonly space?: string | undefined },
   worktree: FilterWorktree,
   filter: WorktreeFilter,
 ): boolean =>

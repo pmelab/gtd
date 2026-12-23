@@ -98,7 +98,7 @@ const missingToolCommands: ToolCommands["Service"] = {
   workspace: missingTool("workspace"),
   workspaceControl: missingTool("workspace"),
   workspaceNow: missingTool("workspace"),
-  workspaceHost: missingTool("workspace"),
+  workspaceServe: missingTool("workspace"),
   lsp: missingTool("lsp"),
   judge: () =>
     Promise.reject(new Error("gtd drive: ToolCommands has no test double wired into testLayers()")),

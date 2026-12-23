@@ -10,8 +10,8 @@ seconds until the action ended, and left a pane to close.
 The supervisor now runs each action, and a dispatched `gtd start`, as its own
 child process, as it already ran Triage and Resolve. Its exit and output come
 from the process. Only drivers (`gtd drive`) get a pane, as a person and the
-agents' TUIs work in it. An action of a project on a host runs on the host
-through the host process (ADR 0034), which returns its exit and output.
+agents' TUIs work in it. An action of a project on a space runs on the space
+through the space process (ADR 0034), which returns its exit and output.
 
 ## Considered options
 

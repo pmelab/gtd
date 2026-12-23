@@ -35,7 +35,7 @@ export interface Banner {
     | "unknownProject"
     | "mainStale"
     | "reactionFailed"
-    | "hostOffline"
+    | "spaceOffline"
   readonly message: string
 }
 
@@ -52,8 +52,8 @@ export interface SnapshotDeps extends ScanDeps {
   readonly lastAction?: (path: string) => ActionRun | undefined
   /** When the worktree's HEAD was committed, in ms since the epoch: where a wait began. */
   readonly committedAt?: (worktree: string) => Promise<number | undefined>
-  /** The project's host, when it is offline. */
-  readonly offlineHost?: (project: string) => string | undefined
+  /** The project's space, when it is offline. */
+  readonly offlineSpace?: (project: string) => string | undefined
   /** Called after a worktree status may have changed. */
   readonly changed?: () => void
   readonly now?: () => number
@@ -370,9 +370,9 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     const complete =
       projectsFailure === undefined &&
       [...kept.values()].every((p) => p.failure === undefined) &&
-      // An offline host lists no projects: its worktrees are unknown, not gone.
+      // An offline space lists no projects: its worktrees are unknown, not gone.
       Object.keys(deps.settings().projects ?? {}).every(
-        (id) => deps.offlineHost?.(id) === undefined,
+        (id) => deps.offlineSpace?.(id) === undefined,
       )
     if (!complete) return
     const listed = new Set([...kept.values()].flatMap((p) => p.worktrees.map((w) => w.path)))
@@ -657,9 +657,9 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     })
   }
 
-  const hostOf = (id: string): { readonly host?: string } => {
-    const host = deps.settings().projects?.[id]?.host
-    return host === undefined ? {} : { host }
+  const spaceOf = (id: string): { readonly space?: string } => {
+    const space = deps.settings().projects?.[id]?.space
+    return space === undefined ? {} : { space }
   }
 
   return {
@@ -667,14 +667,14 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       [...kept]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, project]) => {
-          const offline = deps.offlineHost?.(id)
-          // An offline host is its banner and badge, not an adapter failure.
+          const offline = deps.offlineSpace?.(id)
+          // An offline space is its banner and badge, not an adapter failure.
           const failure = offline === undefined ? project.failure : undefined
           const unavailable = offline === undefined ? (failure ?? projectsFailure) : undefined
           return {
             id,
             name: deps.settings().projects?.[id]?.name ?? id,
-            ...hostOf(id),
+            ...spaceOf(id),
             namesWorktrees: deps.settings().nameWorktree !== undefined,
             ...(offline !== undefined ? { offline } : {}),
             ...(failure !== undefined ? { failure } : {}),
@@ -701,7 +701,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       const failures = [
         projectsFailure,
         ...[...kept].map(([id, p]) =>
-          deps.offlineHost?.(id) === undefined ? p.failure : undefined,
+          deps.offlineSpace?.(id) === undefined ? p.failure : undefined,
         ),
       ]
       const messages = new Set(

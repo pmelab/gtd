@@ -150,11 +150,11 @@ const InboxView = () => {
 // fallow-ignore-next-line complexity
 const Loaded = ({
   projects,
-  hosts,
+  spaces,
   banners,
 }: {
   readonly projects: readonly ProjectView[]
-  readonly hosts: readonly string[]
+  readonly spaces: readonly string[]
   readonly banners: readonly Banner[]
 }) => {
   const [screen, setScreen] = useState(() => parseScreen(window.location.search))
@@ -251,7 +251,7 @@ const Loaded = ({
         />
       )}
       {!notifying && view !== "inbox" && (
-        <FilterBar projects={projects} hosts={hosts} filter={filter} onChange={setFilter} />
+        <FilterBar projects={projects} spaces={spaces} filter={filter} onChange={setFilter} />
       )}
       {!notifying && view === "now" && <Now projects={shown} selected={selected} onOpen={open} />}
       {!notifying && view === "projects" && (
@@ -371,7 +371,7 @@ export const Dashboard = () => {
   const banners = workspaceTrpc.banners.useQuery(undefined, {
     refetchInterval: REFRESH_MS,
   })
-  const hosts = workspaceTrpc.hosts.useQuery(undefined, { refetchInterval: REFRESH_MS })
+  const spaces = workspaceTrpc.spaces.useQuery(undefined, { refetchInterval: REFRESH_MS })
   const supervisor = workspaceTrpc.version.useQuery(undefined, { refetchInterval: 10_000 })
   const own = document.querySelector<HTMLMetaElement>('meta[name="gtd-version"]')?.content
   const outdated = staleVersion(own, supervisor.data)
@@ -404,5 +404,5 @@ export const Dashboard = () => {
       </div>
     )
   }
-  return <Loaded projects={projects.data} hosts={hosts.data ?? []} banners={banners.data ?? []} />
+  return <Loaded projects={projects.data} spaces={spaces.data ?? []} banners={banners.data ?? []} />
 }

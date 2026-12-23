@@ -13,7 +13,7 @@ import {
 } from "./view.js"
 
 const TITLE: Readonly<Record<FilterDimension, string>> = {
-  host: "Host",
+  space: "Space",
   project: "Project",
   workflow: "Workflow",
   kind: "Kind",
@@ -23,7 +23,7 @@ const TITLE: Readonly<Record<FilterDimension, string>> = {
 const optionNames = (
   projects: readonly ProjectView[],
 ): Readonly<Record<FilterDimension, ReadonlyMap<string, string>>> => ({
-  host: new Map(),
+  space: new Map(),
   project: new Map(projects.map((p) => [p.id, p.name])),
   workflow: new Map(
     projects.flatMap((p) =>
@@ -36,16 +36,16 @@ const optionNames = (
 /** The value of the option a select shows when the address holds several values of its dimension. */
 const SEVERAL = "\u0000several"
 
-/** One select per host, project, workflow and kind, each value with its count: one value per select, all selects together. */
+/** One select per space, project, workflow and kind, each value with its count: one value per select, all selects together. */
 export const FilterBar = ({
   projects,
-  hosts,
+  spaces,
   filter,
   onChange,
 }: {
   readonly projects: readonly ProjectView[]
-  /** Every configured host: each gets an option, even without a worktree. No hosts, no host select. */
-  readonly hosts: readonly string[]
+  /** Every configured space: each gets an option, even without a worktree. No spaces, no space select. */
+  readonly spaces: readonly string[]
   readonly filter: WorktreeFilter
   readonly onChange: (next: WorktreeFilter) => void
 }) => {
@@ -57,7 +57,7 @@ export const FilterBar = ({
       aria-label="Filter"
       data-testid="filter-bar"
     >
-      {DIMENSIONS.filter((d) => d !== "host" || hosts.length > 0).map((dimension) => {
+      {DIMENSIONS.filter((d) => d !== "space" || spaces.length > 0).map((dimension) => {
         const selected = filter[dimension]
         return (
           <NativeSelect
@@ -85,7 +85,7 @@ export const FilterBar = ({
                 {selected.length} selected
               </option>
             )}
-            {filterCounts(projects, filter, dimension, dimension === "host" ? hosts : []).map(
+            {filterCounts(projects, filter, dimension, dimension === "space" ? spaces : []).map(
               ({ value, count }) => (
                 <option key={value} value={value}>
                   {names[dimension].get(value) ?? value} ({count})

@@ -7,7 +7,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
   item is starting in. A process that is idle, in error, at a human gate or
   waiting for a signal holds none.
   `limits.maxDrives` caps the drives in the workspace, a machine's `maxDrives`
-  those in the projects of every host on it, a host's `maxDrives` those in its
+  those in the projects of every space on it, a space's `maxDrives` those in its
   projects, and `wip` (in `limits`, or per project) those in one project. An
   item a limit holds stays in the Inbox
   with the reason, and gtd tries again after the next poll. At startup gtd
@@ -311,8 +311,8 @@ Feature: gtd starts unclaimed items in rank order within the limits
       export const workspace = defineWorkspace({
         limits: { maxDrives: 1, wip: 1 },
         machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
-        hosts: { work: { machine: "mbp", maxDrives: 1 } },
-        projects: { web: { host: "work" } },
+        spaces: { work: { machine: "mbp", maxDrives: 1 } },
+        projects: { web: { space: "work" } },
       })
 
       export const board = feed({
@@ -765,15 +765,15 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web  | 2   | Add footer | portal: 1 of 1 drives in use (limits.wip) |
     And the Inbox counts "3" drives in use
 
-  Scenario: a host's maxDrives holds items of the projects on that host, not of a project with no host
+  Scenario: a space's maxDrives holds items of the projects on that space, not of a project with no space
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
         machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
-        hosts: { work: { machine: "mbp", maxDrives: 2 } },
-        projects: { portal: { host: "work" } },
+        spaces: { work: { machine: "mbp", maxDrives: 2 } },
+        projects: { portal: { space: "work" } },
       })
 
       export const web = feed({
@@ -808,17 +808,17 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | portal/web/2  | ["gtd","start","feature"] |
     And the Inbox lists:
       | feed | key | title      | message                                         |
-      | web  | 3   | Add header | work: 2 of 2 drives in use (hosts.work.maxDrives) |
+      | web  | 3   | Add header | work: 2 of 2 drives in use (spaces.work.maxDrives) |
 
-  Scenario: a machine's maxDrives holds the items of every host on it, and the wait text names the machine
+  Scenario: a machine's maxDrives holds the items of every space on it, and the wait text names the machine
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
 
       export const workspace = defineWorkspace({
         machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } },
-        hosts: { work: { machine: "mbp" }, play: { machine: "mbp" } },
-        projects: { portal: { host: "work" }, api: { host: "play" } },
+        spaces: { work: { machine: "mbp" }, play: { machine: "mbp" } },
+        projects: { portal: { space: "work" }, api: { space: "play" } },
         priority: [{ feed: "web" }],
       })
 
