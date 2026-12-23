@@ -245,25 +245,26 @@ export const runHostCommand = (
   Effect.gen(function* () {
     const host = yield* SupervisorHost
     const ui = yield* UiHost
-    yield* Effect.promise(
-      () =>
-        new Promise<void>((resolve) => {
-          const served = serveHost(
-            ({ roots }) => ({
-              worktrees: host.defaultWorktrees(roots),
-              services: host.defaultServices(),
-              actions: host.defaultActions(),
-              reads: host,
-              ui,
-              watchGtd: host.watchGtd,
-            }),
-            (message) => void output.write(`${JSON.stringify(message)}\n`),
-          )
-          eachLine(input, served.line, () => {
-            served.close()
-            host.stopActions()
-            resolve()
-          })
+    const served = serveHost(
+      ({ roots }) => ({
+        worktrees: host.defaultWorktrees(roots),
+        services: host.defaultServices(),
+        actions: host.defaultActions(),
+        reads: host,
+        ui,
+        watchGtd: host.watchGtd,
+      }),
+      (message) => void output.write(`${JSON.stringify(message)}\n`),
+    )
+    // A signal interrupts this fiber before stdin ends: the cleanup must run then too.
+    yield* Effect.callback<void>((resume) => {
+      eachLine(input, served.line, () => resume(Effect.void))
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          served.close()
+          host.stopActions()
         }),
+      ),
     )
   })

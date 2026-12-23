@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { PassThrough } from "node:stream"
 import { setImmediate as settle } from "node:timers/promises"
-import { Effect, Layer } from "effect"
+import { Effect, Fiber, Layer } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import type { WatchHint } from "../workspace/index.js"
 import {
@@ -400,6 +400,19 @@ describe("runHostCommand", () => {
       { id: 1, ok: true, value: [worktree("/p/a")] },
     ])
     expect(stopGtd).toHaveBeenCalledTimes(1)
+    expect(stopActions).toHaveBeenCalledTimes(1)
+  })
+
+  it("kills its actions when interrupted before stdin ends, as by a signal", async () => {
+    const stopActions = vi.fn()
+    const host = Layer.succeed(SupervisorHost, { stopActions } as never)
+    const fiber = Effect.runFork(
+      runHostCommand(new PassThrough(), { write: () => true } as never).pipe(
+        Effect.provide(host),
+        Effect.provide(Layer.succeed(UiHost, {} as never)),
+      ),
+    )
+    await Effect.runPromise(Fiber.interrupt(fiber))
     expect(stopActions).toHaveBeenCalledTimes(1)
   })
 })
