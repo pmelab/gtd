@@ -432,8 +432,9 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   return {
     run: async (project, worktree, argv, env, runOptions) => {
       const server = serverOf(runOptions?.space)
+      // Only the adapter's own server may autostart: rex falls back to it when a space's server is down.
       const call = (args: readonly string[], autostart = false): Promise<Outcome> =>
-        callOn(args, autostart, server)
+        callOn(args, autostart && server === options.server, server)
       const command = ["--", ...withEnv(argv, env)]
       const label = await displayName(worktree, runOptions)
       const { sessions } = json<{ sessions: readonly { label: string }[] }>(

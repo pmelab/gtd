@@ -669,6 +669,100 @@ Feature: every project is served by its space's gtd workspace serve
     And gtd opened these driver panes:
       | worktree | argv |
 
+  @inmem
+  Scenario: a space with its own rex server opens its drives there, and shares its machine's maxDrives with the other spaces
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } },
+        spaces: { work: { machine: "mbp", rex: "unix:///work" }, play: { machine: "mbp" } },
+        projects: { portal: { space: "work" }, api: { space: "play" } },
+        priority: [{ feed: "web" }],
+      })
+
+      export const web = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "web"])).stdout),
+      })
+
+      export const backend = feed({
+        project: "api",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list", "api"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | api     | main   |
+    And the command "gh issue list web" prints:
+      """
+      [{ "key": "1", "title": "Add login", "workflow": "feature", "params": {} }]
+      """
+    And the command "gh issue list api" prints:
+      """
+      [
+        { "key": "1", "title": "Add auth", "workflow": "feature", "params": {} },
+        { "key": "2", "title": "Add tokens", "workflow": "feature", "params": {} }
+      ]
+      """
+    When I start gtd workspace
+    Then gtd ran these actions:
+      | worktree      | argv                      |
+      | portal/web/1  | ["gtd","start","feature"] |
+      | api/backend/1 | ["gtd","start","feature"] |
+    And the Inbox lists:
+      | feed    | key | title      | message                                            |
+      | backend | 2   | Add tokens | mbp: 2 of 2 drives in use (machines.mbp.maxDrives) |
+    When the action in "portal/web/1" exits 0
+    And the action in "api/backend/1" exits 0
+    Then gtd opened these driver panes:
+      | worktree      | argv                       | rex          |
+      | portal/web/1  | gtd drive --proceed <HEAD> | unix:///work |
+      | api/backend/1 | gtd drive --proceed <HEAD> | unix:///mbp  |
+
+  @inmem
+  Scenario: a reload that gives a space its own rex server opens the next drive there, without a restart
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        spaces: { work: { machine: "mbp" } },
+        projects: { portal: { space: "work" } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    When I start gtd workspace
+    And the workspace file "gtd.workspace.ts" changes to:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        spaces: { work: { machine: "mbp", rex: "unix:///work" } },
+        projects: { portal: { space: "work" } },
+      })
+
+      export const web = feed({
+        project: "portal",
+        every: "5m",
+        poll: async () => [{ key: "1", title: "Add login", workflow: "feature", params: {} }],
+      })
+      """
+    Then the dashboard shows no banner
+    And the space process on "me@mbp" got 1 hello requests
+    When the action in "portal/web/1" exits 0
+    Then gtd opened these driver panes:
+      | worktree     | argv                       | rex          |
+      | portal/web/1 | gtd drive --proceed <HEAD> | unix:///work |
+
   Rule: when its process ends on a space, gtd removes the worktree it owns there and closes its drive pane on the space's rex server
 
     Background:

@@ -133,6 +133,18 @@ describe("titledTerminal", () => {
     })
   })
 
+  it("opens a pane on the space's own rex server when it has one", async () => {
+    const machines = { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } }
+    const projects = { demo: { space: "work" } }
+    expect(
+      await opened(() => ({
+        machines,
+        spaces: { work: { machine: "mbp", rex: "unix:///work" } },
+        projects,
+      })),
+    ).toEqual({ space: { name: "work", machine: "mbp", rex: "unix:///work" } })
+  })
+
   it("opens a pane of a project without a space on the box's rex server", async () => {
     expect(await opened(() => ({ machines: { box: { rex: "unix:///box" } } }))).toEqual({
       space: { name: "gtd:box", machine: "box", rex: "unix:///box" },

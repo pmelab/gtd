@@ -47,12 +47,13 @@ export const servedSpaces = (settings: WorkspaceSettings): ReadonlyMap<string, S
   ])
   for (const [name, space] of Object.entries(settings.spaces ?? {})) {
     const machine = settings.machines?.[space.machine]
+    const rex = space.rex ?? machine?.rex
     served.set(name, {
       name,
       machine: space.machine,
       ...(machine?.ssh === undefined ? {} : { ssh: machine.ssh }),
       ...(machine?.command === undefined ? {} : { command: machine.command }),
-      ...(machine === undefined ? {} : { rex: machine.rex }),
+      ...(rex === undefined ? {} : { rex }),
       // Stryker disable next-line ConditionalExpression: an undefined roots reads as an absent one
       ...(space.roots === undefined ? {} : { roots: space.roots }),
     })

@@ -205,7 +205,10 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   (required) is a key of `machines`; several spaces may name the same machine.
   `roots` is where the space's projects are on its machine, as the bundled
   `worktrees` adapter takes its `roots` (default: `<workspace root>/*`, the same
-  path as on the box). `maxDrives` is the most drives in the space's projects.
+  path as on the box). `rex` is the space's Rex server as `rex -S` takes it: the
+  panes of the space's projects open there instead of on its machine's `rex`.
+  Its drives still count against the machine's `maxDrives`. `maxDrives` is the
+  most drives in the space's projects.
 - **`pollEvery`** (duration, default `"10s"`): how often a worktrees or terminal
   adapter without `watch()` is read. A duration is a whole number with `ms`,
   `s`, `m` or `h`.
@@ -1065,8 +1068,8 @@ checkouts. A project added after the supervisor started is found by the next
   applied after the shell's startup files. The pane stays open after `argv`
   exits. `title` is the worktree's description (that of `<b>` for a worktree on
   `gtd/<b>`), when it has one. `space` is `{ name, machine, rex }`: the
-  project's space, its machine and the machine's `rex`, when that machine is
-  configured.
+  project's space, its machine and the space's `rex`, else the machine's, when
+  either is configured.
 - **`status(handle)`**: `{ record, alive, busy, exit }`, or `undefined` when the
   pane is gone. `record` is the root OSC 7501 record (`state`, `kind`, `title`,
   `msg`). `exit` is `{ code }` once `argv` has ended (`128 + n` for signal `n`),
@@ -1077,12 +1080,12 @@ checkouts. A project added after the supervisor started is found by the next
 
 `rex({ server, shell })` opens one Rex session per project id and one window per
 pane. `server` is a Rex server address as `rex -S` takes it; `shell` is the
-login shell (Rex's default when absent). A pane of a project whose machine is
-configured opens on the machine's `rex` server instead, and its handle names
-that server. It has `focus()` and `watch()`. `focus` also switches Rex app
-clients to the pane's session: inside Rex, those attached to your session (the
-latest-connected app client if none is); outside Rex, the latest-connected app
-client.
+login shell (Rex's default when absent). A pane of a project whose space or
+machine has a `rex` opens on that server instead, with `--autostart=false`, and
+its handle names that server. A handle without a server is on `server`. It has
+`focus()` and `watch()`. `focus` also switches Rex app clients to the pane's
+session: inside Rex, those attached to your session (the latest-connected app
+client if none is); outside Rex, the latest-connected app client.
 
 ### `services`
 
@@ -1266,9 +1269,9 @@ through its space process, which runs, on its machine:
   file reaches the supervisor at once, as an event.
 
 The supervisor itself keeps the feeds, dispatch, the limits, the dashboard and
-the notifications. Driver panes open on the `rex` server of the project's
-machine. Install the same gtd on each machine with `ssh` or `command`, on the
-`PATH` of its user.
+the notifications. Driver panes open on the `rex` server of the project's space,
+else of its machine. Install the same gtd on each machine with `ssh` or
+`command`, on the `PATH` of its user.
 
 A machine that ssh cannot reach takes a `command` that connects to
 `gtd workspace serve` some other way. For example, on the machine, serve it on a
