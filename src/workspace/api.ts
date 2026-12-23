@@ -35,6 +35,31 @@ export interface ProjectSettings {
   readonly host?: string
   /** Which conditions of this project send a notification. */
   readonly notify?: NotifySettings
+  /**
+   * Gives each worktree of the project its own pitchfork service stack: `up`
+   * attaches it and starts nothing, the end of a drive stops what is not held.
+   */
+  readonly services?: ProjectServices
+}
+
+/** A project's service stack. */
+export interface ProjectServices {
+  /**
+   * A pitchfork config outside the repository, attached to each worktree in
+   * place of its own: an absolute path, or one that starts with `~/`, on the
+   * machine of the project's host.
+   */
+  readonly template?: string
+}
+
+/** The service options of every host process. */
+export interface WorkspaceServices {
+  /** Replaces the port of every service URL that has one (the scheme's default port drops). */
+  readonly publicPort?: number
+  /** The mise task run after a worktree's stack attaches, when the project defines it. Default `bench:setup`. */
+  readonly setupTask?: string
+  /** The mise task run before a worktree's stack detaches, when the project defines it. Default `bench:teardown`. */
+  readonly teardownTask?: string
 }
 
 /** A machine that hosts run on. */
@@ -149,6 +174,8 @@ export interface WorkspaceSettings {
   readonly hosts?: Readonly<Record<string, HostSettings>>
   /** Settings per project id. */
   readonly projects?: Readonly<Record<string, ProjectSettings>>
+  /** The service options of every host process; `projects.<p>.services` gives a project its stack. */
+  readonly services?: WorkspaceServices
   /** Which conditions send a notification, for every project. */
   readonly notify?: NotifySettings
   /** How the dashboard shows each workflow, by the name a process was started with. */

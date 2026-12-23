@@ -7,6 +7,7 @@ import { Context, Layer } from "effect"
 import type { HostLink } from "./Hosts.js"
 import { remoteArgv, type ServedHost } from "./Machines.js"
 import { eachLine } from "./Lines.js"
+import type { HostServices } from "./HostServer.js"
 import { worktreeFingerprint } from "./Snapshot.js"
 import { liveRunInWorktree, type SpawnOutcome } from "../ui/index.js"
 import { mise, pitchfork, rex, webPush, worktrunk } from "../workspace-adapters/index.js"
@@ -32,8 +33,8 @@ interface SupervisorHostOps {
   readonly defaultWorktrees: (roots: readonly string[]) => WorktreesAdapter
   /** The terminal adapter of a workspace that names none. */
   readonly defaultTerminal: () => TerminalAdapter
-  /** The services adapter of a workspace that names none. */
-  readonly defaultServices: () => ServicesAdapter
+  /** The host process's services adapter, with the options its `hello` names. */
+  readonly defaultServices: (options?: HostServices) => ServicesAdapter
   /** The actions adapter of a workspace that names none. */
   readonly defaultActions: () => ActionsAdapter
   /** The notifications adapter of a workspace that names none. */
@@ -205,7 +206,7 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
     // Each directory at the workspace root that is a repository's main checkout.
     defaultWorktrees: (roots) => worktrunk({ roots }),
     defaultTerminal: () => rex(),
-    defaultServices: () => pitchfork(),
+    defaultServices: (options) => pitchfork(options),
     defaultActions: () => mise(),
     defaultNotifications: () => webPush(),
     isPidAlive,

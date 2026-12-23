@@ -3,6 +3,7 @@ import { AdapterError, type WorkspaceSettings } from "../workspace/index.js"
 import type { UiHostOps } from "../ui/index.js"
 import { HELLO_TIMEOUT_MS, hostedWorkspace, REQUEST_TIMEOUT_MS, type HostLink } from "./Hosts.js"
 import type { ServedHost } from "./Machines.js"
+import type { HostHello } from "./HostServer.js"
 
 interface Request {
   readonly id: number
@@ -142,10 +143,12 @@ describe("hostedWorkspace", () => {
       {
         id: 1,
         kind: "hello",
-        args: [{ version: expect.any(Number), roots: ["/ws/*"] }],
+        args: [{ version: expect.any(Number), roots: ["/ws/*"], services: { projects: {} } }],
       },
     ])
-    expect(links[1]!.sent[0]!.args).toEqual([{ version: expect.any(Number), roots: ["/ws/*"] }])
+    expect(links[1]!.sent[0]!.args).toEqual([
+      { version: expect.any(Number), roots: ["/ws/*"], services: { projects: {} } },
+    ])
     expect(logs).toEqual([])
     expect(hosted.banners()).toEqual([])
   })
@@ -158,7 +161,34 @@ describe("hostedWorkspace", () => {
         projects: { p: { host: "mbp" } },
       },
     })
-    expect(links[0]!.sent[0]!.args).toEqual([{ version: expect.any(Number), roots: ["/src/*"] }])
+    expect(links[0]!.sent[0]!.args).toEqual([
+      { version: expect.any(Number), roots: ["/src/*"], services: { projects: {} } },
+    ])
+  })
+
+  it("says hello with the workspace's services options and the stacks of the host's own projects", () => {
+    const { links } = setup({
+      settings: {
+        ...twoProjects,
+        services: { publicPort: 443, setupTask: "setup" },
+        projects: {
+          remote: { host: "mbp", services: { template: "~/stacks/remote.toml" } },
+          here: { services: {} },
+          plain: {},
+        },
+      },
+    })
+    expect(links.map((l) => [l.ssh, (l.sent[0]!.args[0] as HostHello).services])).toEqual([
+      [
+        "me@mbp",
+        {
+          publicPort: 443,
+          setupTask: "setup",
+          projects: { remote: { template: "~/stacks/remote.toml" } },
+        },
+      ],
+      ["box", { publicPort: 443, setupTask: "setup", projects: { here: {} } }],
+    ])
   })
 
   it("shows a banner while the host has not answered hello", () => {
@@ -887,6 +917,18 @@ describe("hostedWorkspace", () => {
           projects: { b: { host: "mbp" }, a: { host: "mbp" } },
         }),
       ).toBeUndefined()
+    })
+
+    it.each([
+      ["a publicPort", { ...twoProjects, services: { publicPort: 443 } }],
+      [
+        "a project's stack",
+        { ...twoProjects, projects: { ...twoProjects.projects, here: { services: {} } } },
+      ],
+    ] as const)("refuses a change of %s, which the host processes got in hello", (_name, next) => {
+      expect(setup().hosted.reloadRefusal(next as WorkspaceSettings)).toBe(
+        "a change to the services options takes a restart of gtd workspace",
+      )
     })
 
     it("refuses a first host when none had one", () => {

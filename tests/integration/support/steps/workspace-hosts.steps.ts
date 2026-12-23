@@ -80,6 +80,17 @@ Then(
   },
 )
 
+Then(
+  "the host process on {string} said hello with these services:",
+  (world: GtdWorld, ssh: string, expected: string) => {
+    const hello = (bench(world).hostRequests.get(ssh) ?? []).find((r) => r.kind === "hello")
+    assert.deepStrictEqual(
+      (hello?.args[0] as { services?: unknown })?.services,
+      JSON.parse(expected),
+    )
+  },
+)
+
 When("the host process on {string} ends", async (world: GtdWorld, ssh: string) => {
   await bench(world).endHost(ssh)
 })

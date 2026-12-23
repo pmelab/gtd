@@ -15,6 +15,7 @@ import {
   HOST_PROTOCOL,
   type HostFailure,
   type HostHello,
+  type HostServices,
   type HostMessage,
   type HostReads,
   type HostUi,
@@ -380,6 +381,19 @@ const hostRouting = (settings: WorkspaceSettings): string =>
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   )
 
+/** The services options a host process gets in its `hello`. */
+const hostServices = (settings: WorkspaceSettings, host: string): HostServices => ({
+  ...settings.services,
+  projects: Object.fromEntries(
+    Object.entries(settings.projects ?? {}).flatMap(([id, p]) =>
+      p.services !== undefined && hostOf(settings, id) === host ? [[id, p.services]] : [],
+    ),
+  ),
+})
+
+const servicesOf = (settings: WorkspaceSettings): string =>
+  JSON.stringify([...servedHosts(settings).keys()].map((h) => hostServices(settings, h)))
+
 /** The paths no host process serves: the supervisor reads none of them itself. */
 const unserved = (kind: string, path: string): Error =>
   failureOf(kind, `no host process serves ${path}`)
@@ -400,10 +414,13 @@ export const hostedWorkspace = (deps: {
 }): HostedWorkspace => {
   const { settings } = deps
   const routing = hostRouting(settings)
+  const serviceOptions = servicesOf(settings)
   const reloadRefusal = (next: WorkspaceSettings): string | undefined =>
-    hostRouting(next) === routing
-      ? undefined
-      : "a change to a project's host takes a restart of gtd workspace"
+    hostRouting(next) !== routing
+      ? "a change to a project's host takes a restart of gtd workspace"
+      : servicesOf(next) !== serviceOptions
+        ? "a change to the services options takes a restart of gtd workspace"
+        : undefined
   const served = servedHosts(settings)
   const named = new Set([
     ...Object.keys(settings.projects ?? {}).map((id) => hostOf(settings, id)),
@@ -420,6 +437,7 @@ export const hostedWorkspace = (deps: {
         hello: {
           version: HOST_PROTOCOL,
           roots: host.roots ?? [`${deps.root}/*`],
+          services: hostServices(settings, name),
         },
         after: deps.after,
         log: deps.log,

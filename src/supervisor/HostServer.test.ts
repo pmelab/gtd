@@ -1,14 +1,27 @@
-import { readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { PassThrough } from "node:stream"
 import { setImmediate as settle } from "node:timers/promises"
 import { Effect, Fiber, Layer } from "effect"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { WatchHint } from "../workspace/index.js"
 import {
   HOST_PROTOCOL,
   runHostCommand,
   serveHost,
   type HostHello,
+  type HostServices,
   type HostMessage,
   type HostSide,
 } from "./HostServer.js"
@@ -414,5 +427,192 @@ describe("runHostCommand", () => {
     )
     await Effect.runPromise(Fiber.interrupt(fiber))
     expect(stopActions).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The bundled host process, with its pitchfork adapter, on fake `pitchfork` and `mise`.
+describe("the host process's services", () => {
+  let dir = ""
+  let home = ""
+  let main = ""
+  let feat = ""
+  let fakes = ""
+  const env = { PATH: process.env["PATH"], HOME: process.env["HOME"] }
+
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim()
+
+  const calls = (tool: string): string[] =>
+    existsSync(join(fakes, `${tool}.log`))
+      ? readFileSync(join(fakes, `${tool}.log`), "utf8")
+          .trim()
+          .split("\n")
+          .filter(Boolean)
+      : []
+
+  const daemons = (list: readonly object[]): void =>
+    writeFileSync(join(fakes, "list.json"), JSON.stringify(list))
+
+  const script = (name: string, lines: readonly string[]): void => {
+    writeFileSync(join(fakes, name), ["#!/bin/sh", ...lines, ""].join("\n"))
+    chmodSync(join(fakes, name), 0o755)
+  }
+
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-host-services-")))
+    home = join(dir, "home")
+    main = join(dir, "demo")
+    feat = join(dir, "feat")
+    fakes = join(dir, "fakes")
+    mkdirSync(join(home, "stacks"), { recursive: true })
+    mkdirSync(join(fakes, "tasks"), { recursive: true })
+    mkdirSync(main)
+    writeFileSync(join(home, "stacks", "demo.toml"), "[daemons.web]\nrun = 'serve'\n")
+    git(main, "init", "-q", "-b", "main")
+    git(
+      main,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "i",
+    )
+    git(main, "worktree", "add", "-q", "-b", "feat", feat)
+    daemons([])
+    writeFileSync(join(fakes, "proxy.json"), "{}")
+    script("pitchfork", [
+      `echo "$*" >> '${fakes}/pitchfork.log'`,
+      `[ "$1" = list ] && cat '${fakes}/list.json'`,
+      `[ "$1" = proxy ] && cat '${fakes}/proxy.json'`,
+      "exit 0",
+    ])
+    script("mise", [
+      `echo "$*" >> '${fakes}/mise.log'`,
+      `[ "$1" = tasks ] && { [ -e '${fakes}/tasks/'"$3" ]; exit $?; }`,
+      "exit 0",
+    ])
+    writeFileSync(join(fakes, "tasks", "bench:setup"), "")
+    writeFileSync(join(fakes, "tasks", "bench:teardown"), "")
+    process.env["PATH"] = `${fakes}:${env.PATH}`
+    // The machine the host process runs on: its `~/` is not the box's.
+    process.env["HOME"] = home
+  })
+
+  afterEach(() => {
+    process.env["PATH"] = env.PATH
+    process.env["HOME"] = env.HOME
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** The bundled host process after a `hello` with `services`; `request` answers one request. */
+  const hostProcess = async (services: HostServices) => {
+    const input = new PassThrough()
+    let output = ""
+    const run = Effect.runPromise(
+      runHostCommand(input, { write: (s: string) => (output += s) } as never).pipe(
+        Effect.provide(SupervisorHost.Live),
+        Effect.provide(Layer.succeed(UiHost, {} as never)),
+      ),
+    )
+    let id = 0
+    const request = async (kind: string, ...args: unknown[]): Promise<unknown> => {
+      const asked = ++id
+      input.write(`${JSON.stringify({ id: asked, kind, args })}\n`)
+      const reply = await vi.waitFor(() => {
+        const found = output
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as { id: number; ok: boolean; value?: unknown })
+          .find((m) => m.id === asked)
+        if (found === undefined) throw new Error(`no reply to ${kind}`)
+        return found
+      })
+      if (!reply.ok) throw new Error(JSON.stringify(reply))
+      return reply.value
+    }
+    await request("hello", { version: HOST_PROTOCOL, roots: [`${dir}/*`], services })
+    return {
+      request,
+      close: async () => {
+        input.end()
+        await run
+      },
+    }
+  }
+
+  const gitDir = (worktree: string): string => git(worktree, "rev-parse", "--absolute-git-dir")
+  const config = (worktree: string): string => join(gitDir(worktree), "gtd-pitchfork.toml")
+  const managed: HostServices = { projects: { demo: { template: "~/stacks/demo.toml" } } }
+
+  it("attaches the template from the host machine's home to a new worktree, runs bench:setup and starts nothing", async () => {
+    const host = await hostProcess(managed)
+    await host.request("services.up", "demo", feat)
+    await host.close()
+    expect(readFileSync(config(feat), "utf8")).toBe("[daemons.web]\nrun = 'serve'\n")
+    expect(calls("pitchfork")).toContain(
+      `config add ${config(feat)} --dir ${feat} --namespace demo-feat`,
+    )
+    expect(calls("pitchfork").filter((c) => c.startsWith("start"))).toEqual([])
+    expect(calls("mise")).toContain("run bench:setup")
+  })
+
+  it("stops the unheld services when the drive ends", async () => {
+    const host = await hostProcess(managed)
+    daemons([{ namespace: "demo-feat", name: "web", status: "running", url: null }])
+    await host.request("services.idle", "demo", feat)
+    await host.close()
+    expect(calls("pitchfork")).toContain("stop demo-feat/web")
+  })
+
+  it("holds the services up past the end of a drive, and releases them", async () => {
+    const host = await hostProcess(managed)
+    daemons([{ namespace: "demo-feat", name: "web", status: "running", url: null }])
+    await host.request("services.hold", "demo", feat, true)
+    expect(await host.request("services.held", "demo", feat)).toBe(true)
+    await host.request("services.idle", "demo", feat)
+    expect(calls("pitchfork")).toContain("start demo-feat/web")
+    expect(calls("pitchfork").filter((c) => c.startsWith("stop"))).toEqual([])
+    await host.request("services.hold", "demo", feat, false)
+    expect(await host.request("services.held", "demo", feat)).toBe(false)
+    await host.close()
+  })
+
+  it("runs bench:teardown and detaches the template on removal", async () => {
+    const host = await hostProcess(managed)
+    await host.request("services.up", "demo", feat)
+    const file = config(feat)
+    await host.request("services.down", "demo", feat)
+    await host.close()
+    expect(calls("mise")).toContain("run bench:teardown")
+    expect(calls("pitchfork")).toContain(`config remove ${file}`)
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it("links the services with the publicPort", async () => {
+    const host = await hostProcess({ ...managed, publicPort: 443 })
+    daemons([
+      {
+        namespace: "demo-feat",
+        name: "web",
+        status: "running",
+        url: "https://web.feat.demo.localhost:8443/",
+      },
+    ])
+    const listed = await host.request("services.list", "demo", feat)
+    await host.close()
+    expect(listed).toEqual([
+      { name: "web", url: "https://web.feat.demo.localhost/", running: true },
+    ])
+  })
+
+  it("starts the whole stack at up for a project without a stack", async () => {
+    const host = await hostProcess({ projects: {} })
+    await host.request("services.up", "demo", feat)
+    await host.close()
+    expect(calls("pitchfork")).toEqual(["start --local --quiet"])
   })
 })

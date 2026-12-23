@@ -576,7 +576,10 @@ export class WorkspaceBench {
    * machine's command as one line, or `box` on the box: its kind and first
    * string argument.
    */
-  readonly hostRequests = new Map<string, { kind: string; subject: unknown }[]>()
+  readonly hostRequests = new Map<
+    string,
+    { kind: string; subject: unknown; args: readonly unknown[] }[]
+  >()
   /** The ssh targets whose host process the supervisor closed. */
   readonly closedHosts = new Set<string>()
   /** The ssh targets and host names no host process answers on: each connection ends at once. */
@@ -637,6 +640,7 @@ export class WorkspaceBench {
         }
         requests.push({
           kind,
+          args: args ?? [],
           subject: args?.find((arg) => typeof arg === "string"),
         })
         served.line(line)

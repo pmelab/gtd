@@ -273,7 +273,7 @@ Feature: every project is served by its host's gtd workspace host
       """
       { "id": 1, "kind": "worktrees.list", "args": ["portal"] }
       { "id": 2, "kind": "hello", "args": [{ "version": 0, "roots": [] }] }
-      { "id": 3, "kind": "hello", "args": [{ "version": 2, "roots": [] }] }
+      { "id": 3, "kind": "hello", "args": [{ "version": 3, "roots": [] }] }
       { "id": 4, "kind": "worktrees.constructor", "args": [] }
       { "id": 5, "kind": "rm -rf", "args": [] }
       not json
@@ -281,8 +281,8 @@ Feature: every project is served by its host's gtd workspace host
     Then the host process replied:
       """
       { "id": 1, "ok": false, "error": { "message": "worktrees.list: send hello first" } }
-      { "id": 2, "ok": false, "error": { "message": "protocol version 0 is not this host's 2: install the same gtd on both" } }
-      { "id": 3, "ok": true, "value": { "version": 2, "watches": true } }
+      { "id": 2, "ok": false, "error": { "message": "protocol version 0 is not this host's 3: install the same gtd on both" } }
+      { "id": 3, "ok": true, "value": { "version": 3, "watches": true } }
       { "id": 4, "ok": false, "error": { "message": "unknown request kind: worktrees.constructor" } }
       { "id": 5, "ok": false, "error": { "message": "unknown request kind: rm -rf" } }
       { "id": null, "ok": false, "error": { "message": "not a request: not json" } }
@@ -603,6 +603,38 @@ Feature: every project is served by its host's gtd workspace host
       | worktrees.list     | portal    |
       | worktrees.list     | shop      |
       | next               | shop/main |
+
+  @inmem
+  Scenario: each host process gets the workspace's services options and the stacks of its own projects
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
+        hosts: { mbp: { machine: "mbp" } },
+        services: { publicPort: 443, setupTask: "stack:setup" },
+        projects: {
+          portal: { host: "mbp", services: { template: "~/stacks/portal.toml" } },
+          docs: { host: "mbp" },
+          shop: { services: {} },
+        },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+      | docs    | main   |
+      | shop    | main   |
+    When I start gtd workspace
+    Then the host process on "me@mbp" said hello with these services:
+      """
+      { "publicPort": 443, "setupTask": "stack:setup", "projects": { "portal": { "template": "~/stacks/portal.toml" } } }
+      """
+    And the host process on "box" said hello with these services:
+      """
+      { "publicPort": 443, "setupTask": "stack:setup", "projects": { "shop": {} } }
+      """
 
   @inmem
   Scenario: a host process on the box that ends is started again, and the drives in its projects keep running

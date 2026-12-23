@@ -169,8 +169,8 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
 starts again. A reload that moves a project to another host, or changes the
-`roots` of a project's host or the `ssh` or `command` of its machine, is refused
-under the banner until then.
+`roots` of a project's host or the `ssh` or `command` of its machine, or changes
+`services` or a project's `services`, is refused under the banner until then.
 
 ### `workspace`
 
@@ -211,8 +211,12 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
 - **`projects`**: settings per project id, as the worktrees adapter names the
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
   `host` (a key of `hosts`: the host that serves the project; without it, a host
-  process on the box serves it), `notify` (as below, for this project). An id
-  that no project has shows a banner.
+  process on the box serves it), `notify` (as below, for this project),
+  `services` (`{ template? }`: the project's worktrees each get a service stack,
+  see [`services`](#services)). An id that no project has shows a banner.
+- **`services`**: the options of every host process's `services` adapter:
+  `publicPort`, `setupTask` and `teardownTask`, such as `{ publicPort: 443 }`.
+  See [`services`](#services).
 - **`workflows`**: how the dashboard shows each workflow, keyed by the name a
   process was started with: `label` (shown on its badge instead of the name),
   `color` (any CSS colour, a dot on the badge) and `kind` (free text, such as
@@ -1102,19 +1106,24 @@ reports the URL of pitchfork's proxy as each daemon's URL. A daemon that is not
 running gets the hostname `pitchfork proxy status` gives it, so its link starts
 it. A daemon without a `port` has no URL.
 
-`pitchfork({ projects })` gives each worktree of the listed projects its own
-service stack. `projects` maps a project id to `{ template }`, where `template`
-is an absolute path or starts with `~/`:
+A project with `services` in `projects` gets its own service stack in each
+worktree. Its `template` is optional: an absolute path, or one that starts with
+`~/`, read on the machine of the project's host. The workspace's `services` sets
+`publicPort`, `setupTask` and `teardownTask` for every host process:
 
 ```ts
-import { pitchfork } from "@pmelab/gtd/workspace/adapters"
+import { defineWorkspace } from "@pmelab/gtd/workspace"
 
-export const services = pitchfork({
-  projects: { portal: { template: "~/stacks/portal.toml" } },
+export const workspace = defineWorkspace({
+  services: { publicPort: 443 },
+  projects: {
+    portal: { services: { template: "~/stacks/portal.toml" } },
+    shop: { services: {} },
+  },
 })
 ```
 
-For a listed project:
+For a project with a stack:
 
 - `up` (when gtd creates a worktree, or starts an item in one) registers the
   main checkout with the project's id as its label, so its hostnames carry the
@@ -1136,15 +1145,14 @@ For a listed project:
 
 `setupTask` and `teardownTask` name the mise tasks (default `bench:setup` and
 `bench:teardown`), run with `mise run` in the worktree. A setup task that fails
-fails `up`. `mise` names the mise executable (default `mise`). A project that is
-not in `projects` works as before: `up` and `down` start and stop the daemons of
-its `pitchfork.toml`, and `idle` does nothing.
+fails `up`. A project without `services` works as before: `up` and `down` start
+and stop the daemons of its `pitchfork.toml`, and `idle` does nothing.
 
-`pitchfork({ publicPort })` replaces the port of every service URL that has one
-with `publicPort`, for a proxy that is reachable on another port than pitchfork
-binds. The port drops when it is the scheme's default (`443` for `https`, `80`
-for `http`). `publicPort` must be an integer from 1 to 65535. It is unset by
-default, and URLs stay as pitchfork reports them.
+`publicPort` replaces the port of every service URL that has one, for a proxy
+that is reachable on another port than pitchfork binds. The port drops when it
+is the scheme's default (`443` for `https`, `80` for `http`). `publicPort` must
+be an integer from 1 to 65535. It is unset by default, and URLs stay as
+pitchfork reports them.
 
 ### `actions`
 
@@ -1310,12 +1318,13 @@ JSON message per line on stdout:
   which the supervisor watches again and reads every project.
 
 The first request must be
-`{ "id": 1, "kind": "hello", "args": [{ "version": 2, "roots": ["~/src/*"] }] }`.
-A host answers `{ "version": 2, "watches": true }`, or an error when the version
-is not its own. `watches` is `false` when its worktrees adapter has no
-`watch()`: the supervisor then reads that host's projects each `pollEvery`.
-Every request before `hello`, and an unknown kind, gets an error reply; the
-process goes on.
+`{ "id": 1, "kind": "hello", "args": [{ "version": 3, "roots": ["~/src/*"], "services": { … } }] }`.
+`services` is the workspace's `services`, with `projects`: the `services` of
+each of the host's projects that has some. A host answers
+`{ "version": 3, "watches": true }`, or an error when the version is not its
+own. `watches` is `false` when its worktrees adapter has no `watch()`: the
+supervisor then reads that host's projects each `pollEvery`. Every request
+before `hello`, and an unknown kind, gets an error reply; the process goes on.
 
 ## Security
 
