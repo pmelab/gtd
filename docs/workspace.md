@@ -40,9 +40,9 @@ chooses the port, `--self-signed` uses a throwaway certificate.
 | `gtd workspace resume [project [feed]]`                        | [Pause](#pause)                             |
 | `gtd workspace paused [--json]`                                | [Pause](#pause)                             |
 | `gtd workspace now`                                            | [Now in the terminal](#now-in-the-terminal) |
-| `gtd workspace host`                                           | [Hosts](#hosts)                             |
+| `gtd workspace serve`                                          | [Spaces](#spaces)                           |
 
-Each, but `gtd workspace host`, finds the workspace like `gtd workspace` does,
+Each, but `gtd workspace serve`, finds the workspace like `gtd workspace` does,
 or uses the `gtd.workspace.ts` that `--config <path>` names, and reaches the
 running supervisor through its socket (see [Security](#security)). The
 [CLI reference](./cli.md#gtd-workspace) lists their options.
@@ -75,20 +75,20 @@ is in error; the collapsed header counts those worktrees. A reload resets this.
 
 ### Filter bar
 
-Above Now and Projects, a filter bar has a drop-down for each of **host**,
+Above Now and Projects, a filter bar has a drop-down for each of **space**,
 **project**, **workflow** and **kind** (see [`workflows`](#workspace)), in one
-row. The host drop-down lists every host of `hosts` and matches the worktrees of
-the projects on it; its **none** value matches the projects without a host.
-Without `hosts` there is no host drop-down. Each value shows how many worktrees
-it matches under the values picked in the other drop-downs. A drop-down picks
-one value, or **All** for no filter; the drop-downs together keep a worktree
-that matches all of them. A worktree without a running process has no workflow
-and no kind: the **none** value of the workflow and kind drop-downs matches it.
-Projects shows only the projects with a matched worktree. **Clear filters**
-removes every filter at once.
+row. The space drop-down lists every space of `spaces` and matches the worktrees
+of the projects on it; its **none** value matches the projects without a space.
+Without `spaces` there is no space drop-down. Each value shows how many
+worktrees it matches under the values picked in the other drop-downs. A
+drop-down picks one value, or **All** for no filter; the drop-downs together
+keep a worktree that matches all of them. A worktree without a running process
+has no workflow and no kind: the **none** value of the workflow and kind
+drop-downs matches it. Projects shows only the projects with a matched worktree.
+**Clear filters** removes every filter at once.
 
 The filter is in the address, so a bookmark or a reload shows the same view:
-`?host=<name>`, `?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, `none`
+`?space=<name>`, `?project=<id>`, `?workflow=<name>` and `?kind=<kind>`, `none`
 for the none value. For example `?project=portal&kind=review`. An address may
 repeat a parameter, such as `?kind=review&kind=none`: the view then keeps a
 worktree that matches any of them, and the drop-down shows "2 selected". A
@@ -146,8 +146,8 @@ import { defineWorkspace } from "@pmelab/gtd/workspace"
 
 export const workspace = defineWorkspace({
   machines: { mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } },
-  hosts: { laptop: { machine: "mbp", roots: ["~/code/*/main"] } },
-  projects: { portal: { name: "Portal", host: "laptop" } },
+  spaces: { laptop: { machine: "mbp", roots: ["~/code/*/main"] } },
+  projects: { portal: { name: "Portal", space: "laptop" } },
   ui: { port: 8443, users: ["me@example.com"] },
 })
 ```
@@ -168,9 +168,10 @@ until a reload succeeds. A reload changes `limits`, `projects`, `workflows`,
 `notify`, `priority`, the feeds and the reactions, and polls each feed at once.
 A poll that was running drops its result. A feed the file no longer exports
 offers no item. `adapters`, `pollEvery` and `ui` change only when the supervisor
-starts again. A reload that moves a project to another host, or changes the
-`roots` of a project's host or the `ssh` or `command` of its machine, or changes
-`services` or a project's `services`, is refused under the banner until then.
+starts again. A reload that moves a project to another space, or changes the
+`roots` of a project's space or the `ssh` or `command` of its machine, or
+changes `services` or a project's `services`, is refused under the banner until
+then.
 
 ### `workspace`
 
@@ -178,8 +179,8 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
 
 - **`adapters`**: `terminal`, `notifications`. An omitted adapter is the bundled
   default with its default options. The `worktrees`, `services` and `actions`
-  adapters are always the bundled ones, run by the host process of each
-  project's host; setting one is an error. See [Adapters](#adapters).
+  adapters are always the bundled ones, run by the space process of each
+  project's space; setting one is an error. See [Adapters](#adapters).
 - **`limits`**: `maxDrives`, the most drives in the workspace, and `wip`, the
   most drives in each project. A drive is a worktree where a driver runs at an
   agent or check step, or an item is starting; a driver of a process that is
@@ -187,34 +188,34 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   a driver the terminal cannot report on. A delivered signal with no driver
   running shows as waiting, and gtd starts its driver when the limits allow. No
   limit applies when a key is not set. See [Inbox](#inbox).
-- **`machines`**: the machines hosts run on, by name, such as
+- **`machines`**: the machines spaces run on, by name, such as
   `{ mbp: { ssh: "me@mbp", rex: "tcp://mbp:7400", maxDrives: 2 } }`. `rex`
   (required) is the machine's Rex server as `rex -S` takes it: the bundled
-  `terminal` adapter opens the panes of its hosts' projects there. `ssh` is the
+  `terminal` adapter opens the panes of its spaces' projects there. `ssh` is the
   ssh target that reaches the machine. `command` is an argv to use instead of
   `ssh`, such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: its stdin
-  and stdout must reach `gtd workspace host` on the machine, and it runs once
-  per host there. Set `ssh` or `command`, not both: a machine with both is a
+  and stdout must reach `gtd workspace serve` on the machine, and it runs once
+  per space there. Set `ssh` or `command`, not both: a machine with both is a
   config error. A machine without `ssh` or `command` is the box, the machine the
   supervisor runs on. `maxDrives` is the most drives in the projects of all
-  hosts on the machine. Names that start with `gtd:` are reserved for gtd, here
-  and in `hosts`.
-- **`hosts`**: groups of projects, by name, each served by one host process (see
-  [Hosts](#hosts)), such as `{ laptop: { machine: "mbp" } }`. `machine`
-  (required) is a key of `machines`; several hosts may name the same machine.
-  `roots` is where the host's projects are on its machine, as the bundled
+  spaces on the machine. Names that start with `gtd:` are reserved for gtd, here
+  and in `spaces`.
+- **`spaces`**: groups of projects, by name, each served by one space process
+  (see [Spaces](#spaces)), such as `{ laptop: { machine: "mbp" } }`. `machine`
+  (required) is a key of `machines`; several spaces may name the same machine.
+  `roots` is where the space's projects are on its machine, as the bundled
   `worktrees` adapter takes its `roots` (default: `<workspace root>/*`, the same
-  path as on the box). `maxDrives` is the most drives in the host's projects.
+  path as on the box). `maxDrives` is the most drives in the space's projects.
 - **`pollEvery`** (duration, default `"10s"`): how often a worktrees or terminal
   adapter without `watch()` is read. A duration is a whole number with `ms`,
   `s`, `m` or `h`.
 - **`projects`**: settings per project id, as the worktrees adapter names the
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
-  `host` (a key of `hosts`: the host that serves the project; without it, a host
-  process on the box serves it), `notify` (as below, for this project),
+  `space` (a key of `spaces`: the space that serves the project; without it, a
+  space process on the box serves it), `notify` (as below, for this project),
   `services` (`{ template? }`: the project's worktrees each get a service stack,
   see [`services`](#services)). An id that no project has shows a banner.
-- **`services`**: the options of every host process's `services` adapter:
+- **`services`**: the options of every space process's `services` adapter:
   `publicPort`, `setupTask` and `teardownTask`, such as `{ publicPort: 443 }`.
   See [`services`](#services).
 - **`workflows`**: how the dashboard shows each workflow, keyed by the name a
@@ -287,9 +288,9 @@ export const boardReady = feed({
 `ctx` has `exec(argv, { cwd })`, `fetch`, `log(message)` and `waiting`. `exec`
 runs argv without a shell on the machine of the supervisor, in the project's
 main checkout unless `cwd` is given, and returns `{ status, stdout, stderr }`; a
-non-zero exit does not throw. For a project on a host with `ssh` or `command`
-(see [Hosts](#hosts)), the main checkout is on the host, so `exec` runs in the
-workspace root. `log` writes to the supervisor's output.
+non-zero exit does not throw. For a project on a space with `ssh` or `command`
+(see [Spaces](#spaces)), the main checkout is on the space, so `exec` runs in
+the workspace root. `log` writes to the supervisor's output.
 
 An item has these fields:
 
@@ -474,8 +475,8 @@ matches it, and one reaction gets its changes one at a time, in order.
   worktree's detail;
 - **`exec`**, **`fetch`** and **`log`** are as for feeds; `exec` runs in the
   worktree unless `cwd` is given, and `log` lines start with `reaction <name>:`.
-  For a worktree of a project on a host with `ssh` or `command` (see
-  [Hosts](#hosts)), `exec` runs on the host.
+  For a worktree of a project on a space with `ssh` or `command` (see
+  [Spaces](#spaces)), `exec` runs on the space.
 
 A `run` that throws is printed (`reaction <name> failed: …`), and a banner on
 the dashboard shows it until a run of that reaction goes through; the other
@@ -542,9 +543,10 @@ An item waits in the Inbox, with the reason, when:
 - `limits.maxDrives` drives are in use in the workspace,
 - `wip` drives are in use in its project (`projects.<id>.wip`, else
   `limits.wip`),
-- `machines.<m>.maxDrives` drives are in use in the projects of every host on
+- `machines.<m>.maxDrives` drives are in use in the projects of every space on
   its project's machine,
-- `hosts.<h>.maxDrives` drives are in use in the projects of its project's host,
+- `spaces.<s>.maxDrives` drives are in use in the projects of its project's
+  space,
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
@@ -680,7 +682,7 @@ or a new HEAD.
 
 A press where no driver runs starts a new drive. Proceed at a person's gate
 first runs `gtd land` in the worktree, so the decision is recorded and HEAD
-moves; a refused landing starts nothing. Then `limits.maxDrives`, the host's
+moves; a refused landing starts nothing. Then `limits.maxDrives`, the space's
 `maxDrives` and `wip` hold the drive like any other: the worktree is queued, its
 status is queued, with the limit's reason, and the Now view lists it under
 "Waiting for a slot", in queue order. Proceed at an agent's or a check's step,
@@ -955,10 +957,10 @@ back to the agent, so it can land with widgets unanswered.
 | `actions`       | mise      | `mise()`                              |
 | `notifications` | Web Push  | `webPush()`                           |
 
-The factories come from `@pmelab/gtd/workspace/adapters`. A host process runs
+The factories come from `@pmelab/gtd/workspace/adapters`. A space process runs
 the bundled `worktrees`, `services` and `actions` adapters for its projects (see
-[Hosts](#hosts)). For `terminal` and `notifications`, you can use another tool:
-give an object that implements the adapter's interface from
+[Spaces](#spaces)). For `terminal` and `notifications`, you can use another
+tool: give an object that implements the adapter's interface from
 `@pmelab/gtd/workspace`, and test it with the contract-test kit from
 `@pmelab/gtd/workspace/adapters/testkit`. It has one function per adapter:
 `worktreesContract`, `terminalContract`, `servicesContract`, `actionsContract`
@@ -1038,9 +1040,9 @@ and `gtd/<b>` are one branch.
 `worktrunk({ roots })` uses `wt` and `git`. Each root is an absolute path or
 starts with `~/`, and a `*` segment matches any directory. A matched directory
 is a project when it is a main checkout. Its id is what the `*` segments
-matched, joined by `/`, or the directory's name when the root has no `*`. A host
-without `roots` finds every main checkout directly in the workspace root. `list`
-reads `branch.<b>.description` from git config. `create` writes it before
+matched, joined by `/`, or the directory's name when the root has no `*`. A
+space without `roots` finds every main checkout directly in the workspace root.
+`list` reads `branch.<b>.description` from git config. `create` writes it before
 `wt switch --create` and unsets it when that fails. `create` runs
 `wt switch --create`, so your worktrunk config decides where the worktree goes,
 and its hooks run. Without a base, `create` first runs
@@ -1057,13 +1059,14 @@ checkouts. A project added after the supervisor started is found by the next
 
 ### `terminal`
 
-- **`run(project, worktree, argv, env, { title, host })`**: opens a new pane in
+- **`run(project, worktree, argv, env, { title, space })`**: opens a new pane in
   the worktree with `argv` as the pane's own top process, and returns a handle
   (a string). `argv` gets the environment of your login shell, with `env`
   applied after the shell's startup files. The pane stays open after `argv`
   exits. `title` is the worktree's description (that of `<b>` for a worktree on
-  `gtd/<b>`), when it has one. `host` is `{ name, machine, rex }`: the project's
-  host, its machine and the machine's `rex`, when that machine is configured.
+  `gtd/<b>`), when it has one. `space` is `{ name, machine, rex }`: the
+  project's space, its machine and the machine's `rex`, when that machine is
+  configured.
 - **`status(handle)`**: `{ record, alive, busy, exit }`, or `undefined` when the
   pane is gone. `record` is the root OSC 7501 record (`state`, `kind`, `title`,
   `msg`). `exit` is `{ code }` once `argv` has ended (`128 + n` for signal `n`),
@@ -1108,8 +1111,8 @@ it. A daemon without a `port` has no URL.
 
 A project with `services` in `projects` gets its own service stack in each
 worktree. Its `template` is optional: an absolute path, or one that starts with
-`~/`, read on the machine of the project's host. The workspace's `services` sets
-`publicPort`, `setupTask` and `teardownTask` for every host process:
+`~/`, read on the machine of the project's space. The workspace's `services`
+sets `publicPort`, `setupTask` and `teardownTask` for every space process:
 
 ```ts
 import { defineWorkspace } from "@pmelab/gtd/workspace"
@@ -1242,17 +1245,17 @@ the kind. A 404 or 410 from the push service deletes that device and is not a
 failure. Any other failure makes `publish` fail after the last device, with one
 adapter error that names the failed devices by login; gtd does not send again.
 
-## Hosts
+## Spaces
 
-Every project is served by a host process: one `gtd workspace host` per host, on
-the host's machine. A project with `projects.<id>.host` belongs to that host;
-the projects without one belong to a host process on the box. The supervisor
-starts the host processes of the box as its own child processes, those of a
-machine with `ssh` as `ssh <target> gtd workspace host`, and those of a machine
-with `command` by running that command. It reads each project through its host
-process, which runs, on its machine:
+Every project is served by a space process: one `gtd workspace serve` per space,
+on the space's machine. A project with `projects.<id>.space` belongs to that
+space; the projects without one belong to a space process on the box. The
+supervisor starts the space processes of the box as its own child processes,
+those of a machine with `ssh` as `ssh <target> gtd workspace serve`, and those
+of a machine with `command` by running that command. It reads each project
+through its space process, which runs, on its machine:
 
-- the bundled `worktrees` (worktrunk, over `hosts.<h>.roots`), `services`
+- the bundled `worktrees` (worktrunk, over `spaces.<s>.roots`), `services`
   (pitchfork) and `actions` (mise) adapters.
 - `gtd next --json`, `gtd history branch --json`, driver one-shots and the reads
   of the files in a worktree.
@@ -1268,37 +1271,37 @@ machine. Install the same gtd on each machine with `ssh` or `command`, on the
 `PATH` of its user.
 
 A machine that ssh cannot reach takes a `command` that connects to
-`gtd workspace host` some other way. For example, on the machine, serve it on a
+`gtd workspace serve` some other way. For example, on the machine, serve it on a
 Unix socket, one process per connection:
 
 ```sh
-socat UNIX-LISTEN:$HOME/.gtd-host.sock,fork EXEC:"gtd workspace host"
+socat UNIX-LISTEN:$HOME/.gtd-space.sock,fork EXEC:"gtd workspace serve"
 ```
 
 Forward that socket to the box (for example with `rex forward -L`), and set
 `command: ["socat", "-", "UNIX-CONNECT:/run/user/1000/gtd/mbp.sock"]`.
 
-A host is online from the host process's answer to `hello` until the process
-ends. A host that does not answer `hello`, or list its projects, within 10s is
+A space is online from the space process's answer to `hello` until the process
+ends. A space that does not answer `hello`, or list its projects, within 10s is
 offline, and the supervisor starts without its projects; any other request fails
 after 10 minutes. While it is offline, the dashboard shows a banner, and its
 projects and their last known worktrees show an `offline` badge. Dispatch starts
-no drive there: its feed items wait in the Inbox with `host <name> is offline`.
+no drive there: its feed items wait in the Inbox with `space <name> is offline`.
 The supervisor starts the process again after 1s, then after twice the wait
 before, up to one minute.
 
-The drives that run in a host's projects when it goes offline keep running in
+The drives that run in a space's projects when it goes offline keep running in
 their `rex` windows. Once it is back, the supervisor reads their panes and
 worktrees again; it does not restart them. A restart of the supervisor starts
-the host processes again and leaves the drives alone. When a machine's hosts go
-offline with drives running, one notification for the machine says so
-(`mbp is offline: 1 drive running`, counting the drives of all its hosts); no
-other one follows until its hosts were online again. A machine that goes offline
-with no drive running sends none.
+the space processes again and leaves the drives alone. When a machine's spaces
+go offline with drives running, one notification for the machine says so
+(`mbp is offline: 1 drive running`, counting the drives of all its spaces); no
+other one follows until its spaces were online again. A machine that goes
+offline with no drive running sends none.
 
-### The host protocol
+### The space protocol
 
-`gtd workspace host` reads one JSON request per line on stdin and writes one
+`gtd workspace serve` reads one JSON request per line on stdin and writes one
 JSON message per line on stdout:
 
 - **request**: `{ "id": 1, "kind": "worktrees.list", "args": ["portal"] }`.
@@ -1314,16 +1317,16 @@ JSON message per line on stdout:
   A line that is no request gets a reply with `"id": null`.
 - **event**: `{ "id": 7, "event": … }` for the subscription that request 7
   opened: a watch hint (`{ "project": "portal" }`), or `null`: for `watchFile`,
-  a changed file; for `worktrees.watch`, the end of the host's watch, after
+  a changed file; for `worktrees.watch`, the end of the space's watch, after
   which the supervisor watches again and reads every project.
 
 The first request must be
 `{ "id": 1, "kind": "hello", "args": [{ "version": 3, "roots": ["~/src/*"], "services": { … } }] }`.
 `services` is the workspace's `services`, with `projects`: the `services` of
-each of the host's projects that has some. A host answers
+each of the space's projects that has some. A space answers
 `{ "version": 3, "watches": true }`, or an error when the version is not its
 own. `watches` is `false` when its worktrees adapter has no `watch()`: the
-supervisor then reads that host's projects each `pollEvery`. Every request
+supervisor then reads that space's projects each `pollEvery`. Every request
 before `hello`, and an unknown kind, gets an error reply; the process goes on.
 
 ## Security

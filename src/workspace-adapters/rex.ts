@@ -295,11 +295,11 @@ const displayName = async (
  * The terminal adapter over Rex. Each project is a Rex session; each `run`
  * opens a new window there whose terminal runs argv through the login shell
  * and keeps the pane open after argv exits. A handle is the block id, with
- * `@<server>` when the pane is on the server of the project's host.
+ * `@<server>` when the pane is on the server of the project's space.
  */
 export const rex = (options: RexOptions = {}): TerminalAdapter => {
   const bin = options.bin ?? "rex"
-  // The host servers seen in a run or a handle: a watch follows each.
+  // The rex servers of spaces seen in a run or a handle: a watch follows each.
   const servers = new Set<string>()
   const watching = new Set<{ readonly end: () => void; readonly hint: (handle: string) => void }>()
   const statuses = new Map<string, { until: number; read: Promise<PaneStatus | undefined> }>()
@@ -317,8 +317,8 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
     seen(server)
     return { block: handle.slice(0, at), server }
   }
-  const serverOf = (host: { readonly rex: string } | undefined): string | undefined =>
-    host?.rex ?? options.server
+  const serverOf = (space: { readonly rex: string } | undefined): string | undefined =>
+    space?.rex ?? options.server
   const openedAt = new Map<string, number>()
   const handleOf = (block: string, server: string | undefined): string => {
     if (server === undefined || server === options.server) return block
@@ -431,7 +431,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
 
   return {
     run: async (project, worktree, argv, env, runOptions) => {
-      const server = serverOf(runOptions?.host)
+      const server = serverOf(runOptions?.space)
       const call = (args: readonly string[], autostart = false): Promise<Outcome> =>
         callOn(args, autostart, server)
       const command = ["--", ...withEnv(argv, env)]
@@ -460,7 +460,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
         )
         const block = created.block_ids?.[0] ?? noBlockId()
         await nameWindow(call, project, block, label)
-        return opened(handleOf(block, runOptions?.host?.rex))
+        return opened(handleOf(block, runOptions?.space?.rex))
       }
       const created = json<{
         initial_windows?: readonly { block_ids?: readonly string[] }[]
@@ -474,7 +474,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
       return opened(
         handleOf(
           created.initial_windows?.[0]?.block_ids?.[0] ?? noBlockId(),
-          runOptions?.host?.rex,
+          runOptions?.space?.rex,
         ),
       )
     },

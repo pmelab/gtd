@@ -20,7 +20,7 @@ const snapshotOf = (
   extra: {
     readonly ids?: readonly string[]
     readonly list?: (id: string) => Promise<readonly Worktree[]>
-    readonly offlineHost?: (project: string) => string | undefined
+    readonly offlineSpace?: (project: string) => string | undefined
     readonly projects?: () => Promise<readonly { id: string; path: string }[]>
     readonly after?: (ms: number, run: () => void) => () => void
     readonly settings?: () => unknown
@@ -48,7 +48,7 @@ const snapshotOf = (
       pane: () => undefined,
       forget: () => undefined,
     },
-    ...(extra.offlineHost !== undefined ? { offlineHost: extra.offlineHost } : {}),
+    ...(extra.offlineSpace !== undefined ? { offlineSpace: extra.offlineSpace } : {}),
   } as never)
 
 describe("liveSnapshot", () => {
@@ -61,23 +61,23 @@ describe("liveSnapshot", () => {
     expect(b).not.toHaveProperty("claim")
   })
 
-  it("names the host a project runs on, and none for a project without one", async () => {
+  it("names the space a project runs on, and none for a project without one", async () => {
     const snapshot = snapshotOf([], {
       ids: ["p", "q"],
       settings: () => ({
         machines: { mbp: { rex: "mbp" } },
-        hosts: { mbp: { machine: "mbp" } },
-        projects: { p: { host: "mbp" } },
+        spaces: { mbp: { machine: "mbp" } },
+        projects: { p: { space: "mbp" } },
       }),
     })
     await snapshot.start()
     const [p, q] = snapshot.projects()
     snapshot.close()
-    expect(p!.host).toBe("mbp")
-    expect(q).not.toHaveProperty("host")
+    expect(p!.space).toBe("mbp")
+    expect(q).not.toHaveProperty("space")
   })
 
-  it("shows a project on an offline host as offline, not failed, and an online project's failure", async () => {
+  it("shows a project on an offline space as offline, not failed, and an online project's failure", async () => {
     let failing = false
     const snapshot = snapshotOf([], {
       ids: ["p", "q"],
@@ -85,7 +85,7 @@ describe("liveSnapshot", () => {
         if (failing) throw new Error(`${id} is unreachable`)
         return [worktree(`/w/${id}`)]
       },
-      offlineHost: (id) => (id === "p" ? "mbp" : undefined),
+      offlineSpace: (id) => (id === "p" ? "mbp" : undefined),
     })
     await snapshot.start()
     failing = true
@@ -109,7 +109,7 @@ describe("liveSnapshot", () => {
     expect(banners.map((b) => b.message)).toEqual(["worktrees unavailable: q is unreachable"])
   })
 
-  it("shows no failure to read the projects on the worktrees of an offline host", async () => {
+  it("shows no failure to read the projects on the worktrees of an offline space", async () => {
     let failing = false
     const timers: (() => void)[] = []
     const snapshot = snapshotOf([worktree("/w/p")], {
@@ -117,7 +117,7 @@ describe("liveSnapshot", () => {
         if (failing) throw new Error("projects are unreachable")
         return [{ id: "p", path: "/p" }]
       },
-      offlineHost: () => "mbp",
+      offlineSpace: () => "mbp",
       after: (_ms, run) => {
         timers.push(run)
         return () => undefined
@@ -345,12 +345,12 @@ describe("liveSnapshot driver status", () => {
     })
   })
 
-  it("keeps the driver panes when a project's host is offline at start", async () => {
+  it("keeps the driver panes when a project's space is offline at start", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gtd-drivers-"))
     writeFileSync(join(dir, "drivers.json"), JSON.stringify({ "/mbp/w": ["tab2"] }))
     const snapshot = snapshotOf([], {
-      settings: () => ({ projects: { p: {}, q: { host: "mbp" } } }),
-      offlineHost: (id) => (id === "q" ? "mbp" : undefined),
+      settings: () => ({ projects: { p: {}, q: { space: "mbp" } } }),
+      offlineSpace: (id) => (id === "q" ? "mbp" : undefined),
       drivers: drivers(terminal(false) as never, driverPanes(dir)),
     })
     await snapshot.start()

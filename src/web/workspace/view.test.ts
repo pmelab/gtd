@@ -173,8 +173,8 @@ describe("waitText", () => {
     expect(waitText("shop: 1 of 1 drives in use (limits.wip)")).toBe(
       "1 of 1 drives in use — the project limit",
     )
-    expect(waitText("mbp: 2 of 2 drives in use (hosts.mbp.maxDrives)")).toBe(
-      "2 of 2 drives in use — the limit of host mbp",
+    expect(waitText("mbp: 2 of 2 drives in use (spaces.mbp.maxDrives)")).toBe(
+      "2 of 2 drives in use — the limit of space mbp",
     )
     expect(waitText("mbp: 3 of 3 drives in use (machines.mbp.maxDrives)")).toBe(
       "3 of 3 drives in use — the limit of machine mbp",
@@ -233,7 +233,7 @@ describe("screens", () => {
       {
         view: "projects",
         filter: {
-          host: ["mbp"],
+          space: ["mbp"],
           project: ["portal", "api"],
           workflow: ["lean"],
           kind: ["none", "review"],
@@ -242,7 +242,7 @@ describe("screens", () => {
       {
         view: "now",
         worktree: "/ws/a",
-        filter: { host: [], project: [], workflow: [], kind: ["own"] },
+        filter: { space: [], project: [], workflow: [], kind: ["own"] },
       },
     ] as const) {
       const url = screenUrl(screen)
@@ -256,7 +256,7 @@ describe("the filter", () => {
     {
       id: "api",
       name: "api",
-      host: "mbp",
+      space: "mbp",
       worktrees: [
         worktree("main", {}),
         worktree("review", { workflow: "pr-review", workflowKind: "review" }),
@@ -275,11 +275,11 @@ describe("the filter", () => {
   const names = (projects: readonly ProjectView[]) =>
     projects.map((p) => [p.id, p.worktrees.map((w) => w.branch)])
 
-  it("reads ?host=, ?project=, ?workflow= and ?kind=, each repeatable", () => {
+  it("reads ?space=, ?project=, ?workflow= and ?kind=, each repeatable", () => {
     expect(
-      parseScreen("?view=projects&host=mbp&project=portal&kind=review&kind=none").filter,
+      parseScreen("?view=projects&space=mbp&project=portal&kind=review&kind=none").filter,
     ).toEqual({
-      host: ["mbp"],
+      space: ["mbp"],
       project: ["portal"],
       workflow: [],
       kind: ["review", "none"],
@@ -310,20 +310,20 @@ describe("the filter", () => {
     ])
   })
 
-  it("keeps the worktrees of a host's projects, and those of projects without a host by none", () => {
-    expect(names(filterProjects(filtered, { ...noFilter, host: ["mbp"] }))).toEqual([
+  it("keeps the worktrees of a space's projects, and those of projects without a space by none", () => {
+    expect(names(filterProjects(filtered, { ...noFilter, space: ["mbp"] }))).toEqual([
       ["api", ["main", "review", "build"]],
     ])
-    expect(names(filterProjects(filtered, { ...noFilter, host: ["none"] }))).toEqual([
+    expect(names(filterProjects(filtered, { ...noFilter, space: ["none"] }))).toEqual([
       ["portal", ["plan", "fix"]],
     ])
-    expect(names(filterProjects(filtered, { ...noFilter, host: ["mbp"], kind: ["own"] }))).toEqual([
-      ["api", ["build"]],
-    ])
+    expect(names(filterProjects(filtered, { ...noFilter, space: ["mbp"], kind: ["own"] }))).toEqual(
+      [["api", ["build"]]],
+    )
   })
 
-  it("lists every known host, one without worktrees at 0", () => {
-    expect(filterCounts(filtered, noFilter, "host", ["mbp", "studio"])).toEqual([
+  it("lists every known space, one without worktrees at 0", () => {
+    expect(filterCounts(filtered, noFilter, "space", ["mbp", "studio"])).toEqual([
       { value: "mbp", count: 3 },
       { value: "studio", count: 0 },
       { value: "none", count: 2 },

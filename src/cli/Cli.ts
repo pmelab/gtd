@@ -233,9 +233,9 @@ const FLAGS: readonly FlagRow[] = [
     name: "--config",
     arity: 1,
     repeatable: false,
-    // The host process reads no workspace file: the supervisor sends what it needs.
+    // The space process reads no workspace file: the supervisor sends what it needs.
     scope: (kind, token) =>
-      kind === "workspace" || (kind === "workspaceControl" && token !== "workspace host"),
+      kind === "workspace" || (kind === "workspaceControl" && token !== "workspace serve"),
     decode: ([raw]) =>
       raw === undefined || raw === ""
         ? Result.fail("gtd: --config must be a non-empty path")
@@ -741,12 +741,12 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
 It reads the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. It exits 1 when no supervisor is running or when stdin or stdout is not a terminal.`,
   },
   {
-    token: "workspace host",
+    token: "workspace serve",
     kind: "workspaceControl",
     arity: "none",
     group: "Inspect",
-    summary: "Serve a supervisor on another machine",
-    details: `Serve the projects of one host of a workspace to its supervisor: the supervisor runs \`ssh <target> gtd workspace host\` for a host on a machine with \`machines.<name>.ssh\`, the argv in \`machines.<name>.command\` (such as a tunnel whose stdin and stdout reach this process) for one on a machine with \`command\`, and \`gtd workspace host\` as its own child process for one on the box. It reads one JSON request per line on stdin and writes one reply or event per line on stdout, and runs the worktrees, services and actions adapters and the reads of gtd next, the branch history and the files of each worktree here, with this machine's paths. It ends when stdin ends.`,
+    summary: "Serve a space of a workspace to its supervisor",
+    details: `Serve the projects of one space of a workspace to its supervisor: the supervisor runs \`ssh <target> gtd workspace serve\` for a space on a machine with \`machines.<name>.ssh\`, the argv in \`machines.<name>.command\` (such as a tunnel whose stdin and stdout reach this process) for one on a machine with \`command\`, and \`gtd workspace serve\` as its own child process for one on the box. It reads one JSON request per line on stdin and writes one reply or event per line on stdout, and runs the worktrees, services and actions adapters and the reads of gtd next, the branch history and the files of each worktree here, with this machine's paths. It ends when stdin ends.`,
   },
   {
     token: "bundle",
@@ -1525,10 +1525,10 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     }
   }
 
-  if (row.token === "workspace host") {
+  if (row.token === "workspace serve") {
     return {
       kind: "command",
-      command: { kind: "workspaceControl", command: "host" },
+      command: { kind: "workspaceControl", command: "serve" },
       json,
       verbose,
     }
@@ -1542,7 +1542,7 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
         command: "now",
         ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
         filter: {
-          host: [],
+          space: [],
           project: bag["--project"] ?? [],
           workflow: bag["--workflow"] ?? [],
           kind: bag["--kind"] ?? [],

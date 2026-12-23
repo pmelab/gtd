@@ -15,10 +15,10 @@ import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { Effect } from "effect"
 import {
-  hostedWorkspace,
-  serveHost,
+  servedWorkspace,
+  serveSpace,
   SupervisorHost,
-  type HostedWorkspace,
+  type ServedWorkspace,
 } from "../../../../src/supervisor/index.js"
 import { settle } from "../../../../src/twins/index.js"
 import type { WatchHint, Worktree } from "../../../../src/workspace/index.js"
@@ -43,14 +43,14 @@ const subjectOf = async (world: GtdWorld, subject: unknown): Promise<string> => 
 
 const requestsOf = async (world: GtdWorld, ssh: string) =>
   Promise.all(
-    (bench(world).hostRequests.get(ssh) ?? []).map(async ({ kind, subject }) => ({
+    (bench(world).spaceRequests.get(ssh) ?? []).map(async ({ kind, subject }) => ({
       kind,
       subject: await subjectOf(world, subject),
     })),
   )
 
 Then(
-  "the host process on {string} got these requests, among others:",
+  "the space process on {string} got these requests, among others:",
   async (world: GtdWorld, ssh: string, table: DataTable) => {
     const got = await requestsOf(world, ssh)
     const missing = table
@@ -64,7 +64,7 @@ Then(
 )
 
 Then(
-  "the host process on {string} got no request about {string}",
+  "the space process on {string} got no request about {string}",
   async (world: GtdWorld, ssh: string, project: string) => {
     const got = await requestsOf(world, ssh)
     const about = got.filter((r) => r.subject === project || r.subject.startsWith(`${project}/`))
@@ -73,17 +73,17 @@ Then(
 )
 
 Then(
-  "the host process on {string} got {int} hello requests",
+  "the space process on {string} got {int} hello requests",
   (world: GtdWorld, ssh: string, times: number) => {
-    const hellos = (bench(world).hostRequests.get(ssh) ?? []).filter((r) => r.kind === "hello")
+    const hellos = (bench(world).spaceRequests.get(ssh) ?? []).filter((r) => r.kind === "hello")
     assert.strictEqual(hellos.length, times)
   },
 )
 
 Then(
-  "the host process on {string} said hello with these services:",
+  "the space process on {string} said hello with these services:",
   (world: GtdWorld, ssh: string, expected: string) => {
-    const hello = (bench(world).hostRequests.get(ssh) ?? []).find((r) => r.kind === "hello")
+    const hello = (bench(world).spaceRequests.get(ssh) ?? []).find((r) => r.kind === "hello")
     assert.deepStrictEqual(
       (hello?.args[0] as { services?: unknown })?.services,
       JSON.parse(expected),
@@ -91,20 +91,20 @@ Then(
   },
 )
 
-When("the host process on {string} ends", async (world: GtdWorld, ssh: string) => {
-  await bench(world).endHost(ssh)
+When("the space process on {string} ends", async (world: GtdWorld, ssh: string) => {
+  await bench(world).endSpace(ssh)
 })
 
-When("the .gtd files of {string} change on its host", async (world: GtdWorld, ref: string) => {
+When("the .gtd files of {string} change on its space", async (world: GtdWorld, ref: string) => {
   const b = bench(world)
   await b.changeGtd(await b.pathOf(ref))
 })
 
-const hostOffline = (banners: readonly { kind: string; message: string }[], host: string) =>
-  banners.some((b) => b.kind === "hostOffline" && b.message.startsWith(`host ${host} `))
+const spaceOffline = (banners: readonly { kind: string; message: string }[], space: string) =>
+  banners.some((b) => b.kind === "spaceOffline" && b.message.startsWith(`space ${space} `))
 
-Then(/^the host "([^"]+)" is (online|offline)$/, async (world: GtdWorld, host: string, state) => {
-  assert.strictEqual(hostOffline(await bench(world).banners(), host), state === "offline")
+Then(/^the space "([^"]+)" is (online|offline)$/, async (world: GtdWorld, space: string, state) => {
+  assert.strictEqual(spaceOffline(await bench(world).banners(), space), state === "offline")
 })
 
 Then("the dashboard shows the banner {string}", async (world: GtdWorld, message: string) => {
@@ -117,11 +117,11 @@ Then("the dashboard shows the banner {string}", async (world: GtdWorld, message:
 
 const replies = new WeakMap<GtdWorld, string[]>()
 
-When("I send the host process these lines:", async (world: GtdWorld, lines: string) => {
+When("I send the space process these lines:", async (world: GtdWorld, lines: string) => {
   const written: string[] = []
   replies.set(world, written)
   const b = bench(world)
-  const served = serveHost(
+  const served = serveSpace(
     () => ({
       worktrees: b.worktrees.adapter,
       services: b.services.adapter,
@@ -138,7 +138,7 @@ When("I send the host process these lines:", async (world: GtdWorld, lines: stri
   }
 })
 
-Then("the host process replied:", (world: GtdWorld, expected: string) => {
+Then("the space process replied:", (world: GtdWorld, expected: string) => {
   assert.deepStrictEqual(
     replies.get(world)!.map((line) => JSON.parse(line) as unknown),
     expected
@@ -148,16 +148,16 @@ Then("the host process replied:", (world: GtdWorld, expected: string) => {
   )
 })
 
-// The live scenario: the bundled `gtd workspace host`, reached through a fake `ssh`.
+// The live scenario: the bundled `gtd workspace serve`, reached through a fake `ssh`.
 
-interface LiveHost {
+interface LiveSpace {
   readonly root: string
   readonly pids: string
-  hosted?: HostedWorkspace
+  served?: ServedWorkspace
 }
 
-const lives = new WeakMap<GtdWorld, LiveHost>()
-const live = (world: GtdWorld): LiveHost => lives.get(world)!
+const lives = new WeakMap<GtdWorld, LiveSpace>()
+const live = (world: GtdWorld): LiveSpace => lives.get(world)!
 
 const gitEnv = {
   ...process.env,
@@ -172,9 +172,9 @@ const git = (cwd: string, ...args: string[]): void =>
   void execFileSync("git", args, { cwd, env: gitEnv, stdio: "ignore" })
 
 Given(
-  "a host checkout {string} with a worktree on {string}",
+  "a space checkout {string} with a worktree on {string}",
   (world: GtdWorld, project: string, branch: string) => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-host-")))
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "gtd-space-")))
     world.closers.push(async () => rmSync(root, { recursive: true, force: true }))
     const main = join(root, project)
     mkdirSync(main)
@@ -182,7 +182,7 @@ Given(
     git(main, "commit", "-q", "--allow-empty", "-m", "init")
     git(main, "worktree", "add", "-q", "-b", branch, join(root, `${project}.${branch}`))
     mkdirSync(join(root, `${project}.${branch}`, ".gtd"))
-    // `ssh <target> <command…>` runs the command here; the pid is the host process's after `exec`.
+    // `ssh <target> <command…>` runs the command here; the pid is the space process's after `exec`.
     const pids = join(world.pathShimDir!, "ssh.pids")
     writeFileSync(
       join(world.pathShimDir!, "ssh"),
@@ -201,15 +201,15 @@ const until = async (what: string, ok: () => boolean | Promise<boolean>): Promis
   assert.fail(`timed out waiting until ${what}`)
 }
 
-const online = (host: LiveHost): boolean => !host.hosted!.offline("mbp")
+const online = (space: LiveSpace): boolean => !space.served!.offline("mbp")
 
-When("the box connects to the host through a fake ssh", async (world: GtdWorld) => {
-  const host = live(world)
+When("the box connects to the space through a fake ssh", async (world: GtdWorld) => {
+  const space = live(world)
   // The supervisor spawns `ssh` from its own PATH, for each reconnect too.
   const path = process.env["PATH"]
   process.env["PATH"] = world.spawnEnv()["PATH"]
   world.closers.push(async () => {
-    host.hosted?.close()
+    space.served?.close()
     process.env["PATH"] = path
   })
   const supervisorHost = Effect.runSync(
@@ -217,34 +217,34 @@ When("the box connects to the host through a fake ssh", async (world: GtdWorld) 
       return yield* SupervisorHost
     }).pipe(Effect.provide(SupervisorHost.Live)),
   )
-  host.hosted = hostedWorkspace({
+  space.served = servedWorkspace({
     settings: {
       machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
-      hosts: { mbp: { machine: "mbp", roots: [`${host.root}/*`] } },
-      projects: { portal: { host: "mbp" } },
+      spaces: { mbp: { machine: "mbp", roots: [`${space.root}/*`] } },
+      projects: { portal: { space: "mbp" } },
     },
     root: "/nowhere",
-    // Only the host's project is read: the box's host process is never started.
+    // Only the space's project is read: the box's space process is never started.
     connect: (served) =>
       served.ssh === undefined
         ? { send: () => {}, listen: () => {}, close: () => {} }
-        : supervisorHost.connectHost(served),
+        : supervisorHost.connectSpace(served),
     after: (ms, run) => {
       const timer = setTimeout(run, ms)
       return () => clearTimeout(timer)
     },
     log: () => {},
   })
-  await until("the host is online", () => online(host))
+  await until("the space is online", () => online(space))
 })
 
 const pathOf = (world: GtdWorld, branch: string): string =>
   join(live(world).root, branch === "main" ? "portal" : `portal.${branch}`)
 
 Then(
-  "the host lists the project {string} with the worktrees {string} and {string}",
+  "the space lists the project {string} with the worktrees {string} and {string}",
   async (world: GtdWorld, project: string, first: string, second: string) => {
-    const { worktrees } = live(world).hosted!
+    const { worktrees } = live(world).served!
     const projects = await worktrees.projects()
     assert.deepStrictEqual(
       projects.map((p) => p.id),
@@ -260,25 +260,25 @@ Then(
 
 // No workflow is configured there: gtd refuses, naming the worktree it ran in.
 Then(
-  "the host runs gtd next and the branch history in {string}",
+  "the space runs gtd next and the branch history in {string}",
   async (world: GtdWorld, branch: string) => {
     const path = pathOf(world, branch)
-    const { reads } = live(world).hosted!
+    const { reads } = live(world).served!
     for (const outcome of [await reads.next(path), await reads.branchHistory(path)]) {
       assert.ok(outcome.stderr.includes(`${path}: (top level): no workflows`), outcome.stderr)
     }
   },
 )
 
-Then("the host lists no actions in {string}", async (world: GtdWorld, branch: string) => {
-  assert.deepStrictEqual(await live(world).hosted!.actions.list(pathOf(world, branch)), [])
+Then("the space lists no actions in {string}", async (world: GtdWorld, branch: string) => {
+  assert.deepStrictEqual(await live(world).served!.actions.list(pathOf(world, branch)), [])
 })
 
 Then(
-  "the host runs the one-shot {string} in {string}",
+  "the space runs the one-shot {string} in {string}",
   async (world: GtdWorld, command: string, branch: string) => {
     const path = pathOf(world, branch)
-    const result = await live(world).hosted!.reads.oneShot([command], path)
+    const result = await live(world).served!.reads.oneShot([command], path)
     assert.deepStrictEqual(result, { status: 0, stdout: `${path}\n`, stderr: "" })
   },
 )
@@ -286,11 +286,11 @@ Then(
 Then(
   "a change to {string} in {string} reaches the box as an event",
   async (world: GtdWorld, file: string, branch: string) => {
-    const hosted = live(world).hosted!
-    const events = hosted.worktrees.watch!()[Symbol.asyncIterator]()
+    const served = live(world).served!
+    const events = served.worktrees.watch!()[Symbol.asyncIterator]()
     const hint = events.next()
-    // The host process watches the `.gtd/` of each worktree it listed.
-    await hosted.worktrees.list("portal")
+    // The space process watches the `.gtd/` of each worktree it listed.
+    await served.worktrees.list("portal")
     await delay(500)
     writeFileSync(join(pathOf(world, branch), file), "{}\n")
     const got = await Promise.race([hint, delay(10_000).then(() => "no event")])
@@ -304,37 +304,37 @@ When("the fake ssh ends", (world: GtdWorld) => {
   process.kill(Number(pids.at(-1)), "SIGTERM")
 })
 
-Then(/^the host is (online|offline)$/, async (world: GtdWorld, state: string) => {
-  const host = live(world)
-  await until(`the host is ${state}`, () => online(host) === (state === "online"))
+Then(/^the space is (online|offline)$/, async (world: GtdWorld, state: string) => {
+  const space = live(world)
+  await until(`the space is ${state}`, () => online(space) === (state === "online"))
 })
 
 When("the box connects again after the backoff", async (world: GtdWorld) => {
-  const host = live(world)
+  const space = live(world)
   await until(
-    "a second host process started",
-    () => readFileSync(host.pids, "utf8").trim().split("\n").length === 2,
+    "a second space process started",
+    () => readFileSync(space.pids, "utf8").trim().split("\n").length === 2,
   )
 })
 
-Then("the host process on {string} was closed", (world: GtdWorld, ssh: string) => {
-  assert.ok(bench(world).closedHosts.has(ssh), `host process on ${ssh} still open`)
+Then("the space process on {string} was closed", (world: GtdWorld, ssh: string) => {
+  assert.ok(bench(world).closedSpaces.has(ssh), `space process on ${ssh} still open`)
 })
 
-When("the host on {string} goes offline", async (world: GtdWorld, ssh: string) => {
+When("the space on {string} goes offline", async (world: GtdWorld, ssh: string) => {
   const b = bench(world)
-  b.unreachableHosts.add(ssh)
-  await b.endHost(ssh)
+  b.unreachableSpaces.add(ssh)
+  await b.endSpace(ssh)
 })
 
-When("the host on {string} answers again", (world: GtdWorld, ssh: string) => {
-  bench(world).unreachableHosts.delete(ssh)
+When("the space on {string} answers again", (world: GtdWorld, ssh: string) => {
+  bench(world).unreachableSpaces.delete(ssh)
 })
 
-When("the host {string} goes offline", async (world: GtdWorld, name: string) => {
+When("the space {string} goes offline", async (world: GtdWorld, name: string) => {
   const b = bench(world)
-  b.unreachableHosts.add(name)
-  await b.endHostNamed(name)
+  b.unreachableSpaces.add(name)
+  await b.endSpaceNamed(name)
 })
 
 Then(
@@ -344,20 +344,20 @@ Then(
       .filter((project) => project.offline !== undefined)
       .map((project) => ({
         project: project.name,
-        host: project.offline!,
+        space: project.offline!,
         worktrees: project.worktrees.map((w) => w.branch ?? w.path).join(", "),
       }))
     assert.deepStrictEqual(rows, table.hashes())
   },
 )
 
-Then("the box started these host processes without ssh:", (world: GtdWorld, table: DataTable) => {
-  const started = [...(bench(world).hostStarts.get("box")?.keys() ?? [])]
+Then("the box started these space processes without ssh:", (world: GtdWorld, table: DataTable) => {
+  const started = [...(bench(world).spaceStarts.get("box")?.keys() ?? [])]
   assert.deepStrictEqual(
     started.sort(),
     table
       .hashes()
-      .map((row: Record<string, string>) => row["host"]!)
+      .map((row: Record<string, string>) => row["space"]!)
       .sort(),
   )
 })

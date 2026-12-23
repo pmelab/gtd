@@ -1454,14 +1454,21 @@ describe("gtd workspace now", () => {
   })
 })
 
-describe("gtd workspace host", () => {
+describe("gtd workspace serve", () => {
   it("takes no --config: the supervisor sends what it needs", () => {
-    expect(parseArgv(["node", "gtd.js", "workspace", "host"])).toMatchObject({
+    expect(parseArgv(["node", "gtd.js", "workspace", "serve"])).toMatchObject({
       kind: "command",
-      command: { kind: "workspaceControl", command: "host" },
+      command: { kind: "workspaceControl", command: "serve" },
     })
-    expect(parseArgv(["node", "gtd.js", "workspace", "host", "--config", "w.ts"])).toMatchObject({
+    expect(parseArgv(["node", "gtd.js", "workspace", "serve", "--config", "w.ts"])).toMatchObject({
       kind: "usage",
+    })
+  })
+
+  it("is the only name: `gtd workspace host` is no command", () => {
+    expect(parseArgv(["node", "gtd.js", "workspace", "host"])).toMatchObject({
+      kind: "usage",
+      message: "gtd workspace: too many arguments — expected none, got: host",
     })
   })
 })

@@ -97,7 +97,7 @@ case "$1" in
 esac
 `
 
-describe("connectHost", () => {
+describe("connectSpace", () => {
   const path = process.env.PATH
   beforeEach(() => {
     writeFileSync(join(dir, "ssh"), FAKE_SSH)
@@ -109,7 +109,7 @@ describe("connectHost", () => {
   })
 
   const connect = (target: string) => {
-    const link = live.connectHost({ name: "work", machine: "mbp", ssh: target })
+    const link = live.connectSpace({ name: "work", machine: "mbp", ssh: target })
     const lines: string[] = []
     const reasons: string[] = []
     link.listen(
@@ -119,17 +119,17 @@ describe("connectHost", () => {
     return { link, lines, reasons }
   }
 
-  it("runs `ssh <target> gtd workspace host` and exchanges lines over its stdio", async () => {
+  it("runs `ssh <target> gtd workspace serve` and exchanges lines over its stdio", async () => {
     const { link, lines, reasons } = connect("echo")
     link.send("hello")
     link.send("world")
     await until(() => lines.length === 3)
-    expect(lines).toEqual(["argv echo gtd workspace host", "got hello", "got world"])
+    expect(lines).toEqual(["argv echo gtd workspace serve", "got hello", "got world"])
     link.close()
     await until(() => reasons.length > 0)
   })
 
-  it("runs `gtd workspace host` as a child process of this gtd on the box, without ssh", async () => {
+  it("runs `gtd workspace serve` as a child process of this gtd on the box, without ssh", async () => {
     const gtd = join(dir, "fake-gtd.mjs")
     writeFileSync(
       gtd,
@@ -147,7 +147,7 @@ for await (const chunk of process.stdin) {
     onTestFinished(() => void (process.argv[1] = script!))
     // No ssh on PATH: the box never reaches itself through it.
     process.env.PATH = join(dir, "empty")
-    const link = live.connectHost({ name: "gtd:box", machine: "box" })
+    const link = live.connectSpace({ name: "gtd:box", machine: "box" })
     const lines: string[] = []
     const reasons: string[] = []
     link.listen(
@@ -156,14 +156,14 @@ for await (const chunk of process.stdin) {
     )
     link.send("hello")
     await until(() => lines.length === 2)
-    expect(lines).toEqual(["argv workspace host", "got hello"])
+    expect(lines).toEqual(["argv workspace serve", "got hello"])
     link.close()
     await until(() => reasons.length > 0)
-    expect(reasons).toEqual(["gtd workspace host exited null"])
+    expect(reasons).toEqual(["gtd workspace serve exited null"])
   })
 
   it("runs a machine's command, such as a tunnel's, and names its program when it ends", async () => {
-    const link = live.connectHost({ name: "work", machine: "mbp", command: ["cat"] })
+    const link = live.connectSpace({ name: "work", machine: "mbp", command: ["cat"] })
     const lines: string[] = []
     const reasons: string[] = []
     link.listen(

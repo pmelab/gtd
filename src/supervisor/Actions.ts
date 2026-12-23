@@ -44,7 +44,7 @@ export interface ActionRunsDeps {
   readonly status: (worktree: Worktree) => Promise<WorktreeStatus>
   /** Runs Triage and Resolve, which need no pane: their answer is shown on the dashboard. */
   readonly exec: (argv: readonly string[], cwd: string) => Promise<ExecResult>
-  /** Runs an action as a child process, on the project's host when it has one. */
+  /** Runs an action as a child process, on the project's space when it has one. */
   readonly runAction: (
     argv: readonly string[],
     cwd: string,

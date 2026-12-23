@@ -4,10 +4,10 @@ import { readFile } from "node:fs/promises"
 import { constants } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { Context, Layer } from "effect"
-import type { HostLink } from "./Hosts.js"
-import { remoteArgv, type ServedHost } from "./Machines.js"
+import type { SpaceLink } from "./Spaces.js"
+import { remoteArgv, type ServedSpace } from "./Machines.js"
 import { eachLine } from "./Lines.js"
-import type { HostServices } from "./HostServer.js"
+import type { SpaceServices } from "./SpaceServer.js"
 import { worktreeFingerprint } from "./Snapshot.js"
 import { liveRunInWorktree, type SpawnOutcome } from "../ui/index.js"
 import { mise, pitchfork, rex, webPush, worktrunk } from "../workspace-adapters/index.js"
@@ -33,8 +33,8 @@ interface SupervisorHostOps {
   readonly defaultWorktrees: (roots: readonly string[]) => WorktreesAdapter
   /** The terminal adapter of a workspace that names none. */
   readonly defaultTerminal: () => TerminalAdapter
-  /** The host process's services adapter, with the options its `hello` names. */
-  readonly defaultServices: (options?: HostServices) => ServicesAdapter
+  /** The space process's services adapter, with the options its `hello` names. */
+  readonly defaultServices: (options?: SpaceServices) => ServicesAdapter
   /** The actions adapter of a workspace that names none. */
   readonly defaultActions: () => ActionsAdapter
   /** The notifications adapter of a workspace that names none. */
@@ -60,8 +60,8 @@ interface SupervisorHostOps {
   readonly readFile: (path: string) => Promise<string | undefined>
   /** Calls `changed` after a file in the worktree's `.gtd/` changed; the result stops watching. */
   readonly watchGtd: (worktree: string, changed: () => void) => () => void
-  /** `gtd workspace host` for the host: over ssh or the machine's command, or a child process on the box. */
-  readonly connectHost: (host: ServedHost) => HostLink
+  /** `gtd workspace serve` for the space: over ssh or the machine's command, or a child process on the box. */
+  readonly connectSpace: (space: ServedSpace) => SpaceLink
 }
 
 // An editor's save is several events (write, rename, chmod); one call after they stop covers them.
@@ -82,11 +82,11 @@ const watchFile = (file: string, changed: () => Promise<void>): (() => void) => 
   }
 }
 
-const connectHost = (host: ServedHost): HostLink => {
-  const remote = remoteArgv(host)
-  // On the box, this same gtd starts the host process: no ssh to itself.
-  const [command, ...args] = remote ?? [process.argv[0]!, process.argv[1]!, "workspace", "host"]
-  const program = remote === undefined ? "gtd workspace host" : command
+const connectSpace = (space: ServedSpace): SpaceLink => {
+  const remote = remoteArgv(space)
+  // On the box, this same gtd starts the space process: no ssh to itself.
+  const [command, ...args] = remote ?? [process.argv[0]!, process.argv[1]!, "workspace", "serve"]
+  const program = remote === undefined ? "gtd workspace serve" : command
   const child = spawn(command!, args)
   let stderr = ""
   child.stderr.on("data", (chunk: Buffer) => (stderr = (stderr + chunk.toString()).slice(-2000)))
@@ -221,7 +221,7 @@ export class SupervisorHost extends Context.Service<SupervisorHost, SupervisorHo
     fingerprint: worktreeFingerprint,
     readFile: (path) => readFile(path, "utf8").catch(() => undefined),
     watchGtd,
-    connectHost,
+    connectSpace,
   })
 }
 

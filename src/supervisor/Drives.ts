@@ -1,5 +1,5 @@
 import type { WorkspaceSettings } from "../workspace/index.js"
-import { hostOf, machineOf } from "./Machines.js"
+import { spaceOf, machineOf } from "./Machines.js"
 import { driverKnownRuns, driverRuns, type DriverState, type WorktreeStatus } from "./Status.js"
 
 /** The worktrees, or starting items' ids, that hold a drive, by project. */
@@ -40,7 +40,7 @@ export const drivesIn = (
   return ofFeed === undefined ? worktrees.length : worktrees.filter((w) => ofFeed.has(w)).length
 }
 
-/** The `maxDrives` of the project's machine, then of its host, each with whose projects count against it. */
+/** The `maxDrives` of the project's machine, then of its space, each with whose projects count against it. */
 const groupLimits = (
   settings: WorkspaceSettings,
   project: string,
@@ -51,9 +51,9 @@ const groupLimits = (
   readonly holds: (project: string) => boolean
 }[] => {
   const machine = machineOf(settings, project)
-  const host = hostOf(settings, project)
+  const space = spaceOf(settings, project)
   const machineMax = settings.machines?.[machine]?.maxDrives
-  const hostMax = settings.hosts?.[host]?.maxDrives
+  const spaceMax = settings.spaces?.[space]?.maxDrives
   return [
     ...(machineMax === undefined
       ? []
@@ -65,26 +65,26 @@ const groupLimits = (
             holds: (p: string) => machineOf(settings, p) === machine,
           },
         ]),
-    ...(hostMax === undefined
+    ...(spaceMax === undefined
       ? []
       : [
           {
-            name: host,
-            key: `hosts.${host}.maxDrives`,
-            max: hostMax,
-            holds: (p: string) => hostOf(settings, p) === host,
+            name: space,
+            key: `spaces.${space}.maxDrives`,
+            max: spaceMax,
+            holds: (p: string) => spaceOf(settings, p) === space,
           },
         ]),
   ]
 }
 
-/** Whether `limits.maxDrives`, a machine's or host's `maxDrives` or a `wip` limit applies to the project at all. */
+/** Whether `limits.maxDrives`, a machine's or space's `maxDrives` or a `wip` limit applies to the project at all. */
 export const limitedAtAll = (settings: WorkspaceSettings, project: string): boolean =>
   settings.limits?.maxDrives !== undefined ||
   groupLimits(settings, project).length > 0 ||
   (settings.projects?.[project]?.wip ?? settings.limits?.wip) !== undefined
 
-/** Why `limits.maxDrives`, the project's machine or host, or its `wip` holds a new drive now; none when it may start. */
+/** Why `limits.maxDrives`, the project's machine or space, or its `wip` holds a new drive now; none when it may start. */
 export const limitReason = (
   settings: WorkspaceSettings,
   project: string,

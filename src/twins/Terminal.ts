@@ -8,7 +8,7 @@ export interface InMemoryPane {
   readonly argv: readonly string[]
   /** The environment the command sees: the login shell's, then gtd's on top. */
   readonly env: Readonly<Record<string, string>>
-  /** The rex server of the project's host that `run` was given. */
+  /** The rex server of the project's space that `run` was given. */
   readonly rex?: string
   readonly pid: number
   record: StatusRecord | undefined
@@ -96,7 +96,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
         worktree,
         argv: [...argv],
         env: { ...options.loginEnv, ...env },
-        ...(runOptions?.host === undefined ? {} : { rex: runOptions.host.rex }),
+        ...(runOptions?.space === undefined ? {} : { rex: runOptions.space.rex }),
         pid: 1000 + opened,
         record: undefined,
         exit: null,

@@ -96,7 +96,7 @@ const settings = object({
       ["rex"],
     ),
   ),
-  hosts: recordOf(
+  spaces: recordOf(
     object(
       {
         machine: text,
@@ -110,7 +110,7 @@ const settings = object({
     object({
       name: text,
       wip: positiveInt,
-      host: text,
+      space: text,
       notify,
       services: object({
         template: rule(
@@ -147,15 +147,15 @@ const settings = object({
 
 /** Every way `value` is not `WorkspaceSettings`, at any depth. */
 export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] => [
-  ...settings(value, []).map(removed),
-  ...unknownNames(value, "projects", "host", "hosts"),
-  ...unknownNames(value, "hosts", "machine", "machines"),
+  ...settings(value, []).map(removed).map(renamed),
+  ...unknownNames(value, "projects", "space", "spaces"),
+  ...unknownNames(value, "spaces", "machine", "machines"),
   ...twoTransports(value),
   ...reservedNames(value, "machines"),
-  ...reservedNames(value, "hosts"),
+  ...reservedNames(value, "spaces"),
 ]
 
-/** gtd names its own box host and machine `gtd:…`; a configured one would replace them. */
+/** gtd names its own box space and machine `gtd:…`; a configured one would replace them. */
 const reservedNames = (value: unknown, section: string): WorkspaceProblem[] =>
   isRecord(value) && isRecord(value[section])
     ? Object.keys(value[section])
@@ -183,9 +183,23 @@ const removed = (problem: WorkspaceProblem): WorkspaceProblem => {
   // Stryker disable next-line StringLiteral: no listed adapter matches either fallback
   if (first === "adapters" && ["worktrees", "services", "actions"].includes(second ?? ""))
     return { ...problem, message: REMOVED_ADAPTER }
-  if (first === "hosts" && ["ssh", "command", "rex"].includes(problem.path[2] ?? ""))
+  if (first === "spaces" && ["ssh", "command", "rex"].includes(problem.path[2] ?? ""))
     return { ...problem, message: MOVED_TO_MACHINE }
   return problem
+}
+
+/** Keys renamed in gtd 99, by path with any project id as `*`. */
+const RENAMED = new Map([
+  ["hosts", "spaces"],
+  ["projects.*.host", "space"],
+])
+
+const renamed = (problem: WorkspaceProblem): WorkspaceProblem => {
+  const { path } = problem
+  const to = RENAMED.get(path.length === 3 ? `${path[0]}.*.${path[2]}` : path.join("."))
+  return problem.message === "is not a known key" && to !== undefined
+    ? { ...problem, message: `renamed to \`${to}\`` }
+    : problem
 }
 
 /** Each entry of `section` whose `key` names no entry of `target`. */
@@ -210,10 +224,10 @@ const unknownNames = (
 }
 
 const REMOVED_ADAPTER =
-  "was removed: a host process runs the bundled worktrees, services and actions adapters for every project"
+  "was removed: a space process runs the bundled worktrees, services and actions adapters for every project"
 
 const MOVED_TO_MACHINE =
-  "moved to `machines`: a host names its machine with `machine`, and the machine has `ssh` or `command`, and `rex`"
+  "moved to `machines`: a space names its machine with `machine`, and the machine has `ssh` or `command`, and `rex`"
 
 const REMOVED_DRIVER =
   "was removed: the supervisor starts `gtd drive` itself — configure the agent with the `agent` key of the `config` export in gtd.config.ts"

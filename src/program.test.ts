@@ -71,11 +71,11 @@ it("a tool that fails to load fails its command as a GtdError, exit 1", async ()
   await expect(judged).rejects.toThrow(/^gtd judge: could not load — \S/)
 })
 
-it("gtd workspace host fails as a GtdError when the supervisor fails to load", async () => {
+it("gtd workspace serve fails as a GtdError when the supervisor fails to load", async () => {
   const live = await Effect.runPromise(Effect.provide(ToolCommands, tools))
   const { io, result } = makeCapturingCliIo(new InMemRepo(), {}, live)
 
-  await Effect.runPromise(runCli(["node", "gtd.js", "workspace", "host"], io))
+  await Effect.runPromise(runCli(["node", "gtd.js", "workspace", "serve"], io))
 
   expect(result().exitCode).toBe(EXIT_RUNTIME_ERROR)
   expect(result().stderr).toMatch(/gtd workspace: could not load — \S/)

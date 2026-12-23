@@ -42,8 +42,13 @@ const Problem = ({
   )
 }
 
-const OfflineBadge = ({ host }: { readonly host: string }) => (
-  <Badge variant="outline" className="ml-2" data-testid="offline" title={`host ${host} is offline`}>
+const OfflineBadge = ({ space }: { readonly space: string }) => (
+  <Badge
+    variant="outline"
+    className="ml-2"
+    data-testid="offline"
+    title={`space ${space} is offline`}
+  >
     offline
   </Badge>
 )
@@ -56,7 +61,7 @@ const Row = ({
   onOpen,
 }: {
   readonly worktree: WorktreeView
-  /** The project's host, when it is offline. */
+  /** The project's space, when it is offline. */
   readonly offline: string | undefined
   readonly selected: boolean
   readonly onOpen: () => void
@@ -89,7 +94,7 @@ const Row = ({
         <span>
           <span className="font-semibold">{worktreeTitle(worktree)}</span>
           <WorkflowBadge worktree={worktree} className="ml-2" />
-          {offline !== undefined && <OfflineBadge host={offline} />}
+          {offline !== undefined && <OfflineBadge space={offline} />}
           {worktreeBranch(worktree) !== undefined && (
             <span className="pl-2 text-xs text-muted-foreground">{worktreeBranch(worktree)}</span>
           )}
@@ -153,7 +158,7 @@ const Group = ({
               {project.name}
             </CollapsibleTrigger>
           </h2>
-          {project.offline !== undefined && <OfflineBadge host={project.offline} />}
+          {project.offline !== undefined && <OfflineBadge space={project.offline} />}
           {!expanded && attention > 0 && (
             <Badge data-testid="project-attention">{attention} need you</Badge>
           )}

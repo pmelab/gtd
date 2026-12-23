@@ -84,7 +84,7 @@ Feature: gtd workspace lists every worktree with its worktree status
     When I start gtd workspace
     Then gtd workspace exits 1, printing:
       """
-      workspace.adapters.worktrees: was removed: a host process runs the bundled worktrees, services and actions adapters for every project
+      workspace.adapters.worktrees: was removed: a space process runs the bundled worktrees, services and actions adapters for every project
       """
 
   @inmem

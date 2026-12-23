@@ -12,49 +12,49 @@ import {
 } from "../workspace/index.js"
 import type { UiHostOps } from "../ui/index.js"
 import {
-  HOST_PROTOCOL,
-  type HostFailure,
-  type HostHello,
-  type HostServices,
-  type HostMessage,
-  type HostReads,
-  type HostUi,
-} from "./HostServer.js"
-import { BOX_HOST, hostOf, remoteArgv, servedHosts, type ServedHost } from "./Machines.js"
+  SPACE_PROTOCOL,
+  type SpaceFailure,
+  type SpaceHello,
+  type SpaceServices,
+  type SpaceMessage,
+  type SpaceReads,
+  type SpaceUi,
+} from "./SpaceServer.js"
+import { BOX_SPACE, spaceOf, remoteArgv, servedSpaces, type ServedSpace } from "./Machines.js"
 import type { Delivery, SignalCommand } from "./Signals.js"
 import { DEFAULT_POLL, type Banner } from "./Snapshot.js"
 
-/** The two pipes of one `gtd workspace host` process. */
-export interface HostLink {
+/** The two pipes of one `gtd workspace serve` process. */
+export interface SpaceLink {
   readonly send: (line: string) => void
-  /** `line` for each line the host writes; `ended` once, when the process is gone. */
+  /** `line` for each line the space writes; `ended` once, when the process is gone. */
   readonly listen: (line: (text: string) => void, ended: (reason: string) => void) => void
   readonly close: () => void
 }
 
-type HostState = "online" | "offline"
+type SpaceState = "online" | "offline"
 
 const FIRST_RETRY_MS = 1000
 const MAX_RETRY_MS = 60_000
-/** A host that has not answered `hello`, or listed its projects, by then is offline: startup waits no longer. */
+/** A space that has not answered `hello`, or listed its projects, by then is offline: startup waits no longer. */
 export const HELLO_TIMEOUT_MS = 10_000
 /** Long enough for a slow `create` or `services.up`. */
 export const REQUEST_TIMEOUT_MS = 10 * 60_000
 
-interface HostConnection {
-  readonly state: () => HostState
-  /** Whether the host's worktrees adapter watches, as its last `hello` reply said. */
+interface SpaceConnection {
+  readonly state: () => SpaceState
+  /** Whether the space's worktrees adapter watches, as its last `hello` reply said. */
   readonly watches: () => boolean
   /** Settles once the first connection is online or has ended. */
   readonly ready: Promise<void>
-  /** `timeoutMs: null` waits for the reply as long as the host is online. */
+  /** `timeoutMs: null` waits for the reply as long as the space is online. */
   readonly call: (
     kind: string,
     args: readonly unknown[],
     timeoutMs?: number | null,
   ) => Promise<unknown>
   /**
-   * `event` for each event; `ended` if the host refuses it. Offline, it does
+   * `event` for each event; `ended` if the space refuses it. Offline, it does
    * nothing. The result unsubscribes.
    */
   readonly subscribe: (
@@ -68,7 +68,7 @@ interface HostConnection {
   readonly close: () => void
 }
 
-const errorOf = (failure: HostFailure): Error =>
+const errorOf = (failure: SpaceFailure): Error =>
   failure.adapter !== undefined && failure.op !== undefined
     ? new AdapterError({
         adapter: failure.adapter,
@@ -91,22 +91,22 @@ const failureOf = (kind: string, message: string): Error => {
 }
 
 /**
- * One host process, opened again with a backoff each time it ends. It is
+ * One space process, opened again with a backoff each time it ends. It is
  * `online` from its `hello` reply until it ends.
  */
-const hostConnection = (deps: {
+const spaceConnection = (deps: {
   readonly name: string
-  readonly open: () => HostLink
-  readonly hello: HostHello
+  readonly open: () => SpaceLink
+  readonly hello: SpaceHello
   readonly after: (ms: number, run: () => void) => () => void
   readonly log: (line: string) => void
-}): HostConnection => {
-  let state: HostState = "offline"
+}): SpaceConnection => {
+  let state: SpaceState = "offline"
   // Stryker disable next-line BooleanLiteral: read only once online, after hello set it
   let watches = true
   /** Whether a connection ended: only then is coming online news worth a log line. */
   let dropped = false
-  let link: HostLink | undefined
+  let link: SpaceLink | undefined
   let closed = false
   let retryMs = FIRST_RETRY_MS
   let cancelRetry = (): void => {}
@@ -120,18 +120,18 @@ const hostConnection = (deps: {
   let settleReady = (): void => {}
   const ready = new Promise<void>((resolve) => (settleReady = resolve))
 
-  const setState = (next: HostState): void => {
+  const setState = (next: SpaceState): void => {
     if (state === next) return
     state = next
     for (const changed of listeners) changed()
   }
 
-  const offline = (kind: string): Error => failureOf(kind, `host ${deps.name} is offline`)
+  const offline = (kind: string): Error => failureOf(kind, `space ${deps.name} is offline`)
 
   const receive = (text: string): void => {
-    let message: HostMessage
+    let message: SpaceMessage
     try {
-      message = JSON.parse(text) as HostMessage
+      message = JSON.parse(text) as SpaceMessage
     } catch {
       return
     }
@@ -165,7 +165,7 @@ const hostConnection = (deps: {
               reject(
                 failureOf(
                   kind,
-                  `host ${deps.name} did not answer ${kind} within ${timeoutMs / 1000}s`,
+                  `space ${deps.name} did not answer ${kind} within ${timeoutMs / 1000}s`,
                 ),
               )
             })
@@ -202,7 +202,7 @@ const hostConnection = (deps: {
         waiting.reject(offline(""))
       }
       subscribers.clear()
-      deps.log(`host ${deps.name}: offline${reason === "" ? "" : `: ${reason}`}\n`)
+      deps.log(`space ${deps.name}: offline${reason === "" ? "" : `: ${reason}`}\n`)
       setState("offline")
       settleReady()
       if (closed) return
@@ -220,14 +220,14 @@ const hostConnection = (deps: {
         cancelHello()
         watches = (value as { readonly watches?: boolean } | undefined)?.watches !== false
         retryMs = FIRST_RETRY_MS
-        if (dropped) deps.log(`host ${deps.name}: online\n`)
+        if (dropped) deps.log(`space ${deps.name}: online\n`)
         setState("online")
         settleReady()
       },
       (error: unknown) => {
         if (ended) return
         cancelHello()
-        deps.log(`host ${deps.name}: ${error instanceof Error ? error.message : String(error)}\n`)
+        deps.log(`space ${deps.name}: ${error instanceof Error ? error.message : String(error)}\n`)
         opened.close()
       },
     )
@@ -268,16 +268,16 @@ const hostConnection = (deps: {
   }
 }
 
-/** The reads `hostedWorkspace` routes by path. */
-type RoutedReads = Omit<HostReads, "isPidAlive">
+/** The reads `servedWorkspace` routes by path. */
+type RoutedReads = Omit<SpaceReads, "isPidAlive">
 
 /**
- * Hints from every online host; it ends when a host goes online or offline.
- * A host whose worktrees adapter has no watch gets a hint for every project
+ * Hints from every online space; it ends when a space goes online or offline.
+ * A space whose worktrees adapter has no watch gets a hint for every project
  * each `pollMs`, as polling reads them.
  */
 const mergedWatch = (
-  hosts: readonly HostConnection[],
+  spaces: readonly SpaceConnection[],
   pollMs: number,
   after: (ms: number, run: () => void) => () => void,
 ): AsyncIterator<WatchHint> => {
@@ -307,15 +307,15 @@ const mergedWatch = (
     tick()
     stops.push(() => cancelPoll?.())
   }
-  // An offline host ends the stream only when it comes online; an online one also when it drops.
-  for (const host of hosts) {
-    void host.ready.then(() => {
+  // An offline space ends the stream only when it comes online; an online one also when it drops.
+  for (const space of spaces) {
+    void space.ready.then(() => {
       if (done) return
-      stops.push(host.onChange(finish))
-      if (host.state() !== "online") return
-      if (!host.watches()) poll()
+      stops.push(space.onChange(finish))
+      if (space.state() !== "online") return
+      if (!space.watches()) poll()
       stops.push(
-        host.subscribe(
+        space.subscribe(
           "worktrees.watch",
           [],
           (hint) => (hint === null ? finish() : push(hint as WatchHint)),
@@ -344,100 +344,100 @@ const mergedWatch = (
 
 type Exec = (argv: readonly string[], cwd: string) => Promise<ExecResult>
 
-export interface HostedWorkspace {
+export interface ServedWorkspace {
   readonly worktrees: WorktreesAdapter
   readonly services: ServicesAdapter
   readonly actions: ActionsAdapter
   readonly reads: RoutedReads
-  /** A command in a worktree, run by the host process that serves it. */
+  /** A command in a worktree, run by the space process that serves it. */
   readonly exec: Exec
   readonly signal: SignalCommand
-  /** `local`, with the reads and writes of a gate page run by the host process that serves the worktree. */
+  /** `local`, with the reads and writes of a gate page run by the space process that serves the worktree. */
   readonly ui: (local: UiHostOps) => UiHostOps
-  /** Why `next` cannot be applied without a restart: it moves a project to another host. */
+  /** Why `next` cannot be applied without a restart: it moves a project to another space. */
   readonly reloadRefusal: (next: WorkspaceSettings) => string | undefined
-  /** One per host that is offline. */
+  /** One per space that is offline. */
   readonly banners: () => readonly Banner[]
-  /** Whether a host process serves the project. */
-  readonly onHost: (project: string) => boolean
-  /** The project's host, when it is offline. */
-  readonly offlineHost: (project: string) => string | undefined
-  /** Calls `changed` each time a host goes online or offline. */
-  readonly onHostChange: (changed: (host: string, online: boolean) => void) => void
-  /** Whether the host process of the host is offline. */
-  readonly offline: (host: string) => boolean
+  /** Whether a space process serves the project. */
+  readonly onSpace: (project: string) => boolean
+  /** The project's space, when it is offline. */
+  readonly offlineSpace: (project: string) => string | undefined
+  /** Calls `changed` each time a space goes online or offline. */
+  readonly onSpaceChange: (changed: (space: string, online: boolean) => void) => void
+  /** Whether the space process of the space is offline. */
+  readonly offline: (space: string) => boolean
   readonly close: () => void
 }
 
-/** Each project on a host, with what reaches that host. */
-const hostRouting = (settings: WorkspaceSettings): string =>
+/** Each project on a space, with what reaches that space. */
+const spaceRouting = (settings: WorkspaceSettings): string =>
   JSON.stringify(
     Object.entries(settings.projects ?? {})
-      .filter(([, p]) => p.host !== undefined)
+      .filter(([, p]) => p.space !== undefined)
       .map(([id]) => {
-        const host = servedHosts(settings).get(hostOf(settings, id))
-        return [id, host?.name, host && remoteArgv(host), host?.roots]
+        const space = servedSpaces(settings).get(spaceOf(settings, id))
+        return [id, space?.name, space && remoteArgv(space), space?.roots]
       })
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   )
 
-/** The services options a host process gets in its `hello`. */
-const hostServices = (settings: WorkspaceSettings, host: string): HostServices => ({
+/** The services options a space process gets in its `hello`. */
+const spaceServices = (settings: WorkspaceSettings, space: string): SpaceServices => ({
   ...settings.services,
   projects: Object.fromEntries(
     Object.entries(settings.projects ?? {}).flatMap(([id, p]) =>
-      p.services !== undefined && hostOf(settings, id) === host ? [[id, p.services]] : [],
+      p.services !== undefined && spaceOf(settings, id) === space ? [[id, p.services]] : [],
     ),
   ),
 })
 
 const servicesOf = (settings: WorkspaceSettings): string =>
-  JSON.stringify([...servedHosts(settings).keys()].map((h) => hostServices(settings, h)))
+  JSON.stringify([...servedSpaces(settings).keys()].map((h) => spaceServices(settings, h)))
 
-/** The paths no host process serves: the supervisor reads none of them itself. */
+/** The paths no space process serves: the supervisor reads none of them itself. */
 const unserved = (kind: string, path: string): Error =>
-  failureOf(kind, `no host process serves ${path}`)
+  failureOf(kind, `no space process serves ${path}`)
 
 /**
- * The adapters and reads of the supervisor, each project served by the host
- * process of its host: one on the box for the projects without a host, one
- * per host a project names, a local child process on the box and over ssh or
+ * The adapters and reads of the supervisor, each project served by the space
+ * process of its space: one on the box for the projects without a space, one
+ * per space a project names, a local child process on the box and over ssh or
  * the machine's command elsewhere.
  */
-export const hostedWorkspace = (deps: {
+export const servedWorkspace = (deps: {
   readonly settings: WorkspaceSettings
-  /** The workspace root: `<root>/*` is a host's default root. */
+  /** The workspace root: `<root>/*` is a space's default root. */
   readonly root: string
-  readonly connect: (host: ServedHost) => HostLink
+  readonly connect: (space: ServedSpace) => SpaceLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly log: (line: string) => void
-}): HostedWorkspace => {
+}): ServedWorkspace => {
   const { settings } = deps
-  const routing = hostRouting(settings)
+  const routing = spaceRouting(settings)
   const serviceOptions = servicesOf(settings)
   const reloadRefusal = (next: WorkspaceSettings): string | undefined =>
-    hostRouting(next) !== routing
-      ? "a change to a project's host takes a restart of gtd workspace"
+    spaceRouting(next) !== routing
+      ? "a change to a project's space takes a restart of gtd workspace"
       : servicesOf(next) !== serviceOptions
         ? "a change to the services options takes a restart of gtd workspace"
         : undefined
-  const served = servedHosts(settings)
+  const served = servedSpaces(settings)
   const named = new Set([
-    ...Object.keys(settings.projects ?? {}).map((id) => hostOf(settings, id)),
-    BOX_HOST,
+    ...Object.keys(settings.projects ?? {}).map((id) => spaceOf(settings, id)),
+    BOX_SPACE,
   ])
-  const connections = new Map<string, HostConnection>()
+  const connections = new Map<string, SpaceConnection>()
   for (const name of named) {
-    const host = served.get(name)!
+    const space = served.get(name)!
     connections.set(
       name,
-      hostConnection({
+      spaceConnection({
         name,
-        open: () => deps.connect(host),
+        open: () => deps.connect(space),
         hello: {
-          version: HOST_PROTOCOL,
-          roots: host.roots ?? [`${deps.root}/*`],
-          services: hostServices(settings, name),
+          version: SPACE_PROTOCOL,
+          roots: space.roots ?? [`${deps.root}/*`],
+          services: spaceServices(settings, name),
         },
         after: deps.after,
         log: deps.log,
@@ -445,12 +445,13 @@ export const hostedWorkspace = (deps: {
     )
   }
 
-  const byProject = (project: string): HostConnection => connections.get(hostOf(settings, project))!
+  const byProject = (project: string): SpaceConnection =>
+    connections.get(spaceOf(settings, project))!
   /** Each path listed (main checkouts, worktrees), with its project. */
   const paths = new Map<string, string>()
   const learn = (project: string, path: string): void => void paths.set(path, project)
-  /** The host of the project of the deepest listed path that holds `path`, as paths may nest across machines. */
-  const byPath = (path: string): HostConnection | undefined => {
+  /** The space of the project of the deepest listed path that holds `path`, as paths may nest across machines. */
+  const byPath = (path: string): SpaceConnection | undefined => {
     let found: string | undefined
     for (const known of paths.keys()) {
       if (path !== known && !path.startsWith(`${known}/`)) continue
@@ -460,7 +461,7 @@ export const hostedWorkspace = (deps: {
     return found === undefined ? undefined : byProject(paths.get(found)!)
   }
 
-  /** A method the project's host process runs. */
+  /** A method the project's space process runs. */
   const perProject =
     <A extends readonly unknown[], R>(kind: string, seen?: (project: string, value: R) => void) =>
     async (project: string, ...rest: A): Promise<R> => {
@@ -468,7 +469,7 @@ export const hostedWorkspace = (deps: {
       seen?.(project, value)
       return value
     }
-  /** A read the host process that serves `path` runs; `failed` answers for one that cannot. */
+  /** A read the space process that serves `path` runs; `failed` answers for one that cannot. */
   const perPath =
     <A extends readonly unknown[], R>(
       kind: string,
@@ -498,7 +499,7 @@ export const hostedWorkspace = (deps: {
 
   const known = new Map<string, readonly Project[]>()
   const pollMs = durationMs(settings.pollEvery ?? DEFAULT_POLL)
-  const ownedBy = (name: string, project: string): boolean => hostOf(settings, project) === name
+  const ownedBy = (name: string, project: string): boolean => spaceOf(settings, project) === name
 
   const worktrees: WorktreesAdapter = {
     projects: async () => {
@@ -516,7 +517,7 @@ export const hostedWorkspace = (deps: {
             known.set(name, found)
             for (const p of found) learn(p.id, p.path)
           } catch {
-            // An offline host keeps its projects: each fails its list, not the workspace.
+            // An offline space keeps its projects: each fails its list, not the workspace.
           }
           return known.get(name) ?? []
         }),
@@ -562,7 +563,7 @@ export const hostedWorkspace = (deps: {
     reads: {
       next: perPath("next", 0, spawnFailed),
       branchHistory: perPath("branchHistory", 0, spawnFailed),
-      // A host that cannot answer reads as changed: its worktrees are read again once it can.
+      // A space that cannot answer reads as changed: its worktrees are read again once it can.
       fingerprint: perPath("fingerprint", 0, (message) => message),
       oneShot: perPath("oneShot", 1, (message) => ({
         status: 255,
@@ -592,7 +593,7 @@ export const hostedWorkspace = (deps: {
     exec: perPath<[readonly string[], string], ExecResult>("oneShot", 1),
     signal: perPath<[string, Delivery], ExecResult>("signal", 0),
     ui: (here) => {
-      const routed: HostUi = {
+      const routed: SpaceUi = {
         run: perPath("ui.run", 0, spawnFailed),
         headSha: perPath("ui.headSha", 0, () => undefined),
         readLocalGtdVersion: perPath("ui.readLocalGtdVersion", 0, () => undefined),
@@ -606,18 +607,18 @@ export const hostedWorkspace = (deps: {
     reloadRefusal,
     banners: () =>
       [...connections.keys()].filter(offline).map((name) => {
-        const host = served.get(name)!
+        const space = served.get(name)!
         return {
-          kind: "hostOffline" as const,
-          message: `host ${name} is offline: ${(remoteArgv(host) ?? ["gtd", "workspace", "host"]).join(" ")} does not answer`,
+          kind: "spaceOffline" as const,
+          message: `space ${name} is offline: ${(remoteArgv(space) ?? ["gtd", "workspace", "serve"]).join(" ")} does not answer`,
         }
       }),
-    onHost: (project) => remoteArgv(served.get(hostOf(settings, project))!) !== undefined,
-    offlineHost: (project) => {
-      const name = hostOf(settings, project)
+    onSpace: (project) => remoteArgv(served.get(spaceOf(settings, project))!) !== undefined,
+    offlineSpace: (project) => {
+      const name = spaceOf(settings, project)
       return offline(name) ? name : undefined
     },
-    onHostChange: (changed) => {
+    onSpaceChange: (changed) => {
       for (const [name, connection] of connections)
         connection.onChange(() => changed(name, connection.state() === "online"))
     },

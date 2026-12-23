@@ -63,7 +63,7 @@ gtd.
   `history show`, `history fetch`, `version`, `help`, `workspace`,
   `workspace new`, `workspace proceed`, `workspace retry`, `workspace note`,
   `workspace pause`, `workspace resume`, `workspace paused`, `workspace now`,
-  `workspace host`, `lsp`, `judge`, `judge answer`), option and argument in
+  `workspace serve`, `lsp`, `judge`, `judge answer`), option and argument in
   [CLI reference](docs/cli.md) — the bare `gtd start --json` and
   `gtd history list --json` and `gtd workspace paused --json` arrays (bare
   arrays with no `schema`), and `gtd history show --json` and
@@ -126,8 +126,8 @@ Anything not listed above, e.g.:
 - **`gtd next --json`** — the document gtd's own supervisor reads: its fields,
   its `kind` values and its `schema` number may change in any release.
 - **UI** — the workspace gate page.
-- **The host protocol** — the messages `gtd workspace host` reads and writes.
-  Install the same gtd on the box and on every machine with `ssh`: a host
+- **The space protocol** — the messages `gtd workspace serve` reads and writes.
+  Install the same gtd on the box and on every machine with `ssh`: a space
   process refuses a `hello` with another protocol version.
 - **LSP features** — everything `gtd lsp` offers an editor.
 - **Pin content** — the module `gtd bundle` prints after its header line; only

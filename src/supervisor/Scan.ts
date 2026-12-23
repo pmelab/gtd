@@ -55,12 +55,12 @@ export interface ProjectView {
   readonly id: string
   /** `projects.<id>.name`, else the id. */
   readonly name: string
-  /** `projects.<id>.host`, when set. */
-  readonly host?: string
+  /** `projects.<id>.space`, when set. */
+  readonly space?: string
   /** `nameWorktree` is configured: New worktree asks for a description. */
   readonly namesWorktrees?: boolean
   readonly worktrees: readonly WorktreeView[]
-  /** The project's host is offline: its name. The worktrees are the last ones listed. */
+  /** The project's space is offline: its name. The worktrees are the last ones listed. */
   readonly offline?: string
   /** The worktrees adapter could not list this project. */
   readonly failure?: AdapterFailure

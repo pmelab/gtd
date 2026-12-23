@@ -25,7 +25,7 @@ describe("workspaceProblems", () => {
           mini: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mini.sock"], rex: "unix:///mini" },
           box: { rex: "unix:///box" },
         },
-        hosts: {
+        spaces: {
           work: { machine: "mbp", maxDrives: 1, roots: ["~/Workbench/*/main"] },
           play: { machine: "mbp" },
         },
@@ -36,7 +36,7 @@ describe("workspaceProblems", () => {
           portal: {
             name: "Portal",
             wip: 4,
-            host: "work",
+            space: "work",
             notify: { error: false },
             services: { template: "~/stacks/portal.toml" },
           },
@@ -101,53 +101,66 @@ describe("workspaceProblems", () => {
     ])
   })
 
-  it("rejects an unknown host or machine, a host without machine, a machine without rex, a non-positive maxDrives and empty roots", async () => {
+  it("rejects an unknown space or machine, a space without machine, a machine without rex, a non-positive maxDrives and empty roots", async () => {
     vi.resetModules()
     const fresh = await import("./config.js")
     expect(
       fresh.workspaceProblems({
         machines: { mbp: { ssh: "me@mbp", maxDrives: 0 } },
-        hosts: { work: { machine: "mini", roots: [] }, play: { maxDrives: 1 } },
-        projects: { portal: { host: "leyden" }, shop: { host: "work" } },
+        spaces: { work: { machine: "mini", roots: [] }, play: { maxDrives: 1 } },
+        projects: { portal: { space: "leyden" }, shop: { space: "work" } },
       }),
     ).toEqual([
       { path: ["machines", "mbp", "rex"], message: "is required" },
       { path: ["machines", "mbp", "maxDrives"], message: "must be a positive integer" },
-      { path: ["hosts", "work", "roots"], message: "must be a non-empty array of paths" },
-      { path: ["hosts", "play", "machine"], message: "is required" },
-      { path: ["projects", "portal", "host"], message: "names no entry of `hosts`: leyden" },
-      { path: ["hosts", "work", "machine"], message: "names no entry of `machines`: mini" },
+      { path: ["spaces", "work", "roots"], message: "must be a non-empty array of paths" },
+      { path: ["spaces", "play", "machine"], message: "is required" },
+      { path: ["projects", "portal", "space"], message: "names no entry of `spaces`: leyden" },
+      { path: ["spaces", "work", "machine"], message: "names no entry of `machines`: mini" },
     ])
   })
 
-  it("accepts two hosts on one machine", () => {
+  it("accepts two spaces on one machine", () => {
     expect(
       workspaceProblems({
         machines: { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } },
-        hosts: { work: { machine: "mbp" }, play: { machine: "mbp" } },
-        projects: { portal: { host: "work" }, shop: { host: "play" } },
+        spaces: { work: { machine: "mbp" }, play: { machine: "mbp" } },
+        projects: { portal: { space: "work" }, shop: { space: "play" } },
       }),
     ).toEqual([])
   })
 
-  it("names where the keys of a former host and the removed adapters went", async () => {
+  it("names where the keys of a former space and the removed adapters went", async () => {
     // The messages are built at import: a fresh import lets mutation testing see this test cover them.
     vi.resetModules()
     const fresh = await import("./config.js")
     const messages = fresh
       .workspaceProblems({
         adapters: { worktrees: {}, services: {}, actions: {} },
-        hosts: { mbp: { machine: "mbp", ssh: "me@mbp", command: ["socat"], rex: "unix:///mbp" } },
+        spaces: { mbp: { machine: "mbp", ssh: "me@mbp", command: ["socat"], rex: "unix:///mbp" } },
         machines: { mbp: { rex: "unix:///mbp" } },
       })
       .map((p) => `${p.path.join(".")}: ${p.message}`)
     expect(messages).toEqual([
-      expect.stringMatching(/^adapters\.worktrees: was removed: a host process runs the bundled/),
+      expect.stringMatching(/^adapters\.worktrees: was removed: a space process runs the bundled/),
       expect.stringMatching(/^adapters\.services: was removed/),
       expect.stringMatching(/^adapters\.actions: was removed/),
-      expect.stringMatching(/^hosts\.mbp\.ssh: moved to `machines`/),
-      expect.stringMatching(/^hosts\.mbp\.command: moved to `machines`/),
-      expect.stringMatching(/^hosts\.mbp\.rex: moved to `machines`/),
+      expect.stringMatching(/^spaces\.mbp\.ssh: moved to `machines`/),
+      expect.stringMatching(/^spaces\.mbp\.command: moved to `machines`/),
+      expect.stringMatching(/^spaces\.mbp\.rex: moved to `machines`/),
+    ])
+  })
+
+  it("names the keys renamed from host to space", () => {
+    expect(
+      workspaceProblems({
+        hosts: { work: { machine: "mbp" } },
+        machines: { mbp: { rex: "unix:///mbp" } },
+        projects: { portal: { host: "work" } },
+      }),
+    ).toEqual([
+      { path: ["hosts"], message: "renamed to `spaces`" },
+      { path: ["projects", "portal", "host"], message: "renamed to `space`" },
     ])
   })
 
@@ -155,29 +168,30 @@ describe("workspaceProblems", () => {
     expect(
       workspaceProblems({
         adapters: { bogus: {} },
-        hosts: { mbp: { machine: "mbp", bogus: 1 } },
+        spaces: { mbp: { machine: "mbp", bogus: 1 } },
         machines: { mbp: { rex: "unix:///mbp" } },
         projects: { driver: 1, p: { ssh: "me@mbp" } },
-        ui: { worktrees: 1 },
+        ui: { worktrees: 1, hosts: 1 },
       }),
     ).toEqual([
       { path: ["adapters", "bogus"], message: "is not a known key" },
-      { path: ["hosts", "mbp", "bogus"], message: "is not a known key" },
+      { path: ["spaces", "mbp", "bogus"], message: "is not a known key" },
       { path: ["projects", "driver"], message: expect.not.stringContaining("gtd drive") },
       { path: ["projects", "p", "ssh"], message: "is not a known key" },
       { path: ["ui", "worktrees"], message: "is not a known key" },
+      { path: ["ui", "hosts"], message: "is not a known key" },
     ])
   })
 
-  it("rejects machine and host names that start with gtd:, which gtd reserves for the box", () => {
+  it("rejects machine and space names that start with gtd:, which gtd reserves for the box", () => {
     expect(
       workspaceProblems({
         machines: { "gtd:box": { ssh: "me@remote", rex: "r" } },
-        hosts: { "gtd:box": { machine: "gtd:box" } },
+        spaces: { "gtd:box": { machine: "gtd:box" } },
       }),
     ).toEqual([
       { path: ["machines", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
-      { path: ["hosts", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
+      { path: ["spaces", "gtd:box"], message: "is reserved: gtd names its own `gtd:` entries" },
     ])
   })
 

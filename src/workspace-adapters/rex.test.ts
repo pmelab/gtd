@@ -540,7 +540,7 @@ esac
   })
 })
 
-describe("panes of a project on a host", () => {
+describe("panes of a project on a space", () => {
   const made: string[] = []
   afterEach(() => {
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -551,7 +551,7 @@ describe("panes of a project on a host", () => {
       payload: { event: { type: "block_closed", payload: { block_id: block } } },
     })
   const setup = () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-rex-host-")))
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-rex-space-")))
     made.push(dir)
     const worktree = join(dir, "feat-x")
     mkdirSync(worktree)
@@ -596,12 +596,12 @@ exit 0
   // The watch's next answer, or "still waiting" when it has none within a second.
   const within = <A>(next: Promise<A>): Promise<A | "still waiting"> =>
     Promise.race([next, delay(1000).then(() => "still waiting" as const)])
-  const host = { name: "mbp", rex: "unix:///mbp", machine: "mbp" }
+  const space = { name: "mbp", rex: "unix:///mbp", machine: "mbp" }
 
-  it("opens the pane on the host's server, and asks that server for its status and close", async () => {
+  it("opens the pane on the space's server, and asks that server for its status and close", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
-    const handle = await a.run("proj", f.worktree, ["true"], {}, { title: "T", host })
+    const handle = await a.run("proj", f.worktree, ["true"], {}, { title: "T", space })
     expect(handle).toBe("B1@unix:///mbp")
     await a.status(handle)
     await a.close(handle)
@@ -614,7 +614,7 @@ exit 0
     ])
   })
 
-  it("keeps the adapter's own server and a bare block id for a project with no host", async () => {
+  it("keeps the adapter's own server and a bare block id for a project with no space", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
     expect(await a.run("proj", f.worktree, ["true"], {}, { title: "T" })).toBe("B1")
@@ -622,7 +622,7 @@ exit 0
     for (const line of calls(f.log)) expect(line.startsWith("-S unix:///own ")).toBe(true)
   })
 
-  it("keeps a bare block id for a host on the adapter's own server", async () => {
+  it("keeps a bare block id for a space on the adapter's own server", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
     const handle = await a.run(
@@ -631,21 +631,21 @@ exit 0
       ["true"],
       {},
       {
-        host: { ...host, rex: "unix:///own" },
+        space: { ...space, rex: "unix:///own" },
       },
     )
     expect(handle).toBe("B1")
   })
 
-  it("keeps a running watch when a pane opens on a host it already watches", async () => {
+  it("keeps a running watch when a pane opens on a space it already watches", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
-    const mini = { ...host, rex: "unix:///mini" }
-    await a.run("proj", f.worktree, ["true"], {}, { host: mini })
+    const mini = { ...space, rex: "unix:///mini" }
+    await a.run("proj", f.worktree, ["true"], {}, { space: mini })
     const iterator = a.watch!()[Symbol.asyncIterator]()
     try {
       const next = iterator.next()
-      await a.run("proj", f.worktree, ["true"], {}, { host: mini })
+      await a.run("proj", f.worktree, ["true"], {}, { space: mini })
       expect(await within(next)).toBe("still waiting")
     } finally {
       await iterator.return?.()
@@ -653,7 +653,7 @@ exit 0
     expect(await allGone(f.pids)).toBe(true)
   })
 
-  it("watches the host's server too, naming its panes by their handle", async () => {
+  it("watches the space's server too, naming its panes by their handle", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
     await a.status("B1@unix:///mbp")
@@ -721,13 +721,13 @@ exit 0
     expect(await within(iterator.next())).toEqual({ done: true, value: undefined })
   })
 
-  it("ends a running watch when a pane opens on a new host, so that gtd watches again", async () => {
+  it("ends a running watch when a pane opens on a new space, so that gtd watches again", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
     const iterator = a.watch!()[Symbol.asyncIterator]()
     try {
       const next = iterator.next()
-      await a.run("proj", f.worktree, ["true"], {}, { host })
+      await a.run("proj", f.worktree, ["true"], {}, { space })
       expect(await within(next)).toEqual({ done: true, value: undefined })
       expect(await allGone(f.pids)).toBe(true)
     } finally {
@@ -735,7 +735,7 @@ exit 0
     }
   })
 
-  it("ends a watch that already named panes when a pane opens on a new host", async () => {
+  it("ends a watch that already named panes when a pane opens on a new space", async () => {
     const f = setup()
     const a = rex({ bin: f.bin, server: "unix:///own" })
     await a.status("B1@unix:///mbp")
@@ -743,7 +743,7 @@ exit 0
     try {
       expect(await iterator.next()).toEqual({ done: false, value: "B1@unix:///mbp" })
       const next = iterator.next()
-      await a.run("proj", f.worktree, ["true"], {}, { host: { ...host, rex: "unix:///mini" } })
+      await a.run("proj", f.worktree, ["true"], {}, { space: { ...space, rex: "unix:///mini" } })
       expect(await within(next)).toEqual({ done: true, value: undefined })
     } finally {
       await iterator.return?.()

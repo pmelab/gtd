@@ -15,22 +15,22 @@ import { SupervisorHost } from "./Ports.js"
 import { signalCommand, type Delivery } from "./Signals.js"
 
 /** Bumped when a message changes shape; `hello` refuses any other version. */
-export const HOST_PROTOCOL = 3
+export const SPACE_PROTOCOL = 4
 
-/** The options of the host's services adapter: the workspace's `services`, and the stack of each of the host's projects that has one. */
-export interface HostServices extends WorkspaceServices {
+/** The options of the space's services adapter: the workspace's `services`, and the stack of each of the space's projects that has one. */
+export interface SpaceServices extends WorkspaceServices {
   readonly projects?: Readonly<Record<string, ProjectServices>>
 }
 
-/** The first request: the protocol version, where the host's projects are, and their services. */
-export interface HostHello {
+/** The first request: the protocol version, where the space's projects are, and their services. */
+export interface SpaceHello {
   readonly version: number
   readonly roots: readonly string[]
-  readonly services?: HostServices
+  readonly services?: SpaceServices
 }
 
-/** The reads the supervisor makes beside the adapters, run on the host. */
-export interface HostReads {
+/** The reads the supervisor makes beside the adapters, run on the space. */
+export interface SpaceReads {
   readonly next: (worktree: string) => Promise<SpawnOutcome>
   readonly branchHistory: (worktree: string) => Promise<SpawnOutcome>
   readonly fingerprint: (worktree: string) => Promise<string>
@@ -46,46 +46,46 @@ export interface HostReads {
 }
 
 /** What a gate page reads and writes in a worktree. */
-export type HostUi = Pick<
+export type SpaceUi = Pick<
   UiHostOps,
   "run" | "headSha" | "readLocalGtdVersion" | "readFile" | "writeFile"
 >
 
-/** What `gtd workspace host` serves, made once `hello` names the roots. */
-export interface HostSide {
+/** What `gtd workspace serve` serves, made once `hello` names the roots. */
+export interface SpaceSide {
   readonly worktrees: WorktreesAdapter
   readonly services: ServicesAdapter
   readonly actions: ActionsAdapter
-  readonly reads: HostReads
-  readonly ui: HostUi
+  readonly reads: SpaceReads
+  readonly ui: SpaceUi
   /** Calls `changed` when the worktree's `.gtd/` changes; the result stops watching. */
   readonly watchGtd: (worktree: string, changed: () => void) => () => void
 }
 
 /** A request; `args` are the arguments of the adapter method or read that `kind` names. */
-interface HostRequest {
+interface SpaceRequest {
   readonly id: number
   readonly kind: string
   readonly args?: readonly unknown[]
 }
 
-export interface HostFailure {
+export interface SpaceFailure {
   readonly message: string
   readonly adapter?: string
   readonly op?: string
 }
 
 /** A reply ends a request; an event belongs to the subscription its request opened. */
-export type HostMessage =
+export type SpaceMessage =
   | { readonly id: number | null; readonly ok: true; readonly value?: unknown }
   | {
       readonly id: number | null
       readonly ok: false
-      readonly error: HostFailure
+      readonly error: SpaceFailure
     }
   | { readonly id: number; readonly event: unknown }
 
-const failureOf = (error: unknown): HostFailure => {
+const failureOf = (error: unknown): SpaceFailure => {
   if (typeof error !== "object" || error === null) return { message: String(error) }
   const { message, adapter, op } = error as Partial<Record<string, unknown>>
   return {
@@ -98,7 +98,7 @@ const failureOf = (error: unknown): HostFailure => {
 const GROUPS = ["worktrees", "services", "actions", "ui"] as const
 
 const methodOf = (
-  side: HostSide,
+  side: SpaceSide,
   kind: string,
 ): ((...args: readonly unknown[]) => unknown) | undefined => {
   const dot = kind.indexOf(".")
@@ -121,11 +121,11 @@ const methodOf = (
  * `hello` names the roots; a bad line, an unknown kind or another protocol
  * version gets an error reply, never an exception.
  */
-export const serveHost = (
-  open: (hello: HostHello) => HostSide,
-  write: (message: HostMessage) => void,
+export const serveSpace = (
+  open: (hello: SpaceHello) => SpaceSide,
+  write: (message: SpaceMessage) => void,
 ): { readonly line: (text: string) => void; readonly close: () => void } => {
-  let side: HostSide | undefined
+  let side: SpaceSide | undefined
   const subscriptions = new Map<number, () => void>()
   const gtdWatches = new Map<string, () => void>()
   /** The paths each project listed last. */
@@ -177,19 +177,19 @@ export const serveHost = (
   }
 
   const hello = (args: readonly unknown[]): unknown => {
-    const asked = args[0] as Partial<HostHello> | undefined
-    if (asked?.version !== HOST_PROTOCOL) {
+    const asked = args[0] as Partial<SpaceHello> | undefined
+    if (asked?.version !== SPACE_PROTOCOL) {
       throw new Error(
-        `protocol version ${String(asked?.version)} is not this host's ${HOST_PROTOCOL}: install the same gtd on both`,
+        `protocol version ${String(asked?.version)} is not this space's ${SPACE_PROTOCOL}: install the same gtd on both`,
       )
     }
     side ??= open({
-      version: HOST_PROTOCOL,
+      version: SPACE_PROTOCOL,
       roots: asked.roots ?? [],
       ...(asked.services === undefined ? {} : { services: asked.services }),
     })
-    // Without a watch, the box polls this host's projects.
-    return { version: HOST_PROTOCOL, watches: side.worktrees.watch !== undefined }
+    // Without a watch, the box polls this space's projects.
+    return { version: SPACE_PROTOCOL, watches: side.worktrees.watch !== undefined }
   }
 
   /** The requests that open or end a subscription instead of calling a method. */
@@ -206,7 +206,7 @@ export const serveHost = (
     "worktrees.watch": (id) => void subscriptions.set(id, watchHints(id)),
   }
 
-  const answer = async ({ id, kind, args = [] }: HostRequest): Promise<unknown> => {
+  const answer = async ({ id, kind, args = [] }: SpaceRequest): Promise<unknown> => {
     if (kind === "hello") return hello(args)
     if (side === undefined) throw new Error(`${kind}: send hello first`)
     if (kind === "signal") {
@@ -226,9 +226,9 @@ export const serveHost = (
 
   return {
     line: (text) => {
-      let request: HostRequest
+      let request: SpaceRequest
       try {
-        request = JSON.parse(text) as HostRequest
+        request = JSON.parse(text) as SpaceRequest
         if (typeof request.id !== "number" || typeof request.kind !== "string") throw new Error()
       } catch {
         write({
@@ -249,15 +249,15 @@ export const serveHost = (
   }
 }
 
-/** `gtd workspace host`: serves stdin's requests on stdout until stdin ends. */
-export const runHostCommand = (
+/** `gtd workspace serve`: serves stdin's requests on stdout until stdin ends. */
+export const runServeCommand = (
   input: NodeJS.ReadableStream,
   output: NodeJS.WritableStream,
 ): Effect.Effect<void, never, SupervisorHost | UiHost> =>
   Effect.gen(function* () {
     const host = yield* SupervisorHost
     const ui = yield* UiHost
-    const served = serveHost(
+    const served = serveSpace(
       ({ roots, services }) => ({
         worktrees: host.defaultWorktrees(roots),
         services: host.defaultServices(services),

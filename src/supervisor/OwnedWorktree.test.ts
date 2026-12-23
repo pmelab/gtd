@@ -121,18 +121,21 @@ describe("titledTerminal", () => {
 
   it("titles the pane with the worktree's description and opens it on the rex server of the project's machine", async () => {
     const machines = { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 } }
-    const hosts = { work: { machine: "mbp" } }
+    const spaces = { work: { machine: "mbp" } }
     expect(
-      await opened(() => ({ machines, hosts, projects: { demo: { host: "work" } } }), "Add signup"),
+      await opened(
+        () => ({ machines, spaces, projects: { demo: { space: "work" } } }),
+        "Add signup",
+      ),
     ).toEqual({
       title: "Add signup",
-      host: { name: "work", machine: "mbp", rex: "unix:///mbp" },
+      space: { name: "work", machine: "mbp", rex: "unix:///mbp" },
     })
   })
 
-  it("opens a pane of a project without a host on the box's rex server", async () => {
+  it("opens a pane of a project without a space on the box's rex server", async () => {
     expect(await opened(() => ({ machines: { box: { rex: "unix:///box" } } }))).toEqual({
-      host: { name: "gtd:box", machine: "box", rex: "unix:///box" },
+      space: { name: "gtd:box", machine: "box", rex: "unix:///box" },
     })
   })
 

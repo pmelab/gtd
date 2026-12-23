@@ -164,34 +164,34 @@ describe("limitReason", () => {
     )
   })
 
-  it("counts the drives of every project on the project's host against its maxDrives", () => {
+  it("counts the drives of every project on the project's space against its maxDrives", () => {
     const machines = { mbp: { ssh: "me@mbp", rex: "unix:///mbp" } }
-    const hosts = { work: { machine: "mbp", maxDrives: 3 } }
+    const spaces = { work: { machine: "mbp", maxDrives: 3 } }
     expect(
-      limits({ machines, hosts, projects: { a: { host: "work" }, b: { host: "work" } } }),
-    ).toBe("work: 3 of 3 drives in use (hosts.work.maxDrives)")
-    expect(limits({ machines, hosts, projects: { a: { host: "work" } } })).toBeUndefined()
+      limits({ machines, spaces, projects: { a: { space: "work" }, b: { space: "work" } } }),
+    ).toBe("work: 3 of 3 drives in use (spaces.work.maxDrives)")
+    expect(limits({ machines, spaces, projects: { a: { space: "work" } } })).toBeUndefined()
     expect(
       limitReason(
-        { machines, hosts, projects: { a: { host: "work" }, b: { host: "work" } } },
+        { machines, spaces, projects: { a: { space: "work" }, b: { space: "work" } } },
         "c",
         inUse,
       ),
     ).toBeUndefined()
   })
 
-  it("counts the drives of every host on the project's machine against the machine's maxDrives, before the host's", () => {
+  it("counts the drives of every space on the project's machine against the machine's maxDrives, before the space's", () => {
     const machines = { mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 3 } }
-    const hosts = { work: { machine: "mbp", maxDrives: 2 }, play: { machine: "mbp" } }
+    const spaces = { work: { machine: "mbp", maxDrives: 2 }, play: { machine: "mbp" } }
     expect(
-      limits({ machines, hosts, projects: { a: { host: "work" }, b: { host: "play" } } }),
+      limits({ machines, spaces, projects: { a: { space: "work" }, b: { space: "play" } } }),
     ).toBe("mbp: 3 of 3 drives in use (machines.mbp.maxDrives)")
-    expect(limits({ machines, hosts, projects: { a: { host: "work" } } })).toBe(
-      "work: 2 of 2 drives in use (hosts.work.maxDrives)",
+    expect(limits({ machines, spaces, projects: { a: { space: "work" } } })).toBe(
+      "work: 2 of 2 drives in use (spaces.work.maxDrives)",
     )
   })
 
-  it("counts the projects without a host against the box's maxDrives", () => {
+  it("counts the projects without a space against the box's maxDrives", () => {
     const machines = { box: { rex: "unix:///box", maxDrives: 3 } }
     expect(limits({ machines })).toBe("box: 3 of 3 drives in use (machines.box.maxDrives)")
   })
@@ -200,18 +200,18 @@ describe("limitReason", () => {
 describe("limitedAtAll", () => {
   const rex = "unix:///mbp"
 
-  it("limits a project only by the maxDrives of its own host and machine", () => {
+  it("limits a project only by the maxDrives of its own space and machine", () => {
     const machines = { mbp: { ssh: "me@mbp", rex }, mini: { ssh: "me@mini", rex, maxDrives: 2 } }
-    const hosts = {
+    const spaces = {
       work: { machine: "mbp", maxDrives: 2 },
       play: { machine: "mbp" },
       toy: { machine: "mini" },
     }
-    const projects = { a: { host: "work" }, b: { host: "play" }, d: { host: "toy" } }
-    expect(limitedAtAll({ machines, hosts, projects }, "a")).toBe(true)
-    expect(limitedAtAll({ machines, hosts, projects }, "b")).toBe(false)
-    expect(limitedAtAll({ machines, hosts, projects }, "c")).toBe(false)
-    expect(limitedAtAll({ machines, hosts, projects }, "d")).toBe(true)
+    const projects = { a: { space: "work" }, b: { space: "play" }, d: { space: "toy" } }
+    expect(limitedAtAll({ machines, spaces, projects }, "a")).toBe(true)
+    expect(limitedAtAll({ machines, spaces, projects }, "b")).toBe(false)
+    expect(limitedAtAll({ machines, spaces, projects }, "c")).toBe(false)
+    expect(limitedAtAll({ machines, spaces, projects }, "d")).toBe(true)
   })
 })
 

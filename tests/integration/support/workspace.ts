@@ -25,13 +25,13 @@ import {
   runWorkspaceCommand,
   stateDirectory,
   SupervisorClock,
-  serveHost,
+  serveSpace,
   SupervisorHost,
   UserlandTools,
-  type HostLink,
-  type ServedHost,
-  type HostReads,
-  type HostUi,
+  type SpaceLink,
+  type ServedSpace,
+  type SpaceReads,
+  type SpaceUi,
   type FeedView,
   type ProjectView,
 } from "../../../src/supervisor/index.js"
@@ -73,8 +73,8 @@ const entryOf = <K, V>(map: Map<K, V>, key: K, empty: () => V): V => {
   return found
 }
 
-/** What reaches a host process: its ssh target, its machine's command as one line, or `box`. */
-const reachOf = (host: ServedHost): string => host.ssh ?? host.command?.join(" ") ?? "box"
+/** What reaches a space process: its ssh target, its machine's command as one line, or `box`. */
+const reachOf = (space: ServedSpace): string => space.ssh ?? space.command?.join(" ") ?? "box"
 
 const offered = <T>(on: boolean, method: T): T | undefined => (on ? method : undefined)
 
@@ -290,8 +290,9 @@ export class WorkspaceBench {
   async seedDriver(ref: string, rex?: string): Promise<void> {
     const [project] = ref.split("/") as [string]
     const path = await this.pathOf(ref)
-    const host = rex === undefined ? undefined : { host: { name: "host", machine: "host", rex } }
-    const handle = await this.terminal.adapter.run(project, path, ["drive"], {}, host)
+    const space =
+      rex === undefined ? undefined : { space: { name: "space", machine: "space", rex } }
+    const handle = await this.terminal.adapter.run(project, path, ["drive"], {}, space)
     this.seeded.add(handle)
     driverPanes(stateDirectory(this.stateHome, this.root)).set(path, handle)
   }
@@ -484,7 +485,7 @@ export class WorkspaceBench {
     return { status: 0, stdout: "", stderr: "" }
   }
 
-  private hostCommand(argv: readonly string[], worktree: string): Promise<ExecResult> {
+  private spaceCommand(argv: readonly string[], worktree: string): Promise<ExecResult> {
     const gtd = argv[0] === "gtd" ? argv[1] : undefined
     if (gtd === "land") return this.land(argv, worktree)
     if (gtd === "drive") return this.oneShot(argv, worktree)
@@ -534,8 +535,8 @@ export class WorkspaceBench {
     }
   }
 
-  /** What the supervisor reads beside the adapters, here and on a host. */
-  private reads(): HostReads {
+  /** What the supervisor reads beside the adapters, here and on a space. */
+  private reads(): SpaceReads {
     return {
       next: (path) => this.runNext(path),
       branchHistory: async () => ({
@@ -550,8 +551,8 @@ export class WorkspaceBench {
         watches.add(changed)
         return () => void watches.delete(changed)
       },
-      // A host process runs a driver one-shot, `gtd land` and any other command in a worktree alike.
-      oneShot: (argv, worktree) => this.hostCommand(argv, worktree),
+      // A space process runs a driver one-shot, `gtd land` and any other command in a worktree alike.
+      oneShot: (argv, worktree) => this.spaceCommand(argv, worktree),
       runAction: (argv, worktree, env) => this.runAction(argv, worktree, env),
       fingerprint: async (path) => this.prints.get(path) ?? "",
       readFile: async (path) => this.files.get(path),
@@ -572,33 +573,33 @@ export class WorkspaceBench {
   }
 
   /**
-   * Each request a host process got, by what reaches it — the ssh target, a
+   * Each request a space process got, by what reaches it — the ssh target, a
    * machine's command as one line, or `box` on the box: its kind and first
    * string argument.
    */
-  readonly hostRequests = new Map<
+  readonly spaceRequests = new Map<
     string,
     { kind: string; subject: unknown; args: readonly unknown[] }[]
   >()
-  /** The ssh targets whose host process the supervisor closed. */
-  readonly closedHosts = new Set<string>()
-  /** The ssh targets and host names no host process answers on: each connection ends at once. */
-  readonly unreachableHosts = new Set<string>()
-  /** Ends the running host processes of each ssh target, by host. */
-  private readonly hostEnds = new Map<string, Map<string, (reason: string) => void>>()
-  /** The host processes started on each ssh target, by host. */
-  readonly hostStarts = new Map<string, Map<string, number>>()
+  /** The ssh targets whose space process the supervisor closed. */
+  readonly closedSpaces = new Set<string>()
+  /** The ssh targets and space names no space process answers on: each connection ends at once. */
+  readonly unreachableSpaces = new Set<string>()
+  /** Ends the running space processes of each ssh target, by space. */
+  private readonly spaceEnds = new Map<string, Map<string, (reason: string) => void>>()
+  /** The space processes started on each ssh target, by space. */
+  readonly spaceStarts = new Map<string, Map<string, number>>()
 
-  private unreachable(host: ServedHost): boolean {
-    return [reachOf(host), host.name].some((key) => this.unreachableHosts.has(key))
+  private unreachable(space: ServedSpace): boolean {
+    return [reachOf(space), space.name].some((key) => this.unreachableSpaces.has(key))
   }
 
-  /** `gtd workspace host` in this process, on the same twins, as `ssh <target>`, a machine's command or a child process on the box would run it. */
-  private connectHost(host: ServedHost): HostLink {
-    const ssh = reachOf(host)
-    const starts = entryOf(this.hostStarts, ssh, () => new Map<string, number>())
-    starts.set(host.name, (starts.get(host.name) ?? 0) + 1)
-    if (this.unreachable(host)) {
+  /** `gtd workspace serve` in this process, on the same twins, as `ssh <target>`, a machine's command or a child process on the box would run it. */
+  private connectSpace(space: ServedSpace): SpaceLink {
+    const ssh = reachOf(space)
+    const starts = entryOf(this.spaceStarts, ssh, () => new Map<string, number>())
+    starts.set(space.name, (starts.get(space.name) ?? 0) + 1)
+    if (this.unreachable(space)) {
       return {
         send: () => {},
         listen: (_line, ended) => queueMicrotask(() => ended("connection refused")),
@@ -608,7 +609,7 @@ export class WorkspaceBench {
     let onLine = (_text: string): void => {}
     let onEnd = (_reason: string): void => {}
     let ended = false
-    const served = serveHost(
+    const served = serveSpace(
       ({ roots }) => ({
         worktrees: this.defaultWorktrees(roots),
         services: this.loggedServices(),
@@ -627,11 +628,11 @@ export class WorkspaceBench {
       served.close()
       onEnd(reason)
     }
-    entryOf(this.hostEnds, ssh, () => new Map<string, (reason: string) => void>()).set(
-      host.name,
+    entryOf(this.spaceEnds, ssh, () => new Map<string, (reason: string) => void>()).set(
+      space.name,
       end,
     )
-    const requests = entryOf(this.hostRequests, ssh, () => [])
+    const requests = entryOf(this.spaceRequests, ssh, () => [])
     return {
       send: (line) => {
         const { kind, args } = JSON.parse(line) as {
@@ -650,25 +651,25 @@ export class WorkspaceBench {
         onEnd = ended
       },
       close: () => {
-        this.closedHosts.add(ssh)
+        this.closedSpaces.add(ssh)
         end("closed")
       },
     }
   }
 
-  /** The host process of `ssh` ends, as a dropped connection ends it. */
-  async endHost(ssh: string): Promise<void> {
-    for (const end of this.hostEnds.get(ssh)?.values() ?? []) end("connection lost")
+  /** The space process of `ssh` ends, as a dropped connection ends it. */
+  async endSpace(ssh: string): Promise<void> {
+    for (const end of this.spaceEnds.get(ssh)?.values() ?? []) end("connection lost")
     await settle()
   }
 
-  /** The process of the host `name` ends, as a dropped connection ends it. */
-  async endHostNamed(name: string): Promise<void> {
-    for (const ends of this.hostEnds.values()) ends.get(name)?.("connection lost")
+  /** The process of the space `name` ends, as a dropped connection ends it. */
+  async endSpaceNamed(name: string): Promise<void> {
+    for (const ends of this.spaceEnds.values()) ends.get(name)?.("connection lost")
     await settle()
   }
 
-  /** The files in a worktree's `.gtd/` change, as its host's watch sees it. */
+  /** The files in a worktree's `.gtd/` change, as its space's watch sees it. */
   async changeGtd(path: string): Promise<void> {
     this.prints.set(path, `${this.prints.get(path) ?? ""}x`)
     for (const changed of this.gtdWatches.get(path) ?? []) changed()
@@ -679,7 +680,7 @@ export class WorkspaceBench {
    * What a gate page reads its worktree through: `gtd next` and git; git
    * answers nothing in memory, which a gate page reads as unknown.
    */
-  private gateUi(): HostUi {
+  private gateUi(): SpaceUi {
     return {
       run: async (cwd, command) =>
         command === "gtd next --json"
@@ -719,7 +720,7 @@ export class WorkspaceBench {
       defaultNotifications: () => this.notifications.adapter,
       after: this.clock.after,
       watchGtd: this.watchGtd,
-      connectHost: (host) => this.connectHost(host),
+      connectSpace: (space) => this.connectSpace(space),
     })
     const tools = Layer.succeed(UserlandTools, {
       exec: (argv, cwd) => this.exec(argv, cwd),
@@ -747,7 +748,7 @@ export class WorkspaceBench {
       )
   }
 
-  /** A command from the scripted answers, as a feed's `ctx.exec` or a host process runs it. */
+  /** A command from the scripted answers, as a feed's `ctx.exec` or a space process runs it. */
   private async exec(argv: readonly string[], cwd: string): Promise<ExecResult> {
     this.executed.push(argv.join(" "))
     this.executedIn.push({ command: argv.join(" "), cwd })

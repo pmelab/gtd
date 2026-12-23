@@ -31,8 +31,8 @@ import { gateOf, isGatePath } from "./Gate.js"
 import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner } from "./Feeds.js"
-import { hostedWorkspace } from "./Hosts.js"
-import { machineOf, servedHosts } from "./Machines.js"
+import { servedWorkspace } from "./Spaces.js"
+import { machineOf, servedSpaces } from "./Machines.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
@@ -197,7 +197,7 @@ export const runWorkspaceCommand = (
     let closeReload = (): void => {}
     let closeSocket = async (): Promise<void> => {}
     let closeLinks = async (): Promise<void> => {}
-    let closeHosts = (): void => {}
+    let closeSpaces = (): void => {}
     yield* Effect.gen(function* () {
       const loaded = yield* Effect.tryPromise({
         try: () => loadWorkspace(file, command.loadModule),
@@ -211,25 +211,25 @@ export const runWorkspaceCommand = (
         out.write(line)
         out.flush()
       }
-      const hosted = hostedWorkspace({
+      const served = servedWorkspace({
         settings,
         root,
-        connect: host.connectHost,
+        connect: host.connectSpace,
         after: host.after,
         log,
       })
-      closeHosts = hosted.close
-      const reads = hosted.reads
-      // A worktree's commands, and its gate page reads, run in the host process that serves it.
-      const exec = hosted.exec
-      const gateHost = hosted.ui(uiHost)
-      const worktrees = userView(hosted.worktrees)
+      closeSpaces = served.close
+      const reads = served.reads
+      // A worktree's commands, and its gate page reads, run in the space process that serves it.
+      const exec = served.exec
+      const gateHost = served.ui(uiHost)
+      const worktrees = userView(served.worktrees)
       const terminal = titledTerminal(
         settings.adapters?.terminal ?? host.defaultTerminal(),
         worktrees,
         config,
       )
-      const services = hosted.services
+      const services = served.services
       const panes = driverPanes(directory)
       const opened = openedPanes(directory)
       // A driver's connection closing, or its news, reads its worktree again.
@@ -285,7 +285,7 @@ export const runWorkspaceCommand = (
       })
       const actions = actionRuns({
         worktrees,
-        actions: hosted.actions,
+        actions: served.actions,
         drivers: driverRuns,
         exec,
         runAction: reads.runAction,
@@ -347,7 +347,7 @@ export const runWorkspaceCommand = (
         services,
         lastAction: actions.last,
         after: host.after,
-        offlineHost: hosted.offlineHost,
+        offlineSpace: served.offlineSpace,
         now: clock.now,
         changed: () => {
           // Notes notify only when sent with --notify: the raw statuses, without them.
@@ -382,7 +382,7 @@ export const runWorkspaceCommand = (
         feeds: loaded.feeds,
         root,
         worktrees,
-        onHost: hosted.onHost,
+        onSpace: served.onSpace,
         exec: tools.exec,
         fetch: tools.fetch,
         every: clock.every,
@@ -438,7 +438,7 @@ export const runWorkspaceCommand = (
         settings: config,
         before: () => control.drain(),
         paused: (item) => paused.holds(item),
-        offlineHost: hosted.offlineHost,
+        offlineSpace: served.offlineSpace,
         nameWorktree: () => current.nameWorktree,
         note: (path, message) => {
           noted.note(path, { message, error: true }, "dispatch")
@@ -446,13 +446,13 @@ export const runWorkspaceCommand = (
         },
         log,
       })
-      // One push per machine: its hosts drop together when the machine does.
-      hosted.onHostChange((name, online) => {
-        const machine = servedHosts(current).get(name)?.machine ?? name
+      // One push per machine: its spaces drop together when the machine does.
+      served.onSpaceChange((name, online) => {
+        const machine = servedSpaces(current).get(name)?.machine ?? name
         const onMachine = (project: string): boolean => machineOf(current, project) === machine
         if (online) {
-          const hosts = [...servedHosts(current).values()].filter((h) => h.machine === machine)
-          if (hosts.every((h) => !hosted.offline(h.name))) notify.host(machine, undefined)
+          const spaces = [...servedSpaces(current).values()].filter((h) => h.machine === machine)
+          if (spaces.every((h) => !served.offline(h.name))) notify.space(machine, undefined)
           void dispatch.pass().catch(() => {})
           return
         }
@@ -462,7 +462,7 @@ export const runWorkspaceCommand = (
           .filter((p) => onMachine(p.id))
           .flatMap((p) => p.worktrees)
           .filter((w) => running.has(w.path)).length
-        notify.host(machine, drives)
+        notify.space(machine, drives)
       })
       const paused = pausesOf({
         store,
@@ -473,7 +473,7 @@ export const runWorkspaceCommand = (
       })
       const signalRunner = signals({
         exec,
-        signal: hosted.signal,
+        signal: served.signal,
         drivers: driverRuns,
         projects: () => snapshot.projects(),
         refreshDriver: snapshot.refreshDriver,
@@ -576,7 +576,7 @@ export const runWorkspaceCommand = (
         load: () => loadWorkspace(file, command.loadModule),
         watchFile: host.watchFile,
         apply: (next) => {
-          const refusal = hosted.reloadRefusal(next.settings)
+          const refusal = served.reloadRefusal(next.settings)
           if (refusal !== undefined) throw new Error(refusal)
           current = next.settings
           feeds.replace(next.feeds)
@@ -597,7 +597,7 @@ export const runWorkspaceCommand = (
               ]
             : []),
           ...snapshot.banners(),
-          ...hosted.banners(),
+          ...served.banners(),
           ...reactions.banners(),
         ]
       }
@@ -647,7 +647,7 @@ export const runWorkspaceCommand = (
             router: workspaceRouter,
             createContext: () => ({
               projects,
-              hosts: () => Object.keys(config().hosts ?? {}),
+              spaces: () => Object.keys(config().spaces ?? {}),
               banners,
               actions,
               feeds,
@@ -742,7 +742,7 @@ export const runWorkspaceCommand = (
           closeReload()
           closeLifecycle()
           closeSnapshot()
-          closeHosts()
+          closeSpaces()
           await closeSocket()
           await closeLinks()
           lock.release()

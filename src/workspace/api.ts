@@ -28,11 +28,11 @@ export interface ProjectSettings {
   /** The most worktrees of this project that run at once. */
   readonly wip?: number
   /**
-   * The key of `hosts` that serves the project: its drives count against
-   * that host's and its machine's `maxDrives`, and its panes open on the
-   * machine's rex server. Without it, a host process on the box serves it.
+   * The key of `spaces` that serves the project: its drives count against
+   * that space's and its machine's `maxDrives`, and its panes open on the
+   * machine's rex server. Without it, a space process on the box serves it.
    */
-  readonly host?: string
+  readonly space?: string
   /** Which conditions of this project send a notification. */
   readonly notify?: NotifySettings
   /**
@@ -47,12 +47,12 @@ export interface ProjectServices {
   /**
    * A pitchfork config outside the repository, attached to each worktree in
    * place of its own: an absolute path, or one that starts with `~/`, on the
-   * machine of the project's host.
+   * machine of the project's space.
    */
   readonly template?: string
 }
 
-/** The service options of every host process. */
+/** The service options of every space process. */
 export interface WorkspaceServices {
   /** Replaces the port of every service URL that has one (the scheme's default port drops). */
   readonly publicPort?: number
@@ -62,7 +62,7 @@ export interface WorkspaceServices {
   readonly teardownTask?: string
 }
 
-/** A machine that hosts run on. */
+/** A machine that spaces run on. */
 export interface MachineSettings {
   /**
    * The ssh target that reaches the machine, such as `user@mbp`. Without
@@ -70,34 +70,34 @@ export interface MachineSettings {
    */
   readonly ssh?: string
   /**
-   * The argv whose stdin and stdout are `gtd workspace host` on the machine,
+   * The argv whose stdin and stdout are `gtd workspace serve` on the machine,
    * such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: instead of
-   * `ssh`, for a machine that a tunnel reaches. It runs once per host on the
+   * `ssh`, for a machine that a tunnel reaches. It runs once per space on the
    * machine. Set `ssh` or `command`, not both.
    */
   readonly command?: readonly string[]
   /** The machine's rex server, as `rex -S` takes it. */
   readonly rex: string
-  /** The most drivers that run at once in the projects of all hosts on this machine. */
+  /** The most drivers that run at once in the projects of all spaces on this machine. */
   readonly maxDrives?: number
 }
 
-/** A group of projects that one `gtd workspace host` process serves. */
-export interface HostSettings {
-  /** The key of `machines` the host process runs on. */
+/** A group of projects that one `gtd workspace serve` process serves. */
+export interface SpaceSettings {
+  /** The key of `machines` the space process runs on. */
   readonly machine: string
   /**
-   * Where the host's projects are, as the bundled worktrees adapter takes
+   * Where the space's projects are, as the bundled worktrees adapter takes
    * its `roots` (on the machine). Default: the workspace root's `*`.
    */
   readonly roots?: readonly string[]
-  /** The most drivers that run at once in this host's projects. */
+  /** The most drivers that run at once in this space's projects. */
   readonly maxDrives?: number
 }
 
-/** The host of a project, as a pane opens on it. */
-export interface PaneHost {
-  /** The key of `hosts`. */
+/** The space of a project, as a pane opens on it. */
+export interface PaneSpace {
+  /** The key of `spaces`. */
   readonly name: string
   /** The key of `machines`. */
   readonly machine: string
@@ -134,7 +134,7 @@ export interface WorkspaceUiSettings {
 /**
  * The adapters of the supervisor a workspace plugs in; each slot has a
  * default. The worktrees, services and actions of a project are always the
- * bundled ones, run by its host process.
+ * bundled ones, run by its space process.
  */
 export interface WorkspaceAdapters {
   /** The panes that run commands. */
@@ -168,13 +168,13 @@ export interface WorkspaceSettings {
   readonly pollEvery?: Duration
   /** Ranks the Inbox: the first rule an item matches sets its rank; items that match none come last. */
   readonly priority?: readonly PriorityRule[]
-  /** The machines hosts run on, by name; `hosts.<h>.machine` names one. */
+  /** The machines spaces run on, by name; `spaces.<s>.machine` names one. */
   readonly machines?: Readonly<Record<string, MachineSettings>>
-  /** The groups of projects, by name, each served by one host process; `projects.<p>.host` names one. */
-  readonly hosts?: Readonly<Record<string, HostSettings>>
+  /** The groups of projects, by name, each served by one space process; `projects.<p>.space` names one. */
+  readonly spaces?: Readonly<Record<string, SpaceSettings>>
   /** Settings per project id. */
   readonly projects?: Readonly<Record<string, ProjectSettings>>
-  /** The service options of every host process; `projects.<p>.services` gives a project its stack. */
+  /** The service options of every space process; `projects.<p>.services` gives a project its stack. */
   readonly services?: WorkspaceServices
   /** Which conditions send a notification, for every project. */
   readonly notify?: NotifySettings
@@ -631,7 +631,7 @@ export interface TerminalAdapter {
    * process, in the person's login-shell environment, with `env` applied
    * after the shell's startup files. The pane stays open after `argv` exits.
    * `options.title` is the worktree's name for the person, when it has one.
-   * `options.host` is the project's host, when `projects.<p>.host` names one.
+   * `options.space` is the project's space, when `projects.<p>.space` names one.
    */
   readonly run: (
     project: string,
@@ -640,7 +640,7 @@ export interface TerminalAdapter {
     env: Readonly<Record<string, string>>,
     options?: {
       readonly title?: string
-      readonly host?: PaneHost
+      readonly space?: PaneSpace
     },
   ) => Promise<string>
   /** `undefined` when the pane is gone: closed, or lost with its terminal. */
