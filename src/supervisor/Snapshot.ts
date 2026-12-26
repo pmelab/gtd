@@ -77,6 +77,11 @@ export interface Snapshot {
   readonly discover: (path: string) => Promise<boolean>
   /** Reads one worktree's driver pane again, without `gtd next`. */
   readonly refreshDriver: (path: string) => Promise<void>
+  /**
+   * A `timeout` signal woke the wait at `head`: its drive only polls, so it shows as waiting
+   * and holds no drive until the process leaves its checks.
+   */
+  readonly polls: (path: string, head: string) => void
   /** Lists the project again at once, and runs `gtd next` where HEAD moved or the worktree is new. */
   readonly refresh: (project: string) => Promise<void>
   /** Subscribes to the watches, starts orphaned drivers and reads the full snapshot. */
@@ -235,15 +240,13 @@ const gateFacts = async (
   }
 }
 
-const isWaiting = (next: SpawnOutcome): boolean => {
+const actorOf = (next: SpawnOutcome): unknown => {
   try {
-    return (JSON.parse(next.stdout) as { actor?: unknown }).actor === "signal"
+    return (JSON.parse(next.stdout) as { actor?: unknown }).actor
   } catch {
-    return false
+    return undefined
   }
 }
-
-const statusOf = ({ next, driver }: Seen) => worktreeStatus(next, driver)
 
 /** The status, with the workflow as the dashboard shows it. */
 const shownStatus = (status: WorktreeStatus, settings: WorkspaceSettings) => {
@@ -302,6 +305,23 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     return now() - seen.since >= DRIVE_GRACE_MS ? noDriver(status) : status
   }
 
+  // The wait's HEAD, by worktree, where a `timeout` woke a drive that only polls.
+  const polling = new Map<string, string>()
+  const statusOf = (project: Kept, path: string): WorktreeStatus => {
+    const { next, driver } = project.seen.get(path)!
+    const status = worktreeStatus(next, driver)
+    const mark = polling.get(path)
+    if (mark === undefined) return status
+    const head = project.worktrees.find((w) => w.path === path)?.head
+    if (head !== mark && actorOf(next) !== "check") {
+      polling.delete(path)
+      return status
+    }
+    return status.status === "working"
+      ? { ...status, status: "waiting", message: "polls after its timeout" }
+      : status
+  }
+
   const orphans: { readonly project: string; readonly path: string }[] = []
   const look = async (
     project: string,
@@ -312,7 +332,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     const driver = await deps.drivers.state(path)
     if (restart && isOrphan(next, driver)) orphans.push({ project, path })
     const gate = await gateFacts(path, next, deps.readFile)
-    const since = isWaiting(next) ? await deps.committedAt?.(path) : undefined
+    const since = actorOf(next) === "signal" ? await deps.committedAt?.(path) : undefined
     return {
       next,
       driver,
@@ -690,7 +710,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
               main: w.main,
               gate: gatePath(id, w),
               ...project.seen.get(w.path)!.gate,
-              ...shownStatus(graced(w, statusOf(project.seen.get(w.path)!)), deps.settings()),
+              ...shownStatus(graced(w, statusOf(project, w.path)), deps.settings()),
               ...servicesOf.get(w.path),
               ...lastAction(w.path),
               ...(unavailable !== undefined ? { unavailable } : {}),
@@ -728,7 +748,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
         [...kept].map(([id, project]) => [
           id,
           [...project.seen]
-            .filter(([, seen]) => holdsDrive(seen.driver, statusOf(seen)))
+            .filter(([path, seen]) => holdsDrive(seen.driver, statusOf(project, path)))
             .map(([path]) => path),
         ]),
       ),
@@ -742,12 +762,13 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       new Map(
         [...kept.values()].flatMap((project) =>
           [...project.seen].map(
-            ([path, seen]) => [path, activityOf(seen.driver, statusOf(seen))] as const,
+            ([path, seen]) => [path, activityOf(seen.driver, statusOf(project, path))] as const,
           ),
         ),
       ),
     refreshServices,
     refreshDriver,
+    polls: (path, head) => void polling.set(path, head),
     discover,
     recheckWorktree: (path) => {
       const project = [...kept].find(([, p]) => p.worktrees.some((w) => w.path === path))

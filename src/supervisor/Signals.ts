@@ -54,6 +54,8 @@ export interface SignalDeps {
   readonly holds: (scope: { readonly project: string; readonly feed: string }) => string | undefined
   /** Why `limits.maxDrives`, a space's `maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
   readonly limited: (project: string) => Promise<string | undefined>
+  /** A `timeout` was delivered to the wait at `head`: its drive only polls. */
+  readonly polls: (worktree: string, head: string) => void
   readonly now: () => number
   readonly log: (line: string) => void
 }
@@ -116,6 +118,14 @@ export const signals = (deps: SignalDeps): Signals => {
       ? undefined
       : `${viewOf(worktree)?.head ?? ""}\0${delivery.kind}\0${delivery.fingerprint}`
 
+  // A timeout's drive only polls: it takes no drive slot.
+  const limitOf = async (project: string, delivery: Delivery) =>
+    delivery.kind === "timeout" ? undefined : deps.limited(project)
+  const markPolls = (worktree: string, delivery: Delivery) => {
+    const head = viewOf(worktree)?.head
+    if (delivery.kind === "timeout" && head !== undefined) deps.polls(worktree, head)
+  }
+
   // `true` when delivered, the limit's reason when a limit holds it, `false` when it failed.
   const send = async (
     project: string,
@@ -123,7 +133,7 @@ export const signals = (deps: SignalDeps): Signals => {
     delivery: Delivery,
   ): Promise<boolean | string> => {
     // The signal stays undelivered, and the wait keeps waiting, until a drive is free.
-    const limit = await deps.limited(project)
+    const limit = await limitOf(project, delivery)
     if (limit !== undefined) return limit
     const key = deliveryKey(worktree, delivery)
     if (key !== undefined && answered.get(worktree) === key) return false
@@ -131,6 +141,7 @@ export const signals = (deps: SignalDeps): Signals => {
       const result = await deps.signal(worktree, delivery)
       if (result.status === 0 && key !== undefined) answered.set(worktree, key)
       if (result.status !== 0 || !result.stdout.includes("written")) return false
+      markPolls(worktree, delivery)
       await deps.drivers.start(project, worktree, ["--wait"])
       await deps.refreshDriver(worktree)
       return true

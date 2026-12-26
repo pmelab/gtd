@@ -479,6 +479,7 @@ export const runWorkspaceCommand = (
         refreshDriver: snapshot.refreshDriver,
         holds: (scope) => paused.holds(scope),
         limited: (project) => dispatch.limited(project),
+        polls: snapshot.polls,
         now: clock.now,
         log,
       })
