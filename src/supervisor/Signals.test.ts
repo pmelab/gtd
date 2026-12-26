@@ -23,6 +23,7 @@ const setup = (view: WorktreeView, held?: string, committedAt = 0, now = 0, limi
   const started: string[] = []
   const logged: string[] = []
   const limit = { reason: limited }
+  const polled: string[] = []
   const pause = { reason: held }
   const reply = {
     status: 0,
@@ -49,10 +50,11 @@ const setup = (view: WorktreeView, held?: string, committedAt = 0, now = 0, limi
     refreshDriver: async () => {},
     holds: () => pause.reason,
     limited: async () => limit.reason,
+    polls: (w, head) => void polled.push(`${w} ${head}`),
     now: () => now,
     log: (line) => void logged.push(line),
   })
-  return { deliver, runs, started, logged, limit, pause, reply, project }
+  return { deliver, runs, started, logged, limit, pause, reply, project, polled }
 }
 
 describe("signals", () => {
@@ -92,6 +94,19 @@ describe("signals", () => {
     )
     await late.deliver.tick()
     expect(late.runs.find((r) => r[0] === "gtd")?.slice(3, 4)).toEqual(["timeout"])
+  })
+
+  it("delivers a timeout past a full drive limit and marks its drive as polling", async () => {
+    const { deliver, started, polled } = setup(
+      waiting({ signal: { kinds: ["review", "timeout"], timeout: "1h" } }),
+      undefined,
+      0,
+      60 * 60_000,
+      "1 of 1 drives in use (limits.maxDrives)",
+    )
+    await deliver.tick()
+    expect(started).toEqual(["/w/feat --wait"])
+    expect(polled).toEqual(["/w/feat abc"])
   })
 
   it("reads durations", () => {
@@ -455,6 +470,7 @@ describe("signals tick with a failing driver start", () => {
       refreshDriver: async () => {},
       holds: () => undefined,
       limited: async () => undefined,
+      polls: () => {},
       now: () => 60 * 60_000,
       log: (line) => void logged.push(line),
     })

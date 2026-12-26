@@ -185,7 +185,8 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   most drives in each project. A drive is a worktree where a driver runs at an
   agent or check step, or an item is starting; a driver of a process that is
   idle, in error, at a human gate or waiting for a signal is no drive, and so is
-  a driver the terminal cannot report on. A delivered signal with no driver
+  a driver the terminal cannot report on, or one a `timeout` woke, until its
+  process leaves the checks after the wait. A delivered signal with no driver
   running shows as waiting, and gtd starts its driver when the limits allow. No
   limit applies when a key is not set. See [Inbox](#inbox).
 - **`machines`**: the machines spaces run on, by name, such as
@@ -343,11 +344,13 @@ them. `ctx.waiting` lists the project's processes at a wait as
 `{ branch, worktree, kinds, timeout? }`, so a feed asks its source about exactly
 those. A paused project or feed delivers no signals. A signal that
 `limits.maxDrives` or `wip` holds prints one line, and gtd tries it again every
-30 seconds until a drive is free or the next poll of the feed. Delivery runs
-`gtd signal`, which writes `.gtd/SIGNAL.json` in the worktree; `gtd drive` lands
-it. A worktree at a wait shows **Waiting** on the dashboard, with the kinds it
-accepts and, when it accepts `person`, a **Continue** button with an optional
-note.
+30 seconds until a drive is free or the next poll of the feed. A `timeout`
+signal goes out whatever the limits: its drive only polls, takes no drive, and
+the worktree shows **Waiting** ("polls after its timeout") until the process
+leaves the checks after the wait. Delivery runs `gtd signal`, which writes
+`.gtd/SIGNAL.json` in the worktree; `gtd drive` lands it. A worktree at a wait
+shows **Waiting** on the dashboard, with the kinds it accepts and, when it
+accepts `person`, a **Continue** button with an optional note.
 
 ### Jobs
 

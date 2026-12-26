@@ -1007,3 +1007,86 @@ Feature: gtd starts unclaimed items in rank order within the limits
     Then gtd ran these actions:
       | worktree       | argv                      |
       | portal/alpha/1 | ["gtd","start","feature"] |
+
+  Scenario: a timeout's drive only polls: it takes no drive slot and shows as waiting
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const board = feed({
+        project: "web",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "pr", "list"])).stdout),
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | web     | main   |
+      | web     | busy   |
+      | web     | pr     |
+    And gtd next --json in "web/busy" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build" }
+      """
+    And a driver that an earlier supervisor started runs in "web/busy"
+    And gtd next --json in "web/pr" prints:
+      """
+      { "kind": "capture", "actor": "signal", "idle": false, "label": "Wait for checks", "signal": { "kinds": ["checks", "timeout"], "timeout": "10m" } }
+      """
+    And the command "gh pr list" prints:
+      """
+      []
+      """
+    And the command "git log -1 --format=%ct" prints:
+      """
+      0
+      """
+    And every command starting with "gtd signal" prints:
+      """
+      written
+      """
+    When I start gtd workspace
+    And the clock advances "10m"
+    Then gtd opened these driver panes:
+      | worktree | argv             |
+      | web/pr   | gtd drive --wait |
+    When gtd next --json in "web/pr" prints:
+      """
+      { "kind": "script", "actor": "check", "idle": false, "label": "Poll" }
+      """
+    And the driver in "web/pr" reports:
+      """
+      { "state": "working", "title": "Poll" }
+      """
+    And a commit lands on "web/pr"
+    And 1 second passes
+    Then the Projects view lists:
+      | project | worktree | status  | label                          |
+      | api     | main     | idle    | Idle                           |
+      | portal  | main     | idle    | Idle                           |
+      | portal  | login    | idle    | Idle                           |
+      | web     | main     | idle    | Idle                           |
+      | web     | busy     | working | Build                          |
+      | web     | pr       | waiting | Poll — polls after its timeout |
+    And the Inbox counts "1 of 1" drives in use
+    When gtd next --json in "web/pr" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Fix checks" }
+      """
+    And the driver in "web/pr" reports:
+      """
+      { "state": "working", "title": "Fix checks" }
+      """
+    And a commit lands on "web/pr"
+    And 1 second passes
+    Then the Projects view lists:
+      | project | worktree | status  | label      |
+      | api     | main     | idle    | Idle       |
+      | portal  | main     | idle    | Idle       |
+      | portal  | login    | idle    | Idle       |
+      | web     | main     | idle    | Idle       |
+      | web     | busy     | working | Build      |
+      | web     | pr       | working | Fix checks |
+    And the Inbox counts "2 of 1" drives in use
