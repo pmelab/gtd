@@ -306,6 +306,8 @@ An item has these fields:
   `gtd start <workflow>`. Use `{}` for none;
 - **`branch`** (optional): the branch the work happens on. gtd adopts the
   existing worktree on it when that worktree is clean and idle;
+- **`main`** (optional): `true` starts the workflow in the project's main
+  checkout, with no worktree (see [Inbox](#inbox)). gtd ignores `branch`;
 - **`tags`** (optional): a list of strings, shown with the item.
 
 gtd adds `feed` and `project` to each item. A poll that throws, or that returns
@@ -539,8 +541,12 @@ A worktree **claims** an item: gtd writes the claim `<feed>/<key>` on the
 worktree's branch before it runs the start command. An item is claimed while a
 worktree exists on a branch with its claim. When the worktree is removed, the
 claim is gone with it, and the item, if its feed still returns it, starts again.
-A worktrees adapter that writes no claims cannot start items: they wait in the
-Inbox.
+An item with `main: true` is the exception: its claim, on the main checkout's
+branch, holds only while a process is underway in the main checkout. When the
+process ends, finished or abandoned, the item starts again once its feed returns
+it from a poll that started after the process ended. gtd never removes or resets
+the main checkout. A worktrees adapter that writes no claims cannot start items:
+they wait in the Inbox.
 
 gtd dispatches the unclaimed items in rank order after each poll of a feed. It
 does not dispatch until every feed has polled once since the supervisor started.
@@ -555,6 +561,8 @@ An item waits in the Inbox, with the reason, when:
   space,
 - dispatch is paused for it (see below),
 - the worktree on its `branch` is not free,
+- it has `main: true`, and the main checkout is not clean, or a process is
+  underway in it,
 - the dispatch failed before a worktree existed. The next dispatch tries again.
   The supervisor logs the failure once, and again only when its reason changes.
 
@@ -567,8 +575,9 @@ To dispatch an item, gtd:
    as one `-`. When a worktree is on that branch, gtd adopts it only when it is
    free: it holds no claim, its process has ended, no driver runs in it, its
    tree is clean and no item is starting in it. Otherwise the item waits. gtd
-   never adopts the project's main checkout, also when the item's `branch` is
-   the main branch: the item waits. A worktree on the process branch
+   adopts the project's main checkout only for an item with `main: true`, when
+   its tree is clean and no process is underway in it. Any other item waits,
+   also when its `branch` is the main branch. A worktree on the process branch
    `gtd/<branch>` is never free: a process runs in it. When no worktree is on
    the branch, gtd creates one,
 2. writes the claim on the branch. When that fails, the item waits like after a

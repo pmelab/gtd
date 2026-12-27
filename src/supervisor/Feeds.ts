@@ -33,6 +33,8 @@ export interface FeedRunner {
   readonly replace: (feeds: ReadonlyMap<string, Feed>) => void
   /** Every feed has polled once since it was added: dispatch waits for that at startup. */
   readonly ready: () => boolean
+  /** A main item started: only a poll that starts after its claim ends lists it again. */
+  readonly taken: (feed: string, key: string) => void
 }
 
 export interface FeedDeps {
@@ -131,7 +133,12 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
     }
   }
 
-  const apply = async (name: string, feed: Feed, outcome: PollOutcome): Promise<void> => {
+  const apply = async (
+    name: string,
+    feed: Feed,
+    outcome: PollOutcome,
+    claimed: ReadonlySet<string>,
+  ): Promise<void> => {
     polled.add(name)
     if ("failure" in outcome) {
       if (failing.get(name) !== outcome.failure)
@@ -141,7 +148,12 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
       await deps.polled?.()
       return
     }
-    good.set(name, outcome.items)
+    // A main item claims only while its run is underway: a poll that started meanwhile may
+    // list work that run has since done.
+    good.set(
+      name,
+      outcome.items.filter((item) => item.main !== true || !claimed.has(idOf(name, item.key))),
+    )
     notices.set(name, outcome.notices)
     failing.delete(name)
     await deps.signaled?.(name, feed.project, outcome.signals)
@@ -163,10 +175,11 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
   const poll = async (name: string, feed: Feed): Promise<void> => {
     if (skipPoll(name, feed)) return
     polling.set(name, feed)
+    const claimed = deps.claimed()
     try {
       const outcome = await runPoll(feed, await contextOf(name, feed))
       // A reload changed or removed the feed meanwhile: its result is stale.
-      if (feeds.get(name) === feed) await apply(name, feed, outcome)
+      if (feeds.get(name) === feed) await apply(name, feed, outcome, claimed)
     } finally {
       if (feeds.get(name) === feed) deps.afterPoll?.(name)
       if (polling.get(name) === feed) polling.delete(name)
@@ -219,6 +232,14 @@ export const feedRunner = (deps: FeedDeps): FeedRunner => {
     start,
     stop,
     ready: () => [...feeds.keys()].every((name) => polled.has(name)),
+    taken: (name, key) => {
+      const items = good.get(name)
+      if (items !== undefined)
+        good.set(
+          name,
+          items.filter((item) => item.key !== key),
+        )
+    },
     replace: (next) => {
       const started = cancels !== undefined
       stop()

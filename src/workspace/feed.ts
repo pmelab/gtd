@@ -95,6 +95,7 @@ const ITEM_CHECKS = {
     true,
   ],
   branch: [isText, "must be a non-empty string", false],
+  main: [(v) => typeof v === "boolean", "must be a boolean", false],
   tags: [(v) => Array.isArray(v) && v.every(isText), "must be an array of strings", false],
 } satisfies Record<keyof FeedItem, Check>
 

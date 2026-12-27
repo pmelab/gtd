@@ -347,3 +347,181 @@ Feature: gtd starts the workflow of each unclaimed item
       | portal/board/5 | ["gtd","start","feature"] |
       | portal/board/6 | ["gtd","start","feature"] |
     And the Inbox counts "1 of 5" drives in use
+
+  Scenario: an item with main starts in the clean, idle main checkout
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "notes", "title": "Process notes", "workflow": "notes", "params": { "inbox": "3" }, "main": true, "branch": "login" }]
+      """
+    When I start gtd workspace
+    Then gtd made these adapter calls:
+      | call        | worktree    |
+      | services.up | portal/main |
+    And the worktree "portal/main" holds the claim "board/notes"
+    And gtd ran these actions:
+      | worktree    | argv                                         |
+      | portal/main | ["gtd","start","notes","--param","inbox=3"] |
+    And the Inbox lists:
+      | feed | key | title | workflow |
+
+  Scenario: an item with main waits while the main checkout is not clean
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "notes", "title": "Process notes", "workflow": "notes", "params": {}, "main": true }]
+      """
+    And "portal/main" has uncommitted changes
+    When I start gtd workspace
+    Then the Inbox lists:
+      | feed  | key   | title         | message                        |
+      | board | notes | Process notes | the main checkout is not clean |
+    And gtd ran these actions:
+      | worktree | argv |
+
+  Scenario: an item with main waits while a process is underway in the main checkout
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "notes", "title": "Process notes", "workflow": "notes", "params": {}, "main": true }]
+      """
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build", "workflow": "other" }
+      """
+    When I start gtd workspace
+    Then the Inbox lists:
+      | feed  | key   | title         | message                                     |
+      | board | notes | Process notes | a process is underway in the main checkout |
+    And gtd ran these actions:
+      | worktree | argv |
+
+  Scenario: the claim of an item with main ends with its process
+    Given the command "gh issue list" prints:
+      """
+      [{ "key": "notes", "title": "Process notes", "workflow": "notes", "params": {}, "main": true }]
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build", "workflow": "notes" }
+      """
+    And the .gtd files of "portal/main" change
+    And the action in "portal/main" exits 0
+    And the clock advances "5m"
+    Then the Inbox lists:
+      | feed | key | title | workflow |
+    When I stop gtd workspace
+    And I start gtd workspace
+    And the clock advances "5m"
+    Then the Inbox lists:
+      | feed | key | title | workflow |
+    And gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+    Given gtd next --json in "portal/main" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": true, "label": "Idle" }
+      """
+    And the .gtd files of "portal/main" change
+    And the driver in "portal/main" exits 0
+    And the clock advances "5m"
+    Then within 5 seconds the Projects view lists:
+      | project | worktree | status | label |
+      | portal  | main     | idle   | Idle  |
+      | portal  | login    | idle   | Idle  |
+    When the clock advances "5m"
+    Then gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+      | portal/main | ["gtd","start","notes"] |
+
+  Scenario: an item with main waits for a poll of its feed that starts after its run ends
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+
+      export const chores = feed({
+        project: "portal",
+        every: "1m",
+        poll: async () => [],
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "notes", "title": "Process notes", "workflow": "notes", "params": {}, "main": true }]
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build", "workflow": "notes" }
+      """
+    And the .gtd files of "portal/main" change
+    And the action in "portal/main" exits 0
+    And the clock advances "5m"
+    Given gtd next --json in "portal/main" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": true, "label": "Idle" }
+      """
+    And the .gtd files of "portal/main" change
+    And the driver in "portal/main" exits 0
+    And the clock advances "1m"
+    Then within 5 seconds the Projects view lists:
+      | project | worktree | status | label |
+      | portal  | main     | idle   | Idle  |
+      | portal  | login    | idle   | Idle  |
+    When the clock advances "1m"
+    And the clock advances "1m"
+    Then the Inbox lists:
+      | feed | key | title | workflow |
+    And gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+    When the clock advances "2m"
+    Then gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+      | portal/main | ["gtd","start","notes"] |
+
+  Scenario: a run in the main checkout counts against maxDrives
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ limits: { maxDrives: 1 } })
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [
+        { "key": "notes", "title": "Process notes", "workflow": "notes", "params": {}, "main": true },
+        { "key": "8", "title": "Add footer", "workflow": "feature", "params": {} }
+      ]
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build", "workflow": "notes" }
+      """
+    And the .gtd files of "portal/main" change
+    And the action in "portal/main" exits 0
+    And the clock advances "5m"
+    Then gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+    And the Inbox counts "1 of 1" drives in use
+
+  Scenario: the main checkout stays the main checkout on its process branch
+    When I start gtd workspace
+    And the worktree "portal/main" moves to the branch "gtd/main"
+    Then the Projects view shows "portal/gtd/main" as the main checkout
