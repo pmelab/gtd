@@ -172,6 +172,7 @@ export class WorkspaceBench {
   readonly services = inMemoryServices()
   /** While set, each services listing waits for `releaseListings`, with what releases each waiting one. */
   private heldListings: (() => void)[] | undefined
+  private heldUps: (() => void)[] | undefined
   /** A `gtd workspace` start that was not waited for. */
   private starting: Promise<void> | undefined
   readonly notifications = inMemoryNotifications()
@@ -391,7 +392,11 @@ export class WorkspaceBench {
         if (held !== undefined) await new Promise<void>((resume) => held.push(resume))
         return adapter.list(project, path)
       },
-      up: logged("services.up", adapter.up),
+      up: logged("services.up", async (project, path) => {
+        const held = this.heldUps
+        if (held !== undefined) await new Promise<void>((resume) => held.push(resume))
+        await adapter.up(project, path)
+      }),
       down: logged("services.down", adapter.down),
       idle: logged("services.idle", adapter.idle!),
       hold: async (project, path, held) => {
@@ -823,6 +828,16 @@ export class WorkspaceBench {
 
   holdListings(): void {
     this.heldListings = []
+  }
+
+  holdUps(): void {
+    this.heldUps = []
+  }
+
+  releaseUps(): void {
+    const waiting = this.heldUps ?? []
+    this.heldUps = undefined
+    for (const resume of waiting) resume()
   }
 
   /** Lets the held services listings answer, and waits for a start that was not waited for. */

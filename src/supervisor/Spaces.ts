@@ -411,6 +411,8 @@ export const servedWorkspace = (deps: {
   readonly connect: (space: ServedSpace) => SpaceLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly log: (line: string) => void
+  /** A registered main checkout's services changed: its listing is stale. */
+  readonly stackUp?: (path: string) => void
 }): ServedWorkspace => {
   const { settings } = deps
   const routing = spaceRouting(settings)
@@ -549,6 +551,32 @@ export const servedWorkspace = (deps: {
     idle: perProject("services.idle"),
     hold: perProject("services.hold"),
     held: perProject("services.held"),
+  }
+
+  // A started space process registers each main checkout's stack, so a proxied
+  // service of a project without worktrees answers its first request.
+  const registerStacks = (name: string): Promise<unknown> =>
+    Promise.all(
+      Object.keys(spaceServices(settings, name).projects ?? {}).map(async (project) => {
+        try {
+          const main = (await worktrees.list(project)).find((w) => w.main)
+          if (main === undefined) return
+          try {
+            await services.up(project, main.path)
+          } finally {
+            deps.stackUp?.(main.path)
+          }
+        } catch (error) {
+          deps.log(
+            `space ${name}: services.up of ${project}: ${error instanceof Error ? error.message : String(error)}\n`,
+          )
+        }
+      }),
+    )
+  for (const [name, connection] of connections) {
+    connection.onChange(() => {
+      if (connection.state() === "online") void registerStacks(name)
+    })
   }
 
   const offline = (name: string): boolean => connections.get(name)?.state() === "offline"

@@ -32,6 +32,62 @@ Feature: each worktree shows its service chips
       | portal/login | jobs    |                                         | no      | exit code 3 |
 
   @inmem
+  Scenario: a started space process registers the stack of each main checkout of a project with services
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {
+        projects: {
+          notes: { services: {} },
+          shop: { services: { template: "~/stacks/shop.toml" } },
+        },
+      }
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | notes   | main   |
+      | shop    | main   |
+      | shop    | login  |
+      | portal  | main   |
+    And the services adapter reports these services:
+      | worktree   | service | url | running | error       |
+      | notes/main | web     |     | no      | exit code 3 |
+    When I start gtd workspace
+    Then gtd made these adapter calls:
+      | call        | worktree   |
+      | services.up | notes/main |
+      | services.up | shop/main  |
+    And the supervisor printed:
+      """
+      space gtd:box: services.up of notes: web did not start
+      """
+    And the Projects view lists:
+      | project | worktree | status | label |
+      | notes   | main     | idle   | Idle  |
+      | portal  | main     | idle   | Idle  |
+      | shop    | main     | idle   | Idle  |
+      | shop    | login    | idle   | Idle  |
+
+  @inmem
+  Scenario: a main checkout's services are listed again once its stack is registered
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = { projects: { portal: { services: {} } } }
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    And the services adapter holds its ups
+    When I start gtd workspace
+    And the services adapter reports these services:
+      | worktree    | service | url                                      | running | error |
+      | portal/main | web     | https://web.main.portal.example.ts.net | yes     |       |
+    And the services adapter finishes its ups
+    And 1 second passes
+    Then the Projects view shows these service chips:
+      | worktree    | service | url                                      | running | error |
+      | portal/main | web     | https://web.main.portal.example.ts.net | yes     |       |
+
+  @inmem
   Scenario: the services are listed once per worktree, never on a timer
     Given a workspace file "gtd.workspace.ts" with:
       """
