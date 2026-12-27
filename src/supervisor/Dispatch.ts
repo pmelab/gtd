@@ -305,6 +305,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
         const main = await mainFor(item)
         if (main === undefined) return
         waits.delete(id)
+        deps.feeds.taken(item.feed, item.key)
         return await begin(id, item, main.branch, main.path)
       }
       const { branch } = await nameOf(item)

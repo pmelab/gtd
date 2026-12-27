@@ -543,10 +543,10 @@ worktree exists on a branch with its claim. When the worktree is removed, the
 claim is gone with it, and the item, if its feed still returns it, starts again.
 An item with `main: true` is the exception: its claim, on the main checkout's
 branch, holds only while a process is underway in the main checkout. When the
-process ends, finished or abandoned, the item starts again on a later poll if
-its feed still returns it. gtd never removes or resets the main checkout. A
-worktrees adapter that writes no claims cannot start items: they wait in the
-Inbox.
+process ends, finished or abandoned, the item starts again once its feed returns
+it from a poll that started after the process ended. gtd never removes or resets
+the main checkout. A worktrees adapter that writes no claims cannot start items:
+they wait in the Inbox.
 
 gtd dispatches the unclaimed items in rank order after each poll of a feed. It
 does not dispatch until every feed has polled once since the supervisor started.

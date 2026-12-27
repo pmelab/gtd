@@ -13,7 +13,8 @@ An item with `main: true` starts in the main checkout when the tree is clean and
 no process is underway there. gtd writes its claim on the main checkout's
 branch, as for any item, but a claim in the main checkout holds only while a
 process is underway there. When that process ends, finished or abandoned, the
-item starts again on a later poll if its feed still returns it.
+item starts again once its feed returns it from a poll that started after the
+process ended.
 
 ## Considered options
 

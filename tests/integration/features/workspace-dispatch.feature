@@ -433,6 +433,61 @@ Feature: gtd starts the workflow of each unclaimed item
       | portal/main | ["gtd","start","notes"] |
       | portal/main | ["gtd","start","notes"] |
 
+  Scenario: an item with main waits for a poll of its feed that starts after its run ends
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({})
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+
+      export const chores = feed({
+        project: "portal",
+        every: "1m",
+        poll: async () => [],
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [{ "key": "notes", "title": "Process notes", "workflow": "notes", "params": {}, "main": true }]
+      """
+    When I start gtd workspace
+    And gtd next --json in "portal/main" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Build", "workflow": "notes" }
+      """
+    And the .gtd files of "portal/main" change
+    And the action in "portal/main" exits 0
+    And the clock advances "5m"
+    Given gtd next --json in "portal/main" prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": true, "label": "Idle" }
+      """
+    And the .gtd files of "portal/main" change
+    And the driver in "portal/main" exits 0
+    And the clock advances "1m"
+    Then within 5 seconds the Projects view lists:
+      | project | worktree | status | label |
+      | portal  | main     | idle   | Idle  |
+      | portal  | login    | idle   | Idle  |
+    When the clock advances "1m"
+    And the clock advances "1m"
+    Then the Inbox lists:
+      | feed | key | title | workflow |
+    And gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+    When the clock advances "2m"
+    Then gtd ran these actions:
+      | worktree    | argv                    |
+      | portal/main | ["gtd","start","notes"] |
+      | portal/main | ["gtd","start","notes"] |
+
   Scenario: a run in the main checkout counts against maxDrives
     Given a workspace file "gtd.workspace.ts" with:
       """

@@ -205,7 +205,7 @@ export const RestartButton = ({
     },
     onSettled: () => utils.projects.invalidate(),
   })
-  if (worktree.claim === undefined) return null
+  if (worktree.claim === undefined || worktree.main) return null
   const send = (confirmed: boolean): void =>
     restart.mutate({ project, worktree: worktree.path, confirmed })
   return (

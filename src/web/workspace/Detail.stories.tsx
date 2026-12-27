@@ -443,14 +443,15 @@ export const RemoveSitsInActions: Story = {
   },
 }
 
-/** The main checkout has no Remove. */
+/** The main checkout has no Remove, and no Restart even while it holds a claim. */
 export const NoRemoveOnTheMainCheckout: Story = {
-  args: { entry: { project: portal, worktree: portal.worktrees[0]! } },
+  args: { entry: { project: portal, worktree: { ...portal.worktrees[0]!, claim: "board/notes" } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole("tab", { name: "Actions" }))
     await canvas.findByTestId("actions-tab")
     await expect(canvas.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument()
+    await expect(canvas.queryByTestId("restart-zone")).not.toBeInTheDocument()
   },
 }
 
