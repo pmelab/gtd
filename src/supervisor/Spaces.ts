@@ -551,6 +551,27 @@ export const servedWorkspace = (deps: {
     held: perProject("services.held"),
   }
 
+  // A started space process registers each main checkout's stack, so a proxied
+  // service of a project without worktrees answers its first request.
+  const registerStacks = (name: string): Promise<unknown> =>
+    Promise.all(
+      Object.keys(spaceServices(settings, name).projects ?? {}).map(async (project) => {
+        try {
+          const main = (await worktrees.list(project)).find((w) => w.main)
+          if (main !== undefined) await services.up(project, main.path)
+        } catch (error) {
+          deps.log(
+            `space ${name}: services.up of ${project}: ${error instanceof Error ? error.message : String(error)}\n`,
+          )
+        }
+      }),
+    )
+  for (const [name, connection] of connections) {
+    connection.onChange(() => {
+      if (connection.state() === "online") void registerStacks(name)
+    })
+  }
+
   const offline = (name: string): boolean => connections.get(name)?.state() === "offline"
 
   return {

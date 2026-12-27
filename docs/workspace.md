@@ -1143,6 +1143,10 @@ For a project with a stack:
   repository's own `pitchfork.toml`. Then it runs the project's setup task when
   the project defines it. `up` starts nothing: a service starts through
   pitchfork's proxy on its first request.
+- Each time a space process starts, gtd runs `up` for the main checkout of each
+  of the space's projects with `services`, so the main checkout's services
+  answer through the proxy before any worktree exists. When `up` fails for a
+  project, gtd logs it and goes on with the other projects.
 - `down` (when gtd removes the worktree) runs the project's teardown task when
   the project defines it, stops the worktree's running services, removes the
   hold and detaches the template.
