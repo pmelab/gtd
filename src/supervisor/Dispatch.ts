@@ -14,7 +14,7 @@ import type { FeedRunner } from "./Feeds.js"
 import type { Lifecycle } from "./Lifecycle.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
-import { nameBy, ownedWorktree, worktreeOn } from "./OwnedWorktree.js"
+import { nameBy, ownedWorktree, userBranch, worktreeOn } from "./OwnedWorktree.js"
 import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
 import { driverRuns } from "./Status.js"
 
@@ -114,7 +114,14 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
 
   const claimed = (): ReadonlySet<string> =>
     new Set([
-      ...deps.projects().flatMap((p) => p.worktrees.flatMap((w) => (w.claim ? [w.claim] : []))),
+      // A claim in the main checkout holds only while a process is underway there.
+      ...deps
+        .projects()
+        .flatMap((p) =>
+          p.worktrees.flatMap((w) =>
+            w.claim && (!w.main || w.workflow !== undefined) ? [w.claim] : [],
+          ),
+        ),
       ...starts.keys(),
     ])
 
@@ -207,7 +214,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     let made: { path: string; failure?: string }
     try {
       made = await ownedWorktree(deps, item.project, branch, {
-        description: (await nameOf(item)).description,
+        ...(reuse === undefined ? { description: (await nameOf(item)).description } : {}),
         claim: id,
         ...(reuse !== undefined ? { reuse } : {}),
       })
@@ -266,12 +273,40 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return found?.path ?? null
   }
 
+  // The main checkout and its branch, for an item with `main`; `undefined` holds the item.
+  const mainFor = async (
+    item: InboxItem,
+  ): Promise<{ path: string; branch: string } | undefined> => {
+    const found = (await deps.worktrees.list(item.project)).find((w) => w.main)
+    const branch = userBranch(found?.branch)
+    if (found === undefined || branch === undefined) {
+      hold(item, `${item.project} has no main checkout on a branch`)
+      return undefined
+    }
+    if (found.dirty !== false) {
+      hold(item, "the main checkout is not clean")
+      return undefined
+    }
+    if ((await deps.lifecycle.free(found)).length > 0) {
+      hold(item, "a process is underway in the main checkout")
+      return undefined
+    }
+    if (!claimable(item)) return undefined
+    return { path: found.path, branch }
+  }
+
   // A failure before the worktree exists is a notice: the next pass tries again.
   const dispatch = async (item: InboxItem): Promise<void> => {
     const id = idOf(item.feed, item.key)
     if (deps.worktrees.claim === undefined)
       return hold(item, "the worktrees adapter writes no claims")
     try {
+      if (item.main === true) {
+        const main = await mainFor(item)
+        if (main === undefined) return
+        waits.delete(id)
+        return await begin(id, item, main.branch, main.path)
+      }
       const { branch } = await nameOf(item)
       const reuse = await worktreeFor(item, branch)
       if (reuse === undefined) return

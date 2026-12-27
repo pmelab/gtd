@@ -145,7 +145,7 @@ export const inMemoryWorktrees = (): InMemoryWorktrees => {
     name: string,
     branch: Branch,
   ): Worktree => {
-    const main = name === project.defaultBranch
+    const main = branch.path === project.path
     const ref = `${id}/${name}`
     return {
       path: branch.path,

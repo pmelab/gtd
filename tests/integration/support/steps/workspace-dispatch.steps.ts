@@ -67,3 +67,12 @@ Then("the Inbox counts {string} drives in use", async (world: GtdWorld, expected
     expected,
   )
 })
+
+Then(
+  "the Projects view shows {string} as the main checkout",
+  async (world: GtdWorld, ref: string) => {
+    const path = await bench(world).pathOf(ref)
+    const listed = (await bench(world).projects()).flatMap((p) => p.worktrees)
+    assert.strictEqual(listed.find((w) => w.path === path)?.main, true)
+  },
+)

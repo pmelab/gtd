@@ -220,6 +220,11 @@ export interface FeedItem {
   readonly params: Readonly<Record<string, string>>
   /** The branch the work happens on; an existing clean, idle worktree on it is adopted. */
   readonly branch?: string
+  /**
+   * Starts the workflow in the project's main checkout, once it is clean and no
+   * process is underway there; `branch` is ignored. The claim ends with the process.
+   */
+  readonly main?: boolean
   /** Labels a `priority` rule can match. */
   readonly tags?: readonly string[]
 }
