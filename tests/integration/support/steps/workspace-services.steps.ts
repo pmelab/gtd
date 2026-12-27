@@ -28,6 +28,14 @@ Given("the services adapter fails with {string}", (world: GtdWorld, message: str
   bench(world).services.unavailable(message)
 })
 
+Given("the services adapter holds its ups", (world: GtdWorld) => {
+  bench(world).holdUps()
+})
+
+When("the services adapter finishes its ups", (world: GtdWorld) => {
+  bench(world).releaseUps()
+})
+
 When("the services adapter answers again", (world: GtdWorld) => {
   bench(world).services.unavailable(undefined)
 })

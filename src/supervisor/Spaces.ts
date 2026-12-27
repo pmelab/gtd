@@ -411,6 +411,8 @@ export const servedWorkspace = (deps: {
   readonly connect: (space: ServedSpace) => SpaceLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly log: (line: string) => void
+  /** A registered main checkout's services changed: its listing is stale. */
+  readonly stackUp?: (path: string) => void
 }): ServedWorkspace => {
   const { settings } = deps
   const routing = spaceRouting(settings)
@@ -558,7 +560,12 @@ export const servedWorkspace = (deps: {
       Object.keys(spaceServices(settings, name).projects ?? {}).map(async (project) => {
         try {
           const main = (await worktrees.list(project)).find((w) => w.main)
-          if (main !== undefined) await services.up(project, main.path)
+          if (main === undefined) return
+          try {
+            await services.up(project, main.path)
+          } finally {
+            deps.stackUp?.(main.path)
+          }
         } catch (error) {
           deps.log(
             `space ${name}: services.up of ${project}: ${error instanceof Error ? error.message : String(error)}\n`,

@@ -68,6 +68,26 @@ Feature: each worktree shows its service chips
       | shop    | login    | idle   | Idle  |
 
   @inmem
+  Scenario: a main checkout's services are listed again once its stack is registered
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = { projects: { portal: { services: {} } } }
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | main   |
+    And the services adapter holds its ups
+    When I start gtd workspace
+    And the services adapter reports these services:
+      | worktree    | service | url                                      | running | error |
+      | portal/main | web     | https://web.main.portal.example.ts.net | yes     |       |
+    And the services adapter finishes its ups
+    And 1 second passes
+    Then the Projects view shows these service chips:
+      | worktree    | service | url                                      | running | error |
+      | portal/main | web     | https://web.main.portal.example.ts.net | yes     |       |
+
+  @inmem
   Scenario: the services are listed once per worktree, never on a timer
     Given a workspace file "gtd.workspace.ts" with:
       """

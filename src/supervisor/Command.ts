@@ -211,12 +211,14 @@ export const runWorkspaceCommand = (
         out.write(line)
         out.flush()
       }
+      let stackUp = (_path: string): void => {}
       const served = servedWorkspace({
         settings,
         root,
         connect: host.connectSpace,
         after: host.after,
         log,
+        stackUp: (path) => stackUp(path),
       })
       closeSpaces = served.close
       const reads = served.reads
@@ -359,6 +361,7 @@ export const runWorkspaceCommand = (
       })
       closeSnapshot = snapshot.close
       linkChanged = (worktree) => void snapshot.refreshDriver(worktree)
+      stackUp = (path) => void snapshot.refreshServices([path])
       yield* Effect.tryPromise({ try: snapshot.start, catch: asUiError })
       const control = controls({
         worktrees,
