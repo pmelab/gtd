@@ -23,6 +23,13 @@ repository, stand-ins for the agent, `gh` and the browser — follow
 [.claude/skills/run-gtd/SKILL.md](../.claude/skills/run-gtd/SKILL.md). Never run
 gtd inside this checkout itself.
 
+`test:mutation:diff` runs Stryker in incremental mode: results are kept in
+`reports/stryker-incremental.json`, and a re-run tests only the mutants whose
+code or covering tests changed. Pass `--force` to test them all again. It runs 2
+workers. Each worker is a vitest process of about 2 GB, so one run peaks near 4
+GB. Set `GTD_MUTATION_CONCURRENCY` or pass `--concurrency <n>` to change the
+number of workers.
+
 `npm test` runs the tasks in `vite.config.ts` with
 [`vp run`](https://viteplus.dev/guide/run): a task whose inputs are unchanged
 since its last green run is skipped, and the others run in parallel. Inputs are

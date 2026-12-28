@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { addedRanges, inScope, mutateEntries, survivors } from "../../scripts/mutation-diff.ts"
+import {
+  addedRanges,
+  DEFAULT_CONCURRENCY,
+  inScope,
+  mutateEntries,
+  strykerArgs,
+  survivors,
+} from "../../scripts/mutation-diff.ts"
 
 const diff = `diff --git a/src/a/One.ts b/src/a/One.ts
 index 1..2 100644
@@ -89,5 +96,38 @@ describe("survivors", () => {
       "src/a.ts:2 ConditionalExpression (Survived) → true",
       "src/b.ts:9 ConditionalExpression (NoCoverage)",
     ])
+  })
+})
+
+describe("strykerArgs", () => {
+  const entries = ["src/a.ts:1-2", "src/b.ts"]
+
+  it("mutates the entries incrementally with at most two workers by default", () => {
+    expect(strykerArgs(entries, false, [], {})).toEqual([
+      "run",
+      "--mutate",
+      "src/a.ts:1-2,src/b.ts",
+      "--incremental",
+      "--concurrency",
+      String(DEFAULT_CONCURRENCY),
+    ])
+    expect(DEFAULT_CONCURRENCY).toBe(2)
+  })
+
+  it("takes the worker count from GTD_MUTATION_CONCURRENCY", () => {
+    expect(strykerArgs(entries, false, [], { GTD_MUTATION_CONCURRENCY: "1" })).toContain("1")
+  })
+
+  it("leaves the worker count to a --concurrency or -c the caller passes", () => {
+    for (const extra of [["--concurrency", "3"], ["--concurrency=3"], ["-c", "3"]]) {
+      const args = strykerArgs(entries, false, extra, { GTD_MUTATION_CONCURRENCY: "1" })
+      expect(args.filter((a) => /concurrency|^-c$/.test(a))).toHaveLength(1)
+      expect(args.slice(-extra.length)).toEqual(extra)
+    }
+  })
+
+  it("writes the JSON report --strict reads survivors from", () => {
+    expect(strykerArgs(entries, true, [], {}).join(" ")).toContain("--reporters clear-text,json")
+    expect(strykerArgs(entries, false, [], {})).not.toContain("--reporters")
   })
 })

@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, readFileSync, rmSync } from "node:fs"
-import { mutateEntries, survivors } from "./mutation-diff.ts"
+import { mutateEntries, strykerArgs, survivors } from "./mutation-diff.ts"
 
 // Usage: npm run test:mutation:diff -- [--base <ref>] [--strict] [stryker options…]
 // Without --base, the change is everything since this branch left main.
@@ -34,12 +34,9 @@ if (entries.length === 0) {
 } else {
   console.log(`mutation-diff: ${entries.length} ranges since ${base.slice(0, 12)}`)
   rmSync(REPORT, { force: true })
-  const reporters = strict ? ["--reporters", "clear-text,json"] : []
-  const run = spawnSync(
-    "npx",
-    ["stryker", "run", "--mutate", entries.join(","), ...reporters, ...args],
-    { stdio: "inherit" },
-  )
+  const run = spawnSync("npx", ["stryker", ...strykerArgs(entries, strict, args, process.env)], {
+    stdio: "inherit",
+  })
   process.exitCode = run.status ?? 1
   if (strict && run.status === 0) {
     const left = existsSync(REPORT) ? survivors(JSON.parse(readFileSync(REPORT, "utf8"))) : []
