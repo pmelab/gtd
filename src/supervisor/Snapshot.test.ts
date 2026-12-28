@@ -61,6 +61,17 @@ describe("liveSnapshot", () => {
     expect(b).not.toHaveProperty("claim")
   })
 
+  it("shows the HEAD a worktree moved to when its driver is read again", async () => {
+    let head = "abc"
+    const snapshot = snapshotOf([], { list: async () => [{ ...worktree("/w/a"), head }] })
+    await snapshot.start()
+    head = "def"
+    await snapshot.refreshDriver("/w/a")
+    const [a] = snapshot.projects()[0]!.worktrees
+    snapshot.close()
+    expect(a!.head).toBe("def")
+  })
+
   it("names the space a project runs on, and none for a project without one", async () => {
     const snapshot = snapshotOf([], {
       ids: ["p", "q"],
