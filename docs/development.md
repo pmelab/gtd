@@ -25,7 +25,10 @@ gtd inside this checkout itself.
 
 `test:mutation:diff` runs Stryker in incremental mode: results are kept in
 `reports/stryker-incremental.json`, and a re-run tests only the mutants whose
-code or covering tests changed. Pass `--force` to test them all again. It runs 2
+code or covering tests changed. A change to any other file under `src/` or
+`tests/` (a step definition, a test helper, unmutated source) drops those
+results, and the run tests every mutant again. `--strict` judges only the
+mutants on the changed lines. Pass `--force` to test them all again. It runs 2
 workers. Each worker is a vitest process of about 2 GB, so one run peaks near 4
 GB. Set `GTD_MUTATION_CONCURRENCY` or pass `--concurrency <n>` to change the
 number of workers.
