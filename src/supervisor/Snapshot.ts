@@ -75,7 +75,7 @@ export interface Snapshot {
   readonly recheckWorktree: (path: string) => void
   /** Finds a worktree no recheck listed yet and reads only that one; false when no project lists it. */
   readonly discover: (path: string) => Promise<boolean>
-  /** Reads one worktree's driver pane again, without `gtd next`. */
+  /** Reads one worktree again: its listing, `gtd next` and driver pane. */
   readonly refreshDriver: (path: string) => Promise<void>
   /**
    * A `timeout` signal woke the wait at `head`: its drive only polls, so it shows as waiting
@@ -355,18 +355,23 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     if (found.length > 0) deps.changed?.()
   }
 
+  /** The worktree as listed now: the step may have moved HEAD, and the gate page is keyed on it. */
+  const relisted = async (id: string, project: Kept, path: string) =>
+    (await listOf(id)).find((l) => l.path === path) ??
+    project.worktrees.find((l) => l.path === path)
+
   const refreshDriver = async (path: string): Promise<void> => {
     // A driver that prints no status record is judged by `gtd next` too.
     const owner = [...kept].find(([, p]) => p.seen.has(path))
-    const w = owner?.[1].worktrees.find((l) => l.path === path)
-    const seen =
-      owner === undefined || w === undefined
-        ? undefined
-        : await look(owner[0], path, false, await deps.lifecycle.next(w))
+    const w = owner && (await relisted(owner[0], owner[1], path))
+    const seen = w && (await look(owner![0], path, false, await deps.lifecycle.next(w)))
     const driver = seen?.driver ?? (await deps.drivers.state(path))
-    for (const project of kept.values()) {
+    for (const [id, project] of kept) {
       const before = project.seen.get(path)
-      if (before !== undefined) project.seen.set(path, { ...before, ...seen, driver })
+      if (before === undefined) continue
+      project.seen.set(path, { ...before, ...seen, driver })
+      const worktrees = project.worktrees.map((l) => (l.path === path ? (w ?? l) : l))
+      kept.set(id, { ...project, worktrees })
     }
     deps.changed?.()
   }
