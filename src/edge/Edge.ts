@@ -79,6 +79,7 @@ type History = ReadonlyArray<{
   readonly hash: string
   readonly message: string
   readonly touched: ReadonlyArray<string>
+  readonly mergeParent?: string
 }>
 
 // ── Episodes ────────────────────────────────────────────────────────────────
@@ -201,6 +202,7 @@ export interface ProcessRun {
     readonly commits: readonly {
       readonly hash: string
       readonly message: string
+      readonly mergeParent?: string
     }[]
   }
 }
@@ -948,17 +950,12 @@ const setupFor = (
             hash: run.episode.base,
             tree: commitTree(repoFiles, run.episode.base),
           }
-    const git = yield* GitService
-    const episode: EpisodeCommit[] = []
-    for (const c of run.episode.commits) {
-      const merged = yield* git.readRefOption(`${c.hash}^2`)
-      episode.push({
-        hash: c.hash,
-        message: c.message,
-        ...(Option.isSome(merged) ? { mergeParent: merged.value } : {}),
-        tree: commitTree(repoFiles, c.hash),
-      })
-    }
+    const episode: EpisodeCommit[] = run.episode.commits.map((c) => ({
+      hash: c.hash,
+      message: c.message,
+      ...(c.mergeParent !== undefined ? { mergeParent: c.mergeParent } : {}),
+      tree: commitTree(repoFiles, c.hash),
+    }))
     let pendingMemo: ReadonlyMap<string, string | undefined> | undefined
     const setup: ReplaySetup = {
       def,

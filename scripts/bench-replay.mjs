@@ -97,8 +97,8 @@ class FastImport {
  * `unwind` (reverting it clean), `start-gate.check` (green), then
  * `design.triage` / `design.gate.answer` alternating forever — the loop
  * `WORKFLOW` below takes for as long as `design.triage` keeps leaving an open
- * question in `.gtd/REQUIREMENTS.md` and the human keeps landing that gate
- * clean (`acceptClean: true`). No test suite is ever actually run —
+ * question in `.gtd/REQUIREMENTS.md` and the human keeps landing that gate.
+ * No test suite is ever actually run —
  * `check`/`run` steps only need their tree to show what a real run would have
  * left (here: `.gtd/FEEDBACK.md` absent, i.e. green).
  */
@@ -125,7 +125,7 @@ export default async ({ human, run, scope }) => scope({}, async ({ agent }) => {
     for (;;) {
       await agent("triage", "Write .gtd/REQUIREMENTS.md.")
       if (!(read(".gtd/REQUIREMENTS.md") ?? "").includes("## Open Questions")) break
-      await scope("gate", () => human("answer", { acceptClean: true }))
+      await scope("gate", () => human("answer"))
     }
   })
   await human("done")

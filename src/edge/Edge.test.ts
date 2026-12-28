@@ -441,6 +441,23 @@ describe("history reads stay bounded by the episode, not the repository", () => 
     expect(repo.bodyReadCount).toBeLessThan(20)
   })
 
+  it("resolving the rest looks up no ref per episode commit", async () => {
+    const repo = repoWith(LINEAR)
+    await land(repo, { "a.txt": "a\n" })
+    await land(repo, { "b.txt": "b\n" })
+    const lookups: string[] = []
+    const base = fakeGitOperations(repo)
+    const counting: GitOperations = {
+      ...base,
+      readRefOption: (ref) => {
+        lookups.push(ref)
+        return base.readRefOption(ref)
+      },
+    }
+    expect((await provideWithGit(currentRest, counting, repo)).state).toBe("checking")
+    expect(lookups.filter((ref) => ref.endsWith("^2"))).toEqual([])
+  })
+
   it("an episode reaching the repository's root commit still resolves, with the empty tree as its base", async () => {
     const repo = new InMemRepo()
     write(repo, { "gtd.config.ts": LINEAR })

@@ -54,7 +54,8 @@ export interface GitReaderOperations {
    * oldest→newest; `head` defaults to `"HEAD"`. Pass a resolved hash to walk a
    * head other than the literal `HEAD`.
    * `touched` lists the paths the commit's name-status diff mentions, from
-   * the same git invocation; `date` is its ISO 8601 committer date.
+   * the same git invocation; `date` is its ISO 8601 committer date;
+   * `mergeParent` is a merge's second parent.
    */
   readonly commitHistory: (
     base?: string,
@@ -65,6 +66,7 @@ export interface GitReaderOperations {
       readonly date: string
       readonly message: string
       readonly touched: ReadonlyArray<string>
+      readonly mergeParent?: string
     }>,
     Error
   >
@@ -578,7 +580,7 @@ const makeGitImpl = (
         "--first-parent",
         "--reverse",
         "-z",
-        "--format=%x01%H%x02%cI%x02%B%x02",
+        "--format=%x01%H%x02%cI%x02%P%x02%B%x02",
         "--name-status",
         ...(range !== undefined ? [range] : []),
       ]
@@ -591,15 +593,22 @@ const makeGitImpl = (
               const parts = chunk.split("\x02")
               const hash = (parts[0] ?? "").trim()
               const date = (parts[1] ?? "").trim()
-              const message = (parts[2] ?? "").trim()
+              const mergeParent = (parts[2] ?? "").trim().split(" ")[1]
+              const message = (parts[3] ?? "").trim()
               // A literal \x02 byte inside the commit message (the documented
               // residual risk) would otherwise silently drop the extra split
               // pieces — rejoining keeps that failure mode no worse than
               // before, without pretending to fix it.
-              const tail = parts.slice(3).join("")
+              const tail = parts.slice(4).join("")
               const entries = parseNameStatus(splitNul(stripCommitSeam(tail)))
               const touched = entries.map((e) => e.path)
-              return { hash, date, message, touched }
+              return {
+                hash,
+                date,
+                message,
+                touched,
+                ...(mergeParent !== undefined ? { mergeParent } : {}),
+              }
             }),
         ),
         // Empty repo (no HEAD) makes `git log` fail; treat as no commits.

@@ -1627,6 +1627,17 @@ export const runGitWritesContract = (makeTier: () => GitTier): void => {
       expect(t.observe.statusPorcelain()).toBe("")
     })
 
+    it("commitHistory reports the landing's second parent, and none for an ordinary commit", async () => {
+      const user = await branchOf(t)
+      const parent = t.observe.resolveRef("HEAD")
+      await apply(t, { kind: "switchBranch", branch: `gtd/${user}` })
+      t.seed.commit("chore: process", { "p.txt": "p\n" })
+      t.seed.writeFile("a.txt", "shipped\n")
+      await apply(t, ship(user, parent, "feat: it's shipped"))
+      const history = await git((g) => g.commitHistory(parent))
+      expect(history.map((c) => c.mergeParent)).toEqual([undefined, t.observe.resolveRef(user)])
+    })
+
     it("keeps the .gtd/ files the branch tracks as it has them", async () => {
       const user = await branchOf(t)
       t.seed.commit("chore: track", { ".gtd/keep.md": "tracked\n" })
