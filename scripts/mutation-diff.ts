@@ -49,19 +49,80 @@ interface ReportMutant {
   readonly mutatorName: string
   readonly status: string
   readonly replacement?: string
-  readonly location: { readonly start: { readonly line: number } }
+  readonly location: {
+    readonly start: { readonly line: number }
+    readonly end: { readonly line: number }
+  }
 }
 
-/** The mutants no test kills, from Stryker's JSON report: `file:line mutator → replacement`. */
-export const survivors = (report: {
-  readonly files: Readonly<Record<string, { readonly mutants: readonly ReportMutant[] }>>
-}): string[] =>
+const entryFile = (entry: string): string => entry.replace(/:\d+-\d+$/, "")
+
+/** Whether a mutant lies inside one of the `mutate` entries, whole files included. */
+const inEntries = (entries: readonly string[], file: string, m: ReportMutant): boolean =>
+  entries.some((entry) => {
+    if (entry === file) return true
+    const range = /^(.+):(\d+)-(\d+)$/.exec(entry)
+    return (
+      range !== null &&
+      range[1] === file &&
+      m.location.start.line >= Number(range[2]) &&
+      m.location.end.line <= Number(range[3])
+    )
+  })
+
+/**
+ * The mutants of the current `entries` no test kills, from Stryker's JSON report:
+ * `file:line mutator → replacement`. The incremental report also carries earlier
+ * runs' mutants outside the entries; those are not this run's to judge.
+ */
+export const survivors = (
+  report: {
+    readonly files: Readonly<Record<string, { readonly mutants: readonly ReportMutant[] }>>
+  },
+  entries: readonly string[],
+): string[] =>
   Object.entries(report.files).flatMap(([file, { mutants }]) =>
     mutants
       .filter((m) => m.status === "Survived" || m.status === "NoCoverage")
+      .filter((m) => inEntries(entries, file, m))
       .map(
         (m) =>
           `${file}:${m.location.start.line} ${m.mutatorName} (${m.status})` +
           (m.replacement === undefined ? "" : ` → ${m.replacement.split("\n")[0]}`),
       ),
   )
+
+/**
+ * The files a mutant's result depends on that Stryker's incremental mode does not
+ * compare: it diffs only the mutated files and the test files (`*.test.ts`,
+ * `*.feature`), not step definitions, test helpers or unmutated source.
+ */
+export const untrackedInputs = (files: readonly string[], entries: readonly string[]): string[] => {
+  const mutated = new Set(entries.map(entryFile))
+  return files.filter((f) => !mutated.has(f) && !/\.(test\.ts|feature)$/.test(f))
+}
+
+/** Workers per run when neither `--concurrency` nor GTD_MUTATION_CONCURRENCY sets it: each is a vitest of ~2 GB, and several runs share one box. */
+export const DEFAULT_CONCURRENCY = 2
+
+/**
+ * The `stryker run` arguments for a diff run. Incremental mode keeps results in
+ * reports/, so a re-check after a kill round runs only the mutants whose code or
+ * covering tests changed.
+ */
+export const strykerArgs = (
+  entries: readonly string[],
+  strict: boolean,
+  extra: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): string[] => [
+  "run",
+  "--mutate",
+  entries.join(","),
+  "--incremental",
+  ...(extra.some((a) => /^(--concurrency|-c)(=|$)/.test(a))
+    ? []
+    : ["--concurrency", env.GTD_MUTATION_CONCURRENCY || String(DEFAULT_CONCURRENCY)]),
+  ...(strict ? ["--reporters", "clear-text,json"] : []),
+  ...extra,
+]
