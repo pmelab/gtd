@@ -330,6 +330,7 @@ export class InMemRepo {
     date: string
     message: string
     touched: ReadonlyArray<string>
+    mergeParent?: string
   }> {
     const headHash = head !== undefined ? this.resolveRef(head) : this.head
     if (headHash === null) return []
@@ -367,7 +368,13 @@ export class InMemRepo {
       const parentTree = c.parent ? (this.getCommit(c.parent)?.files ?? new Map()) : new Map()
       const touched = diffTrees(parentTree, c.files).map((e) => e.path)
       const date = new Date(c.time * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")
-      return { hash: c.hash, date, message: c.message, touched }
+      return {
+        hash: c.hash,
+        date,
+        message: c.message,
+        touched,
+        ...(c.parent2 !== undefined ? { mergeParent: c.parent2 } : {}),
+      }
     })
   }
 
