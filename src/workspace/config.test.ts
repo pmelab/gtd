@@ -50,6 +50,7 @@ describe("workspaceProblems", () => {
             space: "work",
             notify: { error: false },
             services: { template: "~/stacks/portal.toml" },
+            kit: "~/stacks",
             needs: ["xcode"],
             workflows: { lean: { needs: [] } },
           },
@@ -355,13 +356,19 @@ describe("the services options", () => {
   it("rejects a relative template, a publicPort out of range and a task that is no string", () => {
     expect(
       workspaceProblems({
-        projects: { portal: { services: { template: "stacks/portal.toml", start: true } } },
+        projects: {
+          portal: { services: { template: "stacks/portal.toml", start: true }, kit: "kit" },
+        },
         services: { publicPort: 70000, setupTask: 1 },
       }),
     ).toEqual([
       { path: ["projects", "portal", "services", "start"], message: "is not a known key" },
       {
         path: ["projects", "portal", "services", "template"],
+        message: "must be an absolute path or start with ~/",
+      },
+      {
+        path: ["projects", "portal", "kit"],
         message: "must be an absolute path or start with ~/",
       },
       { path: ["services", "publicPort"], message: "must be an integer from 1 to 65535" },

@@ -209,9 +209,10 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `~/.local/state/gtd/git.sock`), `supervisorSocket` (the supervisor's socket
   forwarded there, default `~/.local/state/gtd/supervisor.sock`) and `root` (the
   project mirrors in `mirrors/<project>.git`, the leg worktrees in
-  `mirrors/<project>.git.legs/<leg>` and the skills in `skills/<key>`, default
-  `~/.local/share/gtd`). See [Legs](#legs). Names that start with `gtd:` are
-  reserved for gtd, here and in `spaces`.
+  `mirrors/<project>.git.legs/<leg>`, the skills in `skills/<key>` and the
+  project kits in `kits/<key>`, default `~/.local/share/gtd`). See
+  [Legs](#legs). Names that start with `gtd:` are reserved for gtd, here and in
+  `spaces`.
 - **`box`**: the key of `machines` that is the box, such as `"workbench"`. It
   must have no `ssh` or `command`. Without `box`, the box is the first machine
   without `ssh` or `command`, else a machine gtd names `gtd:box`. Set it when
@@ -233,13 +234,16 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `space` (a key of `spaces`: the space that serves the project; without it, a
   space process on the box serves it), `notify` (as below, for this project),
   `services` (`{ template? }`: the project's worktrees each get a service stack,
-  see [`services`](#services)), `needs` (the capabilities that every leg of the
-  project's processes needs; without it, the box's name, so its legs stay on the
-  box; `[]` for any machine), `workflows` (per workflow name, `{ needs }`: more
-  needs for the processes of that workflow, such as
-  `{ "device-install": { needs: ["ios-device"] } }`; a need that no machine has
-  is a config error). See [Legs](#legs). An id that no project has shows a
-  banner.
+  see [`services`](#services)), `kit` (the directory with the project's stack
+  template and setup tasks, absolute or starting with `~/`, on the machine of
+  the project's space; they get its path as `GTD_KIT`, and a leg on another
+  machine gets a copy, see [The stack of a leg](#the-stack-of-a-leg)), `needs`
+  (the capabilities that every leg of the project's processes needs; without it,
+  the box's name, so its legs stay on the box; `[]` for any machine),
+  `workflows` (per workflow name, `{ needs }`: more needs for the processes of
+  that workflow, such as `{ "device-install": { needs: ["ios-device"] } }`; a
+  need that no machine has is a config error). See [Legs](#legs). An id that no
+  project has shows a banner.
 - **`services`**: the options of every space process's `services` adapter:
   `publicPort`, `setupTask` and `teardownTask`, such as `{ publicPort: 443 }`.
   See [`services`](#services).
@@ -1197,6 +1201,13 @@ For a project with a stack:
 fails `up`. A project without `services` works as before: `up` and `down` start
 and stop the daemons of its `pitchfork.toml`, and `idle` does nothing.
 
+When the project has a `kit`, its `mise.toml` can define the setup and teardown
+tasks: mise reads it as its system config, in place of `/etc/mise/config.toml`,
+so the worktree's own config wins. The tasks have the kit's absolute path in
+`GTD_KIT`, and gtd writes that path in place of `$GTD_KIT` and `${GTD_KIT}` in
+the template: a daemon can run `bash "$GTD_KIT/postgres.sh"`. Daemons do not
+have `GTD_KIT` in their environment.
+
 `publicPort` replaces the port of every service URL that has one, for a proxy
 that is reachable on another port than pitchfork binds. The port drops when it
 is the scheme's default (`443` for `https`, `80` for `http`). `publicPort` must
@@ -1467,6 +1478,45 @@ process rests at the last commit the leg pushed, and the next Proceed or Retry
 places it again. The leg's later pushes are refused, and it ends. A pin built
 before leases cannot drive a leased process, so the supervisor never places a
 leg of a process with such a pin away from the box.
+
+### The stack of a leg
+
+A leg on another machine brings up the stack of a project with
+[`services`](#services) before its driver starts. The project's `kit` holds what
+the stack needs there:
+
+```js
+projects: {
+  leyden: {
+    needs: ["xcode"],
+    kit: "~/stacks/leyden",
+    services: { template: "~/stacks/leyden/pitchfork.toml" },
+  },
+},
+```
+
+- Before the lease, the supervisor copies the kit to the machine with `rex cp`,
+  when the machine does not have this content yet. It copies the whole
+  directory, so keep checkouts and secrets out of it. `GTD_KIT` is then the path
+  of the copy. The `template` must be a file in the kit: else the process stays
+  in the queue with the reason.
+- The leg attaches the template to its worktree, runs the setup task there, then
+  starts every service. The stack starts empty each time. The setup and teardown
+  tasks come from the kit's `mise.toml` (file tasks are not read), or from the
+  repository, whose own config wins. In a kit's task use `dir = "{{cwd}}"` for
+  the worktree and `$GTD_KIT` for the kit, not `config_root`. When the setup
+  task or a service fails, no driver starts.
+- When the driver ends, at the hand-back and also when the box refused a push,
+  the leg runs the teardown task, stops the services and removes the worktree
+  with the data in it. Data that a service keeps elsewhere is for the teardown
+  task to delete.
+- A hold keeps a stack up only on the box. While a person holds the services of
+  a worktree, gtd places its process only on the box. When the box does not have
+  its needs, the process waits in the queue until the release.
+
+The machine needs `pitchfork` on the `PATH` of its panes. When the repository
+has its own `mise.toml`, the machine's mise must trust the leg worktrees: add
+`~/.local/share/gtd/mirrors` to `trusted_config_paths` in its mise settings.
 
 ## Security
 

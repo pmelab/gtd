@@ -160,6 +160,21 @@ export interface LegRequest {
   readonly env: Env
   /** The command that runs this gtd again. */
   readonly self: readonly [string, ...string[]]
+  /** The project's service stack, up in the leg's worktree while its driver runs. */
+  readonly stack?: {
+    readonly up: (worktree: string) => Promise<void>
+    readonly down: (worktree: string) => Promise<void>
+  }
+}
+
+/** A stack that does not stop ends no leg: the driver's status tells what became of the process. */
+const stopStack = async ({ stack }: LegRequest, worktree: string): Promise<void> => {
+  try {
+    await stack?.down(worktree)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    process.stderr.write(`gtd drive: the services of ${worktree} did not stop: ${reason}\n`)
+  }
 }
 
 const removeWorktree = (mirror: string, env: Env, worktree: string): void => {
@@ -211,13 +226,17 @@ const addWorktree = async (request: LegRequest, box: string, mirror: string): Pr
   const legs = `${mirror}.legs`
   const worktree = join(legs, request.id)
   const heads = [branch, `${GTD_BRANCH_PREFIX}${branch}`]
-  const stale = [worktree, ...staleWorktrees(mirror, env, legs, heads)].filter(existsSync)
+  const left = new Set([worktree, ...staleWorktrees(mirror, env, legs, heads)])
+  const stale = [...left].filter(existsSync)
   for (const path of stale) {
     // A driver outlives a leg command that was killed.
     if ((await ask(driverSocket(path), { action: "status" })) !== undefined)
       throw new GtdError(`gtd drive: a driver still runs in ${path}`)
   }
-  for (const path of stale) removeWorktree(mirror, env, path)
+  for (const path of stale) {
+    await stopStack(request, path)
+    removeWorktree(mirror, env, path)
+  }
   git(mirror, env, "worktree", "prune")
   git(
     mirror,
@@ -260,9 +279,9 @@ const driveIn = (request: LegRequest, box: string, worktree: string): Effect.Eff
 
 /**
  * One leg on this machine: brings the project's mirror up to the box, adds the
- * leg's worktree from it, runs the process's own driver there and removes the
- * worktree. Resolves to the driver's exit status; fails when a leg already
- * drives the branch from this mirror.
+ * leg's worktree from it, runs the process's own driver there with the
+ * project's stack up, stops the stack and removes the worktree. Resolves to the
+ * driver's exit status; fails when a leg already drives the branch from this mirror.
  */
 export const runLeg = (request: LegRequest): Effect.Effect<number, Error> => {
   const mirror = resolve(request.cwd, request.mirror)
@@ -276,8 +295,16 @@ export const runLeg = (request: LegRequest): Effect.Effect<number, Error> => {
     () =>
       Effect.acquireUseRelease(
         attempt(() => addWorktree(request, box, mirror)),
-        (worktree) => driveIn(request, box, worktree),
-        (worktree) => attempt(async () => removeWorktree(mirror, request.env, worktree)),
+        (worktree) =>
+          // Not cut off halfway: a setup task still running would write behind the stop.
+          Effect.uninterruptible(attempt(async () => request.stack?.up(worktree))).pipe(
+            Effect.flatMap(() => driveIn(request, box, worktree)),
+          ),
+        (worktree) =>
+          attempt(async () => {
+            await stopStack(request, worktree)
+            removeWorktree(mirror, request.env, worktree)
+          }),
       ),
     (release) => Effect.sync(release),
   )

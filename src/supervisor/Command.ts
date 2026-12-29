@@ -262,6 +262,7 @@ export const runWorkspaceCommand = (
         version: command.version,
         terminal,
         process: processIn,
+        held: async (project, path) => (await services.held?.(project, path)) === true,
         place: async (...leg) => placeOnceStarted?.(...leg) ?? { waits: "gtd starts" },
         queue: (path, entry) => {
           if (queued.entries.get(path)?.reason !== entry.reason)
@@ -415,7 +416,7 @@ export const runWorkspaceCommand = (
         after: host.after,
         refresh: snapshot.refresh,
         refreshDriver: snapshot.refreshDriver,
-        limited: (project, workflow) => dispatch.limited(project, workflow),
+        limited: (...drive) => dispatch.limited(...drive),
         unfit,
         serial: (run) => dispatch.serial(run),
         queue: queued,
@@ -525,7 +526,7 @@ export const runWorkspaceCommand = (
         projects: () => snapshot.projects(),
         refreshDriver: snapshot.refreshDriver,
         holds: (scope) => paused.holds(scope),
-        limited: (project, workflow) => dispatch.limited(project, workflow),
+        limited: (...drive) => dispatch.limited(...drive),
         unfit,
         polls: snapshot.polls,
         now: clock.now,

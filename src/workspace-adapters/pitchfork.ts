@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { AdapterError, type Service, type ServicesAdapter } from "../workspace/index.js"
+import { KIT_ENV } from "../workspace/internal.js"
 
 export interface PitchforkOptions {
   /** The `pitchfork` executable. */
@@ -26,6 +27,11 @@ export interface PitchforkProject {
    * place of its own: an absolute path, or one that starts with `~/`.
    */
   readonly template?: string
+  /**
+   * The project's kit, written as `template` is: its `mise.toml` can define the
+   * tasks, and the template and the tasks get its path as `GTD_KIT`.
+   */
+  readonly kit?: string
 }
 
 // In the worktree's git dir: never tracked, and gone with the worktree.
@@ -33,6 +39,9 @@ const CONFIG = "gtd-pitchfork.toml"
 const HOLD = "gtd-pitchfork-hold"
 // Longer than the rest of a status round takes once the list is in, shorter than any round interval.
 const SHARED_MS = 3_000
+
+const atHome = (path: string): string =>
+  path.startsWith("~/") ? join(homedir(), path.slice(2)) : path
 
 const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9-]+/g, "-")
 
@@ -58,9 +67,15 @@ interface Ran {
   readonly stderr: string
 }
 
-const run = (command: string, args: readonly string[], cwd: string): Promise<Ran> =>
+const run = (
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  added: Readonly<Record<string, string>> = {},
+): Promise<Ran> =>
   new Promise((resolve) => {
-    execFile(command, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const env = { ...process.env, ...added }
+    execFile(command, args, { cwd, env, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       const code = (error as NodeJS.ErrnoException | null)?.code
       resolve({
         status: error === null ? 0 : typeof code === "number" ? code : 127,
@@ -152,6 +167,18 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     throw new Error(`pitchfork: publicPort must be an integer from 1 to 65535, got ${publicPort}`)
   }
   const stackOf = (project: string): PitchforkProject | undefined => options.projects?.[project]
+  const kitOf = (project: string): string | undefined => {
+    const kit = stackOf(project)?.kit
+    return kit === undefined ? undefined : atHome(kit)
+  }
+  const mise = (project: string, args: readonly string[], worktree: string): Promise<Ran> => {
+    const kit = kitOf(project)
+    if (kit === undefined) return run(miseBin, args, worktree)
+    // As the system config, the kit's is below every other config of the worktree, and trusted
+    // without asking.
+    const env = { [KIT_ENV]: kit, MISE_SYSTEM_CONFIG_FILE: join(kit, "mise.toml") }
+    return run(miseBin, args, worktree, env)
+  }
 
   const pf = async (op: string, args: readonly string[], cwd: string): Promise<string> => {
     const ran = await run(bin, args, cwd)
@@ -271,8 +298,11 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     const file = join(gitDir, CONFIG)
     // The main checkout's file stays when it is there: another worktree's attach labels it.
     if (!(main && existsSync(file))) {
-      const path = template?.startsWith("~/") ? join(homedir(), template.slice(2)) : template
-      await writeFile(file, path === undefined ? "" : await readFile(path, "utf8"))
+      const text = template === undefined ? "" : await readFile(atHome(template), "utf8")
+      const kit = kitOf(project)
+      // A daemon gets the environment of pitchfork's supervisor, not of this command.
+      const reference = new RegExp(`\\$(?:\\{${KIT_ENV}\\}|${KIT_ENV}\\b)`, "g")
+      await writeFile(file, kit === undefined ? text : text.replace(reference, () => kit))
     }
     const namespace = namespaceOf(project, worktree, main)
     await pf(
@@ -291,8 +321,8 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     )
   }
 
-  const defines = async (task: string, worktree: string): Promise<boolean> =>
-    (await run(miseBin, ["tasks", "info", task], worktree)).status === 0
+  const defines = async (project: string, task: string, worktree: string): Promise<boolean> =>
+    (await mise(project, ["tasks", "info", task], worktree)).status === 0
 
   return {
     list: async (project, worktree) => {
@@ -308,13 +338,19 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
         return
       }
       const here = await located("up", worktree)
+      // A leg's worktree comes from a bare mirror, which has no main checkout.
+      const bare = await git(
+        "up",
+        ["--git-dir", here.commonDir, "rev-parse", "--is-bare-repository"],
+        worktree,
+      )
       // The main checkout carries the project's label, so its hostnames do not say `main`.
-      await attach("up", project, here.mainPath, here.commonDir, true)
+      if (bare !== "true") await attach("up", project, here.mainPath, here.commonDir, true)
       if (!here.main && stackOf(project)?.template !== undefined) {
         await attach("up", project, worktree, here.gitDir, false)
       }
-      if (await defines(setupTask, worktree)) {
-        const ran = await run(miseBin, ["run", setupTask], worktree)
+      if (await defines(project, setupTask, worktree)) {
+        const ran = await mise(project, ["run", setupTask], worktree)
         if (ran.status !== 0) {
           throw failure("up", `mise run ${setupTask} failed in ${worktree}`, ran.stderr.trim())
         }
@@ -325,7 +361,9 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
         await pf("down", ["stop", "--local"], worktree)
         return
       }
-      if (await defines(teardownTask, worktree)) await run(miseBin, ["run", teardownTask], worktree)
+      if (await defines(project, teardownTask, worktree)) {
+        await mise(project, ["run", teardownTask], worktree)
+      }
       await stopRunning("down", project, worktree)
       const here = await located("down", worktree)
       await rm(join(here.gitDir, HOLD), { force: true })

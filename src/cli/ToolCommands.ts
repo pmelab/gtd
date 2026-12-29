@@ -163,6 +163,14 @@ export class ToolCommands extends Context.Service<
     readonly lsp: (gtd: HostOps["self"]) => Effect.Effect<void, Error>
     readonly judge: (request: JudgeRequest) => Promise<string>
     readonly drive: (request: DriveRequest) => Promise<DriveOutcome>
+    /** The service stack of a leg: `settings` is what the box sent, `kit` the copy of the project's kit. */
+    readonly legStack: (
+      settings: string,
+      kit: string | undefined,
+    ) => Promise<{
+      readonly up: (worktree: string) => Promise<void>
+      readonly down: (worktree: string) => Promise<void>
+    }>
     readonly assist: (request: AssistRequest) => Promise<{
       readonly ok: boolean
       readonly answer: string

@@ -42,7 +42,11 @@ export interface ControlDeps {
   /** Reads the worktree's driver pane again once the driver changed. */
   readonly refreshDriver: (worktree: string) => Promise<void>
   /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
-  readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
+  readonly limited: (
+    project: string,
+    workflow?: string,
+    held?: boolean,
+  ) => Promise<string | undefined>
   /** As `limited`, but only the process's needs count: they hold a Start now too. */
   readonly unfit?: (project: string, workflow?: string) => string | undefined
   /** Runs one slot check and start at a time, shared with dispatch, so two never take one free slot. */
@@ -201,7 +205,11 @@ export const controls = (deps: ControlDeps): Controls => {
         continue
       }
       if (driverRuns(driver)) continue
-      const reason = await deps.limited(queued.project, found.view.workflow)
+      const reason = await deps.limited(
+        queued.project,
+        found.view.workflow,
+        found.view.servicesHeld,
+      )
       if (reason === undefined) await startQueued(worktree, queued)
       else if (deps.queue.entries.has(worktree))
         deps.queue.entries.set(worktree, { ...queued, reason })

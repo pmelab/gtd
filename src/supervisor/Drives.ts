@@ -141,7 +141,8 @@ export type Placement = { readonly machine: string } | { readonly waits: string 
 
 /**
  * Chooses the machine for the next leg of a process: of those with all its needs and a free
- * drive slot, the one of its last leg, then the box, then any other.
+ * drive slot, the one of its last leg, then the box, then any other. A process whose services
+ * are held stays on the box: a hold keeps a stack up only there.
  */
 export const placeLeg = (
   settings: WorkspaceSettings,
@@ -150,12 +151,18 @@ export const placeLeg = (
   inUse: DrivesInUse,
   lastMachine?: string,
   legs: LegMachines = NO_LEGS,
+  held = false,
 ): Placement => {
-  const { needs, machines } = placement(settings, project, workflow)
-  if (machines.length === 0) return { waits: `waiting for a machine with ${needs.join(", ")}` }
+  const { needs, machines: fitting } = placement(settings, project, workflow)
+  if (fitting.length === 0) return { waits: `waiting for a machine with ${needs.join(", ")}` }
   const box = boxMachine(settings).name
-  const held = limitReason(settings, project, inUse, machines.join() === box, legs)
-  if (held !== undefined) return { waits: held }
+  const machines = held ? fitting.filter((name) => name === box) : fitting
+  if (machines.length === 0)
+    return {
+      waits: `services held on ${box}: release them to use ${fitting.join(" or ")}`,
+    }
+  const limit = limitReason(settings, project, inUse, machines.join() === box, legs)
+  if (limit !== undefined) return { waits: limit }
   const free = machines.filter((name) => {
     // A leg placed on the box drives where the project's space is.
     const target = name === box ? machineOf(settings, project) : name
@@ -175,13 +182,15 @@ export const waitReason = (
   workflow: string | undefined,
   inUse: DrivesInUse,
   legs: LegMachines = NO_LEGS,
+  held = false,
 ): string | undefined => {
   // A drive that can start where the project's space is needs no leg.
   const home = machineOf(settings, project)
-  const placed = placeLeg(settings, project, workflow, inUse, home, legs)
+  const box = boxMachine(settings).name
+  // Away from the box a process has no legs, so a hold there moves nothing.
+  const placed = placeLeg(settings, project, workflow, inUse, home, legs, held && home === box)
   if ("waits" in placed) return placed.waits
   const { machine } = placed
-  const box = boxMachine(settings).name
   // Only a process whose worktree is on the box can go on a leg.
   return machine === home ||
     home === box ||

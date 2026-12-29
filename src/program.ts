@@ -2,6 +2,7 @@ import { Effect, FileSystem, Layer } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { driveEngine, nodeCliIo, ToolCommands, type LiveToolCommands } from "./cli/index.js"
 import type { DriveEngine } from "./drive/index.js"
+import type { LegStackSettings } from "./supervisor/index.js"
 import { CommandRunner, GtdError, GtdUsageError, runLiveDrive } from "./platform/index.js"
 
 // Each tool is imported only when its subcommand runs, so `gtd next` never
@@ -100,6 +101,17 @@ export const liveToolCommands = Layer.effect(
           return () => startLspServer({ gtd })
         }),
       judge,
+      legStack: async (settings, kit) => {
+        const loaded = async () => {
+          try {
+            const { legStack } = await import("./supervisor/index.js")
+            return legStack
+          } catch (error) {
+            throw loadFailure("drive")(error)
+          }
+        }
+        return (await loaded())(JSON.parse(settings) as LegStackSettings, kit)
+      },
       assist: async ({ agent, ...request }) => {
         const loaded = async () => {
           try {

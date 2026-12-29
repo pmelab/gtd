@@ -1542,6 +1542,25 @@ export default async ({ human, scope }) => scope({}, async ({ agent }) => {
   })
 })
 
+it("gtd drive --box asks for the stack the box sent, with the kit below this machine's home", async () => {
+  const asked: unknown[][] = []
+  const { io, result } = makeCapturingCliIo(
+    new InMemRepo(),
+    { GTD_LEG: "leg-1", GTD_LEG_STACK: '{"project":"app"}', GTD_KIT: "~/kits/k" },
+    {
+      legStack: async (...args) => {
+        asked.push(args)
+        throw new Error("no stack here")
+      },
+    },
+  )
+  const argv = ["drive", "--box", "/box", "--mirror", "/mirror", "--branch", "main"]
+  await Effect.runPromise(runCli(["node", "gtd.js", ...argv], io))
+  expect(asked).toEqual([['{"project":"app"}', "/repo/kits/k"]])
+  expect(result().exitCode).toBe(1)
+  expect(result().stderr).toContain("no stack here")
+})
+
 describe("gtd triage and gtd resolve — one headless agent turn", () => {
   const seededRepo = (): InMemRepo => {
     const repo = new InMemRepo()

@@ -47,3 +47,6 @@ export const LEG_BOX_ENV = "GTD_LEG_BOX"
 
 /** The directory the box copied the workflow's skills to for a leg: `gtd.skills.json`, and one folder per tree as in the skill store. */
 export const LEG_SKILLS_ENV = "GTD_LEG_SKILLS"
+
+/** The service stack a leg brings up around its driver, set by the supervisor: `LegStackSettings` as JSON. */
+export const LEG_STACK_ENV = "GTD_LEG_STACK"

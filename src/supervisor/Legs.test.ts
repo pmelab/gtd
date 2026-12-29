@@ -53,6 +53,7 @@ interface Setup {
   readonly process?: Awaited<ReturnType<LegDeps["process"]>>
   /** The machine of each placement, in order; `mbp` after them. */
   readonly places?: string[]
+  readonly held?: LegDeps["held"]
 }
 
 /** A process on `gtd/feat` in a box worktree, the supervisor's driver start, and `rex` and `mise` faked on `PATH`. */
@@ -130,7 +131,10 @@ esac`,
     version: "1.2.3",
     terminal,
     process: async () => options.process ?? leased(),
-    place: async () => ({ machine: options.places?.shift() ?? "mbp" }),
+    place: async (_project, _worktree, _workflow, _last, held) => ({
+      machine: held ? "workbench" : (options.places?.shift() ?? "mbp"),
+    }),
+    held: options.held ?? (async () => false),
     queue: (_, entry) => void queued.push(entry),
   })
   const runs = drivers(terminal, driverPanes(at("state")), undefined, launch)
@@ -159,7 +163,7 @@ esac`,
           .replace(/\S+gtd-leg-skills-\w+/, "<skills>")
           .replace(/\S+gtd-rex-cp-\w+/, "<scratch>")
           .replace(/leg-[0-9a-f]{8}/g, "<leg>")
-          .replace(/skills\/[0-9a-f]{16}/g, "skills/<key>"),
+          .replace(/(skills|kits)\/[0-9a-f]{16}/g, "$1/<key>"),
       ),
   }
 }
@@ -216,6 +220,76 @@ describe("legLaunch", () => {
     expect(t.lines("mise.argv").join(" ")).toContain('"UNIX-CONNECT:/run/git% sock" %G')
     expect(t.lines("mise.argv")).toContain("/data/gtd/mirrors/app.git")
     expect(t.lines("mise.env")).toContain("GTD_SUPERVISOR=/run/s.sock")
+  })
+
+  /** A project whose stack comes from a kit; `template` is below `kit` unless given. */
+  const withKit = (template?: string) => {
+    const kit = realpathSync(mkdtempSync(join(tmpdir(), "gtd-kit-")))
+    dirs.push(kit)
+    writeFileSync(join(kit, "mise.toml"), "")
+    writeFileSync(join(kit, "stack.toml"), "")
+    const services = { template: template ?? join(kit, "stack.toml") }
+    const app = { ...SETTINGS.projects!.app, kit, services }
+    return { kit, settings: { ...SETTINGS, projects: { app }, services: { setupTask: "seed" } } }
+  }
+
+  it("copies the kit before the pane opens, and tells the leg where it is and what its stack is", async () => {
+    const { kit, settings } = withKit()
+    const t = setup({ settings })
+    expect(await t.start("--wait")).toBe(true)
+    const calls = t.calls()
+    const copied = calls.indexOf(
+      `-S unix:///mbp --autostart=false cp -r ${kit} :~/.local/share/gtd/kits/<key>`,
+    )
+    expect(copied).toBeGreaterThan(-1)
+    expect(calls.findIndex((call) => call.includes(" new app "))).toBeGreaterThan(copied)
+    expect(t.lines("mise.env")).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^GTD_KIT=~\/\.local\/share\/gtd\/kits\/[0-9a-f]{16}$/),
+        'GTD_LEG_STACK={"setupTask":"seed","project":"app","template":"stack.toml"}',
+      ]),
+    )
+  })
+
+  it("copies a changed kit to a new place", async () => {
+    const { kit, settings } = withKit()
+    const t = setup({ settings })
+    const place = () => t.lines("mise.env").find((line) => line.startsWith("GTD_KIT="))
+    await t.start("--wait")
+    const first = place()
+    await t.start("--wait")
+    expect(place()).toBe(first)
+    writeFileSync(join(kit, "mise.toml"), "[tools]")
+    await t.start("--wait")
+    expect(place()).not.toBe(first)
+  })
+
+  it("starts no leg whose template the kit does not hold", async () => {
+    const t = setup({ settings: withKit("/elsewhere/stack.toml").settings })
+    expect(await t.start("--wait")).toBe(false)
+    expect(t.subjects()).toEqual(["init"])
+    expect(t.queued.map((q) => q.reason)).toEqual([
+      "leg on mbp: the stack's template is not in projects.app.kit",
+    ])
+  })
+
+  it("drives a process with a hold on the box, never on another machine", async () => {
+    const t = setup({
+      settings: { ...SETTINGS, projects: { app: { needs: [] } } },
+      held: async () => true,
+    })
+    expect(await t.start("--wait")).toBe(true)
+    expect(t.calls().at(-1)).toContain("-c <worktree> -- env -- gtd drive --wait")
+    expect(t.subjects()).toEqual(["init"])
+  })
+
+  it("starts nothing while it cannot tell whether the services are held", async () => {
+    const t = setup({ held: () => Promise.reject(new Error("no pitchfork")) })
+    expect(await t.start("--wait")).toBe(false)
+    expect(t.lines("rex.log")).toEqual([])
+    expect(t.queued.map((q) => q.reason)).toEqual([
+      "cannot tell whether its services are held: no pitchfork",
+    ])
   })
 
   it("has the lease on the process branch before the pane opens, and lands the proceeded gate there", async () => {
