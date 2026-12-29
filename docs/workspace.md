@@ -198,9 +198,12 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   and stdout must reach `gtd workspace serve` on the machine, and it runs once
   per space there. Set `ssh` or `command`, not both: a machine with both is a
   config error. A machine without `ssh` or `command` is the box, the machine the
-  supervisor runs on. `maxDrives` is the most drives in the projects of all
-  spaces on the machine. Names that start with `gtd:` are reserved for gtd, here
-  and in `spaces`.
+  supervisor runs on, or a machine that holds no space and runs only legs.
+  `maxDrives` is the most drives in the projects of all spaces on the machine,
+  legs placed there included. `capabilities` lists what the machine offers to
+  legs, such as `["xcode", "ios-device"]`; the machine's own name is a
+  capability too, without being listed. See [Legs](#legs). Names that start with
+  `gtd:` are reserved for gtd, here and in `spaces`.
 - **`spaces`**: groups of projects, by name, each served by one space process
   (see [Spaces](#spaces)), such as `{ laptop: { machine: "mbp" } }`. `machine`
   (required) is a key of `machines`; several spaces may name the same machine.
@@ -218,7 +221,12 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `space` (a key of `spaces`: the space that serves the project; without it, a
   space process on the box serves it), `notify` (as below, for this project),
   `services` (`{ template? }`: the project's worktrees each get a service stack,
-  see [`services`](#services)). An id that no project has shows a banner.
+  see [`services`](#services)), `needs` (the capabilities that every leg of the
+  project's processes needs; without it, the box's name, so its legs stay on the
+  box; `[]` for any machine), `workflows` (per workflow name, `{ needs }`: more
+  needs for the processes of that workflow, such as
+  `{ "device-install": { needs: ["ios-device"] } }`). See [Legs](#legs). An id
+  that no project has shows a banner.
 - **`services`**: the options of every space process's `services` adapter:
   `publicPort`, `setupTask` and `teardownTask`, such as `{ publicPort: 443 }`.
   See [`services`](#services).
@@ -1347,6 +1355,66 @@ each of the space's projects that has some. A space answers
 own. `watches` is `false` when its worktrees adapter has no `watch()`: the
 supervisor then reads that space's projects each `pollEvery`. Every request
 before `hello`, and an unknown kind, gets an error reply; the process goes on.
+
+## Legs
+
+A leg is one driver of one process on one machine, from a wake (dispatch, a
+signal, a Proceed, an orphan restart) to the next rest that needs no driver (a
+human gate, a wait for a signal, idle, an error). The worktree, its gate pages
+and its space process stay where its space is; at each wake the supervisor
+places the leg on a machine.
+
+```js
+export const workspace = defineWorkspace({
+  machines: {
+    workbench: { rex: "unix:///run/user/1000/rex.sock", maxDrives: 4 },
+    mbp: {
+      rex: "tcp://mbp:7400",
+      maxDrives: 2,
+      capabilities: ["xcode", "ios-device"],
+    },
+  },
+  projects: {
+    leyden: {
+      needs: ["xcode"],
+      workflows: { "device-install": { needs: ["ios-device"] } },
+    },
+    portal: {},
+  },
+})
+```
+
+A process's needs are its project's `needs` and the `needs` of its workflow in
+`projects.<id>.workflows`. A project without `needs` needs the box's name. Here,
+every `portal` leg runs on the box, a `leyden` leg runs on `mbp`, and a
+`device-install` process of `leyden` needs `xcode` and `ios-device`. `mbp` holds
+no space: it only runs legs.
+
+The supervisor picks the machine in this order:
+
+1. Only machines that have every need and a free drive slot: their `maxDrives`,
+   and the space's `maxDrives` and the project's `wip` as for any drive.
+2. Of those, the machine of the process's last leg, then the box, then any
+   other.
+3. When no machine fits, the process waits in the queue with the reason, such as
+   `waiting for a machine with xcode` or `mbp is full`, and the supervisor tries
+   again when a slot frees or a machine comes back.
+
+A leg on the box drives as any driver does. Before a leg on another machine
+starts, the supervisor commits a lease, `gtd(check): leg → mbp`, on the process
+branch. Every driver reads the open lease, and a driver that is not the leased
+leg refuses to start, also one you start by hand. The leg pushes its commits to
+the box after each landing and exits at a human gate; its rest closes the lease
+with a hand-back commit. `gtd next` and the dashboard show both commits, but
+they are no steps.
+
+A leg's pane opens on its machine's `rex`, and the dashboard shows `leg on mbp`
+with a link to it. While the machine sleeps, the leg pauses and the dashboard
+shows `leg on mbp, unreachable since …`; there is no timeout. **Take back** on
+the dashboard writes the hand-back on the box: the process rests at the last
+commit the leg pushed, and the leg's later pushes are refused. A pin built
+before leases cannot drive a leased process, so the supervisor never places a
+leg of a process with such a pin away from the box.
 
 ## Security
 

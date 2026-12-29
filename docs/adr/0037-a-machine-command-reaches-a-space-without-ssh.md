@@ -2,6 +2,8 @@
 
 Status: accepted. Amends ADR 0034 and ADR 0035.
 
+Amended by ADR 0040: a machine without `ssh` or `command` may run only legs.
+
 ADR 0034 reaches a space process with `ssh <target> gtd workspace serve`. Some
 machines cannot run an ssh server: on a managed Mac, MDM can turn Remote Login
 off. Such a machine can still serve `gtd workspace serve` some other way, for
