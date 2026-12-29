@@ -64,6 +64,9 @@ describe("whether a commit bounds an episode", () => {
     expect(subjectBoundsEpisode(INITIAL, "gtd(agent): work → review")).toBe(false)
     expect(subjectBoundsEpisode(INITIAL, `gtd(check): gtd:pin → ${INITIAL}`)).toBe(false)
     expect(subjectBoundsEpisode(INITIAL, `gtd(check): pin → ${INITIAL}`)).toBe(false)
+    // A machine named like the first step must not end the episode.
+    expect(subjectBoundsEpisode(INITIAL, `gtd(check): leg → ${INITIAL}`)).toBe(false)
+    expect(subjectBoundsEpisode(INITIAL, "gtd(check): m1 → leg")).toBe(false)
   })
 
   it("never reads a bare human subject as a boundary off a subject alone", () => {

@@ -4,11 +4,13 @@ import { PIN_PATH } from "../wire/index.js"
 import type { EpisodeCommit, ReachedStep, ReplayOutcome } from "./Replay.js"
 import {
   formatCommitMessage,
+  LEG_STATE,
   LEGACY_PIN_STATES,
   parseCommitMessage,
   PIN_STATES,
   pinStateIn,
   type CommitMessage,
+  type LegMark,
   type PinChange,
 } from "./Trailers.js"
 
@@ -24,19 +26,33 @@ const ACTORS: ReadonlySet<string> = new Set([
 /** Whether a subject's actor is one gtd writes. */
 export const isGtdActor = (actor: string): boolean => ACTORS.has(actor)
 
+/**
+ * Where a process starts after the commit at `base` that bounds it: a hand-back
+ * right after that commit belongs to the process before, not to this one.
+ */
+export const processStartAfter = (
+  commits: readonly { readonly message: string }[],
+  base: number,
+): number => {
+  const next = commits[base + 1]
+  const handedBack = next !== undefined && parseCommitMessage(next.message).leg?.kind === "handback"
+  return handedBack ? base + 2 : base + 1
+}
+
 /** A pin commit is no turn: it carries the pin alone. */
 export const isPinCommit = ({ pin }: Pick<CommitMessage, "pin">): boolean => pin === "add"
 
 /**
  * The one rule: a commit that is not a gtd step commit, or one entering the
  * flow's first step, bounds an episode from below. A pin commit's subject may
- * name the first step; it bounds nothing.
+ * name the first step; it bounds nothing, nor does a lease or a hand-back.
  */
 export const boundsEpisode = (
   initial: StateName,
-  message: Pick<CommitMessage, "parsed" | "pin">,
+  message: Pick<CommitMessage, "parsed" | "pin" | "leg">,
 ): boolean =>
   !isPinCommit(message) &&
+  message.leg === undefined &&
   (message.parsed === undefined ||
     !isGtdActor(message.parsed.actor) ||
     message.parsed.to === initial)
@@ -51,11 +67,68 @@ export const boundsEpisode = (
 export const subjectBoundsEpisode = (initial: StateName, subject: string): boolean => {
   const { parsed } = parseCommitMessage(subject)
   if (parsed?.actor === "human" && parsed.from === undefined) return false
+  if (parsed?.actor === "check" && (parsed.from === LEG_STATE || parsed.to === LEG_STATE))
+    return false
   // The subject carries no format, so either spelling of the pin state counts.
   const pinned =
     parsed?.actor === "check" &&
     (parsed.from === PIN_STATES.add || parsed.from === LEGACY_PIN_STATES.add)
-  return boundsEpisode(initial, { parsed, pin: pinned ? "add" : undefined })
+  return boundsEpisode(initial, {
+    parsed,
+    pin: pinned ? "add" : undefined,
+    leg: undefined,
+  })
+}
+
+/** The lease a leg holds on a process: whom a driver must be to drive it. */
+export interface Lease {
+  readonly id: string
+  readonly machine: string
+  /** The lease commit. */
+  readonly hash: string
+}
+
+const short = (hash: string): string => hash.slice(0, 7)
+
+const handBackFault = (
+  hash: string,
+  leg: LegMark,
+  lease: Lease | undefined,
+): string | undefined => {
+  if (lease === undefined)
+    return `gtd: commit ${short(hash)} hands leg ${leg.id} back, but no lease is open`
+  if (leg.id !== lease.id || leg.machine !== lease.machine)
+    return `gtd: commit ${short(hash)} hands leg ${leg.id} on ${leg.machine} back, but leg ${lease.id} on ${lease.machine} holds the lease of ${short(lease.hash)}`
+  return undefined
+}
+
+/**
+ * The lease still open after a process's commits, oldest first. A hand-back
+ * that closes no open lease, or a lease while one is open, is a fault in the
+ * history.
+ */
+export const openLease = (
+  commits: readonly {
+    readonly hash: string
+    readonly leg: LegMark | undefined
+  }[],
+): { readonly lease: Lease | undefined } | { readonly fault: string } => {
+  let lease: Lease | undefined
+  for (const { hash, leg } of commits) {
+    if (leg === undefined) continue
+    if (leg.kind === "lease") {
+      if (lease !== undefined)
+        return {
+          fault: `gtd: commit ${short(hash)} leases the process to leg ${leg.id}, but leg ${lease.id} still holds the lease of ${short(lease.hash)} — no hand-back closed it`,
+        }
+      lease = { id: leg.id, machine: leg.machine, hash }
+    } else {
+      const fault = handBackFault(hash, leg, lease)
+      if (fault !== undefined) return { fault }
+      lease = undefined
+    }
+  }
+  return { lease }
 }
 
 /** Whether a commit enters the unpin beat: the flow ended, no step follows. */

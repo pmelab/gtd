@@ -19,6 +19,7 @@ interface Project {
   atGate: string | undefined
   readonly verdicts: boolean[]
   judged: number
+  readonly env: Record<string, string>
 }
 
 // Every drive project of a scenario; single-project steps act on the first.
@@ -33,6 +34,7 @@ const project = (world: GtdWorld): Project => all(world)[0]!
 
 const newProject = (world: GtdWorld, source: string): void => {
   const repo = testRepo({ workflow: source })
+  const env: Record<string, string> = {}
   const p: Project = {
     repo,
     twin: driveTwin(repo, {
@@ -41,11 +43,13 @@ const newProject = (world: GtdWorld, source: string): void => {
         return JSON.stringify([{ id: "ready", answer: p.verdicts.shift() ?? true, p: 0.9 }])
       },
       edit: (file, r) => r.write(file, "# edited\n"),
+      env,
     }),
     exit: undefined,
     atGate: undefined,
     verdicts: [],
     judged: 0,
+    env,
   }
   projects.set(world, [...(projects.get(world) ?? []), p])
 }
@@ -101,6 +105,14 @@ Given("the agent commits these files in one turn:", (world: GtdWorld, table: Dat
       }
     },
   })
+})
+
+Given("the driver runs as leg {string}", (world: GtdWorld, leg: string) => {
+  project(world).env["GTD_LEG"] = leg
+})
+
+Given("the drive repository is committed with message:", (world: GtdWorld, message: string) => {
+  project(world).repo.commit(String(message))
 })
 
 Given("I will press {string}", (world: GtdWorld, key: string) => {

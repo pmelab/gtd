@@ -38,3 +38,6 @@ export const SUPERVISOR_ENV = "GTD_SUPERVISOR"
 
 /** The worktree a driver the supervisor starts reports for. */
 export const SUPERVISOR_WORKTREE_ENV = "GTD_SUPERVISOR_WORKTREE"
+
+/** The leg a driver drives as, set by the supervisor: while a lease is open, only that leg's driver drives. */
+export const LEG_ENV = "GTD_LEG"

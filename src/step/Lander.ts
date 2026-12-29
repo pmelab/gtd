@@ -183,7 +183,11 @@ const landingTarget = (
  */
 const initialStepRefusal = (rest: Rest, step: StateName): Landing | undefined =>
   rest.run.workflow !== undefined &&
-  boundsEpisode(rest.def.initial, { parsed: { actor: rest.actor, to: step }, pin: undefined })
+  boundsEpisode(rest.def.initial, {
+    parsed: { actor: rest.actor, to: step },
+    pin: undefined,
+    leg: undefined,
+  })
     ? {
         kind: "refusal",
         message: `gtd: workflow "${rest.run.workflow}" reaches step "${step}", the default workflow's first step — that is where a finished process waits, so a started process must never land there; rename the step`,

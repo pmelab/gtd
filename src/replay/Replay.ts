@@ -366,10 +366,10 @@ const withoutPin = (input: ReplayInput): ReplayInput => {
 export const replay = async (raw: ReplayInput): Promise<ReplayOutcome> => {
   const input = withoutPin(raw)
   const rawTrees = new Map(raw.episode.commits.map((c) => [c.hash, c.tree]))
-  const all: readonly ParsedCommit[] = input.episode.commits.map((c) => ({
-    ...c,
-    parsed: parseCommitMessage(c.message),
-  }))
+  // A lease and a hand-back are the drivers', not the flow's: no step answers them.
+  const all: readonly ParsedCommit[] = input.episode.commits
+    .map((c) => ({ ...c, parsed: parseCommitMessage(c.message) }))
+    .filter((c) => c.parsed.leg === undefined)
   const resolved = setAsideBy(input.episode.base.hash, all)
   if ("fault" in resolved) return { kind: "failed", message: resolved.fault }
   const setAside = resolved.setAside

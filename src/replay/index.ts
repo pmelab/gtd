@@ -29,9 +29,12 @@ export {
   boundsEpisode,
   isGtdActor,
   isPinCommit,
+  openLease,
+  processStartAfter,
   openingParams,
   repinAnchor,
   repinTarget,
   subjectBoundsEpisode,
   underwayAt,
+  type Lease,
 } from "./Lifecycle.js"
