@@ -30,6 +30,7 @@ export {
   isGtdActor,
   isPinCommit,
   openLease,
+  processStartAfter,
   openingParams,
   repinAnchor,
   repinTarget,

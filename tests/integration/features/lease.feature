@@ -167,3 +167,121 @@ Feature: a lease hands a process to a leg, and a hand-back takes it back
     When I run gtd with args "next --json=state"
     Then it succeeds
     And stdout contains "building"
+
+  @inmem
+  Scenario: after a finished process, its hand-back is no process in the history
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "history branch"
+    Then it succeeds
+    And stdout contains " finished "
+    And stdout does not contain " underway "
+
+  @inmem
+  Scenario: the process after a hand-back starts at its own first commit
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    Given a file "NOTE.md" with:
+      """
+      Build another thing.
+      """
+    And gtd lands "gtd(human): idle → building"
+    And I mark the current commit as "second"
+    And I run the pin beat
+    And a file "src/b.ts" with:
+      """
+      export const b = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And I mark the branch "gtd/main" tip as "tip"
+    Then the history ref of "second" points at "tip"
+
+  @inmem
+  Scenario: a hand-back right after the closing commit closes the lease of that process
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And the branch "gtd/main" is checked out
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next --json=state"
+    Then it succeeds
+    And stdout contains "idle"
+
+  @inmem
+  Scenario: a hand-back right after the closing commit must name the lease that was open
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And the branch "gtd/main" is checked out
+    And the working tree is committed with message:
+      """
+      gtd(check): m2 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m2"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next"
+    Then it fails
+    And stderr contains "hands leg leg-1 on m2 back, but leg leg-1 on m1 holds the lease"
+
+  @inmem
+  Scenario: a hand-back right after the closing commit fails when the process was handed back before
+    Given the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And the branch "gtd/main" is checked out
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next"
+    Then it fails
+    And stderr contains "hands leg leg-1 back, but no lease is open"

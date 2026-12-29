@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect"
 import { GitService, PROCESS_HISTORY_PREFIX, type GitOperations } from "../platform/index.js"
-import { parseCommitMessage, type CostEntry } from "../replay/index.js"
+import { parseCommitMessage, processStartAfter, type CostEntry } from "../replay/index.js"
 import { parseFootnotes, parseWidgets } from "../steering/index.js"
 import { writeJson, type ArtifactOut, type CommandRequirements, type JsonMode } from "./Output.js"
 
@@ -172,7 +172,7 @@ const startIn = (commits: readonly Commit[]): number | undefined => {
   for (let i = commits.length - 1; i >= 0; i--) {
     const m = parseCommitMessage(commits[i]!.message)
     if (m.parsed?.from === undefined && m.parsed?.actor === "human") return i
-    if (m.parsed === undefined || m.branch !== undefined) return i + 1
+    if (m.parsed === undefined || m.branch !== undefined) return processStartAfter(commits, i)
   }
   return undefined
 }
@@ -180,7 +180,7 @@ const startIn = (commits: readonly Commit[]): number | undefined => {
 /**
  * The live process at HEAD: it starts at a bare `gtd(human)` opening, or right
  * after a commit that is not a step commit or that finished an earlier
- * process (`Gtd-Branch`). Pages grow until one holds that start.
+ * process (`Gtd-Branch`) and that process's hand-back. Pages grow until one holds that start.
  */
 const liveCommits = (git: GitOperations) =>
   Effect.gen(function* () {

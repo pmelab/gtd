@@ -321,7 +321,11 @@ hand-back with no lease open or naming another leg or machine than the open
 lease, or a second lease before the hand-back, is an error in the history: every
 command that reads the process refuses it. A lease ends with its process, and a
 leg that drove the process to its end may still write its hand-back right after
-the closing commit.
+the closing commit, where it must name the lease that was open. gtd switches
+back to your branch when the process ends; as the first commit after your own
+commits there, a hand-back is not checked, since that branch does not hold the
+process. A hand-back after the end belongs to no later process, and
+`gtd history branch` does not list it.
 
 gtd never rewrites history, so after the box writes a hand-back, every later
 push from the leg is a non-fast-forward.

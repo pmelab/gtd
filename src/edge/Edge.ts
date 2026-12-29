@@ -47,6 +47,7 @@ import {
   isGtdActor,
   isPinCommit,
   openLease,
+  processStartAfter,
   repinAnchor as decideRepinAnchor,
   subjectBoundsEpisode,
   underwayAt,
@@ -93,7 +94,7 @@ interface EpisodeLocation {
   readonly legacyOpening: boolean
   /** The commit replay starts reading from, or -1 for the empty tree before history. */
   readonly baseIndex: number
-  /** The process's first commit — a `gtd start` process's opening commit, else the one after the base. */
+  /** The process's first commit — a `gtd start` process's opening commit, else the one after the base and any hand-back right after it. */
   readonly processStart: number
 }
 
@@ -128,7 +129,7 @@ const locateEpisode = (def: WorkflowDefinition, history: History): EpisodeLocati
         workflow: undefined,
         legacyOpening: false,
         baseIndex: i,
-        processStart: i + 1,
+        processStart: processStartAfter(history, i),
       }
     }
   }
@@ -266,26 +267,48 @@ const historyFormatFault = (history: History, location: EpisodeLocation): string
       })),
   )
 
-/** Fails on a history in a format this gtd does not read, before anything acts on it. */
+/**
+ * Checks a hand-back after a closing commit against the process that commit
+ * closed. After any other commit there is nothing to check it against: gtd
+ * switches back to the user's branch at the end, and that branch does not hold
+ * the process.
+ */
+const handBackFault = (
+  git: GitOperations,
+  def: WorkflowDefinition,
+  history: History,
+  { baseIndex, processStart }: EpisodeLocation,
+): Effect.Effect<string | undefined, Error> =>
+  Effect.gen(function* () {
+    const base = history[baseIndex]
+    const handBack = history.slice(baseIndex + 1, processStart)
+    if (handBack.length === 0 || base === undefined) return undefined
+    const closing = parseCommitMessage(base.message).parsed
+    if (closing === undefined || !isGtdActor(closing.actor)) return undefined
+    const before = yield* historyUpTo(git, def, `${base.hash}~1`)
+    return leaseFrom([...before.slice(locateEpisode(def, before).processStart), ...handBack]).fault
+  })
+
+/** Fails on a history this gtd does not read, or one with a lease fault, before anything acts on it. */
 const runOf = (
+  git: GitOperations,
+  def: WorkflowDefinition,
   history: History,
   location: EpisodeLocation,
   closingHash?: string,
-): Effect.Effect<ProcessRun, Error> => {
-  const fault = historyFormatFault(history, location) ?? leaseOf(history, location).fault
-  return fault === undefined
-    ? Effect.succeed(buildRun(history, location, closingHash))
-    : Effect.fail(new Error(fault))
-}
+): Effect.Effect<ProcessRun, Error> =>
+  Effect.gen(function* () {
+    const fault =
+      historyFormatFault(history, location) ??
+      leaseFrom(history.slice(location.processStart)).fault ??
+      (yield* handBackFault(git, def, history, location))
+    if (fault !== undefined) return yield* Effect.fail(new Error(fault))
+    return buildRun(history, location, closingHash)
+  })
 
-const leaseOf = (
-  history: History,
-  location: EpisodeLocation,
-): { readonly lease?: Lease; readonly fault?: string } => {
+const leaseFrom = (commits: History): { readonly lease?: Lease; readonly fault?: string } => {
   const found = openLease(
-    history
-      .slice(location.processStart)
-      .map((c) => ({ hash: c.hash, leg: parseCommitMessage(c.message).leg })),
+    commits.map((c) => ({ hash: c.hash, leg: parseCommitMessage(c.message).leg })),
   )
   if ("fault" in found) return { fault: found.fault }
   return found.lease === undefined ? {} : { lease: found.lease }
@@ -352,7 +375,7 @@ const buildRun = (
     approvals: answeringCommits.flatMap((c, i) => approvalEntryOf(c.hash, answering[i]!)),
     pinnedVars: { ...first?.vars },
     headTurn: headTurnOf(head),
-    lease: leaseOf(history, location).lease,
+    lease: leaseFrom(allProcessCommits).lease,
     closingHash,
     episode: {
       base: hashAt(history, location.baseIndex),
@@ -442,7 +465,7 @@ const computeProcessRun = (
   head?: string,
 ): Effect.Effect<ProcessRun, Error> =>
   Effect.flatMap(historyUpTo(git, def, head), (history) =>
-    runOf(history, locateEpisode(def, history)),
+    runOf(git, def, history, locateEpisode(def, history)),
   )
 
 type ConfigRequirements =
@@ -475,12 +498,12 @@ const runAtTip = (
       // No commits at all — `historyUpTo` folds an empty repository to an
       // empty run on its own; there is no hash yet to pin anything to.
       const history = yield* historyUpTo(git, def, undefined)
-      return yield* runOf(history, locateEpisode(def, history))
+      return yield* runOf(git, def, history, locateEpisode(def, history))
     }
     const closes = parseCommitMessage(tip.subject).parsed?.to === def.initial
     if (!closes) {
       const history = yield* historyUpTo(git, def, tip.hash)
-      return yield* runOf(history, locateEpisode(def, history))
+      return yield* runOf(git, def, history, locateEpisode(def, history))
     }
     // The tip itself closes the process: its own subject would otherwise read
     // as a boundary to `findBoundaryBase` (landing the initial state), stopping
@@ -493,7 +516,7 @@ const runAtTip = (
     const location = locateEpisode(def, before)
     let closing = yield* git.commitHistory(parentRef, tip.hash)
     if (closing.length === 0) closing = yield* git.commitHistory(undefined, tip.hash)
-    return yield* runOf([...before, ...closing], { ...location }, tip.hash)
+    return yield* runOf(git, def, [...before, ...closing], { ...location }, tip.hash)
   })
 
 /**
