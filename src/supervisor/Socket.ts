@@ -17,11 +17,13 @@ import { findWorkspaceModule } from "./Config.js"
 import { stateDirectory } from "./Lock.js"
 import { pauseScope, type PauseScope } from "./Pauses.js"
 import type { ProjectView, WorktreeView } from "./Scan.js"
+import type { StatusDocument } from "./StatusDocument.js"
 
 /** One request per connection: a JSON line in, a JSON line back. */
 export type ControlRequest =
   | { readonly command: "projects" }
   | { readonly command: "paused" }
+  | { readonly command: "status" }
   | {
       readonly command: "proceed" | "retry"
       /** The worktree's path. */
@@ -67,6 +69,7 @@ export type ControlReply =
       readonly ok: true
       readonly projects?: readonly SharedProject[]
       readonly paused?: readonly PauseScope[]
+      readonly status?: StatusDocument
       /** The new worktree's path, and why its services did not start. */
       readonly path?: string
       readonly failure?: string
@@ -88,11 +91,17 @@ const parseJson = (line: string): unknown => {
   }
 }
 
+const BARE_COMMANDS = ["projects", "paused", "status"] as const
+
+/** A request that is only its command. */
+const isBare = (command: unknown): command is (typeof BARE_COMMANDS)[number] =>
+  (BARE_COMMANDS as readonly unknown[]).includes(command)
+
 const parseRequest = (line: string): ControlRequest | undefined => {
   const value = parseJson(line)
   if (!isRecord(value)) return undefined
   const { command } = value
-  if (command === "projects" || command === "paused") return { command }
+  if (isBare(command)) return { command }
   if (command === "pause" || command === "resume") return parsePause(command, value)
   if (command === "new") {
     const { project, text } = value
@@ -270,6 +279,7 @@ export const serveSocket = async (
 const accepted = ({
   projects,
   paused,
+  status,
   path,
   failure,
 }: Record<string, unknown>): Extract<ControlReply, { ok: true }> => ({
@@ -278,6 +288,7 @@ const accepted = ({
   ...(typeof failure === "string" ? { failure } : {}),
   ...(Array.isArray(projects) ? { projects: projects as readonly SharedProject[] } : {}),
   ...(Array.isArray(paused) ? { paused: paused as readonly PauseScope[] } : {}),
+  ...(isRecord(status) ? { status: status as unknown as StatusDocument } : {}),
 })
 
 /**
@@ -342,6 +353,15 @@ const resolvePath = (cwd: string, path: string): string => {
   }
 }
 
+const missingField = (
+  request: ControlRequest,
+  reply: Extract<ControlReply, { ok: true }>,
+): string | undefined => {
+  if (request.command === "paused" && reply.paused === undefined) return "paused list"
+  if (request.command === "status" && reply.status === undefined) return "status"
+  return undefined
+}
+
 /**
  * `gtd workspace proceed|retry|note|new|pause|resume`: hands the request to the running
  * supervisor. With none running, a note waits in the spool.
@@ -370,9 +390,8 @@ export const runControlCommand = (
         throw new UiError(`${prefix}: supervisor not running for ${dirname(file)}`)
       }
       if (!reply.ok) throw new UiError(`${prefix}: ${reply.message}`)
-      if (request.command === "paused" && reply.paused === undefined) {
-        throw new UiError(`${prefix}: reply has no paused list`)
-      }
+      const missing = missingField(request, reply)
+      if (missing !== undefined) throw new UiError(`${prefix}: reply has no ${missing}`)
       return reply
     },
     catch: (error) =>

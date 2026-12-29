@@ -86,3 +86,27 @@ Then("the command printed only the path of {string}", async (world: GtdWorld, re
   await b.runningCommand
   assert.strictEqual(b.lastCommand?.stdout, `${await b.pathOf(ref)}\n`, b.lastCommand?.stderr)
 })
+
+// The worktrees live in a temporary directory: <root> stands for it.
+Then(
+  "the command printed exactly, the workspace root as <root>:",
+  async (world: GtdWorld, expected: string) => {
+    const b = bench(world)
+    await b.runningCommand
+    assert.strictEqual(b.lastCommand?.stdout.replaceAll(b.root, "<root>"), `${expected}\n`)
+  },
+)
+
+Then(
+  "the command printed the JSON, the workspace root as <root>:",
+  async (world: GtdWorld, expected: string) => {
+    const b = bench(world)
+    await b.runningCommand
+    const stdout = b.lastCommand?.stdout ?? ""
+    assert.deepStrictEqual(
+      JSON.parse(stdout.replaceAll(b.root, "<root>")),
+      JSON.parse(expected),
+      stdout,
+    )
+  },
+)

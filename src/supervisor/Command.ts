@@ -30,7 +30,8 @@ import { serveLinks } from "./Links.js"
 import { gateOf, isGatePath } from "./Gate.js"
 import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
-import { feedRunner } from "./Feeds.js"
+import { feedRunner, type FeedView } from "./Feeds.js"
+import { statusDocument } from "./StatusDocument.js"
 import { servedWorkspace } from "./Spaces.js"
 import { machineOf, servedSpaces } from "./Machines.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
@@ -81,6 +82,7 @@ interface ControlDeps {
   /** What the dashboard shows, each worktree with its driver pane. */
   readonly shared: () => readonly SharedProject[]
   readonly pauses: Pauses
+  readonly feeds: () => readonly FeedView[]
   readonly dispatch: Dispatcher
   readonly after: (ms: number, run: () => void) => () => void
   /** New worktree, as the dashboard's form makes it from the same text. */
@@ -135,6 +137,12 @@ const controlHandler =
   async (request: ControlRequest): Promise<ControlReply> => {
     if (request.command === "projects") return { ok: true, projects: deps.shared() }
     if (request.command === "paused") return { ok: true, paused: deps.pauses.list() }
+    if (request.command === "status") {
+      return {
+        ok: true,
+        status: statusDocument(deps.shared(), deps.feeds(), deps.pauses.list()),
+      }
+    }
     if (request.command === "note") return noteRequest(deps, request, endpoint)
     if (isPause(request)) return pauseRequest(deps, request, endpoint)
     if (request.command === "new") {
@@ -554,6 +562,7 @@ export const runWorkspaceCommand = (
             }),
           })),
         pauses: paused,
+        feeds: feeds.feeds,
         dispatch,
         after: host.after,
         // The dashboard's form takes a description with the hook, else the branch.
