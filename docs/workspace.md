@@ -197,13 +197,24 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `ssh`, such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: its stdin
   and stdout must reach `gtd workspace serve` on the machine, and it runs once
   per space there. Set `ssh` or `command`, not both: a machine with both is a
-  config error. A machine without `ssh` or `command` is the box, the machine the
-  supervisor runs on, or a machine that holds no space and runs only legs.
+  config error. A machine without `ssh` or `command` runs no space process
+  through a transport: the one that `box` names is the box, the machine the
+  supervisor runs on; any other one holds no space and runs only legs.
   `maxDrives` is the most drives in the projects of all spaces on the machine,
   legs placed there included. `capabilities` lists what the machine offers to
   legs, such as `["xcode", "ios-device"]`; the machine's own name is a
-  capability too, without being listed. See [Legs](#legs). Names that start with
-  `gtd:` are reserved for gtd, here and in `spaces`.
+  capability too, without being listed. `leg` gives the paths a leg of a box
+  process uses on a machine other than the box, each absolute or starting with
+  `~/`: `gitSocket` (the box's git socket forwarded there, default
+  `~/.local/state/gtd/git.sock`), `supervisorSocket` (the supervisor's socket
+  forwarded there, default `~/.local/state/gtd/supervisor.sock`) and `root` (the
+  project mirrors in `mirrors/<project>.git` and the leg worktrees in
+  `legs/<project>/<branch>`, default `~/.local/share/gtd`). See [Legs](#legs).
+  Names that start with `gtd:` are reserved for gtd, here and in `spaces`.
+- **`box`**: the key of `machines` that is the box, such as `"workbench"`. It
+  must have no `ssh` or `command`. Without `box`, the box is the first machine
+  without `ssh` or `command`, else a machine gtd names `gtd:box`. Set it when
+  another machine without `ssh` or `command` only runs legs.
 - **`spaces`**: groups of projects, by name, each served by one space process
   (see [Spaces](#spaces)), such as `{ laptop: { machine: "mbp" } }`. `machine`
   (required) is a key of `machines`; several spaces may name the same machine.
@@ -225,8 +236,9 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   project's processes needs; without it, the box's name, so its legs stay on the
   box; `[]` for any machine), `workflows` (per workflow name, `{ needs }`: more
   needs for the processes of that workflow, such as
-  `{ "device-install": { needs: ["ios-device"] } }`). See [Legs](#legs). An id
-  that no project has shows a banner.
+  `{ "device-install": { needs: ["ios-device"] } }`; a need that no machine has
+  is a config error). See [Legs](#legs). An id that no project has shows a
+  banner.
 - **`services`**: the options of every space process's `services` adapter:
   `publicPort`, `setupTask` and `teardownTask`, such as `{ publicPort: 443 }`.
   See [`services`](#services).

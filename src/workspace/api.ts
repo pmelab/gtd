@@ -36,10 +36,23 @@ export interface ProjectSettings {
   /** Which conditions of this project send a notification. */
   readonly notify?: NotifySettings
   /**
+   * The capabilities a machine must have to drive this project's processes.
+   * Absent: the box's name, so they drive on the box. `[]`: any machine.
+   */
+  readonly needs?: readonly string[]
+  /** Settings of this project's processes, by the workflow they run. */
+  readonly workflows?: Readonly<Record<string, ProjectWorkflowSettings>>
+  /**
    * Gives each worktree of the project its own pitchfork service stack: `up`
    * attaches it and starts nothing, the end of a drive stops what is not held.
    */
   readonly services?: ProjectServices
+}
+
+/** How one workflow's processes of a project run. */
+export interface ProjectWorkflowSettings {
+  /** Capabilities these processes need in addition to the project's `needs`. */
+  readonly needs?: readonly string[]
 }
 
 /** A project's service stack. */
@@ -62,11 +75,13 @@ export interface WorkspaceServices {
   readonly teardownTask?: string
 }
 
-/** A machine that spaces run on. */
+/** A machine that spaces run on, or that drives the processes of spaces on other machines. */
 export interface MachineSettings {
   /**
-   * The ssh target that reaches the machine, such as `user@mbp`. Without
-   * it or `command`, the machine is the box: the one the supervisor runs on.
+   * The ssh target that reaches the machine, such as `user@mbp`. Without it
+   * or `command`, the machine holds no space process: it is the box when
+   * `box` names it (or, without `box`, when it is the first such machine),
+   * else it only drives processes whose worktrees are on the box.
    */
   readonly ssh?: string
   /**
@@ -80,6 +95,29 @@ export interface MachineSettings {
   readonly rex: string
   /** The most drivers that run at once in the projects of all spaces on this machine. */
   readonly maxDrives?: number
+  /**
+   * What the machine offers, such as `xcode`, matched against the needs of
+   * projects and workflows. The machine's own name is one too.
+   */
+  readonly capabilities?: readonly string[]
+  /** Where a driver of a process on the box finds its channels and files on this machine. */
+  readonly leg?: MachineLegSettings
+}
+
+/**
+ * The paths on a machine other than the box that a driver of a box process
+ * uses there. Each is absolute or starts with `~/`.
+ */
+export interface MachineLegSettings {
+  /** The box's git socket, forwarded to the machine. Default `~/.local/state/gtd/git.sock`. */
+  readonly gitSocket?: string
+  /** The supervisor's socket, forwarded to the machine. Default `~/.local/state/gtd/supervisor.sock`. */
+  readonly supervisorSocket?: string
+  /**
+   * The directory of the project mirrors (`mirrors/<project>.git`) and the
+   * driver worktrees (`legs/<project>/<branch>`). Default `~/.local/share/gtd`.
+   */
+  readonly root?: string
 }
 
 /** A group of projects that one `gtd workspace serve` process serves. */
@@ -172,6 +210,11 @@ export interface WorkspaceSettings {
   readonly priority?: readonly PriorityRule[]
   /** The machines spaces run on, by name; `spaces.<s>.machine` names one. */
   readonly machines?: Readonly<Record<string, MachineSettings>>
+  /**
+   * The key of `machines` the supervisor runs on. Absent: the first machine
+   * without `ssh` or `command`, else a box named `gtd:box`.
+   */
+  readonly box?: string
   /** The groups of projects, by name, each served by one space process; `projects.<p>.space` names one. */
   readonly spaces?: Readonly<Record<string, SpaceSettings>>
   /** Settings per project id. */

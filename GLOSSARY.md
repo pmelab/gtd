@@ -356,8 +356,9 @@ reads every worktree, serves the dashboard and the gate pages, and dispatches.
 It decides nothing about a process. _Avoid_: daemon, server, orchestrator
 
 **Machine**: A computer that runs legs, as `machines` names it, and may hold
-spaces. The box is the one the supervisor runs on. Another machine may hold no
-space and run only the legs placed on it. _Avoid_: node, remote, server, runner
+spaces. The box is the one the supervisor runs on: the machine `box` names, else
+the first one without `ssh` or `command`. Another machine may hold no space and
+run only the legs placed on it. _Avoid_: node, remote, server, runner
 
 **Space**: A named group of projects that one space process serves, on the
 machine it names, as `spaces` names it. Several spaces may share a machine. The
