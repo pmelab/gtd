@@ -94,6 +94,16 @@ export const pinStateIn = (format: number, change: PinChange): string | undefine
       ? LEGACY_PIN_STATES[change]
       : undefined
 
+/** What a lease commit names, and the hand-back that closes it: the leg and the machine it runs on. */
+export interface LegMark {
+  readonly kind: "lease" | "handback"
+  readonly id: string
+  readonly machine: string
+}
+
+/** The other end of a lease's subject: `gtd(check): leg → <machine>`, and back. */
+export const LEG_STATE = "leg"
+
 export interface CommitMessage {
   readonly subject: string
   readonly parsed: ParsedSubject | undefined
@@ -120,6 +130,8 @@ export interface CommitMessage {
   readonly shipped: string | undefined
   /** `Gtd-Tip`, on a shipped commit: the process commit whose tree it carries. */
   readonly tip: string | undefined
+  /** `Gtd-Leg`: a lease or hand-back commit — never a turn. */
+  readonly leg: LegMark | undefined
   readonly format: number
 }
 
@@ -166,6 +178,14 @@ export const isRecordableApproval = (approval: Approval): boolean => {
   const back = decodeApproval(encodeApproval(approval))
   return back !== undefined && encodeApproval(back) === encodeApproval(approval)
 }
+const LEG_NAME = /^[A-Za-z0-9._@-]+$/
+const decodeLeg = (raw: string): LegMark | undefined => {
+  const { kind, id, machine } = (parseJson(raw) ?? {}) as Record<string, unknown>
+  const named = [id, machine].every((v) => typeof v === "string" && LEG_NAME.test(v))
+  return named && (kind === "lease" || kind === "handback")
+    ? ({ kind, id, machine } as LegMark)
+    : undefined
+}
 const FORMAT_RE = /^[1-9][0-9]*$/
 const HASH_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
@@ -179,6 +199,7 @@ interface Trailers {
   anchor: string | undefined
   shipped: string | undefined
   tip: string | undefined
+  leg: LegMark | undefined
   exit: number | undefined
   readonly judge: JudgeVerdict[]
   readonly vars: Record<string, string>
@@ -229,6 +250,9 @@ const TRAILER_READERS: Readonly<Record<string, (value: string, into: Trailers) =
   "Gtd-Tip": (value, into) => {
     if (HASH_RE.test(value)) into.tip ??= value
   },
+  "Gtd-Leg": (value, into) => {
+    into.leg ??= decodeLeg(value)
+  },
   "Gtd-Format": (value, into) => {
     if (FORMAT_RE.test(value)) into.format ??= Number(value)
   },
@@ -257,6 +281,7 @@ export const parseCommitMessage = (message: string): CommitMessage => {
     anchor: undefined,
     shipped: undefined,
     tip: undefined,
+    leg: undefined,
     exit: undefined,
     judge: [],
     vars: {},

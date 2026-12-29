@@ -1066,6 +1066,7 @@ const gatherBeatDocument = (
       approvals: rest.run.approvals,
       env: rest.envDefaults,
       params: openingParams(rest),
+      lease: rest.run.lease,
     })
     return beatDocument(demand, status)
   })

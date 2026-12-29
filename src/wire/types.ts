@@ -50,3 +50,9 @@ export interface RenderedDemandSource {
   /** Why landing a ship step is refused, shown at the stalled beat. */
   readonly blocked?: string
 }
+
+/** A process's open lease, as `gtd next --json`'s `lease`: the leg that holds it and the machine it runs on. */
+export interface LeaseHolder {
+  readonly id: string
+  readonly machine: string
+}

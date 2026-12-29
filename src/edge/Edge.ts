@@ -36,6 +36,7 @@ import {
   treeFromRecord,
   type EpisodeCommit,
   type JudgeVerdict,
+  type Lease,
   type PinChange,
   flowWidgets,
   type ReachedStep,
@@ -45,6 +46,7 @@ import {
   boundsEpisode,
   isGtdActor,
   isPinCommit,
+  openLease,
   repinAnchor as decideRepinAnchor,
   subjectBoundsEpisode,
   underwayAt,
@@ -194,6 +196,8 @@ export interface ProcessRun {
         readonly step: boolean
       }
     | undefined
+  /** The lease no hand-back has closed yet: only that leg's driver may drive. */
+  readonly lease: Lease | undefined
   /** Set by `summaryRun` when HEAD is itself the commit that closed the process. */
   readonly closingHash: string | undefined
   /** The episode's step commits, oldest → newest, and the commit replay starts from. */
@@ -211,7 +215,12 @@ const headTurnOf = (head: History[number] | undefined): ProcessRun["headTurn"] =
   if (head === undefined) return undefined
   const message = parseCommitMessage(head.message)
   const subject = message.parsed
-  if (subject === undefined || !isGtdActor(subject.actor) || message.pin !== undefined)
+  if (
+    subject === undefined ||
+    !isGtdActor(subject.actor) ||
+    message.pin !== undefined ||
+    message.leg !== undefined
+  )
     return undefined
   return {
     state: subject.to,
@@ -263,10 +272,23 @@ const runOf = (
   location: EpisodeLocation,
   closingHash?: string,
 ): Effect.Effect<ProcessRun, Error> => {
-  const fault = historyFormatFault(history, location)
+  const fault = historyFormatFault(history, location) ?? leaseOf(history, location).fault
   return fault === undefined
     ? Effect.succeed(buildRun(history, location, closingHash))
     : Effect.fail(new Error(fault))
+}
+
+const leaseOf = (
+  history: History,
+  location: EpisodeLocation,
+): { readonly lease?: Lease; readonly fault?: string } => {
+  const found = openLease(
+    history
+      .slice(location.processStart)
+      .map((c) => ({ hash: c.hash, leg: parseCommitMessage(c.message).leg })),
+  )
+  if ("fault" in found) return { fault: found.fault }
+  return found.lease === undefined ? {} : { lease: found.lease }
 }
 
 const approvalEntryOf = (
@@ -330,6 +352,7 @@ const buildRun = (
     approvals: answeringCommits.flatMap((c, i) => approvalEntryOf(c.hash, answering[i]!)),
     pinnedVars: { ...first?.vars },
     headTurn: headTurnOf(head),
+    lease: leaseOf(history, location).lease,
     closingHash,
     episode: {
       base: hashAt(history, location.baseIndex),

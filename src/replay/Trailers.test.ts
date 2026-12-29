@@ -254,3 +254,23 @@ describe("Gtd-Exit", () => {
     expect(parseCommitMessage("gtd(check): a → b").exit).toBeUndefined()
   })
 })
+
+describe("Gtd-Leg", () => {
+  const body = (value: string) => `gtd(check): leg → m1\n\nGtd-Leg: ${value}`
+  it("reads a lease and a hand-back, and skips a malformed one", () => {
+    expect(parseCommitMessage(body('{"kind":"lease","id":"leg-1","machine":"m1"}')).leg).toEqual({
+      kind: "lease",
+      id: "leg-1",
+      machine: "m1",
+    })
+    expect(
+      parseCommitMessage(body('{"kind":"handback","id":"leg-1","machine":"m1"}')).leg?.kind,
+    ).toBe("handback")
+    expect(
+      parseCommitMessage(body('{"kind":"steal","id":"leg-1","machine":"m1"}')).leg,
+    ).toBeUndefined()
+    expect(
+      parseCommitMessage(body('{"kind":"lease","id":"a b","machine":"m1"}')).leg,
+    ).toBeUndefined()
+  })
+})

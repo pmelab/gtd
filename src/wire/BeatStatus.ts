@@ -1,6 +1,7 @@
 import type {
   ApprovalEntry,
   Actor,
+  LeaseHolder,
   ModelCost,
   RenderedDemandSource,
   SignalWait,
@@ -52,6 +53,8 @@ export interface BeatStatus {
   readonly env: Readonly<Record<string, string>> | undefined
   /** On the opening pin beat only: the parameters the process started with, when any is set. */
   readonly params: Readonly<Record<string, string>> | undefined
+  /** The leg that holds the process's open lease: only its driver may drive. */
+  readonly lease: LeaseHolder | undefined
 }
 
 /**
@@ -73,6 +76,7 @@ export const statusOf = (input: {
   readonly approvals: readonly ApprovalEntry[]
   readonly env?: Readonly<Record<string, string>>
   readonly params?: Readonly<Record<string, string>> | undefined
+  readonly lease?: LeaseHolder | undefined
 }): BeatStatus => {
   const { rendered, idle, initial, workflow, log, changes, next, cost, costByModel, approvals } =
     input
@@ -98,5 +102,7 @@ export const statusOf = (input: {
     approvals,
     env: input.env !== undefined && Object.keys(input.env).length > 0 ? input.env : undefined,
     params: input.params,
+    lease:
+      input.lease === undefined ? undefined : { id: input.lease.id, machine: input.lease.machine },
   }
 }

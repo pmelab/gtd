@@ -1,6 +1,14 @@
 import type { BeatKind, Demand, DemandSession } from "./Demand.js"
 import type { BeatStatus, NextMatch, StatusChange } from "./BeatStatus.js"
-import type { Actor, ApprovalEntry, SignalWait, ModelCost, PinMark, StateName } from "./types.js"
+import type {
+  Actor,
+  ApprovalEntry,
+  LeaseHolder,
+  SignalWait,
+  ModelCost,
+  PinMark,
+  StateName,
+} from "./types.js"
 import { WIRE_SCHEMA } from "./constants.js"
 
 /** `gtd next --json`'s `next` key — `null` when landing would commit nothing. */
@@ -85,10 +93,12 @@ export interface BeatDocument {
   readonly env: Readonly<Record<string, string>> | undefined
   /** On the opening pin beat only: the parameters the process started with, when any is set. A driver passes the next gate. */
   readonly params: Readonly<Record<string, string>> | undefined
+  /** While a lease is open: the leg that holds it and the machine it runs on. */
+  readonly lease: LeaseHolder | undefined
 }
 
 /**
- * Flatten a `Demand` plus its `BeatStatus` into the single 26-key document
+ * Flatten a `Demand` plus its `BeatStatus` into the single 27-key document
  * `gtd next --json` emits — the ONLY place the two are joined. `cost`/
  * `costByModel` are omitted together, exactly when no cost was recorded
  * (`cost <= 0`).
@@ -124,6 +134,7 @@ export const beatDocument = (demand: Demand, status: BeatStatus): BeatDocument =
     approvals: status.approvals,
     env: status.env,
     params: status.params,
+    lease: status.lease,
   }
 }
 

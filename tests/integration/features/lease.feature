@@ -1,0 +1,100 @@
+Feature: a lease hands a process to a leg, and a hand-back takes it back
+
+  A lease commit (`gtd(check): leg → <machine>`) gives the process to one leg;
+  the hand-back (`gtd(check): <machine> → leg`) closes it. Neither is a step:
+  replay steps over both, and the process rests where it would without them.
+
+  Background:
+    Given a test project
+    And a gtd config file at "gtd.config.ts" with:
+      """
+      export default async ({ human, scope }) => scope({}, async ({ agent }) => {
+        await human("idle", "write NOTE.md to start a process")
+        await agent("building", "build it")
+      })
+      """
+    And the working tree is committed as "chore: gtd config"
+    And a file "NOTE.md" with:
+      """
+      Build a thing.
+      """
+    And gtd lands "gtd(human): idle → building"
+    And I run the pin beat
+    And the working tree is committed with message:
+      """
+      gtd(check): leg → m1
+
+      Gtd-Leg: {"kind":"lease","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+
+  @inmem
+  Scenario: an open lease shows in gtd next and leaves the rest where it was
+    When I run gtd with args "next --json=state"
+    Then it succeeds
+    And stdout contains "building"
+    When I run gtd with args "next --json=lease"
+    Then it succeeds
+    And stdout contains "{\"id\":\"leg-1\",\"machine\":\"m1\"}"
+
+  @inmem
+  Scenario: a lease and its hand-back show in the step list and the history, and are no steps
+    Given the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next --json"
+    Then it succeeds
+    And stdout contains "\"state\":\"building\""
+    And stdout does not contain "\"lease\""
+    When I run gtd with args "history branch --json"
+    Then it succeeds
+    And stdout contains "\"actor\":\"check\",\"from\":\"leg\",\"to\":\"m1\""
+    And stdout contains "\"actor\":\"check\",\"from\":\"m1\",\"to\":\"leg\""
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    When I run gtd with args "history show main"
+    Then it succeeds
+    And stdout contains "gtd(check): leg → m1"
+    And stdout contains "gtd(check): m1 → leg"
+    And stdout contains "gtd(agent): building → gtd:unpin"
+
+  @inmem
+  Scenario: a second lease while one is open is an error in the history
+    Given the working tree is committed with message:
+      """
+      gtd(check): leg → m2
+
+      Gtd-Leg: {"kind":"lease","id":"leg-2","machine":"m2"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next"
+    Then it fails
+    And stderr contains "leases the process to leg leg-2, but leg leg-1 still holds the lease"
+
+  @inmem
+  Scenario: a hand-back with no lease open is an error in the history
+    Given the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next"
+    Then it fails
+    And stderr contains "hands leg leg-1 back, but no lease is open"

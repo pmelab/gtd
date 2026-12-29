@@ -1,4 +1,5 @@
 import {
+  LEG_ENV,
   PIN_PATH,
   envVariable,
   expandEnv,
@@ -101,6 +102,12 @@ const EXIT_QUIT = 130
 /** A person's rest: a gate, or the person's edit at it (`capture`). */
 const atPerson = (doc: Beat): boolean => doc.kind === "message" || doc.kind === "capture"
 
+const leaseRefusal = (doc: Beat, io: DrivePorts): string | undefined => {
+  const lease = doc.lease
+  if (lease === undefined || io.env[LEG_ENV] === lease.id) return undefined
+  return `gtd drive: this process is leased to leg ${lease.id} on ${lease.machine} — it drives there until the leg is handed back`
+}
+
 const pinOf = (io: DrivePorts): string | undefined => io.read(PIN_PATH)
 
 type Outcome =
@@ -138,6 +145,12 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
     } catch (error) {
       io.terminal.status("error", "gtd next failed")
       io.terminal.print(error instanceof Error ? error.message : String(error))
+      return exit(1)
+    }
+    const leased = leaseRefusal(doc, io)
+    if (leased !== undefined) {
+      io.terminal.status("blocked", "leased")
+      io.terminal.print(leased)
       return exit(1)
     }
     const head = await io.engine.head()
