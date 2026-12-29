@@ -11,7 +11,7 @@ import {
   type Key,
 } from "../drive/index.js"
 import type { AgentAdapter } from "../flows/index.js"
-import { DRIVE_PROTOCOL, SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
+import { DRIVE_PROTOCOL, LEG_ENV, SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
 import { ask, claimSocket, driverSocket } from "./NodeSocket.js"
 import { supervisorLink, type LinkState, type SupervisorLink } from "./NodeSupervisorLink.js"
 
@@ -266,7 +266,11 @@ const livePorts = (
       process.on("SIGINT", onSigint)
       const supervisor = request.env[SUPERVISOR_ENV]
       if (supervisor !== undefined && supervisor !== "") {
-        link = supervisorLink(supervisor, request.env[SUPERVISOR_WORKTREE_ENV] ?? request.cwd)
+        link = supervisorLink(
+          supervisor,
+          request.env[SUPERVISOR_WORKTREE_ENV] ?? request.cwd,
+          request.env[LEG_ENV],
+        )
         report()
       }
       return true

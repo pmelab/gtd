@@ -274,7 +274,7 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
         refuse("protected", `${project}/${nameOf(worktree)} is not on leg ${leg} any more`)
       if (!confirmed) return { confirm: ["the work the leg did not push"] }
       deps.legs.handBack(path, leg)
-      deps.drivers.release(path)
+      deps.drivers.release(path, leg)
       audited(caller, project, nameOf(worktree), "takeBack")
       await deps.refresh(project)
       return { takenBack: true }

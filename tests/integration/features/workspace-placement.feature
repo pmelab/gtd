@@ -358,6 +358,15 @@ Feature: each wake of a process is placed on a machine that has its needs
       | worktree    | rex         | branch | proceed |
       | portal/plan | unix:///mbp | plan   |         |
       | portal/plan | unix:///mbp | plan   | <lease> |
+    When the driver in "portal/plan" exits 1
+    Then the Projects view shows "portal/plan" as "error" with "Install"
+    When I press Retry on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   | <lease> |
+      | portal/plan | unix:///mbp | plan   |         |
 
   Scenario: a process taken back waits in the queue while no machine has a free slot for it
     Given a workspace file "gtd.workspace.ts" with:
@@ -484,3 +493,27 @@ Feature: each wake of a process is placed on a machine that has its needs
     And the clock advances "60s"
     Then the Projects view shows the leg of "portal/plan" as "unreachable since 2026-01-01T00:00:00.000Z"
     And the Projects view shows "portal/plan" as "working" with "Install"
+
+  Scenario: a leg that crashed with no hand-back is unreachable while its pane is still there
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the driver in "portal/plan" exits 1
+    And the clock advances "60s"
+    Then the Projects view shows the leg of "portal/plan" as "unreachable since 2026-01-01T00:00:00.000Z"
+    And the Projects view shows "portal/plan" as "error" with "Install"

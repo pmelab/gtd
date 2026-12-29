@@ -144,7 +144,7 @@ esac`,
     /** What Take back does to the process and its driver. */
     takeBack: (leg: string) => {
       live.handBack(worktree, leg)
-      runs.release(worktree)
+      runs.release(worktree, leg)
     },
     lines,
     start: (...args: string[]) => runs.start("app", worktree, args),

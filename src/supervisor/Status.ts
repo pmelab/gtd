@@ -39,7 +39,7 @@ export interface WorktreeStatus {
   readonly leg?: {
     readonly id: string
     readonly machine: string
-    /** The leg has no link to the supervisor and its pane cannot be read: since when, in ms since the epoch. */
+    /** The leg has no link to the supervisor and no pane known to run: since when, in ms since the epoch. */
     readonly unreachableSince?: number
   }
 }

@@ -19,6 +19,7 @@ import { listServices, type ServicesView } from "./Services.js"
 import { activityOf, driversRunning, holdsDrive, type Activity } from "./Drives.js"
 import {
   DRIVE_GRACE_MS,
+  driverKnownRuns,
   driverRuns,
   isOrphan,
   noDriver,
@@ -311,7 +312,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   const unreachable = new Map<string, { readonly leg: string; readonly since: number }>()
   const reached = (path: string, driver: DriverState, status: WorktreeStatus): WorktreeStatus => {
     const { leg } = status
-    if (leg === undefined || driver.kind === "pane") {
+    if (leg === undefined || driverKnownRuns(driver)) {
       unreachable.delete(path)
       return status
     }

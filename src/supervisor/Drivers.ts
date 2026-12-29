@@ -112,10 +112,10 @@ export interface Drivers {
   /** Lets go of the worktree's driver pane, once the worktree is gone. */
   readonly forget: (worktree: string) => void
   /**
-   * Lets go of a driver that may still run but holds the process no more: until the next start,
-   * its panes and its connection are not the worktree's.
+   * Lets go of a leg that may still run but holds the process no more: its panes and its
+   * connection are not the worktree's.
    */
-  readonly release: (worktree: string) => void
+  readonly release: (worktree: string, leg: string) => void
   /** Lets go of the panes of every worktree `keep` does not name. */
   readonly prune?: (keep: (worktree: string) => boolean) => void
   /** The worktree whose driver pane has this handle. */
@@ -129,7 +129,7 @@ export interface Drivers {
 export const drivers = (
   terminal: TerminalAdapter,
   panes: DriverPanes,
-  links?: Pick<Links, "path" | "status" | "ready">,
+  links?: Pick<Links, "path" | "status" | "ready" | "release">,
   launch: Launch = async () => "here",
 ): Drivers => {
   const read = async (handle: string): Promise<DriverState> => {
@@ -181,10 +181,9 @@ export const drivers = (
     followed.set(worktree, chosen.handle)
     return chosen.driver
   }
-  const released = new Set<string>()
   const state = async (worktree: string): Promise<DriverState> => {
     // A connected driver runs: the terminal is not asked.
-    const linked = released.has(worktree) ? undefined : links?.status(worktree)
+    const linked = links?.status(worktree)
     if (linked === undefined) return fromPanes(worktree)
     const newest = panes.get(worktree)
     if (newest !== undefined) followed.set(worktree, newest)
@@ -230,7 +229,6 @@ export const drivers = (
         return false
       }
     }
-    released.delete(worktree)
     panes.delete(worktree)
     // A driver the terminal could not tell of stays the newest: the new one exits on its lock while it runs.
     for (const k of [...kept, handle, ...all.filter((h) => untold.has(h))]) panes.set(worktree, k)
@@ -253,8 +251,8 @@ export const drivers = (
     },
     panes: panes.all,
     forget: panes.delete,
-    release: (worktree) => {
-      released.add(worktree)
+    release: (worktree, leg) => {
+      links?.release(worktree, leg)
       panes.delete(worktree)
     },
     prune: panes.prune,

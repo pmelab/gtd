@@ -1459,7 +1459,7 @@ leg's pane ended in an error without a hand-back, for example because the
 machine could not install gtd or reach the box, Retry writes the hand-back on
 the box and places the process again from the last commit the leg pushed. While
 the machine sleeps, the leg pauses and the dashboard shows
-`leg on mbp, unreachable since …`, as it does when the leg crashed and its pane
+`leg on mbp, unreachable since …`, as it does when the leg crashed or its pane
 is gone; there is no timeout. The time is when the running supervisor first
 could not reach the leg. **Take back**, in the Actions tab while a leg holds the
 process, asks for confirmation, then writes the hand-back on the box: the
