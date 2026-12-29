@@ -89,6 +89,8 @@ export type Launch = (
   worktree: string,
   args: readonly string[],
   env: Readonly<Record<string, string>>,
+  /** The terminal reports that the worktree's last driver pane has ended. */
+  ended: boolean,
 ) => Promise<"here" | "none" | "queued" | LegStart>
 
 export interface Drivers {
@@ -191,9 +193,14 @@ export const drivers = (
     env: Readonly<Record<string, string>>,
   ): Promise<boolean> => {
     // A second driver the terminal could not tell of exits on the worktree's drive lock.
-    if (driverKnownRuns(await state(worktree))) return true
-    const at = await launch(project, worktree, args, env)
-    if (at === "none") return true
+    const driver = await state(worktree)
+    if (driverKnownRuns(driver)) return true
+    const at = await launch(project, worktree, args, env, driver.kind === "pane")
+    if (at === "none") {
+      // No new run closes the ended pane, and its crash would hide the rest.
+      panes.drop(worktree, (await settle(panes.all(worktree))).gone)
+      return true
+    }
     if (at === "queued") return false
     const all = panes.all(worktree)
     const { gone, untold } = await settle(all)

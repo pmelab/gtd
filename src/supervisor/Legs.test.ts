@@ -43,7 +43,7 @@ const SETTINGS: WorkspaceSettings = {
   projects: { app: { needs: ["xcode"] } },
 }
 
-const AGENT = { kind: "prompt", actor: "agent", idle: false, state: "build" }
+const AGENT = { kind: "prompt", actor: "agent", idle: false, state: "build", changes: [] }
 
 interface Setup {
   readonly settings?: WorkspaceSettings
@@ -108,6 +108,10 @@ esac`,
     leaseMessage,
     handBackMessage,
   })
+  const openLease = () => {
+    const { leg } = parseCommitMessage(git(worktree, "log", "-1", "--format=%B"))
+    return leg?.kind === "lease" ? { leg } : {}
+  }
   const terminal = rex()
   const queued: Parameters<LegDeps["queue"]>[1][] = []
   const launch = legLaunch({
@@ -115,7 +119,7 @@ esac`,
     legs: { ...live, ...options.legs },
     version: "1.2.3",
     terminal,
-    process: async () => options.process ?? {},
+    process: async () => options.process ?? openLease(),
     place: async () => ({ machine: "mbp" }),
     queue: (_, entry) => void queued.push(entry),
   })
@@ -258,15 +262,28 @@ describe("legLaunch", () => {
     expect(t.subjects()).toEqual(["init"])
   })
 
+  it("takes the process back from a leg whose pane ended with no hand-back, and starts the next", async () => {
+    const t = setup()
+    // The faked pane ends at once, as one that cannot install gtd or reach the box.
+    expect(await t.start("--wait")).toBe(true)
+    expect(await t.start("--retry", t.head())).toBe(true)
+    expect(t.queued).toEqual([])
+    expect(t.subjects().slice(0, 3)).toEqual([
+      "gtd(check): leg → mbp",
+      "gtd(check): mbp → leg",
+      "gtd(check): leg → mbp",
+    ])
+  })
+
   it("starts nothing while a leg holds the process", async () => {
-    const t = setup({ process: { leg: { machine: "mbp" } } })
+    const t = setup({ process: { leg: { id: "leg-1", machine: "mbp" } } })
     expect(await t.start("--wait")).toBe(false)
     expect(t.lines("rex.log")).toEqual([])
     expect(t.queued.map((q) => q.reason)).toEqual(["leg on mbp still holds the process"])
   })
 
   it("opens no pane for a process that rests where no driver is needed", async () => {
-    const t = setup({ next: { kind: "capture", actor: "human", idle: false, state: "review" } })
+    const t = setup({ next: { ...AGENT, kind: "message", actor: "human", state: "review" } })
     expect(await t.start("--wait")).toBe(true)
     expect(t.lines("rex.log")).toEqual([])
     expect(t.queued).toEqual([])

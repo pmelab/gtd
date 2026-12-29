@@ -24,9 +24,21 @@ afterEach(() => {
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim()
 
-const AGENT = { actor: "agent", state: "build" }
-const GATE = { actor: "human", state: "review" }
-const SIGNAL = { actor: "signal", state: "wait" }
+const AGENT = { kind: "prompt", actor: "agent", state: "build", changes: [] }
+const GATE = { kind: "message", actor: "human", state: "review", file: "answer.md", changes: [] }
+const SIGNAL = {
+  kind: "message",
+  actor: "signal",
+  state: "wait",
+  signal: { kinds: ["merged"] },
+  changes: [],
+}
+/** The rest once `path` changed there. */
+const changed = (rest: object, path: string) => ({
+  ...rest,
+  kind: "capture",
+  changes: [{ path, status: "??" }],
+})
 
 /**
  * A process on `gtd/feat` in a linked worktree of the box. Its `gtd next` answers with `rests`,
@@ -54,7 +66,7 @@ const setup = (rests: readonly Record<string, unknown>[] = [AGENT]) => {
 at=$(cat ${root}/at)
 case "$1" in
   next) cat ${root}/next.$at ;;
-  land) git add -A && git commit -q --allow-empty -m landed && echo $((at + 1)) > ${root}/at ;;
+  land) test ! -e ${root}/refuse && git add -A && git commit -q --allow-empty -m landed && echo $((at + 1)) > ${root}/at ;;
 esac
 `,
   )
@@ -144,7 +156,13 @@ describe("prepare", () => {
   })
 
   it("runs the pin beat on the box, and passes the first gate only of a process with parameters", async () => {
-    const pin = { actor: "check", state: "gtd:pin", content: "echo pinned > pinned.txt" }
+    const pin = {
+      kind: "script",
+      actor: "check",
+      state: "gtd:pin",
+      changes: [],
+      content: "echo pinned > pinned.txt",
+    }
     const plain = setup([pin, GATE])
     expect(await plain.legs.prepare(plain.worktree, ["--wait"])).toEqual({ kind: "rests" })
     expect(plain.subjects()).toEqual(["landed"])
@@ -157,21 +175,41 @@ describe("prepare", () => {
   })
 
   it("lands a signal or an answer that waits uncommitted: a leg sees commits only", async () => {
-    const signal = setup([SIGNAL, AGENT])
-    writeFileSync(join(signal.worktree, "SIGNAL.json"), "{}")
+    const signal = setup([changed(SIGNAL, ".gtd/SIGNAL.json"), AGENT])
+    writeFileSync(join(signal.worktree, ".gtd/SIGNAL.json"), "{}")
     expect(await signal.legs.prepare(signal.worktree, ["--wait"])).toEqual(ready)
     expect(signal.subjects()).toEqual(["landed"])
-    const answer = setup([GATE, AGENT])
+    const answer = setup([changed(GATE, "answer.md"), AGENT])
     writeFileSync(join(answer.worktree, "answer.md"), "yes")
-    const args = ["--proceed", answer.legs.head(answer.worktree)]
-    expect(await answer.legs.prepare(answer.worktree, args)).toEqual(ready)
+    expect(await answer.legs.prepare(answer.worktree, ["--wait"])).toEqual(ready)
     expect(answer.subjects()).toEqual(["landed"])
+  })
+
+  it("lands a change beside the gate's file only when the person proceeds", async () => {
+    const { worktree, legs, subjects } = setup([changed(GATE, "package-lock.json"), AGENT])
+    writeFileSync(join(worktree, "package-lock.json"), "{}")
+    expect(await legs.prepare(worktree, ["--wait"])).toEqual({ kind: "rests" })
+    expect(subjects()).toEqual([])
+    expect(await legs.prepare(worktree, ["--proceed", legs.head(worktree)])).toEqual(ready)
+    expect(subjects()).toEqual(["landed"])
+  })
+
+  it("rests at the gate when the answer there is refused", async () => {
+    const { root, worktree, legs } = setup([changed(GATE, "answer.md"), AGENT])
+    writeFileSync(join(worktree, "answer.md"), "?")
+    writeFileSync(join(root, "refuse"), "")
+    expect(await legs.prepare(worktree, ["--wait"])).toEqual({ kind: "rests" })
+  })
+
+  it("is ready at a gate with a judge, which the leg runs", async () => {
+    const { worktree, legs } = setup([{ ...GATE, judge: '{"questions":[]}' }])
+    expect(await legs.prepare(worktree, ["--wait"])).toEqual(ready)
   })
 
   it.each([
     ["a gate nobody proceeded", GATE],
     ["a signal that has not come", SIGNAL],
-    ["no process", { idle: true }],
+    ["no process", { ...GATE, idle: true }],
   ])("rests at %s", async (_, rest) => {
     const { worktree, legs } = setup([rest])
     expect(await legs.prepare(worktree, ["--wait"])).toEqual({ kind: "rests" })

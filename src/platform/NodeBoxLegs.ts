@@ -3,7 +3,8 @@ import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { PIN_PATH, LEG_BOX_ENV } from "../wire/index.js"
+import { answersGate, needOf, OPENING } from "../drive/index.js"
+import { PIN_PATH, LEG_BOX_ENV, type BeatDocument } from "../wire/index.js"
 import { GtdError } from "./Commentary.js"
 import { commitOn, git, lastLegMessage } from "./NodeLeg.js"
 import { livePinFile } from "./NodePinFile.js"
@@ -63,14 +64,19 @@ export interface BoxLegsOptions {
   readonly handBackMessage: (last: string, id: string) => string | undefined
 }
 
-interface Next {
-  readonly kind?: string
-  readonly state?: string
-  readonly actor?: string
-  readonly idle?: boolean
-  readonly content?: string
-  readonly params?: unknown
-}
+type Next = Pick<
+  BeatDocument,
+  | "kind"
+  | "state"
+  | "actor"
+  | "idle"
+  | "content"
+  | "params"
+  | "judge"
+  | "signal"
+  | "file"
+  | "changes"
+>
 
 export const boxLegs = (options: BoxLegsOptions): BoxLegs => {
   const { env } = options
@@ -110,19 +116,31 @@ export const boxLegs = (options: BoxLegsOptions): BoxLegs => {
     let proceed = args[0] !== "--wait" && args[1] === head(worktree)
     let doc = await next(worktree)
     if (doc.state === options.pinState) {
-      await run(worktree, ["sh", "-c", doc.content ?? ""])
+      await run(worktree, ["sh", "-c", doc.content])
       await gtd(worktree, "land")
       // As the box's driver does: only a process started with parameters passes its first gate.
       proceed = doc.params !== undefined
       doc = await next(worktree)
     }
-    if (!dirty(worktree) || !(doc.actor === "signal" || (doc.actor === "human" && proceed)))
-      return { doc, proceed }
-    await gtd(worktree, "land")
+    if (doc.kind !== "capture") return { doc, proceed }
+    if (doc.actor === "human" && proceed) await gtd(worktree, "land")
+    else if (!answersGate(doc)) return { doc, proceed: false }
+    else {
+      try {
+        await gtd(worktree, "land")
+      } catch {
+        // A refused answer waits at the gate for the person, as with the box's driver.
+        return { doc, proceed: false }
+      }
+    }
     return { doc: await next(worktree), proceed: false }
   }
-  const rests = (doc: Next, proceed: boolean): boolean =>
-    doc.idle === true || doc.actor === "signal" || (doc.actor === "human" && !proceed)
+  /** Where the box's driver would only wait; it runs a gate's judge, so a leg does too. */
+  const rests = (doc: Next, proceed: boolean): boolean => {
+    if (doc.idle || doc.kind === "capture") return true
+    const need = needOf(OPENING, doc, "HEAD")
+    return need === "signal" || (need === "person" && !proceed)
+  }
 
   return {
     head,

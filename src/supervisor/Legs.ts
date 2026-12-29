@@ -37,10 +37,11 @@ export interface LegDeps {
   /** This gtd's version: the leg's machine runs the same one. */
   readonly version: string
   readonly terminal: Pick<TerminalAdapter, "copy">
-  /** The workflow of the worktree's process, and the machine an open lease names. */
-  readonly process: (
-    worktree: string,
-  ) => Promise<{ readonly workflow?: string; readonly leg?: { readonly machine: string } }>
+  /** The workflow of the worktree's process, and the leg an open lease names. */
+  readonly process: (worktree: string) => Promise<{
+    readonly workflow?: string
+    readonly leg?: { readonly id: string; readonly machine: string }
+  }>
   readonly place: (
     project: string,
     worktree: string,
@@ -167,7 +168,7 @@ export const legLaunch = (deps: LegDeps): Launch => {
     }
   }
 
-  return async (project, worktree, args, env) => {
+  return async (project, worktree, args, env, ended) => {
     const settings = deps.settings()
     const box = boxMachine(settings).name
     // Only a process whose worktree is on the box goes on a leg; a workflow only adds needs.
@@ -178,7 +179,15 @@ export const legLaunch = (deps: LegDeps): Launch => {
       deps.queue(worktree, { project, argv: args, env, reason })
       return "queued"
     }
-    if (leg !== undefined) return wait(`leg on ${leg.machine} still holds the process`)
+    if (leg !== undefined) {
+      if (!ended) return wait(`leg on ${leg.machine} still holds the process`)
+      // The leg's pane ended with no hand-back, as when it could not reach the box: none will come.
+      try {
+        deps.legs.handBack(worktree, leg.id)
+      } catch (error) {
+        return wait(`leg on ${leg.machine}: ${messageOf(error)}`)
+      }
+    }
     if (placement(settings, project, workflow).machines.every((m) => m === box)) return "here"
     const placed = await deps.place(project, worktree, workflow, deps.legs.lastMachine(worktree))
     if ("waits" in placed) return wait(placed.waits)

@@ -8,10 +8,11 @@ export type DrivesInUse = ReadonlyMap<string, ReadonlySet<string>>
 /**
  * A drive: the worktree's driver is known to run at an agent or check step, also when it
  * asks for a permission there. Idle, a signal wait, a rest on a person and an
- * error hold none. A leg on another machine holds one until its hand-back, seen or not.
+ * error hold none. A leg on another machine holds one until its hand-back, seen or not,
+ * unless its pane is known to have crashed: nothing drives there then.
  */
 export const holdsDrive = (driver: DriverState, status: WorktreeStatus): boolean =>
-  status.leg !== undefined ||
+  (status.leg !== undefined && status.errorKind !== "crashed") ||
   (driverKnownRuns(driver) &&
     status.humanRest !== true &&
     (status.status === "working" || status.status === "needsYou"))

@@ -101,6 +101,17 @@ describe("holdsDrive", () => {
     ],
     ["no driver", { kind: "none" } as const, working, false],
     [
+      "a leg whose driver crashed",
+      quit,
+      {
+        status: "error",
+        errorKind: "crashed",
+        label: "Build",
+        leg: { id: "leg-1", machine: "mbp" },
+      } as const,
+      false,
+    ],
+    [
       "a leg whose driver is not seen",
       { kind: "none" } as const,
       { ...working, leg: { id: "leg-1", machine: "mbp" } },

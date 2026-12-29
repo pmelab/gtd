@@ -88,6 +88,69 @@ Feature: each wake of a process is placed on a machine that has its needs
       | worktree       | rex         | branch  | proceed |
       | portal/board/1 | unix:///mbp | board/1 | <lease> |
 
+  Scenario: an item that starts holds the slot of the machine its leg will go to
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+
+      export const board = feed({
+        project: "portal",
+        every: "5m",
+        poll: async (ctx) => JSON.parse((await ctx.exec(["gh", "issue", "list"])).stdout),
+      })
+      """
+    And the command "gh issue list" prints:
+      """
+      [
+        { "key": "1", "title": "Install", "workflow": "feature", "params": {} },
+        { "key": "2", "title": "Sign", "workflow": "feature", "params": {} }
+      ]
+      """
+    When I start gtd workspace
+    Then gtd ran these actions:
+      | worktree       | argv                      |
+      | portal/board/1 | ["gtd","start","feature"] |
+    And the Inbox lists:
+      | feed  | key | title | message     |
+      | board | 2   | Sign  | mbp is full |
+
+  Scenario: Retry starts a new leg after one whose pane ended before its driver ran
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the clock advances "30s"
+    And the driver in "portal/plan" exits 1
+    And I press Retry on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   |         |
+
   Scenario: a leg shows its machine until its hand-back, and the next press places the process again
     Given a workspace file "gtd.workspace.ts" with:
       """

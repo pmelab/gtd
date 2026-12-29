@@ -1454,8 +1454,11 @@ that the leg pushes. git refuses a push while that worktree has uncommitted
 changes, so do not edit there during a leg.
 
 A leg's pane opens on its machine's `rex`, and the dashboard shows `leg on mbp`
-with **Open pane** beside it, which brings that pane to the front. While the
-machine sleeps, the leg pauses and the dashboard shows
+with **Open pane** beside it, which brings that pane to the front. When the
+leg's pane ended in an error without a hand-back, for example because the
+machine could not install gtd or reach the box, Retry writes the hand-back on
+the box and places the process again from the last commit the leg pushed. While
+the machine sleeps, the leg pauses and the dashboard shows
 `leg on mbp, unreachable since …`; there is no timeout. **Take back** on the
 dashboard writes the hand-back on the box: the process rests at the last commit
 the leg pushed, and the leg's later pushes are refused. A pin built before

@@ -725,7 +725,11 @@ export class WorkspaceBench {
         this.worktrees.commit(...refs.get(path)!)
         return "<lease>"
       },
-      handBack: () => {},
+      handBack: (path) => {
+        const { lease: _, ...next } = JSON.parse(this.answers.get(path)?.stdout || "{}")
+        this.answers.set(path, { status: 0, stdout: JSON.stringify(next), stderr: "" })
+        this.worktrees.commit(...refs.get(path)!)
+      },
       head: () => "<head>",
     }
   }
