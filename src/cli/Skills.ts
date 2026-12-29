@@ -10,6 +10,7 @@ import {
   readManifest,
   skillStore,
 } from "../platform/index.js"
+import { LEG_SKILLS_ENV } from "../wire/index.js"
 import { ConfigDiscovery, WORKFLOW_MODULE } from "../workflow/index.js"
 import type { ArtifactOut } from "./Output.js"
 
@@ -62,12 +63,18 @@ export const runSkillsCommand = (
 /** What `gtd drive` runs before each agent turn: the workflow's pinned skills, copied into the worktree. */
 export const skillsPreparation = Effect.gen(function* () {
   const host = yield* Host
-  const file = yield* manifestFile
+  const legSkills = host.env[LEG_SKILLS_ENV]
+  const file =
+    legSkills === undefined
+      ? yield* manifestFile
+      : (yield* Path.Path).join(legSkills, SKILLS_MANIFEST)
+  const store = legSkills ?? skillStore(host.env, host.home)
   return (): string | undefined => {
     try {
       const skills = file === undefined ? undefined : readManifest(file)
+      if (skills === undefined && legSkills !== undefined) return `no ${file}`
       if (skills === undefined || skills.length === 0) return undefined
-      return prepareSkills(skills, skillStore(host.env, host.home), host.home, host.root)
+      return prepareSkills(skills, store, host.home, host.root)
     } catch (e) {
       return e instanceof Error ? e.message : String(e)
     }

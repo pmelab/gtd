@@ -2,6 +2,7 @@ export {
   drive,
   type DriveArgs,
   type DriveEvent,
+  type DriveLeg,
   type DrivePorts,
   type Key,
   type DriveEngine,

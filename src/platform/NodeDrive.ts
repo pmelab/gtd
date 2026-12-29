@@ -1,18 +1,18 @@
 import { spawn } from "node:child_process"
-import { createHash } from "node:crypto"
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, unlinkSync } from "node:fs"
-import { connect, createServer, type Server, type Socket } from "node:net"
-import { tmpdir } from "node:os"
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync } from "node:fs"
+import type { Server, Socket } from "node:net"
 import { dirname, join, resolve as resolvePath } from "node:path"
 import {
   drive,
   type DriveEngine,
   type DriveEvent,
+  type DriveLeg,
   type DrivePorts,
   type Key,
 } from "../drive/index.js"
 import type { AgentAdapter } from "../flows/index.js"
 import { DRIVE_PROTOCOL, SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
+import { ask, claimSocket, driverSocket } from "./NodeSocket.js"
 import { supervisorLink, type LinkState, type SupervisorLink } from "./NodeSupervisorLink.js"
 
 /** What `gtd drive` asks of the live loop: the loop itself, or a one-shot command to a running driver. */
@@ -26,6 +26,8 @@ export interface LiveDriveRequest {
   readonly json: boolean
   readonly agent: AgentAdapter
   readonly prepare?: () => string | undefined
+  /** Set in a leg: opens the driver's link to the box. */
+  readonly leg?: () => DriveLeg
   readonly cwd: string
   readonly env: Readonly<Record<string, string | undefined>>
 }
@@ -44,33 +46,8 @@ interface Reply {
   readonly commit?: string
 }
 
-/** One socket for each worktree, below a directory only this user opens. */
-const controlPath = (cwd: string): string => {
-  const root = realpathSync(cwd)
-  const dir = join(tmpdir(), `gtd-drive-${process.getuid?.() ?? 0}`)
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  return join(dir, `${createHash("sha256").update(root).digest("hex").slice(0, 24)}.sock`)
-}
-
-/** Sends one request to the driver of the worktree; `undefined` when none runs. */
-const ask = (path: string, request: object): Promise<Reply | undefined> =>
-  new Promise((resolve) => {
-    const socket = connect(path)
-    let data = ""
-    socket.on("error", () => resolve(undefined))
-    socket.on("data", (chunk) => (data += chunk))
-    socket.on("end", () => {
-      try {
-        resolve(JSON.parse(data) as Reply)
-      } catch {
-        resolve(undefined)
-      }
-    })
-    socket.write(`${JSON.stringify(request)}\n`)
-  })
-
 const oneShot = async (request: LiveDriveRequest): Promise<LiveDriveOutcome> => {
-  const reply = await ask(controlPath(request.cwd), {
+  const reply = await ask<Reply>(driverSocket(request.cwd), {
     action: request.action,
     commit: request.commit,
   })
@@ -162,7 +139,7 @@ const livePorts = (
   engine: DriveEngine,
   judge: (document: string) => Promise<string>,
 ): DrivePorts => {
-  const path = controlPath(request.cwd)
+  const path = driverSocket(request.cwd)
   const queue: DriveEvent[] = []
   let waiting: ((event: DriveEvent) => void) | undefined
   let watcher: (() => void) | undefined
@@ -252,6 +229,7 @@ const livePorts = (
     },
     agent: request.agent,
     ...(request.prepare !== undefined ? { prepare: request.prepare } : {}),
+    ...(request.leg !== undefined ? { leg: request.leg() } : {}),
     judge,
     events: {
       next: () =>
@@ -276,41 +254,22 @@ const livePorts = (
     editor: (file) => foreground(process.env["VISUAL"] || process.env["EDITOR"] || "vi", [file]),
     subshell: () => foreground(process.env["SHELL"] || "sh", []),
     acquire: async () => {
-      const listen = (): Promise<boolean> =>
-        new Promise((resolve) => {
-          const s = createServer(serve)
-          s.on("error", () => resolve(false))
-          s.listen(path, () => {
-            server = s
-            resolve(true)
-          })
-        })
-      const keys = (): true => {
-        // Without a terminal the driver lets go of its socket, so it ends.
-        try {
-          rawOn()
-        } catch (error) {
-          release()
-          throw error
-        }
-        process.on("SIGINT", onSigint)
-        const supervisor = request.env[SUPERVISOR_ENV]
-        if (supervisor !== undefined && supervisor !== "") {
-          link = supervisorLink(supervisor, request.env[SUPERVISOR_WORKTREE_ENV] ?? request.cwd)
-          report()
-        }
-        return true
-      }
-      if (await listen()) return keys()
-      // A socket nobody answers is left by a driver that died: take it over.
-      if ((await ask(path, { action: "status" })) !== undefined) return false
+      server = await claimSocket(path, serve)
+      if (server === undefined) return false
+      // Without a terminal the driver lets go of its socket, so it ends.
       try {
-        unlinkSync(path)
-      } catch {
-        // Already gone.
+        rawOn()
+      } catch (error) {
+        release()
+        throw error
       }
-      if (!(await listen())) return false
-      return keys()
+      process.on("SIGINT", onSigint)
+      const supervisor = request.env[SUPERVISOR_ENV]
+      if (supervisor !== undefined && supervisor !== "") {
+        link = supervisorLink(supervisor, request.env[SUPERVISOR_WORKTREE_ENV] ?? request.cwd)
+        report()
+      }
+      return true
     },
     release,
     publish: (next, at) => {

@@ -131,6 +131,18 @@ export const openLease = (
   return { lease }
 }
 
+/** The commit that hands back the lease `message` gave to leg `id`; `undefined` when it gave that leg none. */
+export const handBackMessage = (message: string, id: string): string | undefined => {
+  const { leg } = parseCommitMessage(message)
+  if (leg?.kind !== "lease" || leg.id !== id) return undefined
+  return formatCommitMessage({
+    actor: "check",
+    from: leg.machine,
+    to: LEG_STATE,
+    leg: { kind: "handback", id: leg.id, machine: leg.machine },
+  })
+}
+
 /** Whether a commit enters the unpin beat: the flow ended, no step follows. */
 export const namesUnpin = (message: CommitMessage): boolean => {
   const unpin = pinStateIn(message.format, "remove")

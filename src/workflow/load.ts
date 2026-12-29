@@ -14,6 +14,7 @@ import { SETTING_NAME_RULE, isSettingName } from "./vars.js"
 import { ConfigDiscovery, WORKFLOW_MODULE, type WorkflowModule } from "./discovery.js"
 import { changedConfigFiles, configFingerprint, type ConfigFingerprint } from "./fingerprint.js"
 import { PIN_KEY } from "../install/index.js"
+import { LEG_ENV } from "../wire/index.js"
 import {
   dedupeDiagnostics,
   formatDiagnostic,
@@ -203,7 +204,8 @@ export const load: Effect.Effect<
         module.read ?? readFromDisk,
       ),
     drift:
-      pinned === undefined
+      // A leg's machine has no live config to compare with.
+      pinned === undefined || host.env[LEG_ENV] !== undefined
         ? []
         : changedConfigFiles(
             pinned.fingerprint,

@@ -232,6 +232,27 @@ describe("driveTwin: gtd drive in memory", () => {
     })
   })
 
+  it("hands the lease back when a landing throws in a leg", async () => {
+    let armed = false
+    const { repo, twin } = setup({
+      env: { GTD_LEG: "leg-1" },
+      leg: { id: "leg-1" },
+      landing: () => {
+        if (armed) throw new Error("the disk is full")
+        return undefined
+      },
+    })
+    repo.write(".gtd/NEXT.md", "build it\n")
+    await repo.drive()
+    const mark = JSON.stringify({ kind: "lease", id: "leg-1", machine: "m1" })
+    repo.commit(`gtd(check): leg → m1\n\nGtd-Leg: ${mark}\nGtd-Format: 7`)
+    twin.agent.enqueue({ effect: () => void (armed = true) })
+    expect(await run(twin, { wait: true })).toBe(1)
+    expect(twin.screen.join("\n")).toContain("the disk is full")
+    expect(twin.pushes).toEqual(["gtd(check): m1 → leg"])
+    expect(twin.lock.held).toBe(false)
+  })
+
   it("stops when a landing changes nothing", async () => {
     let armed = false
     const { repo, twin } = setup({

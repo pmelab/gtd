@@ -941,6 +941,7 @@ describe("runCommand — refuses in a repository with no commits", () => {
       commit: "x",
     },
     land: { kind: "land" },
+    leg: { kind: "leg", box: "/box", mirror: "/mirror", branch: "main" },
     drive: { kind: "drive", action: "run", wait: false, working: false },
     start: { kind: "start", name: "fix", args: [], vars: {} },
     signal: { kind: "signal", worktree: ".", signalKind: "review" },

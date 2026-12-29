@@ -329,6 +329,48 @@ const FLAGS: readonly FlagRow[] = [
     conflicts: ["--wait"],
   },
   {
+    name: "--box",
+    arity: 1,
+    repeatable: false,
+    scope: (kind) => kind === "drive",
+    decode: ([raw]) =>
+      raw === undefined || raw === ""
+        ? Result.fail("gtd: --box must not be empty")
+        : Result.succeed(raw),
+    scopeError: "gtd: --box is only valid for `gtd drive`",
+    valueHint: "<url>",
+    help: "Drive a leased process as a leg: the git URL of the box",
+    conflicts: ["--wait"],
+  },
+  {
+    name: "--mirror",
+    arity: 1,
+    repeatable: false,
+    scope: (kind) => kind === "drive",
+    decode: ([raw]) =>
+      raw === undefined || raw === ""
+        ? Result.fail("gtd: --mirror must not be empty")
+        : Result.succeed(raw),
+    scopeError: "gtd: --mirror is only valid for `gtd drive`",
+    valueHint: "<dir>",
+    help: "With --box: the project's bare mirror on this machine, made when it is missing",
+    conflicts: ["--wait"],
+  },
+  {
+    name: "--branch",
+    arity: 1,
+    repeatable: false,
+    scope: (kind) => kind === "drive",
+    decode: ([raw]) =>
+      raw === undefined || raw === ""
+        ? Result.fail("gtd: --branch must not be empty")
+        : Result.succeed(raw),
+    scopeError: "gtd: --branch is only valid for `gtd drive`",
+    valueHint: "<b>",
+    help: "With --box: the user branch; the leg drives gtd/<b>",
+    conflicts: ["--wait"],
+  },
+  {
     name: "--working",
     arity: 0,
     repeatable: false,
@@ -524,6 +566,8 @@ Plain output is for a person: a status header (the step, who acts, the pending c
     details: `Run the process in this worktree until it ends or reaches a gate that needs a person. gtd runs each script and each agent turn itself and lands each beat; no workspace and no supervisor are needed. It hands over to the process's pin, so a fix to the driver reaches a running process only through \`gtd repin\`; a pin with no driver is refused.
 
 In a plain terminal the opening beat is landed. With --wait it is not: the driver waits at the gate. --proceed <commit> lands the gate only when HEAD is that commit, and --retry <commit> retries it. A process started with a parameter set does not wait at the gate after its pin beat. At a gate: p proceeds, e opens the steering file, s opens a shell, r reads the rest again, q quits; Ctrl+C stops one step. A refused landing gets two fix turns; at a gate, the driver shows the reasons and waits there. One driver runs for each worktree. Exit 0 only when the process is idle; quitting exits 130.
+
+With --box, --mirror and --branch it drives as a leg: a leased process whose worktree is on another machine, the box. GTD_LEG names the leg that holds the lease. gtd fetches the process from the box into the mirror, drives it in a worktree of its own and removes that worktree at the end. It pushes to the box after each landing, tries again while the box does not answer, and stops when the box refuses a push. It never waits at a gate: at any rest it commits and pushes the hand-back and exits, with 11 at a human gate.
 
 The agent is set with the \`agent\` key of the \`config\` export in gtd.config.ts; without it, \`claude()\` runs.
 
@@ -1229,6 +1273,9 @@ const buildDrive = (
     readonly "--wait"?: boolean
     readonly "--proceed"?: string
     readonly "--retry"?: string
+    readonly "--box"?: string
+    readonly "--mirror"?: string
+    readonly "--branch"?: string
     readonly "--working"?: boolean
   },
   json: JsonMode,
@@ -1240,6 +1287,28 @@ const buildDrive = (
     kind: "drive" as const,
     wait: bag["--wait"] === true,
     working: bag["--working"] === true,
+  }
+  const { "--box": box, "--mirror": mirror, "--branch": branch } = bag
+  if (box !== undefined || mirror !== undefined || branch !== undefined) {
+    if (action !== undefined || box === undefined || mirror === undefined || branch === undefined) {
+      return usagePlan(
+        "gtd drive: --box, --mirror and --branch start a leg — give all three, and no action",
+        jsonSeen,
+      )
+    }
+    return {
+      kind: "command",
+      command: {
+        kind: "leg",
+        box,
+        mirror,
+        branch,
+        ...(bag["--proceed"] !== undefined ? { proceed: bag["--proceed"] } : {}),
+        ...(bag["--retry"] !== undefined ? { retry: bag["--retry"] } : {}),
+      },
+      json,
+      verbose,
+    }
   }
   if (action === undefined) {
     return {
@@ -1480,6 +1549,9 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     readonly "--now"?: boolean
     readonly "--proceed"?: string
     readonly "--retry"?: string
+    readonly "--box"?: string
+    readonly "--mirror"?: string
+    readonly "--branch"?: string
     readonly "--working"?: boolean
     readonly "--data"?: string
     readonly "--fingerprint"?: string

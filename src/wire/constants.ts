@@ -41,3 +41,9 @@ export const SUPERVISOR_WORKTREE_ENV = "GTD_SUPERVISOR_WORKTREE"
 
 /** The leg a driver drives as, set by the supervisor: while a lease is open, only that leg's driver drives. */
 export const LEG_ENV = "GTD_LEG"
+
+/** The box's git URL, set by the leg for the driver in its worktree: with it the driver pushes, hands back and exits at a gate. */
+export const LEG_BOX_ENV = "GTD_LEG_BOX"
+
+/** The directory the box copied the workflow's skills to for a leg: `gtd.skills.json`, and one folder per tree as in the skill store. */
+export const LEG_SKILLS_ENV = "GTD_LEG_SKILLS"
