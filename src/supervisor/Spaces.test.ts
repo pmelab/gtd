@@ -172,7 +172,7 @@ describe("servedWorkspace", () => {
         ...twoProjects,
         services: { publicPort: 443, setupTask: "setup" },
         projects: {
-          remote: { space: "mbp", services: { template: "~/stacks/remote.toml" } },
+          remote: { space: "mbp", services: { template: "~/stacks/remote.toml" }, kit: "~/stacks" },
           here: { services: {} },
           plain: {},
         },
@@ -184,7 +184,7 @@ describe("servedWorkspace", () => {
         {
           publicPort: 443,
           setupTask: "setup",
-          projects: { remote: { template: "~/stacks/remote.toml" } },
+          projects: { remote: { template: "~/stacks/remote.toml", kit: "~/stacks" } },
         },
       ],
       ["box", { publicPort: 443, setupTask: "setup", projects: { here: {} } }],

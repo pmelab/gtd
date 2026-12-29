@@ -53,7 +53,11 @@ export interface SignalDeps {
   /** Why a pause holds signals of the feed; none when no pause does. */
   readonly holds: (scope: { readonly project: string; readonly feed: string }) => string | undefined
   /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
-  readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
+  readonly limited: (
+    project: string,
+    workflow?: string,
+    held?: boolean,
+  ) => Promise<string | undefined>
   /** As `limited`, but only the process's needs count. */
   readonly unfit?: (project: string, workflow?: string) => string | undefined
   /** A `timeout` was delivered to the wait at `head`: its drive only polls. */
@@ -122,10 +126,11 @@ export const signals = (deps: SignalDeps): Signals => {
 
   // A timeout's drive only polls: it takes no drive slot, but it runs only where its needs are met.
   const limitOf = async (project: string, worktree: string, delivery: Delivery) => {
-    const workflow = viewOf(worktree)?.workflow
+    const view = viewOf(worktree)
+    const workflow = view?.workflow
     return delivery.kind === "timeout"
       ? deps.unfit?.(project, workflow)
-      : deps.limited(project, workflow)
+      : deps.limited(project, workflow, view?.servicesHeld)
   }
   const markPolls = (worktree: string, delivery: Delivery) => {
     const head = viewOf(worktree)?.head
@@ -241,8 +246,8 @@ export const signals = (deps: SignalDeps): Signals => {
   const startDelivered = async (): Promise<void> => {
     for (const project of deps.projects())
       for (const w of project.worktrees) {
-        if (w.delivered !== true || (await deps.limited(project.id, w.workflow)) !== undefined)
-          continue
+        if (w.delivered !== true) continue
+        if ((await deps.limited(project.id, w.workflow, w.servicesHeld)) !== undefined) continue
         // A failed start, say on a space gone offline, is retried on a later tick.
         try {
           await deps.drivers.start(project.id, w.path, ["--wait"])

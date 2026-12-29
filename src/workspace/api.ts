@@ -47,6 +47,13 @@ export interface ProjectSettings {
    * attaches it and starts nothing, the end of a drive stops what is not held.
    */
   readonly services?: ProjectServices
+  /**
+   * The directory with the project's stack template and, in its `mise.toml`,
+   * the setup and teardown tasks: an absolute path, or one that starts with
+   * `~/`, on the machine of the project's space. The template and the tasks
+   * get its path as `GTD_KIT`. A leg on another machine gets a copy.
+   */
+  readonly kit?: string
 }
 
 /** How one workflow's processes of a project run. */

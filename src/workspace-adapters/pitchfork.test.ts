@@ -218,8 +218,9 @@ describe("the pitchfork adapter's service stacks", () => {
     writeFileSync(join(fakes, "tasks", task), "")
   }
 
-  const adapter = (projects: Record<string, { template?: string }> = { demo: { template } }) =>
-    pitchfork({ bin: join(fakes, "pitchfork"), mise: join(fakes, "mise"), projects })
+  const adapter = (
+    projects: Record<string, { template?: string; kit?: string }> = { demo: { template } },
+  ) => pitchfork({ bin: join(fakes, "pitchfork"), mise: join(fakes, "mise"), projects })
 
   beforeEach(() => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), "gtd-pf-stack-")))
@@ -283,6 +284,20 @@ describe("the pitchfork adapter's service stacks", () => {
       `config add ${config(feat)} --dir ${feat} --namespace demo-feat`,
     )
     expect(calls("pitchfork").filter((c) => c.startsWith("start"))).toEqual([])
+  })
+
+  it("gives the template and the tasks the path of the project's kit", async () => {
+    defineTask("bench:setup")
+    writeFileSync(template, 'run = "$GTD_KIT/db.sh ${GTD_KIT}/x $GTD_KITTEN"\n')
+    writeFileSync(
+      join(fakes, "mise"),
+      `#!/bin/sh\n[ "$1" = tasks ] || echo "$GTD_KIT" > '${fakes}/kit'\n`,
+    )
+    await adapter({ demo: { template, kit: "/kits/demo" } }).up("demo", feat)
+    expect(readFileSync(config(feat), "utf8")).toBe(
+      'run = "/kits/demo/db.sh /kits/demo/x $GTD_KITTEN"\n',
+    )
+    expect(readFileSync(join(fakes, "kit"), "utf8")).toBe("/kits/demo\n")
   })
 
   it("registers the main checkout with the project's label", async () => {

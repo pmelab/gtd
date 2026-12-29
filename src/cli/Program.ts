@@ -50,6 +50,7 @@ import {
   LEG_BOX_ENV,
   LEG_ENV,
   LEG_SKILLS_ENV,
+  LEG_STACK_ENV,
   SUPERVISOR_ENV,
   PIN_PATH,
   SIGNAL_PATH,
@@ -99,7 +100,7 @@ import {
   type WorkspaceControlRequest,
   type WorkspaceStatus,
 } from "./ToolCommands.js"
-import type { WorktreeFilter } from "../workspace/internal.js"
+import { KIT_ENV, type WorktreeFilter } from "../workspace/internal.js"
 import {
   SelectorUsageError,
   writeJson,
@@ -344,9 +345,10 @@ const LEG_ID = /^(?!\.+$)[A-Za-z0-9._@-]+$/
 
 const runLegCommand = (
   command: Extract<Command, { kind: "leg" }>,
-): Effect.Effect<SuccessExit, Error, Host> =>
+): Effect.Effect<SuccessExit, Error, Host | ToolCommands> =>
   Effect.gen(function* () {
     const host = yield* Host
+    const tools = yield* ToolCommands
     const id = host.env[LEG_ENV] ?? ""
     if (!LEG_ID.test(id)) {
       return yield* Effect.fail(
@@ -355,10 +357,19 @@ const runLegCommand = (
     }
     // The box does not know this machine's home, so it writes paths below it as `~/…`.
     const atHome = (path: string): string => path.replace(/^~(?=\/)/, () => host.home)
-    const paths = [SUPERVISOR_ENV, LEG_SKILLS_ENV].flatMap((name) => {
+    const paths = [SUPERVISOR_ENV, LEG_SKILLS_ENV, KIT_ENV].flatMap((name) => {
       const path = host.env[name]
       return path === undefined ? [] : [[name, atHome(path)] as const]
     })
+    const env = { ...host.env, ...Object.fromEntries(paths) }
+    const settings = env[LEG_STACK_ENV]
+    const stack =
+      settings === undefined
+        ? undefined
+        : yield* Effect.tryPromise({
+            try: () => tools.legStack(settings, env[KIT_ENV]),
+            catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+          })
     return yield* runLeg({
       id,
       box: command.box,
@@ -372,8 +383,9 @@ const runLegCommand = (
             ? ["--retry", command.retry]
             : ["--wait"],
       cwd: host.root,
-      env: { ...host.env, ...Object.fromEntries(paths) },
+      env,
       self: host.self,
+      ...(stack !== undefined ? { stack } : {}),
     })
   })
 

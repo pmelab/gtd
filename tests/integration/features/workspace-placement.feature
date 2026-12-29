@@ -290,6 +290,47 @@ Feature: each wake of a process is placed on a machine that has its needs
       | worktree    | rex         | branch | proceed |
       | portal/plan | unix:///mbp | plan   | <lease> |
 
+  Scenario: a process whose services a person holds goes to no other machine until the release
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"] },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And the actions adapter offers these actions:
+      """
+      [{ "id": "start:work", "label": "Start work", "status": "idle", "fields": [] }]
+      """
+    When I start gtd workspace
+    And I hold the services of "portal/plan"
+    When I run the action "start:work" in "portal/plan" with:
+      """
+      {}
+      """
+    And the action in "portal/plan" exits 0
+    And I open the Now view and press ""
+    Then the Now view shows:
+      """
+      Nothing needs you.
+      Waiting for a slot (1)
+        1. portal / plan: services held on workbench: release them to use mbp
+      0 working
+      """
+    And gtd opened these leg panes:
+      | worktree | rex | branch | proceed |
+    When I release the services of "portal/plan"
+    And the clock advances "60s"
+    Then gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   | <lease> |
+
   Scenario: Take back asks once, closes the lease, and the next press places the process again
     Given a workspace file "gtd.workspace.ts" with:
       """

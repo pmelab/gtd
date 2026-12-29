@@ -372,6 +372,13 @@ config that differs from the pinned one. When the workflow pins skills, set
 `GTD_LEG_SKILLS` to a directory that holds the box's copies: `gtd.skills.json`,
 and each skill in a folder named after its tree, as in the skill store.
 
+When `GTD_LEG_STACK` is set, the leg brings the project's service stack up in
+its worktree before the driver starts, and stops it when the driver ends. It is
+JSON: `project`, and optionally `template` (a path in the kit), `setupTask` and
+`teardownTask`. `GTD_KIT` is the kit's directory on this machine, absolute or
+starting with `~/`. The supervisor sets both, see
+[The stack of a leg](./workspace.md#the-stack-of-a-leg).
+
 A pin made before gtd knew leases cannot drive a leased process: its replay
 reads the lease commit as a step and diverges. Check the pin before you place a
 leg away from the box.

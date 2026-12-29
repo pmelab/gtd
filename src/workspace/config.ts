@@ -127,6 +127,7 @@ const settings = object({
       needs: names,
       workflows: recordOf(object({ needs: names })),
       services: object({ template: homePath }),
+      kit: homePath,
     }),
   ),
   services: object({

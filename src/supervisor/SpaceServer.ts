@@ -19,7 +19,7 @@ export const SPACE_PROTOCOL = 4
 
 /** The options of the space's services adapter: the workspace's `services`, and the stack of each of the space's projects that has one. */
 export interface SpaceServices extends WorkspaceServices {
-  readonly projects?: Readonly<Record<string, ProjectServices>>
+  readonly projects?: Readonly<Record<string, ProjectServices & { readonly kit?: string }>>
 }
 
 /** The first request: the protocol version, where the space's projects are, and their services. */

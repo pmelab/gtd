@@ -242,6 +242,24 @@ describe("placeLeg", () => {
     expect(placeLeg(settings, "leyden", "lean", none)).toEqual({ machine: "mbp" })
   })
 
+  it("places a process with a hold only on the box", () => {
+    const held = (project: string, inUse: typeof none) =>
+      placeLeg(settings, project, undefined, inUse, "mini", undefined, true)
+    expect(held("any", none)).toEqual({ machine: "workbench" })
+    expect(held("any", boxFull)).toEqual({
+      waits: "workbench: 2 of 2 drives in use (machines.workbench.maxDrives)",
+    })
+    expect(held("leyden", none)).toEqual({
+      waits: "services held on workbench: release them to use mbp",
+    })
+    expect(waitReason(settings, "any", undefined, boxFull)).toBeUndefined()
+    expect(waitReason(settings, "any", undefined, boxFull, undefined, true)).toBe(
+      "workbench: 2 of 2 drives in use (machines.workbench.maxDrives)",
+    )
+    // Its space is on air: it goes on no leg, held or not.
+    expect(waitReason(settings, "swift", undefined, none, undefined, true)).toBeUndefined()
+  })
+
   it("waits for a machine with the needs when none has them all", () => {
     expect(placeLeg(settings, "leyden", "cross", none)).toEqual({
       waits: "waiting for a machine with xcode, linux",

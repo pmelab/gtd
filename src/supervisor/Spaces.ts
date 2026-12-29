@@ -386,7 +386,9 @@ const spaceServices = (settings: WorkspaceSettings, space: string): SpaceService
   ...settings.services,
   projects: Object.fromEntries(
     Object.entries(settings.projects ?? {}).flatMap(([id, p]) =>
-      p.services !== undefined && spaceOf(settings, id) === space ? [[id, p.services]] : [],
+      p.services !== undefined && spaceOf(settings, id) === space
+        ? [[id, { ...p.services, ...(p.kit === undefined ? {} : { kit: p.kit }) }]]
+        : [],
     ),
   ),
 })

@@ -1,13 +1,25 @@
-import { randomUUID } from "node:crypto"
-import { LEG_ENV, LEG_SKILLS_ENV, SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
+import { createHash, randomUUID } from "node:crypto"
+import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs"
+import { homedir } from "node:os"
+import { isAbsolute, join, relative } from "node:path"
+import {
+  LEG_ENV,
+  LEG_SKILLS_ENV,
+  LEG_STACK_ENV,
+  SUPERVISOR_ENV,
+  SUPERVISOR_WORKTREE_ENV,
+} from "../wire/index.js"
 import {
   isAdapterFailure,
   type MachineLegSettings,
+  type PaneSpace,
   type TerminalAdapter,
   type WorkspaceSettings,
 } from "../workspace/index.js"
+import { KIT_ENV } from "../workspace/internal.js"
 import type { Launch } from "./Drivers.js"
 import type { Placement } from "./Drives.js"
+import type { LegStackSettings } from "./LegStack.js"
 import { legWorktree } from "./Links.js"
 import { boxMachine, machineOf, placement } from "./Machines.js"
 
@@ -48,7 +60,10 @@ export interface LegDeps {
     worktree: string,
     workflow: string | undefined,
     lastMachine: string | undefined,
+    held: boolean,
   ) => Promise<Placement>
+  /** Whether a person holds the worktree's services up. */
+  readonly held: (project: string, worktree: string) => Promise<boolean>
   /** Keeps the start in the queue, with why it waits. */
   readonly queue: (
     worktree: string,
@@ -84,6 +99,76 @@ export const boxUrl = (socket: string, repository: string): string => {
 
 const messageOf = (error: unknown): string =>
   isAdapterFailure(error) || error instanceof Error ? error.message : String(error)
+
+const atHome = (path: string): string => path.replace(/^~(?=\/)/, () => homedir())
+
+/** Names the content of a kit, and a file every copy of it has. */
+const kitContent = (kit: string): { readonly key: string; readonly marker: string } => {
+  const hash = createHash("sha256")
+  const files = readdirSync(kit, { recursive: true, encoding: "utf8" })
+    .sort()
+    .filter((name) => !lstatSync(join(kit, name)).isDirectory())
+  for (const name of files) {
+    const path = join(kit, name)
+    const stat = lstatSync(path)
+    // rex copies links as links, and skips what is no file.
+    const content = stat.isSymbolicLink()
+      ? readlinkSync(path)
+      : stat.isFile()
+        ? readFileSync(path)
+        : ""
+    hash.update(JSON.stringify([name, stat.mode, content.length])).update(content)
+  }
+  const marker = files.find((name) => lstatSync(join(kit, name)).isFile())
+  if (marker === undefined) throw new Error(`the kit ${kit} has no files`)
+  return { key: hash.digest("hex").slice(0, 16), marker }
+}
+
+/** What a leg needs to bring up the project's stack; none for a project without one. */
+const stackSettings = (
+  settings: WorkspaceSettings,
+  project: string,
+): LegStackSettings | undefined => {
+  const { services, kit } = settings.projects?.[project] ?? {}
+  if (services === undefined) return undefined
+  if (services.template === undefined) return { ...settings.services, project }
+  const template = kit === undefined ? ".." : relative(atHome(kit), atHome(services.template))
+  if (template.split("/")[0] === ".." || isAbsolute(template))
+    throw new Error(`the stack's template is not in projects.${project}.kit`)
+  return { ...settings.services, project, template }
+}
+
+/** Copies the project's kit to the machine; what tells the leg where it is there. */
+const copyKit = async (
+  { settings, terminal }: LegDeps,
+  project: string,
+  space: PaneSpace,
+  root: string,
+): Promise<Readonly<Record<string, string>>> => {
+  const configured = settings().projects?.[project]?.kit
+  if (configured === undefined) return {}
+  const kit = atHome(configured)
+  const { key, marker } = kitContent(kit)
+  const there = `${root}/kits/${key}`
+  await terminal.copy?.(space, kit, there, marker)
+  return { [KIT_ENV]: there }
+}
+
+/** The machine of the worktree's next leg: only the box while its services are held. */
+const placeOf = async (
+  deps: LegDeps,
+  project: string,
+  worktree: string,
+  workflow: string | undefined,
+): Promise<Placement> => {
+  let held: boolean
+  try {
+    held = await deps.held(project, worktree)
+  } catch (error) {
+    return { waits: `cannot tell whether its services are held: ${messageOf(error)}` }
+  }
+  return deps.place(project, worktree, workflow, deps.legs.lastMachine(worktree), held)
+}
 
 /** Where each driver starts; for a leg, everything before its pane opens. */
 export const legLaunch = (deps: LegDeps): Launch => {
@@ -123,6 +208,7 @@ export const legLaunch = (deps: LegDeps): Launch => {
       argv = again()
       if (deps.terminal.copy === undefined)
         return queued("the terminal adapter copies no files to a machine")
+      const stack = stackSettings(deps.settings(), project)
       const skills = legs.skills(worktree)
       const skillsThere = `${paths.root}/skills/${skills.key}`
       try {
@@ -131,6 +217,7 @@ export const legLaunch = (deps: LegDeps): Launch => {
       } finally {
         skills.dispose()
       }
+      const kitEnv = await copyKit(deps, project, space, paths.root)
       const id = `leg-${randomUUID().slice(0, 8)}`
       const lease = legs.lease(worktree, { id, machine })
       return {
@@ -155,6 +242,8 @@ export const legLaunch = (deps: LegDeps): Launch => {
           ...env,
           [LEG_ENV]: id,
           [LEG_SKILLS_ENV]: skillsThere,
+          ...kitEnv,
+          ...(stack === undefined ? {} : { [LEG_STACK_ENV]: JSON.stringify(stack) }),
           [SUPERVISOR_ENV]: paths.supervisorSocket,
           [SUPERVISOR_WORKTREE_ENV]: legWorktree(worktree, id),
         },
@@ -190,7 +279,7 @@ export const legLaunch = (deps: LegDeps): Launch => {
       }
     }
     if (placement(settings, project, workflow).machines.every((m) => m === box)) return "here"
-    const placed = await deps.place(project, worktree, workflow, deps.legs.lastMachine(worktree))
+    const placed = await placeOf(deps, project, worktree, workflow)
     if ("waits" in placed) return wait(placed.waits)
     return placed.machine === box ? "here" : leave(project, worktree, placed.machine, args, env)
   }
