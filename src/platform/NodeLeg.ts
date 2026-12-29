@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { Effect } from "effect"
 import type { DriveLeg } from "../drive/index.js"
-import { LEG_BOX_ENV } from "../wire/index.js"
+import { LEG_BOX_ENV, LEG_SKILLS_ENV } from "../wire/index.js"
 import { GtdError } from "./Commentary.js"
+import { ask, claimSocket, driverSocket, socketPath } from "./NodeSocket.js"
 import { GTD_BRANCH_PREFIX, userBranchOf } from "./RetainedHistory.js"
 
 const RETRY_MS = 10_000
@@ -181,7 +182,23 @@ const staleWorktrees = (
       return path !== undefined && held && path.startsWith(legs + sep) ? [path] : []
     })
 
-const addWorktree = (request: LegRequest, box: string, mirror: string): string => {
+/** Claims the branch in this mirror for one leg, from before its cleanup to its end; the release. */
+const claimBranch = async (branch: string, mirror: string): Promise<() => void> => {
+  const legs = `${mirror}.legs`
+  mkdirSync(legs, { recursive: true })
+  const path = socketPath(`leg ${realpathSync(legs)} ${branch}`)
+  const server = await claimSocket(path, (socket) => {
+    socket.on("error", () => undefined)
+    socket.on("data", () => socket.end("{}"))
+  })
+  if (server === undefined)
+    throw new GtdError(
+      `gtd drive: a leg already drives ${GTD_BRANCH_PREFIX}${branch} from ${mirror}`,
+    )
+  return () => void server.close()
+}
+
+const addWorktree = async (request: LegRequest, box: string, mirror: string): Promise<string> => {
   const { env, branch } = request
   if (!existsSync(mirror)) {
     mkdirSync(mirror, { recursive: true })
@@ -190,8 +207,14 @@ const addWorktree = (request: LegRequest, box: string, mirror: string): string =
   const legs = `${mirror}.legs`
   const worktree = join(legs, request.id)
   const heads = [branch, `${GTD_BRANCH_PREFIX}${branch}`]
-  for (const stale of [worktree, ...staleWorktrees(mirror, env, legs, heads)])
-    removeWorktree(mirror, env, stale)
+  const stale = [worktree, ...staleWorktrees(mirror, env, legs, heads)].filter(existsSync)
+  for (const path of stale) {
+    // A driver outlives a leg command that was killed.
+    if ((await ask(driverSocket(path), { action: "status" })) !== undefined)
+      throw new GtdError(`gtd drive: a driver still runs in ${path}`)
+  }
+  for (const path of stale) removeWorktree(mirror, env, path)
+  git(mirror, env, "worktree", "prune")
   git(
     mirror,
     env,
@@ -202,7 +225,6 @@ const addWorktree = (request: LegRequest, box: string, mirror: string): string =
     ...heads.map((name) => `+refs/heads/${name}:refs/heads/${name}`),
     "+refs/gtd/*:refs/gtd/*",
   )
-  mkdirSync(legs, { recursive: true })
   git(mirror, env, "worktree", "add", "-q", worktree, `${GTD_BRANCH_PREFIX}${branch}`)
   return worktree
 }
@@ -211,9 +233,14 @@ const addWorktree = (request: LegRequest, box: string, mirror: string): string =
 const driveIn = (request: LegRequest, box: string, worktree: string): Effect.Effect<number> =>
   Effect.callback<number>((resume) => {
     const [command, ...script] = request.self
+    const skills = request.env[LEG_SKILLS_ENV]
     const child = spawn(command, [...script, "drive", ...request.args], {
       cwd: worktree,
-      env: { ...request.env, [LEG_BOX_ENV]: box },
+      env: {
+        ...request.env,
+        [LEG_BOX_ENV]: box,
+        ...(skills !== undefined ? { [LEG_SKILLS_ENV]: resolve(request.cwd, skills) } : {}),
+      },
       stdio: "inherit",
     })
     const ended = new Promise<number>((done) => {
@@ -230,18 +257,24 @@ const driveIn = (request: LegRequest, box: string, worktree: string): Effect.Eff
 /**
  * One leg on this machine: brings the project's mirror up to the box, adds the
  * leg's worktree from it, runs the process's own driver there and removes the
- * worktree. Resolves to the driver's exit status.
+ * worktree. Resolves to the driver's exit status; fails when a leg already
+ * drives the branch from this mirror.
  */
 export const runLeg = (request: LegRequest): Effect.Effect<number, Error> => {
   const mirror = resolve(request.cwd, request.mirror)
   // git runs in other directories than this one: a relative path would move.
   const local = resolve(request.cwd, request.box)
   const box = existsSync(local) ? local : request.box
-  const attempt = <A>(run: () => A): Effect.Effect<A, Error> =>
-    Effect.try({ try: run, catch: (e) => (e instanceof Error ? e : new Error(String(e))) })
+  const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, Error> =>
+    Effect.tryPromise({ try: run, catch: (e) => (e instanceof Error ? e : new Error(String(e))) })
   return Effect.acquireUseRelease(
-    attempt(() => addWorktree(request, box, mirror)),
-    (worktree) => driveIn(request, box, worktree),
-    (worktree) => attempt(() => removeWorktree(mirror, request.env, worktree)),
+    attempt(() => claimBranch(request.branch, mirror)),
+    () =>
+      Effect.acquireUseRelease(
+        attempt(() => addWorktree(request, box, mirror)),
+        (worktree) => driveIn(request, box, worktree),
+        (worktree) => attempt(async () => removeWorktree(mirror, request.env, worktree)),
+      ),
+    (release) => Effect.sync(release),
   )
 }

@@ -1,10 +1,21 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { Effect } from "effect"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { handBackMessage } from "../replay/index.js"
-import { liveLeg } from "./NodeLeg.js"
+import { runLiveDrive } from "./index.js"
+import { liveLeg, runLeg } from "./NodeLeg.js"
 
 const dirs: string[] = []
 afterEach(() => {
@@ -86,5 +97,81 @@ describe("liveLeg", () => {
     const tip = git(cwd, "rev-parse", "gtd/main")
     leg.handBack()
     expect(git(cwd, "rev-parse", "gtd/main")).toBe(tip)
+  })
+})
+
+describe("runLeg", () => {
+  /** A leg whose driver is `script`, run by a shell in the leg's worktree. */
+  const legOf = (id: string, script: string, env: Record<string, string> = {}) => {
+    const { box, cwd } = setup()
+    const run = (as: string, body: string) =>
+      Effect.runPromise(
+        runLeg({
+          id: as,
+          box,
+          mirror: "../mirror.git",
+          branch: "main",
+          args: [],
+          cwd,
+          env: { ...process.env, ...env, OUT: cwd },
+          self: ["sh", "-c", body],
+        }),
+      )
+    const legs = join(cwd, "../mirror.git.legs")
+    return { cwd, legs, run, first: run(id, script) }
+  }
+
+  it.each(["leg-1", "leg-2"])("refuses %s while leg-1 drives the branch", async (second) => {
+    const { cwd, legs, run, first } = legOf(
+      "leg-1",
+      'echo work > work.txt; touch "$OUT/up"; while [ ! -e "$OUT/stop" ]; do sleep 0.05; done; cp work.txt "$OUT/"',
+    )
+    await vi.waitFor(() => expect(existsSync(join(cwd, "up"))).toBe(true), 10_000)
+    await expect(run(second, "true")).rejects.toThrow("a leg already drives gtd/main")
+    writeFileSync(join(cwd, "stop"), "")
+    expect(await first).toBe(0)
+    expect(readFileSync(join(cwd, "work.txt"), "utf8")).toBe("work\n")
+    expect(readdirSync(legs)).toEqual([])
+    expect(await run(second, "exit 11")).toBe(11)
+  })
+
+  it("keeps a worktree whose driver outlived its leg command", async () => {
+    const { cwd, legs, run, first } = legOf("leg-0", "true")
+    await first
+    const left = join(legs, "leg-1")
+    git(join(cwd, "../mirror.git"), "worktree", "add", "-q", left, "gtd/main")
+    let started = (): void => undefined
+    let stop = (): void => undefined
+    const running = new Promise<void>((done) => (started = done))
+    const stopped = new Promise<never>((_, fail) => (stop = () => fail(new Error("stopped"))))
+    const unused = () => Promise.reject(new Error("not in this test"))
+    const driver = runLiveDrive(
+      {
+        action: "run",
+        wait: true,
+        working: false,
+        json: false,
+        agent: { run: unused },
+        cwd: left,
+        env: {},
+      },
+      { next: () => (started(), stopped), land: unused, head: unused, uncommit: unused },
+      unused,
+    )
+    await running
+    await expect(run("leg-2", "true")).rejects.toThrow("a driver still runs in")
+    expect(existsSync(left)).toBe(true)
+    stop()
+    await driver
+    expect(await run("leg-2", "true")).toBe(0)
+    expect(readdirSync(legs)).toEqual([])
+  })
+
+  it("gives the driver a relative skills directory from where the leg started", async () => {
+    const { cwd, first } = legOf("leg-1", 'printf %s "$GTD_LEG_SKILLS" > "$OUT/skills"', {
+      GTD_LEG_SKILLS: "./copied",
+    })
+    expect(await first).toBe(0)
+    expect(readFileSync(join(cwd, "skills"), "utf8")).toBe(join(cwd, "copied"))
   })
 })

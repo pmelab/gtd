@@ -76,6 +76,27 @@ Feature: a leased gtd drive pushes to the box and hands back at its rest
       """
 
   @inmem
+  Scenario: an agent that throws hands back too, without the commits it made
+    Given a leased drive project of leg "leg-1" with the workflow:
+      """
+      import { workflow } from "@pmelab/gtd/flows"
+
+      export default workflow(async ({ human, scope }) => scope({}, async ({ agent }) => {
+        await human("idle", "write .gtd/NEXT.md to start")
+        await agent("build", "Build it.")
+      }))
+      """
+    And the agent commits "feat: half", then throws
+    When I run gtd drive --wait
+    Then gtd drive exits 1
+    And the drive screen shows "the log is gone"
+    And no drive commit is titled "feat: half"
+    And the leg pushed:
+      """
+      gtd(check): m1 → leg
+      """
+
+  @inmem
   Scenario: a leg whose lease the box has closed drives nothing
     Given a leased drive project of leg "leg-1" with the workflow:
       """

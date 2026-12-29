@@ -343,7 +343,8 @@ bare mirror `<dir>`, which it makes when it is missing. It adds a worktree of
 `gtd/<b>` at `<dir>.legs/<leg>`, runs the process's pinned driver there and
 removes the worktree when that driver ends. Work that is not committed at that
 point is lost. The opening gate is not landed; `--proceed <commit>` and
-`--retry <commit>` work as for any drive.
+`--retry <commit>` work as for any drive. While a leg drives `<b>` from this
+mirror, a second one stops with exit `1` and touches nothing.
 
 The driver pushes to the box after each landing, all refs or none. While the box
 does not answer, it tries again without an end. When the box refuses the push,

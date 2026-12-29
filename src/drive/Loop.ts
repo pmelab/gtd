@@ -8,7 +8,7 @@ import {
   resolveEnv,
   type BeatDocument,
 } from "../wire/index.js"
-import type { AgentAdapter } from "../flows/index.js"
+import type { AgentAdapter, AgentTurn } from "../flows/index.js"
 import { OPENING, answerFile, answersGate, needOf, transition, type Gate } from "./Gate.js"
 
 export type Key = "p" | "e" | "s" | "r" | "q" | "ctrl-c"
@@ -126,6 +126,9 @@ const leaseRefusal = (doc: Beat, io: DrivePorts): string | undefined => {
 
 const pinOf = (io: DrivePorts): string | undefined => io.read(PIN_PATH)
 
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
 type Outcome =
   | { readonly kind: "exit"; readonly code: number; readonly refused?: boolean }
   | { readonly kind: "restart"; readonly args: readonly string[] }
@@ -156,7 +159,7 @@ export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> =>
   }
   let outcome: Outcome
   try {
-    outcome = await loop(args, io)
+    outcome = await (io.leg === undefined ? loop(args, io) : legLoop(args, io))
     if (outcome.kind === "exit" && !outcome.refused) {
       io.leg?.handBack()
       if (!(await pushed(io))) outcome = LEG_ENDED
@@ -166,6 +169,17 @@ export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> =>
   }
   // After the lock is free: the new driver on the new pin takes it.
   return outcome.kind === "restart" ? io.reexec(outcome.args) : outcome.code
+}
+
+/** The loop in a leg: whatever it throws is a rest too, so the lease does not stay open. */
+const legLoop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
+  try {
+    return await loop(args, io)
+  } catch (error) {
+    io.terminal.status("error", "driver failed")
+    io.terminal.print(`gtd drive: ${reasonOf(error)}`)
+    return { kind: "exit", code: 1 }
+  }
 }
 
 // fallow-ignore-next-line complexity
@@ -182,7 +196,7 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       doc = await io.engine.next()
     } catch (error) {
       io.terminal.status("error", "gtd next failed")
-      io.terminal.print(error instanceof Error ? error.message : String(error))
+      io.terminal.print(reasonOf(error))
       return exit(1)
     }
     const leased = leaseRefusal(doc, io)
@@ -306,6 +320,17 @@ const scriptEnv = (doc: Beat, io: DrivePorts): Record<string, string> =>
     Object.entries(liveEnv(doc, io)).map(([name, value]) => [envVariable(name), value]),
   )
 
+/** An agent that throws failed its turn: the caller still undoes the commits it made. */
+const runAgent = async (turn: AgentTurn, io: DrivePorts): ReturnType<AgentAdapter["run"]> => {
+  try {
+    return await io.agent.run(turn)
+  } catch (error) {
+    const failure = reasonOf(error)
+    if (!turn.signal.aborted) io.terminal.print(`gtd drive: the agent failed — ${failure}`)
+    return { ok: false, cost: undefined, model: turn.model, failure }
+  }
+}
+
 const agentTurn = async (
   doc: Beat,
   io: DrivePorts,
@@ -317,16 +342,19 @@ const agentTurn = async (
   const controller = new AbortController()
   const unwatch = io.events.watchInterrupt(() => controller.abort())
   try {
-    const result = await io.agent.run({
-      prompt,
-      fresh: doc.fresh,
-      session: doc.session,
-      model: doc.model,
-      system: doc.system,
-      log: doc.log,
-      signal: controller.signal,
-      cwd: io.cwd,
-    })
+    const result = await runAgent(
+      {
+        prompt,
+        fresh: doc.fresh,
+        session: doc.session,
+        model: doc.model,
+        system: doc.system,
+        log: doc.log,
+        signal: controller.signal,
+        cwd: io.cwd,
+      },
+      io,
+    )
     if (controller.signal.aborted) return { kind: "interrupted" }
     return {
       kind: "done",
@@ -441,9 +469,7 @@ const judgeGate = async (doc: Beat, io: DrivePorts): Promise<boolean> => {
     }
     return true
   } catch (error) {
-    io.terminal.print(
-      `gtd drive: the judge failed — ${error instanceof Error ? error.message : String(error)}`,
-    )
+    io.terminal.print(`gtd drive: the judge failed — ${reasonOf(error)}`)
     return false
   }
 }
@@ -476,16 +502,19 @@ const land = async (doc: Beat, turn: Turn, io: DrivePorts): Promise<Landing> => 
     io.terminal.status("working", `fixing ${doc.label ?? doc.state}`)
     const controller = new AbortController()
     const fixedAt = await io.engine.head()
-    const fix = await io.agent.run({
-      prompt: `Landing your work was refused:\n\n${attempt.reason}\n\nFix it.`,
-      fresh: null,
-      session: doc.session === undefined ? undefined : { id: doc.session.id, resume: true },
-      model: doc.model,
-      system: doc.system,
-      log: doc.log,
-      signal: controller.signal,
-      cwd: io.cwd,
-    })
+    const fix = await runAgent(
+      {
+        prompt: `Landing your work was refused:\n\n${attempt.reason}\n\nFix it.`,
+        fresh: null,
+        session: doc.session === undefined ? undefined : { id: doc.session.id, resume: true },
+        model: doc.model,
+        system: doc.system,
+        log: doc.log,
+        signal: controller.signal,
+        cwd: io.cwd,
+      },
+      io,
+    )
     await undoAgentCommits(fixedAt, io)
     if (!fix.ok) {
       io.terminal.print(`gtd drive: the fix turn failed — see ${doc.log}`)

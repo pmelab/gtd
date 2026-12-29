@@ -94,6 +94,17 @@ Given("the agent fails its turn", (world: GtdWorld) => {
   project(world).twin.agent.enqueue({ ok: false })
 })
 
+Given("the agent commits {string}, then throws", (world: GtdWorld, subject: string) => {
+  const { repo, twin } = project(world)
+  twin.agent.enqueue({
+    effect: () => {
+      repo.write("out.txt", "half\n")
+      repo.commit(subject)
+      throw new Error("the log is gone")
+    },
+  })
+})
+
 Then("the leg pushed:", (world: GtdWorld, subjects: string) => {
   assert.deepStrictEqual(project(world).twin.pushes, String(subjects).trim().split("\n"))
 })
