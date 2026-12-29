@@ -2,6 +2,8 @@
 
 Status: accepted. Extends 0034.
 
+Amended by ADR 0040: a drive runs on the machine of its lease.
+
 After 0034, a space was a machine (`spaces.<s> { ssh, rex, maxDrives, roots }`),
 and only the projects of a space with `ssh` went through a space process. The
 other projects ran on the adapters inside the supervisor, custom ones from

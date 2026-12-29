@@ -5,6 +5,8 @@ space, is served by a space process. Amended by 0036: actions run as child
 processes, not in panes. Amended by 0037: a machine's `command` can reach a
 space process instead of ssh.
 
+Amended by ADR 0040: a machine can hold no space and run only legs.
+
 A project can live on another machine than the supervisor: its worktrees and
 their `.gtd/` are on the space. Every adapter and every supervisor read assumes
 local paths and local processes. For each space with an `ssh` target that a
