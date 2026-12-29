@@ -8,12 +8,13 @@ export type DrivesInUse = ReadonlyMap<string, ReadonlySet<string>>
 /**
  * A drive: the worktree's driver is known to run at an agent or check step, also when it
  * asks for a permission there. Idle, a signal wait, a rest on a person and an
- * error hold none.
+ * error hold none. A leg on another machine holds one until its hand-back, seen or not.
  */
 export const holdsDrive = (driver: DriverState, status: WorktreeStatus): boolean =>
-  driverKnownRuns(driver) &&
-  status.humanRest !== true &&
-  (status.status === "working" || status.status === "needsYou")
+  status.leg !== undefined ||
+  (driverKnownRuns(driver) &&
+    status.humanRest !== true &&
+    (status.status === "working" || status.status === "needsYou"))
 
 /** The drives in use: the running ones, plus the items starting (a worktree, else the item's id). */
 export const drivesOf = (
@@ -40,20 +41,36 @@ export const drivesIn = (
   return ofFeed === undefined ? worktrees.length : worktrees.filter((w) => ofFeed.has(w)).length
 }
 
-/** The drives in use in the projects `holds` names. */
-const usedBy = (inUse: DrivesInUse, holds: (project: string) => boolean): number =>
-  [...inUse].filter(([p]) => holds(p)).reduce((n, [, worktrees]) => n + worktrees.size, 0)
+/** The machine of each worktree's leg, by path: its drive runs there, not where its project's space is. */
+export type LegMachines = ReadonlyMap<string, string>
 
-/** The `maxDrives` of the project's machine, then of its space, each with whose projects count against it. */
+const NO_LEGS: LegMachines = new Map()
+
+/** The drives in use that `holds` names. */
+const usedBy = (
+  inUse: DrivesInUse,
+  holds: (project: string, worktree: string) => boolean,
+): number =>
+  [...inUse].reduce((n, [p, worktrees]) => n + [...worktrees].filter((w) => holds(p, w)).length, 0)
+
+const usedOn = (
+  settings: WorkspaceSettings,
+  inUse: DrivesInUse,
+  legs: LegMachines,
+  machine: string,
+): number => usedBy(inUse, (p, w) => (legs.get(w) ?? machineOf(settings, p)) === machine)
+
+/** The `maxDrives` of the project's machine, then of its space, each with the drives that count against it. */
 const groupLimits = (
   settings: WorkspaceSettings,
   project: string,
+  legs: LegMachines = NO_LEGS,
 ): readonly {
   readonly kind: "machine" | "space"
   readonly name: string
   readonly key: string
   readonly max: number
-  readonly holds: (project: string) => boolean
+  readonly used: (inUse: DrivesInUse) => number
 }[] => {
   const machine = machineOf(settings, project)
   const space = spaceOf(settings, project)
@@ -68,7 +85,7 @@ const groupLimits = (
             name: machine,
             key: `machines.${machine}.maxDrives`,
             max: machineMax,
-            holds: (p: string) => machineOf(settings, p) === machine,
+            used: (inUse: DrivesInUse) => usedOn(settings, inUse, legs, machine),
           },
         ]),
     ...(spaceMax === undefined
@@ -79,7 +96,7 @@ const groupLimits = (
             name: space,
             key: `spaces.${space}.maxDrives`,
             max: spaceMax,
-            holds: (p: string) => spaceOf(settings, p) === space,
+            used: (inUse: DrivesInUse) => usedBy(inUse, (p) => spaceOf(settings, p) === space),
           },
         ]),
   ]
@@ -98,14 +115,15 @@ export const limitReason = (
   inUse: DrivesInUse,
   /** `false` leaves out the machine's limit: the drive may go to another machine. */
   onMachine = true,
+  legs: LegMachines = NO_LEGS,
 ): string | undefined => {
   const { limits, projects } = settings
   const used = total(inUse)
   const max = limits?.maxDrives
   if (max !== undefined && used >= max) return `${used} of ${max} drives in use (limits.maxDrives)`
-  for (const group of groupLimits(settings, project)) {
+  for (const group of groupLimits(settings, project, legs)) {
     if (group.kind === "machine" && !onMachine) continue
-    const inGroup = usedBy(inUse, group.holds)
+    const inGroup = group.used(inUse)
     if (inGroup >= group.max)
       return `${group.name}: ${inGroup} of ${group.max} drives in use (${group.key})`
   }
@@ -130,17 +148,18 @@ export const placeLeg = (
   workflow: string | undefined,
   inUse: DrivesInUse,
   lastMachine?: string,
+  legs: LegMachines = NO_LEGS,
 ): Placement => {
   const { needs, machines } = placement(settings, project, workflow)
   if (machines.length === 0) return { waits: `waiting for a machine with ${needs.join(", ")}` }
   const box = boxMachine(settings).name
-  const held = limitReason(settings, project, inUse, machines.join() === box)
+  const held = limitReason(settings, project, inUse, machines.join() === box, legs)
   if (held !== undefined) return { waits: held }
   const free = machines.filter((name) => {
     // A leg placed on the box drives where the project's space is.
     const target = name === box ? machineOf(settings, project) : name
     const max = settings.machines?.[target]?.maxDrives
-    return max === undefined || usedBy(inUse, (p) => machineOf(settings, p) === target) < max
+    return max === undefined || usedOn(settings, inUse, legs, target) < max
   })
   if (free.length === 0)
     return { waits: `${machines.join(" and ")} ${machines.length === 1 ? "is" : "are"} full` }
@@ -154,14 +173,18 @@ export const waitReason = (
   project: string,
   workflow: string | undefined,
   inUse: DrivesInUse,
+  legs: LegMachines = NO_LEGS,
 ): string | undefined => {
-  // The supervisor starts a driver only where the project's space is, so that machine comes first.
+  // A drive that can start where the project's space is needs no leg.
   const home = machineOf(settings, project)
-  const placed = placeLeg(settings, project, workflow, inUse, home)
+  const placed = placeLeg(settings, project, workflow, inUse, home, legs)
   if ("waits" in placed) return placed.waits
   const { machine } = placed
+  const box = boxMachine(settings).name
+  // Only a process whose worktree is on the box can go on a leg.
   return machine === home ||
-    (machine === boxMachine(settings).name && spaceMeetsNeeds(settings, project, workflow))
+    home === box ||
+    (machine === box && spaceMeetsNeeds(settings, project, workflow))
     ? undefined
     : `placed on ${machine}: gtd cannot start a drive there yet`
 }

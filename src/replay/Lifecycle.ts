@@ -131,6 +131,15 @@ export const openLease = (
   return { lease }
 }
 
+/** The commit that leases a process to a leg. */
+export const leaseMessage = (leg: { readonly id: string; readonly machine: string }): string =>
+  formatCommitMessage({
+    actor: "check",
+    from: LEG_STATE,
+    to: leg.machine,
+    leg: { kind: "lease", id: leg.id, machine: leg.machine },
+  })
+
 /** The commit that hands back the lease `message` gave to leg `id`; `undefined` when it gave that leg none. */
 export const handBackMessage = (message: string, id: string): string | undefined => {
   const { leg } = parseCommitMessage(message)

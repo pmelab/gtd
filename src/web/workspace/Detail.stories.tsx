@@ -666,3 +666,20 @@ export const RetrospectiveDesktopDark: Story = {
     await scheme("light")
   },
 }
+
+/** A process on a leg names its machine, and the button beside it shows the leg's pane there. */
+export const LegNamesItsMachine: Story = {
+  args: { entry: { project: portal, worktree: statusWorktrees.leg! } },
+  decorators: withApi({ focusPane: record("focusPane", null) }),
+  play: async ({ canvasElement }) => {
+    calls.length = 0
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId("leg-badge").textContent).toBe("leg on mbp")
+    await userEvent.click(canvas.getByRole("button", { name: "Open pane" }))
+    await waitFor(() =>
+      expect(calls).toEqual([
+        { procedure: "focusPane", input: { worktree: statusWorktrees.leg!.path } },
+      ]),
+    )
+  },
+}

@@ -114,8 +114,9 @@ export interface MachineLegSettings {
   /** The supervisor's socket, forwarded to the machine. Default `~/.local/state/gtd/supervisor.sock`. */
   readonly supervisorSocket?: string
   /**
-   * The directory of the project mirrors (`mirrors/<project>.git`) and the
-   * driver worktrees (`legs/<project>/<branch>`). Default `~/.local/share/gtd`.
+   * The directory of the project mirrors (`mirrors/<project>.git`), the driver
+   * worktrees (`mirrors/<project>.git.legs/<leg>`) and the skills (`skills/<key>`).
+   * Default `~/.local/share/gtd`.
    */
   readonly root?: string
 }
@@ -681,7 +682,9 @@ export interface TerminalAdapter {
    * process, in the person's login-shell environment, with `env` applied
    * after the shell's startup files. The pane stays open after `argv` exits.
    * `options.title` is the worktree's name for the person, when it has one.
-   * `options.space` is the project's space, when `projects.<p>.space` names one.
+   * `options.space` is the project's space, when `projects.<p>.space` names one, or the
+   * machine of a leg. `options.cwd` is the directory the pane opens in instead of the
+   * worktree, which a leg's machine does not have.
    */
   readonly run: (
     project: string,
@@ -691,8 +694,15 @@ export interface TerminalAdapter {
     options?: {
       readonly title?: string
       readonly space?: PaneSpace
+      readonly cwd?: string
     },
   ) => Promise<string>
+  /**
+   * Copies the directory `from` to `to` on the machine of `space`, whole or not at all, unless
+   * `to` has the file `marker`. A `to` that starts with `~/` is below the home directory there.
+   * Without it, no process of the box drives on another machine.
+   */
+  readonly copy?: (space: PaneSpace, from: string, to: string, marker: string) => Promise<void>
   /** `undefined` when the pane is gone: closed, or lost with its terminal. */
   readonly status: (handle: string) => Promise<PaneStatus | undefined>
   /** Closes the pane. */

@@ -30,6 +30,7 @@ export { Narrator, GtdError, GtdUsageError, renderFailure } from "./Commentary.j
 export { CommandRunner } from "./CommandRunner.js"
 export { runLiveDrive } from "./NodeDrive.js"
 export { liveLeg, runLeg } from "./NodeLeg.js"
+export { boxLegs, type BoxLegs } from "./NodeBoxLegs.js"
 export { supervisorLink, type SupervisorLink } from "./NodeSupervisorLink.js"
 export {
   SKILLS_MANIFEST,

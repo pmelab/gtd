@@ -16,7 +16,17 @@ import { placement } from "./Machines.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
 import { nameBy, ownedWorktree, userBranch, worktreeOn } from "./OwnedWorktree.js"
-import { drivesIn, drivesOf, holdsDrive, limitedAtAll, total, waitReason } from "./Drives.js"
+import {
+  drivesIn,
+  drivesOf,
+  holdsDrive,
+  limitedAtAll,
+  placeLeg,
+  total,
+  waitReason,
+  type LegMachines,
+  type Placement,
+} from "./Drives.js"
 import { driverRuns } from "./Status.js"
 
 export interface DispatchDeps {
@@ -68,6 +78,13 @@ export interface Dispatcher {
   readonly pass: () => Promise<void>
   /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
   readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
+  /** The machine the worktree's next drive goes to: one with a free slot, else, for a start no limit holds, one that fits. */
+  readonly place: (
+    project: string,
+    worktree: string,
+    workflow: string | undefined,
+    lastMachine: string | undefined,
+  ) => Promise<Placement>
   /** Runs `run` between passes, so its slot check and start never race a pass's. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
@@ -147,6 +164,28 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return new Map(listed)
   }
 
+  const legs = (): LegMachines =>
+    new Map(
+      deps
+        .projects()
+        .flatMap((p) =>
+          p.worktrees.flatMap((w) => (w.leg === undefined ? [] : [[w.path, w.leg.machine]])),
+        ),
+    )
+
+  // The worktree's own start holds no slot against itself.
+  const place: Dispatcher["place"] = async (project, worktree, workflow, lastMachine) => {
+    const starting = startingIn().filter(([, w]) => w !== worktree)
+    const others = [...(await running())].map(
+      ([p, paths]) => [p, paths.filter((w) => w !== worktree)] as const,
+    )
+    const inUse = drivesOf(new Map(others), starting)
+    const placed = placeLeg(deps.settings(), project, workflow, inUse, lastMachine, legs())
+    return "waits" in placed
+      ? placeLeg(deps.settings(), project, workflow, new Map(), lastMachine)
+      : placed
+  }
+
   // Why the limits or the process's needs hold a drive of the project now; none when it may start.
   // The drives are counted at each check: an item dispatched before may have started its driver.
   // The starting items are read first: one that starts meanwhile then counts by its driver.
@@ -160,7 +199,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     if (!counts) return waitReason(settings, project, workflow, new Map())
     const starting = startingIn()
     const inUse = drivesOf(await running(), starting)
-    return waitReason(deps.settings(), project, workflow, inUse)
+    return waitReason(deps.settings(), project, workflow, inUse, legs())
   }
 
   // Still unclaimed: a poll may have dropped the item, or a claim may have come in, while the pass awaited.
@@ -376,6 +415,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     claimed,
     pass,
     limited,
+    place,
     serial,
     drives: () => {
       const max = deps.settings().limits?.maxDrives

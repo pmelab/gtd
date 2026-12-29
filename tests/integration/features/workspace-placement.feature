@@ -3,8 +3,8 @@ Feature: each wake of a process is placed on a machine that has its needs
 
   Each time gtd starts a driver (an item, a signal, a press, an orphan after a
   restart, a start action), it chooses a machine that has every need of the
-  process. While none fits, or the choice is a machine where gtd cannot start a
-  drive, the process waits in the queue with the reason.
+  process. While none fits, the process waits in the queue with the reason. On
+  another machine than the box the driver runs as a leg, until it hands back.
 
   Background:
     Given a workspace file "gtd.workspace.ts" with:
@@ -53,7 +53,7 @@ Feature: each wake of a process is placed on a machine that has its needs
       | feed  | key | title   | message                                     |
       | board | 1   | Install | waiting for a machine with workbench, xcode |
 
-  Scenario: an item placed on another machine than the box waits with that reason
+  Scenario: an item placed on another machine than the box starts, and leaves on a leg after its start
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace, feed } from "@pmelab/gtd/workspace"
@@ -78,9 +78,58 @@ Feature: each wake of a process is placed on a machine that has its needs
       [{ "key": "1", "title": "Install", "workflow": "feature", "params": {} }]
       """
     When I start gtd workspace
-    Then the Inbox lists:
-      | feed  | key | title   | message                                          |
-      | board | 1   | Install | placed on mbp: gtd cannot start a drive there yet |
+    Then gtd ran these actions:
+      | worktree       | argv                      |
+      | portal/board/1 | ["gtd","start","feature"] |
+    And gtd opened these leg panes:
+      | worktree | rex | branch | proceed |
+    When the action in "portal/board/1" exits 0
+    Then gtd opened these leg panes:
+      | worktree       | rex         | branch  | proceed |
+      | portal/board/1 | unix:///mbp | board/1 | <lease> |
+
+  Scenario: a leg shows its machine until its hand-back, and the next press places the process again
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the clock advances "30s"
+    Then gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+    And the Projects view shows "portal/plan" as "working" with "Install"
+    And the Projects view shows a leg on "mbp" for "portal/plan"
+    When the leg of "portal/plan" hands back, and gtd next --json there prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Try it" }
+      """
+    And the clock advances "30s"
+    Then the Projects view shows "portal/plan" as "needsYou" with "Try it"
+    And the Projects view shows no leg for "portal/plan"
+    Given gtd next --json in "portal/plan" prints, once gtd land ran there:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Fix it" }
+      """
+    When I press Proceed on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   |         |
 
   Scenario: a restart queues an orphan that no machine fits, and Start now does not override its needs
     Given gtd next --json in "portal/plan" prints:
@@ -150,7 +199,7 @@ Feature: each wake of a process is placed on a machine that has its needs
       | worktree | argv |
     And the supervisors printed "held: waiting for a machine with workbench, xcode" 1 time
 
-  Scenario: a start action queues the drive it would start when no machine fits
+  Scenario: a start action starts its drive on the machine that fits
     Given a workspace file "gtd.workspace.ts" with:
       """
       import { defineWorkspace } from "@pmelab/gtd/workspace"
@@ -174,13 +223,6 @@ Feature: each wake of a process is placed on a machine that has its needs
       {}
       """
     And the action in "portal/plan" exits 0
-    Then gtd opened these driver panes:
-      | worktree | argv |
-    When I open the Now view and press ""
-    Then the Now view shows:
-      """
-      Nothing needs you.
-      Waiting for a slot (1)
-        1. portal / plan: placed on mbp: gtd cannot start a drive there yet
-      0 working
-      """
+    Then gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   | <lease> |

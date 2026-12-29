@@ -167,6 +167,33 @@ describe("runLeg", () => {
     expect(readdirSync(legs)).toEqual([])
   })
 
+  it("reaches the box through a command: an ext:: URL", async () => {
+    const { box, cwd } = setup()
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@t",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@t",
+    }
+    const url = `ext::git %s ${box}`
+    const push = `git commit -q --allow-empty -m far && git push -q '${url}' HEAD:gtd/main`
+    const code = await Effect.runPromise(
+      runLeg({
+        id: "leg-1",
+        box: url,
+        mirror: "../mirror.git",
+        branch: "main",
+        args: [],
+        cwd,
+        env,
+        self: ["sh", "-c", push],
+      }),
+    )
+    expect(code).toBe(0)
+    expect(git(box, "log", "-1", "--format=%s", "gtd/main")).toBe("far")
+  })
+
   it("gives the driver a relative skills directory from where the leg started", async () => {
     const { cwd, first } = legOf("leg-1", 'printf %s "$GTD_LEG_SKILLS" > "$OUT/skills"', {
       GTD_LEG_SKILLS: "./copied",

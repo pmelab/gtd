@@ -19,7 +19,7 @@ const quitWith = (code: number, record: StatusRecord): DriverState => ({
 })
 
 describe("worktreeStatus", () => {
-  it.each([0, 130, 143])(
+  it.each([0, 11, 130, 143])(
     "does not keep a quit driver (exit %i) working on its last record",
     (code) => {
       expect(worktreeStatus(agentRest, quitWith(code, { state: "working" }))).toEqual({
@@ -30,6 +30,41 @@ describe("worktreeStatus", () => {
       })
     },
   )
+
+  describe("while a leg holds the process", () => {
+    const lease = { id: "leg-1", machine: "mbp" }
+    const leased = (rest: Record<string, unknown>) => ({
+      status: 0,
+      stdout: JSON.stringify({ idle: false, label: "Build", ...rest, lease }),
+      stderr: "",
+    })
+    const agent = leased({ kind: "prompt", actor: "agent" })
+    const working = { status: "working", label: "Build", leg: lease }
+
+    it.each([
+      ["no driver", agent, { kind: "none" } as const],
+      ["a leg that quit at a gate", agent, quitWith(11, { state: "working" })],
+      // The leg landed its way to the gate, and its hand-back is still to come.
+      ["a gate", leased({ kind: "capture", actor: "human" }), { kind: "none" } as const],
+    ])("works on, and is no orphan, with %s", (_, next, driver) => {
+      expect(worktreeStatus(next, driver)).toEqual(working)
+      expect(isOrphan(next, driver)).toBe(false)
+    })
+
+    it("shows its crash, and the question its agent asks", () => {
+      expect(worktreeStatus(agent, quitWith(1, { state: "working" }))).toMatchObject({
+        status: "error",
+        errorKind: "crashed",
+        leg: lease,
+      })
+      const record = { state: "blocked", kind: "permission" }
+      const asks: DriverState = {
+        kind: "pane",
+        pane: { record, alive: true, busy: true, exit: null },
+      }
+      expect(worktreeStatus(agent, asks)).toMatchObject({ status: "needsYou", leg: lease })
+    })
+  })
 
   it("does not count a pane left as a bare login shell as a running driver", () => {
     const shell: DriverState = {

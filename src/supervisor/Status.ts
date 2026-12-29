@@ -1,5 +1,5 @@
 import type { SpawnOutcome } from "../ui/index.js"
-import { SIGNAL_PATH } from "../wire/index.js"
+import { EXIT_LEG_AT_GATE, SIGNAL_PATH } from "../wire/index.js"
 import type { PaneStatus } from "../workspace/index.js"
 
 /** `queued`: a press was taken, and its drive waits for a slot. */
@@ -35,6 +35,8 @@ export interface WorktreeStatus {
   readonly queued?: { readonly position: number; readonly reason: string }
   /** The workflow the running process was started with; absent when none runs. */
   readonly workflow?: string
+  /** The leg that drives the process on another machine, until it hands back. */
+  readonly leg?: { readonly id: string; readonly machine: string }
 }
 
 /** What gtd knows of a worktree's driver pane. */
@@ -57,6 +59,7 @@ interface NextFields {
   readonly signal?: unknown
   readonly changes?: unknown
   readonly workflow?: unknown
+  readonly lease?: WorktreeStatus["leg"]
 }
 
 type Next =
@@ -103,7 +106,8 @@ const parseNext = (outcome: SpawnOutcome): Next => {
 
 // Exit 0 while the process is mid-flow, 130 (SIGINT) and 143 (SIGTERM) are a
 // person quitting; done (exit 0 once the process ended) shows as idle first.
-const QUIT_CODES: ReadonlySet<number> = new Set([0, 130, 143])
+// A leg that reached a gate handed the process back.
+const QUIT_CODES: ReadonlySet<number> = new Set([0, 130, 143, EXIT_LEG_AT_GATE])
 
 const crashed = (driver: DriverState): number | undefined =>
   driver.kind === "pane" && driver.pane.exit !== null && !QUIT_CODES.has(driver.pane.exit.code)
@@ -126,7 +130,7 @@ export const worktreeStatus = (outcome: SpawnOutcome, driver: DriverState): Work
   const next = parseNext(outcome)
   if (!next.ok) return next.status
   const rest = {
-    ...restStatus(next, driver),
+    ...(next.lease === undefined ? restStatus(next, driver) : legStatus(next, next.lease, driver)),
     ...(typeof next.state === "string" ? { state: next.state } : {}),
   }
   const status =
@@ -136,6 +140,19 @@ export const worktreeStatus = (outcome: SpawnOutcome, driver: DriverState): Work
   return next.actor === "human" && typeof next.file === "string"
     ? { ...status, gated: true }
     : status
+}
+
+/** Until the hand-back every rest is the leg's to leave; only its crash or its agent's question needs a person. */
+const legStatus = (
+  next: NextFields,
+  leg: NonNullable<WorktreeStatus["leg"]>,
+  driver: DriverState,
+): WorktreeStatus => {
+  const status = restStatus(next, driver)
+  const asks = status.status === "needsYou" && status.humanRest !== true
+  return status.errorKind === "crashed" || asks
+    ? { ...status, leg }
+    : { status: "working", label: status.label, leg }
 }
 
 // fallow-ignore-next-line complexity
@@ -220,6 +237,7 @@ export const isOrphan = (outcome: SpawnOutcome, driver: DriverState): boolean =>
   const next = parseNext(outcome)
   return (
     next.ok &&
+    next.lease === undefined &&
     next.kind !== "stalled" &&
     next.idle !== true &&
     driven(next) &&

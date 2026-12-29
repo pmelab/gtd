@@ -14,6 +14,8 @@ import {
   readRetainedHistory,
   restorability,
   loopLogPath,
+  boxLegs,
+  skillStore,
   liveLeg,
   runLeg,
 } from "../platform/index.js"
@@ -23,6 +25,7 @@ import {
   EngineCore,
   pin,
   ConfigService,
+  readPin,
   evaluateModule,
   formatDiagnostic,
   type PendingChange,
@@ -46,6 +49,8 @@ import {
   EXIT_OK,
   LEG_BOX_ENV,
   LEG_ENV,
+  LEG_SKILLS_ENV,
+  SUPERVISOR_ENV,
   PIN_PATH,
   SIGNAL_PATH,
 } from "../wire/index.js"
@@ -68,6 +73,8 @@ import {
 import {
   formatCommitMessage,
   handBackMessage,
+  leaseMessage,
+  parseCommitMessage,
   openingParams,
   PIN_STATES,
   repinTarget,
@@ -346,10 +353,16 @@ const runLegCommand = (
         new GtdError(`gtd drive: --box needs ${LEG_ENV}, the id of the leg that holds the lease`),
       )
     }
+    // The box does not know this machine's home, so it writes paths below it as `~/…`.
+    const atHome = (path: string): string => path.replace(/^~(?=\/)/, () => host.home)
+    const paths = [SUPERVISOR_ENV, LEG_SKILLS_ENV].flatMap((name) => {
+      const path = host.env[name]
+      return path === undefined ? [] : [[name, atHome(path)] as const]
+    })
     return yield* runLeg({
       id,
       box: command.box,
-      mirror: command.mirror,
+      mirror: atHome(command.mirror),
       branch: command.branch,
       // Never a bare drive: that would land the opening gate for the person.
       args:
@@ -359,7 +372,7 @@ const runLegCommand = (
             ? ["--retry", command.retry]
             : ["--wait"],
       cwd: host.root,
-      env: host.env,
+      env: { ...host.env, ...Object.fromEntries(paths) },
       self: host.self,
     })
   })
@@ -1153,6 +1166,18 @@ const runWorkspaceCliCommand = (
         stateHome: stateHomeOf(host, paths),
         version: GTD_VERSION,
         loadModule: (file) => evaluateModule(paths, file),
+        legs: boxLegs({
+          env: host.env,
+          home: host.home,
+          store: skillStore(host.env, host.home),
+          self: host.self,
+          workflowModule: WORKFLOW_MODULE,
+          pinState: PIN_STATES.add,
+          pinSource: (bytes) => readPin(bytes).source,
+          machineIn: (message) => parseCommitMessage(message).leg?.machine,
+          leaseMessage,
+          handBackMessage,
+        }),
       },
       out,
     )

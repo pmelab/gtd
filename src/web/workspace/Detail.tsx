@@ -1,4 +1,4 @@
-import { ExternalLink, X } from "lucide-react"
+import { ExternalLink, SquareTerminal, X } from "lucide-react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { httpBatchLink } from "@trpc/client"
 import { Component, useState, type ReactNode } from "react"
@@ -9,13 +9,47 @@ import { Button } from "../Button.js"
 import { cn } from "../cn.js"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs.js"
 import { ActionPicker } from "./ActionPicker.js"
+import { workspaceTrpc } from "./api.js"
 import { NoteLine } from "./NoteLine.js"
 import { Retrospective } from "./Retrospective.js"
 import { PressButton, Refused, Waiting } from "./Press.js"
 import { ServiceChips } from "./ServiceChips.js"
-import { StatusBadge, WorkflowBadge } from "./Status.js"
+import { LegBadge, StatusBadge, WorkflowBadge } from "./Status.js"
 import { HoldButton, RemoveButton, RestartButton } from "./WorktreeChanges.js"
-import { reasonText, worktreeBranch, worktreeSubtitle, worktreeTitle, type Entry } from "./view.js"
+import {
+  reasonText,
+  worktreeBranch,
+  worktreeSubtitle,
+  worktreeTitle,
+  type Entry,
+  type WorktreeView,
+} from "./view.js"
+
+/** The leg that drives the process, and the way to its pane on that machine. */
+const LegPane = ({ worktree }: { readonly worktree: WorktreeView }) => {
+  const focus = workspaceTrpc.focusPane.useMutation()
+  if (worktree.leg === undefined) return null
+  return (
+    <>
+      <LegBadge worktree={worktree} />
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={focus.isPending}
+        onClick={() => focus.mutate({ worktree: worktree.path })}
+        data-testid="open-pane"
+      >
+        <SquareTerminal aria-hidden="true" />
+        Open pane
+      </Button>
+      {focus.error !== null && (
+        <span className="text-sm text-destructive" role="alert">
+          {focus.error.message}
+        </span>
+      )}
+    </>
+  )
+}
 
 /** "Portal / plan": the project muted, the worktree in weight. */
 const EntryTitle = ({ entry }: { readonly entry: Entry }) => {
@@ -104,6 +138,7 @@ const DetailHeader = ({
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <WorkflowBadge worktree={worktree} />
+        <LegPane worktree={worktree} />
         {worktree.workflowKind !== undefined && (
           <span className="text-sm text-muted-foreground" data-testid="detail-workflow-kind">
             {worktree.workflowKind}

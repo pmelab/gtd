@@ -29,6 +29,8 @@ interface WorkspaceRouterContext {
     worktree: string,
     note: string | undefined,
   ) => Promise<string | undefined>
+  /** Shows the worktree's driver pane in its terminal; why it cannot, if so. */
+  readonly focusPane: (worktree: string) => Promise<string | undefined>
   readonly dispatch: Dispatcher
   readonly pauses: Pauses
   readonly worktreeChanges: WorktreeChanges
@@ -351,6 +353,13 @@ export const workspaceRouter = t.router({
     })
     .mutation(async ({ ctx, input }) => {
       const refusal = await ctx.continueWaiting(input.worktree, input.note)
+      if (refusal !== undefined) throw new TRPCError({ code: "CONFLICT", message: refusal })
+    }),
+  /** Shows the worktree's driver pane in its terminal, also on the machine of a leg. */
+  focusPane: t.procedure
+    .input((input: unknown) => ({ worktree: text(input, "worktree") }))
+    .mutation(async ({ ctx, input }) => {
+      const refusal = await ctx.focusPane(input.worktree)
       if (refusal !== undefined) throw new TRPCError({ code: "CONFLICT", message: refusal })
     }),
   /** New worktree: `failure` says why its services did not start. */

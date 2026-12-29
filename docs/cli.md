@@ -346,6 +346,11 @@ point is lost. The opening gate is not landed; `--proceed <commit>` and
 `--retry <commit>` work as for any drive. While a leg drives `<b>` from this
 mirror, a second one stops with exit `1` and touches nothing.
 
+`<url>` may be an `ext::` URL, which reaches the box through a command: gtd
+allows that transport in the mirror's git config. A `~/` at the start of
+`<dir>`, `GTD_LEG_SKILLS` or `GTD_SUPERVISOR` is the home directory of the leg's
+machine.
+
 The driver pushes to the box after each landing, all refs or none. While the box
 does not answer, it tries again without an end. When the box refuses the push,
 the leg stops with exit `1` and writes nothing more: gtd never rewrites history,

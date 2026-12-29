@@ -701,6 +701,35 @@ export class WorkspaceBench {
     }
   }
 
+  /** gtd's core in a box worktree, over the scripted `gtd next`: a lease shows there, and moves HEAD. */
+  private legs(): Parameters<typeof runWorkspaceCommand>[0]["legs"] {
+    const refs = new Map<string, readonly [string, string]>()
+    return {
+      lastMachine: () => undefined,
+      prepare: async (path, args) => {
+        const ref = await this.refOf(path)
+        const slash = ref.indexOf("/")
+        const [project, branch] = [ref.slice(0, slash), ref.slice(slash + 1)]
+        refs.set(path, [project, branch])
+        return { kind: "ready", branch, proceed: args[0] === "--proceed" }
+      },
+      skills: () => ({ key: "none", directory: this.root, dispose: () => {} }),
+      lease: (path, lease) => {
+        const answer = this.answers.get(path)
+        const next = JSON.parse(answer?.stdout || "{}") as object
+        this.answers.set(path, {
+          status: 0,
+          stdout: JSON.stringify({ ...next, lease }),
+          stderr: "",
+        })
+        this.worktrees.commit(...refs.get(path)!)
+        return "<lease>"
+      },
+      handBack: () => {},
+      head: () => "<head>",
+    }
+  }
+
   /** The supervisor in memory: the real command, on the twins. */
   private tool(): ToolWorkspace {
     const serveRecords = new Map()
@@ -742,7 +771,7 @@ export class WorkspaceBench {
       this.listening?.()
     })
     return (request, out) =>
-      runWorkspaceCommand(request, out).pipe(
+      runWorkspaceCommand({ ...request, legs: this.legs() }, out).pipe(
         Effect.provide(Layer.mergeAll(ui, host, tools, clock)),
         Effect.provide(NodeServices.layer),
         Effect.mapError((error) =>

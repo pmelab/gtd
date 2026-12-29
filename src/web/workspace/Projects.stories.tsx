@@ -309,6 +309,7 @@ export const EveryStatusAcrossProjects: Story = {
         "idle",
         "idle",
         "needs you",
+        "working",
         "needs you (permission)",
         "needs you (question)",
         "needs you",
@@ -318,6 +319,7 @@ export const EveryStatusAcrossProjects: Story = {
         "error (driver)",
         "error (note)",
       ])
+      await expect(within(rows[3]!).getByTestId("leg-badge").textContent).toBe("leg on mbp")
     }
   },
 }

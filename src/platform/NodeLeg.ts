@@ -22,7 +22,7 @@ interface Ran {
 /** Never blocks on a question: a leg's git runs with nobody to answer it. */
 const gitEnv = (env: Env): NodeJS.ProcessEnv => ({ ...env, GIT_TERMINAL_PROMPT: "0" })
 
-const git = (cwd: string, env: Env, ...args: readonly string[]): string => {
+export const git = (cwd: string, env: Env, ...args: readonly string[]): string => {
   const ran = spawnSync("git", [...args], { cwd, env: gitEnv(env), encoding: "utf8" })
   if (ran.status !== 0)
     throw new GtdError(`gtd drive: git ${args[0]} failed: ${ran.stderr || String(ran.error ?? "")}`)
@@ -66,6 +66,26 @@ export interface LiveLegOptions {
   readonly handBackMessage: (last: string) => string | undefined
   readonly retryMs?: number
 }
+
+/**
+ * Commits `message` on `ref` with the tree of its tip; the commit. A lease or hand-back changes
+ * no file, so the index and the tree of a worktree on `ref` stay as they are.
+ */
+export const commitOn = (cwd: string, env: Env, ref: string, message: string): string => {
+  const at = git(cwd, env, "rev-parse", ref)
+  // `commit-tree` ignores `commit.gpgSign`, so it is read here.
+  const sign =
+    git(cwd, env, "config", "--type=bool", "--default=false", "commit.gpgSign") === "true"
+      ? ["-S"]
+      : []
+  const commit = git(cwd, env, "commit-tree", ...sign, `${at}^{tree}`, "-p", at, "-m", message)
+  git(cwd, env, "update-ref", "-m", `gtd: ${message.split("\n")[0]}`, ref, commit, at)
+  return commit
+}
+
+/** The message of the last lease or hand-back on `ref`; empty when it has none. */
+export const lastLegMessage = (cwd: string, env: Env, ref: string): string =>
+  git(cwd, env, "log", "-1", "--first-parent", "--grep=^Gtd-Leg: ", "--format=%B", ref)
 
 /** A leased driver's link to the box, from the leg's worktree. */
 export const liveLeg = (options: LiveLegOptions): DriveLeg => {
@@ -120,28 +140,10 @@ export const liveLeg = (options: LiveLegOptions): DriveLeg => {
       }
     },
     handBack: () => {
-      const last = git(
-        cwd,
-        env,
-        "log",
-        "-1",
-        "--first-parent",
-        "--grep=^Gtd-Leg: ",
-        "--format=%B",
-        process,
-      )
-      const message = options.handBackMessage(last)
-      if (message === undefined) return
-      const at = git(cwd, env, "rev-parse", process)
-      // `commit-tree` ignores `commit.gpgSign`, so it is read here.
-      const sign =
-        git(cwd, env, "config", "--type=bool", "--default=false", "commit.gpgSign") === "true"
-          ? ["-S"]
-          : []
+      const message = options.handBackMessage(lastLegMessage(cwd, env, process))
       // Onto the process branch, not HEAD: a process that ended has switched back
       // to the user's branch, and what the tree holds uncommitted is no part of it.
-      const commit = git(cwd, env, "commit-tree", ...sign, `${at}^{tree}`, "-p", at, "-m", message)
-      git(cwd, env, "update-ref", "-m", "gtd: hand-back", process, commit, at)
+      if (message !== undefined) commitOn(cwd, env, process, message)
     },
   }
 }
@@ -204,6 +206,8 @@ const addWorktree = async (request: LegRequest, box: string, mirror: string): Pr
     mkdirSync(mirror, { recursive: true })
     git(mirror, env, "init", "-q", "--bare")
   }
+  // git runs an `ext::` transport only where it is allowed; the leg's worktrees share this config.
+  if (box.startsWith("ext::")) git(mirror, env, "config", "protocol.ext.allow", "always")
   const legs = `${mirror}.legs`
   const worktree = join(legs, request.id)
   const heads = [branch, `${GTD_BRANCH_PREFIX}${branch}`]

@@ -46,6 +46,10 @@ export { DIMENSIONS, isFiltered, noFilter, type WorktreeFilter }
 export const noteText = (w: WorktreeView): string | undefined =>
   w.errorKind === "note" ? undefined : w.note?.message
 
+/** Where the worktree's process runs while a leg on another machine drives it. */
+export const legText = (w: WorktreeView): string | undefined =>
+  w.leg === undefined ? undefined : `leg on ${w.leg.machine}`
+
 /** The control a worktree's status offers, if any. */
 export const pressFor = (w: WorktreeView): "proceed" | "retry" | "start" | undefined =>
   w.status === "needsYou" || (w.status === "waiting" && w.awaitsDrive === true)

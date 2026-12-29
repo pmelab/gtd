@@ -5,10 +5,11 @@ import {
   Hourglass,
   ListOrdered,
   LoaderCircle,
+  MonitorUp,
 } from "lucide-react"
 import { Badge } from "../ui/badge.js"
 import { cn } from "../cn.js"
-import { statusText, type StatusName, type WorktreeView } from "./view.js"
+import { legText, statusText, type StatusName, type WorktreeView } from "./view.js"
 
 const ICON: Readonly<Record<StatusName, typeof CircleAlert>> = {
   needsYou: CircleAlert,
@@ -73,3 +74,20 @@ export const WorkflowBadge = ({
       {worktree.workflowLabel}
     </Badge>
   )
+
+/** The machine of the leg that drives the process; nothing when it is on none. */
+export const LegBadge = ({
+  worktree,
+  className,
+}: {
+  readonly worktree: WorktreeView
+  readonly className?: string
+}) => {
+  const text = legText(worktree)
+  return text === undefined ? null : (
+    <Badge variant="outline" className={cn("align-middle", className)} data-testid="leg-badge">
+      <MonitorUp aria-hidden="true" />
+      {text}
+    </Badge>
+  )
+}

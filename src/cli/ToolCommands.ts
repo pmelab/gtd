@@ -1,6 +1,6 @@
 import { Context } from "effect"
 import type { Effect } from "effect"
-import type { HostOps } from "../platform/index.js"
+import type { BoxLegs, HostOps } from "../platform/index.js"
 import type { AgentAdapter } from "../flows/index.js"
 import type { WorktreeFilter } from "../workspace/internal.js"
 
@@ -20,6 +20,8 @@ interface WorkspaceRequest {
   readonly version: string
   /** Evaluates a TypeScript module the way `gtd.config.ts` is, `@pmelab/gtd/*` served by this gtd. */
   readonly loadModule: (path: string) => Promise<Readonly<Record<string, unknown>>>
+  /** Sends a process of a box worktree away on a leg, and takes it back. */
+  readonly legs: BoxLegs
 }
 
 /** No fields means the workspace pause. */

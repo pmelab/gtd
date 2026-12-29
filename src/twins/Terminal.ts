@@ -10,6 +10,8 @@ export interface InMemoryPane {
   readonly env: Readonly<Record<string, string>>
   /** The rex server of the project's space that `run` was given. */
   readonly rex?: string
+  /** The directory the pane opens in, when it is not the worktree. */
+  readonly cwd?: string
   readonly pid: number
   record: StatusRecord | undefined
   exit: { readonly code: number } | null
@@ -31,6 +33,8 @@ export interface InMemoryTerminal {
   readonly adapter: TerminalAdapter
   /** Every pane ever opened, closed ones included, oldest first. */
   readonly panes: () => readonly InMemoryPane[]
+  /** What `copy` was asked for, oldest first. */
+  readonly copies: () => readonly { readonly rex: string; readonly to: string }[]
   /** The handles `focus` was called with, oldest first. */
   readonly focused: () => readonly string[]
   /** The program in the pane reports a root OSC 7501 record. */
@@ -54,6 +58,7 @@ export interface InMemoryTerminalOptions {
 export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemoryTerminal => {
   const panes = new Map<string, InMemoryPane>()
   const closed = new Set<string>()
+  const copies: { rex: string; to: string }[] = []
   const focused: string[] = []
   let opened = 0
 
@@ -97,6 +102,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
         argv: [...argv],
         env: { ...options.loginEnv, ...env },
         ...(runOptions?.space === undefined ? {} : { rex: runOptions.space.rex }),
+        ...(runOptions?.cwd === undefined ? {} : { cwd: runOptions.cwd }),
         pid: 1000 + opened,
         record: undefined,
         exit: null,
@@ -113,6 +119,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
       })
       return handle
     },
+    copy: async (space, _from, to) => void copies.push({ rex: space.rex, to }),
     status: async (handle) => {
       const pane = live(handle)
       if (pane === undefined) return undefined
@@ -159,6 +166,7 @@ export const inMemoryTerminal = (options: InMemoryTerminalOptions = {}): InMemor
   return {
     adapter,
     panes: () => [...panes.values()],
+    copies: () => copies,
     focused: () => focused,
     report,
     exit,

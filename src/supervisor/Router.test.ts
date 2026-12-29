@@ -85,3 +85,22 @@ describe("retrospective", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 })
+
+describe("focusPane", () => {
+  it("shows the worktree's pane, and says why it cannot", async () => {
+    const asked: string[] = []
+    const caller = (refusal?: string) =>
+      workspaceRouter.createCaller({
+        focusPane: async (worktree: string) => {
+          asked.push(worktree)
+          return refusal
+        },
+      } as never)
+    await caller().focusPane({ worktree: "/w" })
+    expect(asked).toEqual(["/w"])
+    await expect(caller("no pane").focusPane({ worktree: "/w" })).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "no pane",
+    })
+  })
+})

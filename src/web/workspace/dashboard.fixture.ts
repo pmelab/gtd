@@ -99,6 +99,11 @@ const statusCases = (project: string): Record<string, WorktreeView> => ({
     humanRest: true,
     label: "Answer the plan",
   }),
+  leg: worktree(project, "leg", {
+    status: "working",
+    label: "Building",
+    leg: { id: "leg-1", machine: "mbp" },
+  }),
   permission: worktree(project, "permission", {
     status: "needsYou",
     kind: "permission",
