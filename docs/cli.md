@@ -317,8 +317,11 @@ Neither commit is a step. `gtd next`, `gtd history branch` and
 `gtd history show` list them, but the process rests where it would without them.
 While a lease is open, `gtd next --json` carries `lease: { id, machine }`, and
 `gtd drive` stops with exit `1` unless `GTD_LEG` names the leased leg. A
-hand-back with no lease open, or a second lease before the hand-back, is an
-error in the history: every command that reads the process refuses it.
+hand-back with no lease open or naming another leg or machine than the open
+lease, or a second lease before the hand-back, is an error in the history: every
+command that reads the process refuses it. A lease ends with its process, and a
+leg that drove the process to its end may still write its hand-back right after
+the closing commit.
 
 gtd never rewrites history, so after the box writes a hand-back, every later
 push from the leg is a non-fast-forward.

@@ -98,3 +98,72 @@ Feature: a lease hands a process to a leg, and a hand-back takes it back
     When I run gtd with args "next"
     Then it fails
     And stderr contains "hands leg leg-1 back, but no lease is open"
+
+  @inmem
+  Scenario: a hand-back from an earlier leg does not close the current lease
+    Given the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    And the working tree is committed with message:
+      """
+      gtd(check): leg → m2
+
+      Gtd-Leg: {"kind":"lease","id":"leg-2","machine":"m2"}
+      Gtd-Format: 7
+      """
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next"
+    Then it fails
+    And stderr contains "hands leg leg-1 on m1 back, but leg leg-2 on m2 holds the lease"
+
+  @inmem
+  Scenario: a hand-back naming another machine does not close the lease
+    Given the working tree is committed with message:
+      """
+      gtd(check): m2 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m2"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next"
+    Then it fails
+    And stderr contains "hands leg leg-1 on m2 back, but leg leg-1 on m1 holds the lease"
+
+  @inmem
+  Scenario: a leg hands the process back after driving it to its end
+    Given a file "src/a.ts" with:
+      """
+      export const a = 1
+      """
+    And gtd lands "gtd(agent): building → gtd:unpin"
+    And I run the unpin beat
+    And the working tree is committed with message:
+      """
+      gtd(check): m1 → leg
+
+      Gtd-Leg: {"kind":"handback","id":"leg-1","machine":"m1"}
+      Gtd-Format: 7
+      """
+    When I run gtd with args "next --json"
+    Then it succeeds
+    And stdout contains "\"state\":\"idle\""
+    And stdout does not contain "\"lease\""
+    Given a file "NOTE.md" with:
+      """
+      Build another thing.
+      """
+    And gtd lands "gtd(human): idle → building"
+    And I run the pin beat
+    When I run gtd with args "next --json=state"
+    Then it succeeds
+    And stdout contains "building"

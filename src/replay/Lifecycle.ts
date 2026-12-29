@@ -77,9 +77,23 @@ export interface Lease {
 
 const short = (hash: string): string => hash.slice(0, 7)
 
+const handBackFault = (
+  hash: string,
+  leg: LegMark,
+  lease: Lease | undefined,
+): string | undefined => {
+  if (lease === undefined)
+    return `gtd: commit ${short(hash)} hands leg ${leg.id} back, but no lease is open`
+  if (leg.id !== lease.id || leg.machine !== lease.machine)
+    return `gtd: commit ${short(hash)} hands leg ${leg.id} on ${leg.machine} back, but leg ${lease.id} on ${lease.machine} holds the lease of ${short(lease.hash)}`
+  return undefined
+}
+
 /**
  * The lease still open after a process's commits, oldest first. A hand-back
- * with no lease open, or a lease while one is open, is a fault in the history.
+ * that closes no open lease, or a lease while one is open, is a fault in the
+ * history. A hand-back as the first commit closes the lease of the process
+ * before it: the leg drove that process to its end, then handed it back.
  */
 export const openLease = (
   commits: readonly {
@@ -88,7 +102,7 @@ export const openLease = (
   }[],
 ): { readonly lease: Lease | undefined } | { readonly fault: string } => {
   let lease: Lease | undefined
-  for (const { hash, leg } of commits) {
+  for (const [index, { hash, leg }] of commits.entries()) {
     if (leg === undefined) continue
     if (leg.kind === "lease") {
       if (lease !== undefined)
@@ -97,10 +111,9 @@ export const openLease = (
         }
       lease = { id: leg.id, machine: leg.machine, hash }
     } else {
-      if (lease === undefined)
-        return {
-          fault: `gtd: commit ${short(hash)} hands leg ${leg.id} back, but no lease is open`,
-        }
+      if (index === 0) continue
+      const fault = handBackFault(hash, leg, lease)
+      if (fault !== undefined) return { fault }
       lease = undefined
     }
   }
