@@ -41,8 +41,10 @@ export interface ControlDeps {
   readonly refresh: (project: string) => Promise<void>
   /** Reads the worktree's driver pane again once the driver changed. */
   readonly refreshDriver: (worktree: string) => Promise<void>
-  /** Why the drive limits hold a new drive in the project; none when it may start. */
-  readonly limited: (project: string) => Promise<string | undefined>
+  /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
+  readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
+  /** As `limited`, but only the process's needs count: they hold a Start now too. */
+  readonly unfit?: (project: string, workflow?: string) => string | undefined
   /** Runs one slot check and start at a time, shared with dispatch, so two never take one free slot. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
   readonly queue: PressQueue
@@ -51,15 +53,16 @@ export interface ControlDeps {
   readonly now: () => number
 }
 
-/** A press whose drive waits for a slot. */
+/** A drive that waits for a slot or a machine: a press's, or one gtd starts itself. */
 interface Queued {
   readonly action: PressAction
   readonly project: string
   readonly argv: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
   readonly reason: string
 }
 
-/** The presses whose drive waits for a slot, by worktree, in the order they came in. */
+/** The drives that wait for a slot or a machine, by worktree, in the order they came in. */
 export interface PressQueue {
   readonly entries: Map<string, Queued>
   /** The projects with each queued worktree shown as queued, with its place and reason. */
@@ -158,7 +161,7 @@ export const controls = (deps: ControlDeps): Controls => {
   // A start that fails keeps the entry at its place, so a later drain tries again.
   const startQueued = async (worktree: string, queued: Queued): Promise<string | undefined> => {
     try {
-      await deps.drivers.start(queued.project, worktree, queued.argv)
+      await deps.drivers.start(queued.project, worktree, queued.argv, queued.env)
       deps.queue.entries.delete(worktree)
       await deps.refreshDriver(worktree)
       return undefined
@@ -186,7 +189,8 @@ export const controls = (deps: ControlDeps): Controls => {
   // A driver in an unknown state may not run: its entry stays until a read shows it.
   const drain = async () => {
     for (const [worktree, queued] of deps.queue.entries) {
-      if (locate(deps.projects(), worktree) === undefined) {
+      const found = locate(deps.projects(), worktree)
+      if (found === undefined) {
         deps.queue.entries.delete(worktree)
         continue
       }
@@ -196,12 +200,15 @@ export const controls = (deps: ControlDeps): Controls => {
         continue
       }
       if (driverRuns(driver)) continue
-      const reason = await deps.limited(queued.project)
+      const reason = await deps.limited(queued.project, found.view.workflow)
       if (reason === undefined) await startQueued(worktree, queued)
       else if (deps.queue.entries.has(worktree))
         deps.queue.entries.set(worktree, { ...queued, reason })
     }
   }
+
+  const unfit = (project: string, worktree: string): string | undefined =>
+    deps.unfit?.(project, locate(deps.projects(), worktree)?.view.workflow)
 
   // Starts the drive when a slot is free, else queues it. The slot check and the start run as
   // one, so two presses never take one free slot.
@@ -210,7 +217,7 @@ export const controls = (deps: ControlDeps): Controls => {
     entry: Queued,
     now: boolean,
   ): Promise<PressOutcome> => {
-    if (now) {
+    if (now && unfit(entry.project, worktree) === undefined) {
       deps.queue.entries.set(worktree, entry)
       const failed = await startQueued(worktree, entry)
       return failed === undefined
@@ -264,7 +271,7 @@ export const controls = (deps: ControlDeps): Controls => {
     let view = seen
     const queued = deps.queue.entries.get(press.worktree)
     if (queued !== undefined && press.now === true) {
-      const failed = await startQueued(press.worktree, queued)
+      const failed = unfit(project, press.worktree) ?? (await startQueued(press.worktree, queued))
       return failed === undefined
         ? { outcome: "accepted" }
         : { outcome: "refused", message: failed }

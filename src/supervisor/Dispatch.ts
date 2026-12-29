@@ -12,10 +12,11 @@ import { branchProblem } from "./Branch.js"
 import type { Drivers } from "./Drivers.js"
 import type { FeedRunner } from "./Feeds.js"
 import type { Lifecycle } from "./Lifecycle.js"
+import { placement } from "./Machines.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
 import { nameBy, ownedWorktree, userBranch, worktreeOn } from "./OwnedWorktree.js"
-import { drivesIn, drivesOf, holdsDrive, limitedAtAll, limitReason, total } from "./Drives.js"
+import { drivesIn, drivesOf, holdsDrive, limitedAtAll, total, waitReason } from "./Drives.js"
 import { driverRuns } from "./Status.js"
 
 export interface DispatchDeps {
@@ -65,8 +66,8 @@ export interface Dispatcher {
   readonly claimed: () => ReadonlySet<string>
   /** Starts each unclaimed item that may start now, in rank order. */
   readonly pass: () => Promise<void>
-  /** Why `limits.maxDrives`, the project's space or its `wip` holds a new drive now; none when it may start. */
-  readonly limited: (project: string) => Promise<string | undefined>
+  /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
+  readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
   /** Runs `run` between passes, so its slot check and start never race a pass's. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
@@ -146,13 +147,20 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return new Map(listed)
   }
 
-  // Why the limits hold an item of the project now; none when it may start.
+  // Why the limits or the process's needs hold a drive of the project now; none when it may start.
   // The drives are counted at each check: an item dispatched before may have started its driver.
   // The starting items are read first: one that starts meanwhile then counts by its driver.
-  const limited = async (project: string): Promise<string | undefined> => {
-    if (!limitedAtAll(deps.settings(), project)) return undefined
+  const limited = async (project: string, workflow?: string): Promise<string | undefined> => {
+    const settings = deps.settings()
+    const counts =
+      limitedAtAll(settings, project) ||
+      placement(settings, project, workflow).machines.some(
+        (name) => settings.machines?.[name]?.maxDrives !== undefined,
+      )
+    if (!counts) return waitReason(settings, project, workflow, new Map())
     const starting = startingIn()
-    return limitReason(deps.settings(), project, drivesOf(await running(), starting))
+    const inUse = drivesOf(await running(), starting)
+    return waitReason(deps.settings(), project, workflow, inUse)
   }
 
   // Still unclaimed: a poll may have dropped the item, or a claim may have come in, while the pass awaited.
@@ -330,7 +338,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       (listed === undefined || listed.failure !== undefined
         ? `${item.project} lists no worktrees`
         : undefined) ??
-      (await limited(item.project))
+      (await limited(item.project, item.workflow))
     )
   }
   const serial = <T>(work: () => Promise<T>): Promise<T> => {

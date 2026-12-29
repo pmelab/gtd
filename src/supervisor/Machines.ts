@@ -19,7 +19,7 @@ export interface ServedSpace {
 }
 
 /** `box`, else the first machine without `ssh` or `command`, else a bare box. */
-const boxMachine = (
+export const boxMachine = (
   settings: WorkspaceSettings,
 ): { readonly name: string; readonly machine?: MachineSettings } => {
   const machines = Object.entries(settings.machines ?? {})

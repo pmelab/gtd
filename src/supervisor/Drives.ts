@@ -1,5 +1,5 @@
 import type { WorkspaceSettings } from "../workspace/index.js"
-import { spaceOf, machineOf } from "./Machines.js"
+import { boxMachine, machineOf, placement, spaceOf } from "./Machines.js"
 import { driverKnownRuns, driverRuns, type DriverState, type WorktreeStatus } from "./Status.js"
 
 /** The worktrees, or starting items' ids, that hold a drive, by project. */
@@ -40,11 +40,16 @@ export const drivesIn = (
   return ofFeed === undefined ? worktrees.length : worktrees.filter((w) => ofFeed.has(w)).length
 }
 
+/** The drives in use in the projects `holds` names. */
+const usedBy = (inUse: DrivesInUse, holds: (project: string) => boolean): number =>
+  [...inUse].filter(([p]) => holds(p)).reduce((n, [, worktrees]) => n + worktrees.size, 0)
+
 /** The `maxDrives` of the project's machine, then of its space, each with whose projects count against it. */
 const groupLimits = (
   settings: WorkspaceSettings,
   project: string,
 ): readonly {
+  readonly kind: "machine" | "space"
   readonly name: string
   readonly key: string
   readonly max: number
@@ -59,6 +64,7 @@ const groupLimits = (
       ? []
       : [
           {
+            kind: "machine" as const,
             name: machine,
             key: `machines.${machine}.maxDrives`,
             max: machineMax,
@@ -69,6 +75,7 @@ const groupLimits = (
       ? []
       : [
           {
+            kind: "space" as const,
             name: space,
             key: `spaces.${space}.maxDrives`,
             max: spaceMax,
@@ -78,7 +85,7 @@ const groupLimits = (
   ]
 }
 
-/** Whether `limits.maxDrives`, a machine's or space's `maxDrives` or a `wip` limit applies to the project at all. */
+/** Whether `limits.maxDrives`, a machine's or space's `maxDrives` or a `wip` limit applies to the project where its space is. */
 export const limitedAtAll = (settings: WorkspaceSettings, project: string): boolean =>
   settings.limits?.maxDrives !== undefined ||
   groupLimits(settings, project).length > 0 ||
@@ -89,15 +96,16 @@ export const limitReason = (
   settings: WorkspaceSettings,
   project: string,
   inUse: DrivesInUse,
+  /** `false` leaves out the machine's limit: the drive may go to another machine. */
+  onMachine = true,
 ): string | undefined => {
   const { limits, projects } = settings
   const used = total(inUse)
   const max = limits?.maxDrives
   if (max !== undefined && used >= max) return `${used} of ${max} drives in use (limits.maxDrives)`
   for (const group of groupLimits(settings, project)) {
-    const inGroup = [...inUse]
-      .filter(([p]) => group.holds(p))
-      .reduce((n, [, worktrees]) => n + worktrees.size, 0)
+    if (group.kind === "machine" && !onMachine) continue
+    const inGroup = usedBy(inUse, group.holds)
     if (inGroup >= group.max)
       return `${group.name}: ${inGroup} of ${group.max} drives in use (${group.key})`
   }
@@ -108,6 +116,60 @@ export const limitReason = (
   const key = own !== undefined ? `projects.${project}.wip` : "limits.wip"
   return `${project}: ${inProject} of ${wip} drives in use (${key})`
 }
+
+/** The machine a leg goes to, or why its process waits. */
+export type Placement = { readonly machine: string } | { readonly waits: string }
+
+/**
+ * Chooses the machine for the next leg of a process: of those with all its needs and a free
+ * drive slot, the one of its last leg, then the box, then any other.
+ */
+export const placeLeg = (
+  settings: WorkspaceSettings,
+  project: string,
+  workflow: string | undefined,
+  inUse: DrivesInUse,
+  lastMachine?: string,
+): Placement => {
+  const { needs, machines } = placement(settings, project, workflow)
+  if (machines.length === 0) return { waits: `waiting for a machine with ${needs.join(", ")}` }
+  const box = boxMachine(settings).name
+  const held = limitReason(settings, project, inUse, machines.join() === box)
+  if (held !== undefined) return { waits: held }
+  const free = machines.filter((name) => {
+    // A leg placed on the box drives where the project's space is.
+    const target = name === box ? machineOf(settings, project) : name
+    const max = settings.machines?.[target]?.maxDrives
+    return max === undefined || usedBy(inUse, (p) => machineOf(settings, p) === target) < max
+  })
+  if (free.length === 0)
+    return { waits: `${machines.join(" and ")} ${machines.length === 1 ? "is" : "are"} full` }
+  // The box is the first of the machines that fit.
+  return { machine: free.find((name) => name === lastMachine) ?? free[0]! }
+}
+
+/** Why the next drive of a process waits; none when the supervisor may start it now. */
+export const waitReason = (
+  settings: WorkspaceSettings,
+  project: string,
+  workflow: string | undefined,
+  inUse: DrivesInUse,
+): string | undefined => {
+  const placed = placeLeg(settings, project, workflow, inUse)
+  if ("waits" in placed) return placed.waits
+  const { machine } = placed
+  // The supervisor starts a driver only where the project's space is.
+  return machine === boxMachine(settings).name || machine === machineOf(settings, project)
+    ? undefined
+    : `placed on ${machine}: gtd cannot start a drive there yet`
+}
+
+/** As `waitReason`, for a start no limit holds: only the process's needs count. */
+export const unfitReason = (
+  settings: WorkspaceSettings,
+  project: string,
+  workflow: string | undefined,
+): string | undefined => waitReason(settings, project, workflow, new Map())
 
 /** A worktree's driver as a snapshot reads it: it holds a drive, it runs and waits, none runs, or the terminal cannot tell. */
 export type Activity = "drive" | "waits" | "none" | "unknown"

@@ -57,7 +57,7 @@ import {
 import { worktreeChanges } from "./WorktreeChanges.js"
 import { openedPanes } from "./Panes.js"
 import { worktreeStatus } from "./Status.js"
-import { idleWorktrees } from "./Drives.js"
+import { idleWorktrees, unfitReason } from "./Drives.js"
 import type { Reaction, ServicesAdapter } from "../workspace/index.js"
 
 // How often waits are checked for a timeout.
@@ -293,7 +293,23 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
+      const queued = pressQueue()
+      const unfit = (project: string, workflow?: string) => unfitReason(config(), project, workflow)
+      // Queues a drive gtd starts itself, which no limit holds, while no machine fits its process.
+      const park = (
+        project: string,
+        worktree: string,
+        workflow: string | undefined,
+        argv: readonly string[] = ["--wait"],
+        env: Readonly<Record<string, string>> = {},
+      ): boolean => {
+        const reason = unfit(project, workflow)
+        if (reason === undefined) return false
+        queued.entries.set(worktree, { action: "proceed", project, argv, env, reason })
+        return true
+      }
       const actions = actionRuns({
+        park,
         worktrees,
         actions: served.actions,
         drivers: driverRuns,
@@ -341,7 +357,6 @@ export const runWorkspaceCommand = (
         void services.idle?.(project, path).catch((error: unknown) => {
           log(`idle ${path}: ${error instanceof Error ? error.message : String(error)}\n`)
         })
-      const queued = pressQueue()
       const snapshot = liveSnapshot({
         worktrees,
         lifecycle: facts,
@@ -358,6 +373,7 @@ export const runWorkspaceCommand = (
         lastAction: actions.last,
         after: host.after,
         offlineSpace: served.offlineSpace,
+        park,
         now: clock.now,
         changed: () => {
           // Notes notify only when sent with --notify: the raw statuses, without them.
@@ -380,7 +396,8 @@ export const runWorkspaceCommand = (
         after: host.after,
         refresh: snapshot.refresh,
         refreshDriver: snapshot.refreshDriver,
-        limited: (project) => dispatch.limited(project),
+        limited: (project, workflow) => dispatch.limited(project, workflow),
+        unfit,
         serial: (run) => dispatch.serial(run),
         queue: queued,
         log,
@@ -489,7 +506,8 @@ export const runWorkspaceCommand = (
         projects: () => snapshot.projects(),
         refreshDriver: snapshot.refreshDriver,
         holds: (scope) => paused.holds(scope),
-        limited: (project) => dispatch.limited(project),
+        limited: (project, workflow) => dispatch.limited(project, workflow),
+        unfit,
         polls: snapshot.polls,
         now: clock.now,
         log,

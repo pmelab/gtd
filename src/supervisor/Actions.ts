@@ -50,6 +50,14 @@ export interface ActionRunsDeps {
     cwd: string,
     env: Readonly<Record<string, string>>,
   ) => Promise<ExecResult>
+  /** Queues the drive when no machine fits its process; false when it may start. */
+  readonly park?: (
+    project: string,
+    worktree: string,
+    workflow: string | undefined,
+    argv: readonly string[],
+    env: Readonly<Record<string, string>>,
+  ) => boolean
   /** Reads the worktree's driver again, so the Projects view shows the driver a start action started. */
   readonly refreshDriver?: (worktree: string) => Promise<void>
 }
@@ -254,13 +262,11 @@ export const actionRuns = (deps: ActionRunsDeps): ActionRuns => {
     path: string,
     env: Readonly<Record<string, string>>,
   ): Promise<void> => {
-    const head = (await deps.worktrees.list(project)).find((w) => w.path === path)?.head
-    await deps.drivers.start(
-      project,
-      path,
-      head === undefined ? ["--wait"] : ["--proceed", head],
-      env,
-    )
+    const worktree = (await deps.worktrees.list(project)).find((w) => w.path === path)
+    const argv = worktree === undefined ? ["--wait"] : ["--proceed", worktree.head]
+    const workflow = worktree && (await deps.status(worktree)).workflow
+    if (deps.park?.(project, path, workflow, argv, env) !== true)
+      await deps.drivers.start(project, path, argv, env)
     await deps.refreshDriver?.(path)
   }
 

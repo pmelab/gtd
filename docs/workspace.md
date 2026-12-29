@@ -726,8 +726,9 @@ queued drives in queue order once the limits allow (`gtd drive --wait` after a
 landed Proceed), before the next Inbox item. A drive whose start fails stays
 queued, with the failure as its reason. Proceed or Retry on a queued worktree is
 refused. Start now, the button a queued worktree has, starts its drive at once,
-and so does a press sent with `now: true` (`--now` from a script). The queue
-lives in the supervisor: after a restart, a landed Proceed starts as an orphan.
+and so does a press sent with `now: true` (`--now` from a script). They skip the
+limits, not the process's [needs](#legs). The queue lives in the supervisor:
+after a restart, a landed Proceed starts as an orphan.
 
 The API is the tRPC mutations `proceed` and `retry` under `/trpc`, each with
 `{ worktree, commit, now? }`: `worktree` is the worktree's `path` and `commit`

@@ -105,7 +105,7 @@ export const projectCounts = (project: ProjectView): { needsYou: number; error: 
   error: project.worktrees.filter((w) => w.status === "error").length,
 })
 
-/** Why a queued item waits, in words, when the reason is a drive limit; the raw reason names the setting. */
+/** Why a queued item waits, in words, when the reason is a drive limit or a missing machine; the raw reason names the setting. */
 export const waitText = (message: string): string | undefined => {
   const max = /^(\d+ of \d+ drives in use) \(limits\.maxDrives\)$/.exec(message)
   if (max !== null) return `${max[1]} — the workspace limit`
@@ -114,6 +114,8 @@ export const waitText = (message: string): string | undefined => {
   )
   if (group !== null)
     return `${group[2]} — the limit of ${group[3] === "spaces" ? "space" : "machine"} ${group[1]}`
+  const needs = /^waiting for a machine with (.+)$/.exec(message)
+  if (needs !== null) return `No machine offers ${needs[1]}`
   const wip = /^.+: (\d+ of \d+ drives in use) \((?:projects\..+\.wip|limits\.wip)\)$/.exec(message)
   return wip === null ? undefined : `${wip[1]} — the project limit`
 }
