@@ -98,3 +98,19 @@ export const remoteArgv = (space: ServedSpace): readonly string[] | undefined =>
 /** The machine whose space serves the project. */
 export const machineOf = (settings: WorkspaceSettings, project: string): string =>
   settings.spaces?.[spaceOf(settings, project)]?.machine ?? boxMachine(settings).name
+
+/**
+ * Whether the machine of the project's space has the needs the config declares. The box's
+ * name, the need of a project without `needs`, does not count: its drives run at its space.
+ */
+export const spaceMeetsNeeds = (
+  settings: WorkspaceSettings,
+  project: string,
+  workflow: string | undefined,
+): boolean => {
+  const own = settings.projects?.[project]
+  const declared = { ...settings.projects, [project]: { ...own, needs: own?.needs ?? [] } }
+  return placement({ ...settings, projects: declared }, project, workflow).machines.includes(
+    machineOf(settings, project),
+  )
+}

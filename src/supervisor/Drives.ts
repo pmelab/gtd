@@ -1,5 +1,5 @@
 import type { WorkspaceSettings } from "../workspace/index.js"
-import { boxMachine, machineOf, placement, spaceOf } from "./Machines.js"
+import { boxMachine, machineOf, placement, spaceMeetsNeeds, spaceOf } from "./Machines.js"
 import { driverKnownRuns, driverRuns, type DriverState, type WorktreeStatus } from "./Status.js"
 
 /** The worktrees, or starting items' ids, that hold a drive, by project. */
@@ -155,11 +155,13 @@ export const waitReason = (
   workflow: string | undefined,
   inUse: DrivesInUse,
 ): string | undefined => {
-  const placed = placeLeg(settings, project, workflow, inUse)
+  // The supervisor starts a driver only where the project's space is, so that machine comes first.
+  const home = machineOf(settings, project)
+  const placed = placeLeg(settings, project, workflow, inUse, home)
   if ("waits" in placed) return placed.waits
   const { machine } = placed
-  // The supervisor starts a driver only where the project's space is.
-  return machine === boxMachine(settings).name || machine === machineOf(settings, project)
+  return machine === home ||
+    (machine === boxMachine(settings).name && spaceMeetsNeeds(settings, project, workflow))
     ? undefined
     : `placed on ${machine}: gtd cannot start a drive there yet`
 }

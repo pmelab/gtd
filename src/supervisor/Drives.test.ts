@@ -275,6 +275,37 @@ describe("placeLeg", () => {
     )
   })
 
+  describe("for a project whose space is on another machine than the box", () => {
+    const away = (
+      project: NonNullable<WorkspaceSettings["projects"]>[string],
+    ): WorkspaceSettings => ({
+      box: "workbench",
+      machines: {
+        workbench: { rex: "unix:///box", capabilities: ["xcode"] },
+        mbp: { rex: "unix:///mbp", capabilities: ["swift"] },
+        air: { ssh: "me@air", rex: "unix:///air", maxDrives: 1, capabilities: ["swift"] },
+      },
+      spaces: { travel: { machine: "air" } },
+      projects: { p: { space: "travel", ...project } },
+    })
+    const notOnBox = "placed on workbench: gtd cannot start a drive there yet"
+
+    it("starts no drive when only the box has the declared needs", () => {
+      expect(waitReason(away({ needs: ["xcode"] }), "p", undefined, none)).toBe(notOnBox)
+      const install = away({ workflows: { install: { needs: ["xcode"] } } })
+      expect(waitReason(install, "p", "install", none)).toBe(notOnBox)
+      expect(waitReason(install, "p", "feature", none)).toBeUndefined()
+    })
+
+    it("starts a drive there though another machine that fits comes first in the config", () => {
+      const swift = away({ needs: ["swift"] })
+      expect(waitReason(swift, "p", undefined, none)).toBeUndefined()
+      expect(waitReason(swift, "p", undefined, drivesOf(new Map([["p", ["/p/1"]]])))).toBe(
+        "placed on mbp: gtd cannot start a drive there yet",
+      )
+    })
+  })
+
   it("counts only the needs for a start that no limit holds", () => {
     expect(waitReason(settings, "swift", undefined, airFull)).toBe("air is full")
     expect(unfitReason(settings, "swift", undefined)).toBeUndefined()
