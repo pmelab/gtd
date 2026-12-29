@@ -355,9 +355,16 @@ dashboard), site
 reads every worktree, serves the dashboard and the gate pages, and dispatches.
 It decides nothing about a process. _Avoid_: daemon, server, orchestrator
 
-**Machine**: A computer that spaces run on, as `machines` names it. The box is
-the machine without `ssh` or `command`: the one the supervisor runs on. _Avoid_:
-node, remote, server
+**Machine**: A computer that spaces run on or that drives processes, as
+`machines` names it. The box is the one the supervisor runs on: the machine
+`box` names, else the first one without `ssh` or `command`. _Avoid_: node,
+remote, server
+
+**Capability**: What a machine offers to drive a process, such as `xcode`; each
+machine's own name is one too. _Avoid_: feature, tag
+
+**Need**: A capability that a project or one of its workflows requires of the
+machine that drives its processes. _Avoid_: requirement, constraint
 
 **Space**: A named group of projects that one space process serves, on the
 machine it names, as `spaces` names it. Several spaces may share a machine. The

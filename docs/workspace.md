@@ -197,10 +197,24 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `ssh`, such as `["socat", "-", "UNIX-CONNECT:/run/gtd/mbp.sock"]`: its stdin
   and stdout must reach `gtd workspace serve` on the machine, and it runs once
   per space there. Set `ssh` or `command`, not both: a machine with both is a
-  config error. A machine without `ssh` or `command` is the box, the machine the
-  supervisor runs on. `maxDrives` is the most drives in the projects of all
-  spaces on the machine. Names that start with `gtd:` are reserved for gtd, here
-  and in `spaces`.
+  config error. A machine without `ssh` or `command` runs no space process
+  through a transport: the one that `box` names is the box, the machine the
+  supervisor runs on; any other one holds no space and only drives processes
+  whose worktrees are on the box. `maxDrives` is the most drives in the projects
+  of all spaces on the machine. `capabilities` lists what the machine offers,
+  such as `["xcode", "ios-device"]`; the machine's own name is a capability too,
+  without being listed. `leg` gives the paths a driver of a box process uses on
+  a machine other than the box, each absolute or starting with `~/`: `gitSocket`
+  (the box's git socket forwarded there, default `~/.local/state/gtd/git.sock`),
+  `supervisorSocket` (the supervisor's socket forwarded there, default
+  `~/.local/state/gtd/supervisor.sock`) and `root` (the project mirrors in
+  `mirrors/<project>.git` and the driver worktrees in `legs/<project>/<branch>`,
+  default `~/.local/share/gtd`). Names that start with `gtd:` are reserved for
+  gtd, here and in `spaces`.
+- **`box`**: the key of `machines` that is the box, such as `"workbench"`. It
+  must have no `ssh` or `command`. Without `box`, the box is the first machine
+  without `ssh` or `command`, else a machine gtd names `gtd:box`. Set it when
+  another machine without `ssh` or `command` only drives processes.
 - **`spaces`**: groups of projects, by name, each served by one space process
   (see [Spaces](#spaces)), such as `{ laptop: { machine: "mbp" } }`. `machine`
   (required) is a key of `machines`; several spaces may name the same machine.
@@ -217,8 +231,14 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   project: `name` (shown on the dashboard), `wip` (instead of `limits.wip`),
   `space` (a key of `spaces`: the space that serves the project; without it, a
   space process on the box serves it), `notify` (as below, for this project),
-  `services` (`{ template? }`: the project's worktrees each get a service stack,
-  see [`services`](#services)). An id that no project has shows a banner.
+  `needs` (the capabilities a machine must have to drive the project's
+  processes: without it, the box's name, so they drive on the box; `[]`: any
+  machine), `workflows` (per workflow name, `{ needs }`: capabilities the
+  processes of that workflow need in addition to the project's, such as
+  `{ "device-install": { needs: ["ios-device"] } }`; a need that no machine has
+  is a config error), `services` (`{ template? }`: the project's worktrees each
+  get a service stack, see [`services`](#services)). An id that no project has
+  shows a banner.
 - **`services`**: the options of every space process's `services` adapter:
   `publicPort`, `setupTask` and `teardownTask`, such as `{ publicPort: 443 }`.
   See [`services`](#services).

@@ -23,6 +23,14 @@ const isPositiveInt = (v: unknown): boolean => Number.isInteger(v) && (v as numb
 const isNonEmptyStrings = (v: unknown): boolean =>
   Array.isArray(v) && v.length > 0 && v.every((entry) => typeof entry === "string" && entry !== "")
 
+const isStrings = (v: unknown): boolean =>
+  Array.isArray(v) && v.every((entry) => typeof entry === "string" && entry !== "")
+const names = rule(isStrings, "must be an array of names")
+const homePath = rule(
+  (v) => typeof v === "string" && (v.startsWith("/") || v.startsWith("~/")),
+  "must be an absolute path or start with ~/",
+)
+
 const positiveInt = rule(isPositiveInt, "must be a positive integer")
 const duration = rule(
   (v) => typeof v === "string" && DURATION.test(v),
@@ -79,6 +87,7 @@ const settings = object({
   }),
   limits: object({ maxDrives: positiveInt, wip: positiveInt }),
   pollEvery: duration,
+  box: text,
   priority: (value, path) =>
     Array.isArray(value)
       ? value.flatMap((rule, i) =>
@@ -92,6 +101,8 @@ const settings = object({
         command: rule(isNonEmptyStrings, "must be a non-empty argv"),
         rex: text,
         maxDrives: positiveInt,
+        capabilities: names,
+        leg: object({ gitSocket: homePath, supervisorSocket: homePath, root: homePath }),
       },
       ["rex"],
     ),
@@ -113,12 +124,9 @@ const settings = object({
       wip: positiveInt,
       space: text,
       notify,
-      services: object({
-        template: rule(
-          (v) => typeof v === "string" && (v.startsWith("/") || v.startsWith("~/")),
-          "must be an absolute path or start with ~/",
-        ),
-      }),
+      needs: names,
+      workflows: recordOf(object({ needs: names })),
+      services: object({ template: homePath }),
     }),
   ),
   services: object({
@@ -152,6 +160,8 @@ export const workspaceProblems = (value: unknown): readonly WorkspaceProblem[] =
   ...unknownNames(value, "projects", "space", "spaces"),
   ...unknownNames(value, "spaces", "machine", "machines"),
   ...twoTransports(value),
+  ...boxProblems(value),
+  ...unknownNeeds(value),
   ...reservedNames(value, "machines"),
   ...reservedNames(value, "spaces"),
 ]
@@ -166,6 +176,76 @@ const reservedNames = (value: unknown, section: string): WorkspaceProblem[] =>
           message: "is reserved: gtd names its own `gtd:` entries",
         }))
     : []
+
+const hasTransport = (machine: unknown): boolean =>
+  isRecord(machine) && (machine.ssh !== undefined || machine.command !== undefined)
+
+/** `box` names a machine without a transport, and only a machine with one holds a space. */
+const boxProblems = (value: unknown): WorkspaceProblem[] => {
+  if (!isRecord(value)) return []
+  const machines = isRecord(value.machines) ? value.machines : {}
+  const box = value.box
+  if (typeof box === "string" && !Object.hasOwn(machines, box))
+    return [{ path: ["box"], message: `names no entry of \`machines\`: ${box}` }]
+  if (typeof box === "string" && hasTransport(machines[box]))
+    return [{ path: ["box"], message: "names a machine with `ssh` or `command`" }]
+  if (typeof box !== "string" || !isRecord(value.spaces)) return []
+  return Object.entries(value.spaces).flatMap(([id, space]) =>
+    isRecord(space) &&
+    typeof space.machine === "string" &&
+    space.machine !== box &&
+    Object.hasOwn(machines, space.machine) &&
+    !hasTransport(machines[space.machine])
+      ? [
+          {
+            path: ["spaces", id, "machine"],
+            message:
+              "names a machine that holds no space: it has no `ssh` or `command` and is not the `box`",
+          },
+        ]
+      : [],
+  )
+}
+
+const entries = (v: unknown): [string, unknown][] => (isRecord(v) ? Object.entries(v) : [])
+const items = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : [])
+
+/** Every machine's name and capabilities, and the box's name. */
+const capabilities = (value: Record<string, unknown>): ReadonlySet<unknown> => {
+  const machines = entries(value.machines)
+  const box =
+    typeof value.box === "string"
+      ? value.box
+      : (machines.find(([, m]) => !hasTransport(m))?.[0] ?? "gtd:box")
+  return new Set([
+    box,
+    ...machines.flatMap(([name, m]) => [name, ...items(isRecord(m) ? m.capabilities : [])]),
+  ])
+}
+
+/** A need that no machine has. Needs no single machine has together are the queue's business. */
+const unknownNeeds = (value: unknown): WorkspaceProblem[] => {
+  if (!isRecord(value)) return []
+  const known = capabilities(value)
+  const unknown = (needs: unknown, path: readonly string[]): WorkspaceProblem[] =>
+    items(needs).flatMap((need, i) =>
+      typeof need === "string" && !known.has(need)
+        ? [{ path: [...path, String(i)], message: `no machine has the capability ${need}` }]
+        : [],
+    )
+  return entries(value.projects).flatMap(([id, project]) =>
+    isRecord(project)
+      ? [
+          ...unknown(project.needs, ["projects", id, "needs"]),
+          ...entries(project.workflows).flatMap(([name, workflow]) =>
+            isRecord(workflow)
+              ? unknown(workflow.needs, ["projects", id, "workflows", name, "needs"])
+              : [],
+          ),
+        ]
+      : [],
+  )
+}
 
 const twoTransports = (value: unknown): WorkspaceProblem[] => {
   if (!isRecord(value) || !isRecord(value.machines)) return []

@@ -105,6 +105,25 @@ Feature: gtd workspace lists every worktree with its worktree status
       gtd.workspace.ts: workspace.projects.portal.nmae: is not a known key
       """
   @inmem
+  Scenario: a need that no machine has stops gtd workspace at startup
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      export const workspace = {
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", maxDrives: 1, capabilities: ["xcode"] },
+        },
+        projects: { leyden: { needs: ["xcode"], workflows: { "device-install": { needs: ["ios-device"] } } } },
+      }
+      """
+    When I start gtd workspace
+    Then gtd workspace exits 1, printing:
+      """
+      workspace.projects.leyden.workflows.device-install.needs.0: no machine has the capability ios-device
+      """
+
+  @inmem
   Scenario: a config that fails to evaluate stops gtd workspace at startup
     Given a workspace file "gtd.workspace.ts" with:
       """

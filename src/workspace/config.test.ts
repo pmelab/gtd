@@ -24,7 +24,18 @@ describe("workspaceProblems", () => {
           mbp: { ssh: "me@mbp", rex: "unix:///mbp", maxDrives: 2 },
           mini: { command: ["socat", "-", "UNIX-CONNECT:/run/gtd/mini.sock"], rex: "unix:///mini" },
           box: { rex: "unix:///box" },
+          ios: {
+            rex: "unix:///ios",
+            maxDrives: 1,
+            capabilities: ["xcode"],
+            leg: {
+              gitSocket: "~/.local/state/gtd/git.sock",
+              supervisorSocket: "/run/gtd/supervisor.sock",
+              root: "~/.local/share/gtd",
+            },
+          },
         },
+        box: "box",
         spaces: {
           work: { machine: "mbp", maxDrives: 1, roots: ["~/Workbench/*/main"] },
           play: { machine: "mbp", rex: "unix:///play" },
@@ -39,6 +50,8 @@ describe("workspaceProblems", () => {
             space: "work",
             notify: { error: false },
             services: { template: "~/stacks/portal.toml" },
+            needs: ["xcode"],
+            workflows: { lean: { needs: [] } },
           },
           shop: { services: {} },
         },
@@ -117,6 +130,85 @@ describe("workspaceProblems", () => {
       { path: ["spaces", "play", "machine"], message: "is required" },
       { path: ["projects", "portal", "space"], message: "names no entry of `spaces`: leyden" },
       { path: ["spaces", "work", "machine"], message: "names no entry of `machines`: mini" },
+    ])
+  })
+
+  it("accepts a machine with only rex, maxDrives and capabilities beside the box", () => {
+    expect(
+      workspaceProblems({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", maxDrives: 1, capabilities: ["xcode", "ios-device"] },
+        },
+        projects: {
+          leyden: { needs: ["xcode"], workflows: { "device-install": { needs: ["ios-device"] } } },
+          portal: { needs: ["workbench"] },
+          any: { needs: [] },
+        },
+      }),
+    ).toEqual([])
+  })
+
+  it("rejects a need no machine has, and accepts needs that no one machine has together", () => {
+    expect(
+      workspaceProblems({
+        machines: {
+          mbp: { ssh: "me@mbp", rex: "r", capabilities: ["xcode"] },
+          linux: { ssh: "me@linux", rex: "r" },
+        },
+        projects: {
+          leyden: { needs: ["xcode", "linux"], workflows: { ship: { needs: ["ios-device"] } } },
+          portal: { needs: ["gtd:box", "windows"] },
+        },
+      }),
+    ).toEqual([
+      {
+        path: ["projects", "leyden", "workflows", "ship", "needs", "0"],
+        message: "no machine has the capability ios-device",
+      },
+      {
+        path: ["projects", "portal", "needs", "1"],
+        message: "no machine has the capability windows",
+      },
+    ])
+  })
+
+  it("rejects a box that names no machine or one with a transport, and a space on a machine that holds none", () => {
+    expect(workspaceProblems({ box: "mini", machines: {} })).toEqual([
+      { path: ["box"], message: "names no entry of `machines`: mini" },
+    ])
+    expect(
+      workspaceProblems({ box: "mbp", machines: { mbp: { ssh: "me@mbp", rex: "r" } } }),
+    ).toEqual([{ path: ["box"], message: "names a machine with `ssh` or `command`" }])
+    expect(
+      workspaceProblems({
+        box: "workbench",
+        machines: { workbench: { rex: "b" }, mbp: { rex: "m" } },
+        spaces: { leyden: { machine: "mbp" }, home: { machine: "workbench" } },
+      }),
+    ).toEqual([
+      {
+        path: ["spaces", "leyden", "machine"],
+        message:
+          "names a machine that holds no space: it has no `ssh` or `command` and is not the `box`",
+      },
+    ])
+  })
+
+  it("rejects capabilities and needs that are no names, and leg paths that are relative", () => {
+    expect(
+      workspaceProblems({
+        machines: { mbp: { ssh: "me@mbp", rex: "r", capabilities: "xcode", leg: { root: "gtd" } } },
+        projects: { p: { needs: [1] } },
+      }),
+    ).toEqual([
+      { path: ["machines", "mbp", "capabilities"], message: "must be an array of names" },
+      {
+        path: ["machines", "mbp", "leg", "root"],
+        message: "must be an absolute path or start with ~/",
+      },
+      { path: ["projects", "p", "needs"], message: "must be an array of names" },
     ])
   })
 
