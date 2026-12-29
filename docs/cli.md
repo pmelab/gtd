@@ -92,21 +92,23 @@ To run a process, use `gtd drive`.
 Frozen: adding a code is a format break, shipped as a major release (not a
 `schema` bump). Whose turn is next lives in `kind`.
 
-| Code      | Meaning                          |
-| --------- | -------------------------------- |
-| 0         | success                          |
-| 1         | runtime error                    |
-| 2         | usage error                      |
-| 10        | strays found (`gtd strays` only) |
-| 130 / 143 | SIGINT / SIGTERM                 |
+| Code      | Meaning                                        |
+| --------- | ---------------------------------------------- |
+| 0         | success                                        |
+| 1         | runtime error                                  |
+| 2         | usage error                                    |
+| 10        | strays found (`gtd strays` only)               |
+| 11        | a leg handed back at a gate (`gtd drive` only) |
+| 130 / 143 | SIGINT / SIGTERM                               |
 
 Stability tiers: see [COMPATIBILITY.md](../COMPATIBILITY.md).
 
 Every command follows this table uniformly, `next`/`land` included: `0` on
-success (`gtd strays` alone may exit `10`), `1` on refusal, `2` on usage error,
-`130`/`143` when gtd itself dies by that signal — a parent's `wait` sees a real
-signal death (`WIFSIGNALED`), not a chosen exit code that merely reuses the same
-number. No command's exit code carries a second meaning.
+success (`gtd strays` alone may exit `10`, `gtd drive` alone `11`), `1` on
+refusal, `2` on usage error, `130`/`143` when gtd itself dies by that signal — a
+parent's `wait` sees a real signal death (`WIFSIGNALED`), not a chosen exit code
+that merely reuses the same number. No command's exit code carries a second
+meaning.
 
 A history written in a format this gtd does not read is a refusal like any
 other: exit `1`, with a message naming the found and supported formats (see
@@ -327,8 +329,42 @@ commits there, a hand-back is not checked, since that branch does not hold the
 process. A hand-back after the end belongs to no later process, and
 `gtd history branch` does not list it.
 
-gtd never rewrites history, so after the box writes a hand-back, every later
-push from the leg is a non-fast-forward.
+### Driving a leg
+
+On the leg's machine, one command runs the whole leg. The leg id is in
+`GTD_LEG`, and the lease is already committed on the box:
+
+```bash
+GTD_LEG=<leg> gtd drive --box <url> --mirror <dir> --branch <b>
+```
+
+gtd fetches `gtd/<b>`, `<b>` and `refs/gtd/*` from the box's git URL into the
+bare mirror `<dir>`, which it makes when it is missing. It adds a worktree of
+`gtd/<b>` at `<dir>.legs/<leg>`, runs the process's pinned driver there and
+removes the worktree when that driver ends. Work that is not committed at that
+point is lost. The opening gate is not landed; `--proceed <commit>` and
+`--retry <commit>` work as for any drive.
+
+The driver pushes to the box after each landing, all refs or none. While the box
+does not answer, it tries again without an end. When the box refuses the push,
+the leg stops with exit `1` and writes nothing more: gtd never rewrites history,
+so after the box writes a hand-back, every later push from the leg is refused.
+At any other rest the driver commits the hand-back and pushes it:
+
+| Exit | Meaning                                                          |
+| ---- | ---------------------------------------------------------------- |
+| 0    | handed back: the process has ended, or waits for a signal        |
+| 1    | handed back after an error or a stall, or the box refused a push |
+| 11   | handed back at a human gate                                      |
+
+The box must accept a push to the branch its worktree has checked out:
+`git config receive.denyCurrentBranch updateInstead` makes that worktree follow
+the leg.
+
+A leg needs no `gtd.config.ts` on its machine, and prints no notice about a
+config that differs from the pinned one. When the workflow pins skills, set
+`GTD_LEG_SKILLS` to a directory that holds the box's copies: `gtd.skills.json`,
+and each skill in a folder named after its tree, as in the skill store.
 
 A pin made before gtd knew leases cannot drive a leased process: its replay
 reads the lease commit as a step and diverges. Check the pin before you place a
@@ -379,6 +415,14 @@ stops one step. A refused landing gets two fix turns; at a gate, the driver
 shows the reasons and waits there. One driver runs for each worktree. Exit 0
 only when the process is idle; quitting exits 130.
 
+With --box, --mirror and --branch it drives as a leg: a leased process whose
+worktree is on another machine, the box. GTD_LEG names the leg that holds the
+lease. gtd fetches the process from the box into the mirror, drives it in a
+worktree of its own and removes that worktree at the end. It pushes to the box
+after each landing, tries again while the box does not answer, and stops when
+the box refuses a push. It never waits at a gate: at any rest it commits and
+pushes the hand-back and exits, with 11 at a human gate.
+
 The agent is set with the `agent` key of the `config` export in gtd.config.ts;
 without it, `claude()` runs.
 
@@ -401,6 +445,10 @@ Options:
                       the opening beat
   --proceed=<commit>  Land the opening gate only when HEAD is <commit>
   --retry=<commit>    Retry the opening gate only when HEAD is <commit>
+  --box=<url>         Drive a leased process as a leg: the git URL of the box
+  --mirror=<dir>      With --box: the project's bare mirror on this machine,
+                      made when it is missing
+  --branch=<b>        With --box: the user branch; the leg drives gtd/<b>
   --working           With status: exit 0 only while a step runs
   -v, --verbose       Narrate on stderr what gtd resolved
 ```

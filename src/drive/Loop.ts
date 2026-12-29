@@ -1,4 +1,5 @@
 import {
+  EXIT_LEG_AT_GATE,
   LEG_ENV,
   PIN_PATH,
   envVariable,
@@ -44,6 +45,17 @@ export interface DriveEngine {
   readonly uncommit: (since: string) => Promise<number>
 }
 
+/** A leased driver's link to the box, on another machine than the process's worktree. */
+export interface DriveLeg {
+  /**
+   * Pushes what landed. Tries again while the box does not answer, telling
+   * `waiting` why; the reason when the box refuses: the leg has ended.
+   */
+  readonly push: (waiting: (reason: string) => void) => Promise<string | undefined>
+  /** Commits the hand-back on the process branch; nothing when this leg holds no lease. */
+  readonly handBack: () => void
+}
+
 /** The loop's only contact with the world; each port has a live adapter and an in-memory twin. */
 export interface DrivePorts {
   readonly engine: DriveEngine
@@ -57,6 +69,8 @@ export interface DrivePorts {
   readonly env: Readonly<Record<string, string | undefined>>
   readonly read: (path: string) => string | undefined
   readonly agent: AgentAdapter
+  /** Set in a leg: the driver pushes each landing, hands back at its rest and never waits at a gate. */
+  readonly leg?: DriveLeg
   /** Makes the worktree ready for an agent turn; the reason when the agent may not start. */
   readonly prepare?: () => string | undefined
   /** The verdict for a judge gate's document, as `gtd judge answer` reads it. */
@@ -104,6 +118,8 @@ const atPerson = (doc: Beat): boolean => doc.kind === "message" || doc.kind === 
 
 const leaseRefusal = (doc: Beat, io: DrivePorts): string | undefined => {
   const lease = doc.lease
+  if (lease === undefined && io.leg !== undefined)
+    return "gtd drive: no lease is open — the box has taken this leg back"
   if (lease === undefined || io.env[LEG_ENV] === lease.id) return undefined
   return `gtd drive: this process is leased to leg ${lease.id} on ${lease.machine} — it drives there until the leg is handed back`
 }
@@ -111,8 +127,26 @@ const leaseRefusal = (doc: Beat, io: DrivePorts): string | undefined => {
 const pinOf = (io: DrivePorts): string | undefined => io.read(PIN_PATH)
 
 type Outcome =
-  | { readonly kind: "exit"; readonly code: number }
+  | { readonly kind: "exit"; readonly code: number; readonly refused?: boolean }
   | { readonly kind: "restart"; readonly args: readonly string[] }
+
+/** The box refused a push: the leg writes nothing more, not even a hand-back. */
+const LEG_ENDED: Outcome = { kind: "exit", code: 1, refused: true }
+
+/** `false` when the box refused what landed; always `true` outside a leg. */
+const pushed = async (io: DrivePorts): Promise<boolean> => {
+  let told = false
+  const refusal = await io.leg?.push((reason) => {
+    if (told) return
+    told = true
+    io.terminal.status("working", "waiting for the box")
+    io.terminal.print(`gtd drive: the box does not answer, trying again — ${reason}`)
+  })
+  if (refusal === undefined) return true
+  io.terminal.status("error", "leg ended")
+  io.terminal.print(`gtd drive: the box refused the push — this leg has ended\n${refusal}`)
+  return false
+}
 
 /** Runs the process at this worktree to its end, or to a gate it cannot pass. Exit 0 only when the process is idle. */
 export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> => {
@@ -123,6 +157,10 @@ export const drive = async (args: DriveArgs, io: DrivePorts): Promise<number> =>
   let outcome: Outcome
   try {
     outcome = await loop(args, io)
+    if (outcome.kind === "exit" && !outcome.refused) {
+      io.leg?.handBack()
+      if (!(await pushed(io))) outcome = LEG_ENDED
+    }
   } finally {
     io.release()
   }
@@ -175,6 +213,7 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       return exit(0)
     }
     if (need === "judge" && (await judgeGate(doc, io))) {
+      if (!(await pushed(io))) return LEG_ENDED
       gate = transition(gate, { kind: "judge", head })
       continue
     }
@@ -184,6 +223,7 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       const decision = await atGate(doc, head, gate, gateArgs, io)
       gate = transition(gate, { kind: "wait" })
       if (decision === "quit") return exit(EXIT_QUIT)
+      if (decision === "leave") return exit(EXIT_LEG_AT_GATE)
       if (decision === "again") {
         gate = transition(gate, { kind: "pass" })
         continue
@@ -223,6 +263,12 @@ const loop = async (args: DriveArgs, io: DrivePorts): Promise<Outcome> => {
       if (!atPerson(doc)) return exit(1)
       gate = transition(gate, { kind: "refused", reason: landed.reason ?? "" })
       continue
+    }
+    if (!(await pushed(io))) return LEG_ENDED
+    // A leg has no config to read the next process's first step with.
+    if (io.leg !== undefined && landed.idle && pinOf(io) === undefined) {
+      io.terminal.status("idle", "done")
+      return exit(0)
     }
     if (landed.settled) {
       if (landed.idle) await printRest()
@@ -302,9 +348,9 @@ const undoAgentCommits = async (since: string, io: DrivePorts): Promise<void> =>
     )
 }
 
-type GateDecision = "land" | "again" | "quit"
+type GateDecision = "land" | "again" | "quit" | "leave"
 
-/** The keys of a rest for a person. Returns "land" to land the beat, "again" when the landing already happened, "quit" to stop. */
+/** The keys of a rest for a person. Returns "land" to land the beat, "again" when the landing already happened, "quit" to stop, "leave" when a leg leaves the gate to the box. */
 // fallow-ignore-next-line complexity
 const atGate = async (
   doc: Beat,
@@ -320,6 +366,7 @@ const atGate = async (
   }
   io.terminal.status("blocked", doc.label ?? doc.state, refusal)
   io.terminal.print(doc.content.trimEnd())
+  if (io.leg !== undefined) return "leave"
   if (doc.kind === "capture" && refusal === undefined && !answersGate(doc))
     io.terminal.print(
       `gtd drive: the tree changed outside ${answerFile(doc) ?? "a steering file"} — not landed as an answer; p lands it`,

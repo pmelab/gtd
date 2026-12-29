@@ -27,6 +27,7 @@ export { formatFault } from "./Format.js"
 export {
   bookendAt,
   boundsEpisode,
+  handBackMessage,
   isGtdActor,
   isPinCommit,
   openLease,

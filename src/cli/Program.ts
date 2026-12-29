@@ -14,6 +14,8 @@ import {
   readRetainedHistory,
   restorability,
   loopLogPath,
+  liveLeg,
+  runLeg,
 } from "../platform/index.js"
 import {
   WORKFLOW_MODULE,
@@ -42,6 +44,8 @@ import {
   type StatusChange,
   selectPath,
   EXIT_OK,
+  LEG_BOX_ENV,
+  LEG_ENV,
   PIN_PATH,
   SIGNAL_PATH,
 } from "../wire/index.js"
@@ -61,7 +65,13 @@ import {
   stalledAt,
   type RenderedRest,
 } from "../edge/index.js"
-import { formatCommitMessage, openingParams, PIN_STATES, repinTarget } from "../replay/index.js"
+import {
+  formatCommitMessage,
+  handBackMessage,
+  openingParams,
+  PIN_STATES,
+  repinTarget,
+} from "../replay/index.js"
 import {
   GTD_BRANCH_PREFIX,
   userBranchOf,
@@ -216,6 +226,15 @@ export type Command =
       readonly working: boolean
     }
   | {
+      /** `gtd drive --box`: a leased drive, in a worktree of its own. */
+      readonly kind: "leg"
+      readonly box: string
+      readonly mirror: string
+      readonly branch: string
+      readonly proceed?: string
+      readonly retry?: string
+    }
+  | {
       readonly kind: "assist"
       readonly task: "triage" | "resolve"
       /** What is stuck or failed; absent: the label of `gtd next`. */
@@ -279,6 +298,7 @@ const runDriveCommand = (
     const tools = yield* ToolCommands
     const agent = command.action === "run" ? (yield* (yield* ConfigService).load).agent : undefined
     const prepare = command.action === "run" ? yield* skillsPreparation : undefined
+    const { [LEG_BOX_ENV]: box, [LEG_ENV]: id } = host.env
     const outcome = yield* Effect.tryPromise({
       try: () =>
         tools.drive({
@@ -291,6 +311,17 @@ const runDriveCommand = (
           json: json.kind !== "off",
           ...(agent !== undefined ? { agent } : {}),
           ...(prepare !== undefined ? { prepare } : {}),
+          ...(command.action === "run" && box !== undefined && id !== undefined
+            ? {
+                leg: () =>
+                  liveLeg({
+                    cwd: host.root,
+                    env: host.env,
+                    box,
+                    handBackMessage: (last) => handBackMessage(last, id),
+                  }),
+              }
+            : {}),
           cwd: host.root,
           env: host.env,
         }),
@@ -299,6 +330,38 @@ const runDriveCommand = (
     out.write(outcome.stdout)
     if (outcome.stderr !== undefined) yield* (yield* Narrator).warn(`gtd drive: ${outcome.stderr}`)
     return outcome.code
+  })
+
+// The id names the leg's worktree directory, so no path may pass.
+const LEG_ID = /^(?!\.+$)[A-Za-z0-9._@-]+$/
+
+const runLegCommand = (
+  command: Extract<Command, { kind: "leg" }>,
+): Effect.Effect<SuccessExit, Error, Host> =>
+  Effect.gen(function* () {
+    const host = yield* Host
+    const id = host.env[LEG_ENV] ?? ""
+    if (!LEG_ID.test(id)) {
+      return yield* Effect.fail(
+        new GtdError(`gtd drive: --box needs ${LEG_ENV}, the id of the leg that holds the lease`),
+      )
+    }
+    return yield* runLeg({
+      id,
+      box: command.box,
+      mirror: command.mirror,
+      branch: command.branch,
+      // Never a bare drive: that would land the opening gate for the person.
+      args:
+        command.proceed !== undefined
+          ? ["--proceed", command.proceed]
+          : command.retry !== undefined
+            ? ["--retry", command.retry]
+            : ["--wait"],
+      cwd: host.root,
+      env: host.env,
+      self: host.self,
+    })
   })
 
 /** `gtd triage` and `gtd resolve`: prints the agent's answer. */
@@ -1274,6 +1337,7 @@ const assertRepositoryHasCommits = (git: GitOperations): Effect.Effect<void, Err
  */
 export const needsOf = (kind: Command["kind"]): Needs => {
   switch (kind) {
+    case "leg":
     case "lsp":
     case "strays":
     case "workspace":
@@ -1290,6 +1354,7 @@ export const needsOf = (kind: Command["kind"]): Needs => {
 
 /** The kinds that never touch the repo-root guard — pinned so a new standalone kind can't be added silently. */
 export const standaloneKinds = (): readonly Command["kind"][] => [
+  "leg",
   "lsp",
   "check",
   "skills",
@@ -1311,12 +1376,13 @@ const dispatchCommand = (
 ): Effect.Effect<SuccessExit, Error, CommandRequirements> => {
   if (command.kind === "strays") return runStraysCommand(command, json, out)
   if (command.kind === "drive") return runDriveCommand(command, json, out)
+  if (command.kind === "leg") return runLegCommand(command)
   return Effect.as(dispatchVoidCommand(command, json, out), EXIT_OK)
 }
 
 // fallow-ignore-next-line complexity
 const dispatchVoidCommand = (
-  command: Exclude<Command, { kind: "strays" | "drive" }>,
+  command: Exclude<Command, { kind: "strays" | "drive" | "leg" }>,
   json: JsonMode,
   out: ArtifactOut,
 ): Effect.Effect<void, Error, CommandRequirements> => {

@@ -896,6 +896,7 @@ describe("parseArgv — gtd strays", () => {
 describe("standaloneKinds / needsOf", () => {
   it("pins the standalone kinds", () => {
     expect(standaloneKinds()).toEqual([
+      "leg",
       "lsp",
       "check",
       "skills",
@@ -1502,6 +1503,20 @@ describe("parseArgv — gtd drive", () => {
   it("refuses --proceed together with --wait or --retry", () => {
     expect(command("--proceed", "a", "--wait")).toMatchObject({ kind: "usage" })
     expect(command("--proceed", "a", "--retry", "b")).toMatchObject({ kind: "usage" })
+  })
+
+  it("starts a leg with --box, --mirror and --branch, and refuses one without the others", () => {
+    const leg = ["--box", "/box", "--mirror", "/mirror", "--branch", "main"]
+    expect(command(...leg)).toEqual({
+      kind: "leg",
+      box: "/box",
+      mirror: "/mirror",
+      branch: "main",
+    })
+    expect(command(...leg, "--proceed", "abc")).toMatchObject({ kind: "leg", proceed: "abc" })
+    expect(command("--box", "/box")).toMatchObject({ kind: "usage" })
+    expect(command("status", ...leg)).toMatchObject({ kind: "usage" })
+    expect(command(...leg, "--wait")).toMatchObject({ kind: "usage" })
   })
 
   it("scopes --proceed and --working to gtd drive", () => {

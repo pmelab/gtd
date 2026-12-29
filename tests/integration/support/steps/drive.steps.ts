@@ -20,6 +20,8 @@ interface Project {
   readonly verdicts: boolean[]
   judged: number
   readonly env: Record<string, string>
+  /** The push of a leg the box refuses, counted from 1. */
+  refusedPush: number | undefined
 }
 
 // Every drive project of a scenario; single-project steps act on the first.
@@ -32,7 +34,7 @@ const all = (world: GtdWorld): Project[] => {
 }
 const project = (world: GtdWorld): Project => all(world)[0]!
 
-const newProject = (world: GtdWorld, source: string): void => {
+const newProject = (world: GtdWorld, source: string, leg?: string): void => {
   const repo = testRepo({ workflow: source })
   const env: Record<string, string> = {}
   const p: Project = {
@@ -44,12 +46,21 @@ const newProject = (world: GtdWorld, source: string): void => {
       },
       edit: (file, r) => r.write(file, "# edited\n"),
       env,
+      ...(leg !== undefined
+        ? {
+            leg: {
+              id: leg,
+              push: (call) => (call === p.refusedPush ? "! [rejected] (stale info)" : undefined),
+            },
+          }
+        : {}),
     }),
     exit: undefined,
     atGate: undefined,
     verdicts: [],
     judged: 0,
     env,
+    refusedPush: undefined,
   }
   projects.set(world, [...(projects.get(world) ?? []), p])
 }
@@ -58,6 +69,37 @@ Given("a drive project with the workflow:", (world: GtdWorld, source: string) =>
   projects.delete(world)
   sources.set(world, String(source))
   newProject(world, String(source))
+})
+
+// Rests at the first agent step, leased: where the box starts a leg.
+Given(
+  "a leased drive project of leg {string} with the workflow:",
+  async (world: GtdWorld, leg: string, source: string) => {
+    projects.delete(world)
+    newProject(world, String(source), leg)
+    const { repo, env } = project(world)
+    env["GTD_LEG"] = leg
+    repo.write(".gtd/NEXT.md", "build it\n")
+    await repo.drive()
+    const mark = JSON.stringify({ kind: "lease", id: leg, machine: "m1" })
+    repo.commit(`gtd(check): leg → m1\n\nGtd-Leg: ${mark}\nGtd-Format: 7`)
+  },
+)
+
+Given("the box refuses push {int} of the leg", (world: GtdWorld, call: number) => {
+  project(world).refusedPush = call
+})
+
+Given("the agent fails its turn", (world: GtdWorld) => {
+  project(world).twin.agent.enqueue({ ok: false })
+})
+
+Then("the leg pushed:", (world: GtdWorld, subjects: string) => {
+  assert.deepStrictEqual(project(world).twin.pushes, String(subjects).trim().split("\n"))
+})
+
+Then("the leg pushed nothing", (world: GtdWorld) => {
+  assert.deepStrictEqual(project(world).twin.pushes, [])
 })
 
 Given("another drive project with the same workflow", (world: GtdWorld) => {

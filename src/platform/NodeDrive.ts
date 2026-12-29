@@ -8,6 +8,7 @@ import {
   drive,
   type DriveEngine,
   type DriveEvent,
+  type DriveLeg,
   type DrivePorts,
   type Key,
 } from "../drive/index.js"
@@ -26,6 +27,8 @@ export interface LiveDriveRequest {
   readonly json: boolean
   readonly agent: AgentAdapter
   readonly prepare?: () => string | undefined
+  /** Set in a leg: opens the driver's link to the box. */
+  readonly leg?: () => DriveLeg
   readonly cwd: string
   readonly env: Readonly<Record<string, string | undefined>>
 }
@@ -252,6 +255,7 @@ const livePorts = (
     },
     agent: request.agent,
     ...(request.prepare !== undefined ? { prepare: request.prepare } : {}),
+    ...(request.leg !== undefined ? { leg: request.leg() } : {}),
     judge,
     events: {
       next: () =>

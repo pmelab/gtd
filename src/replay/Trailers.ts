@@ -313,6 +313,7 @@ export interface CommitSpec {
   readonly anchor?: string
   readonly branch?: string
   readonly version?: string
+  readonly leg?: LegMark
 }
 
 const sortedEntries = (record: Readonly<Record<string, string>> = {}): [string, string][] =>
@@ -338,6 +339,7 @@ export const formatCommitMessage = (spec: CommitSpec): string => {
     ...trailer("Anchor", spec.anchor),
     ...trailer("Branch", spec.branch),
     ...trailer("Version", spec.version),
+    ...trailer("Leg", spec.leg && JSON.stringify(spec.leg)),
     `Gtd-Format: ${HISTORY_FORMAT}`,
   ]
   const subject = formatSubject(spec.actor, spec.to, spec.from)

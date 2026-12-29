@@ -1,5 +1,6 @@
 import { fakeAgent, type FakeAgent } from "../agent/index.js"
 import type { DriveEvent, DrivePorts, Key, Landed } from "../drive/index.js"
+import { handBackMessage } from "../replay/index.js"
 import type { TestRepo } from "./TestRepo.js"
 
 /** The keys, the terminal and the control channel in memory, over a `testRepo`: the loop's ports, driven by a test. */
@@ -21,6 +22,8 @@ export interface DriveTwin {
   readonly opened: string[]
   /** The arguments of each restart in the same pane. */
   readonly restarts: (readonly string[])[]
+  /** The tip's subject at each push a leg made to the box, refused ones left out. */
+  readonly pushes: string[]
   /** The in-memory driver lock; a second driver on the same one refuses. */
   readonly lock: { held: boolean }
 }
@@ -43,6 +46,11 @@ export interface DriveTwinOptions {
   readonly scripts?: (script: string, env: Readonly<Record<string, string>>) => number | undefined
   /** The host environment the driver reads `GTD_<NAME>` from. */
   readonly env?: Readonly<Record<string, string | undefined>>
+  /**
+   * Drives as this leg, linked to a box. `push` answers the n-th push: a reason
+   * when the box refuses it.
+   */
+  readonly leg?: { readonly id: string; readonly push?: (call: number) => string | undefined }
   /** Readies the worktree before each agent turn; a reason refuses the turn. */
   readonly prepare?: () => string | undefined
 }
@@ -57,6 +65,8 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
   const lock = options.lock ?? { held: false }
   let interrupts = 0
   let lands = 0
+  let pushCalls = 0
+  const pushes: string[] = []
   let published: { phase: string; commit: string } | undefined
   const logs = new Map<string, string>()
 
@@ -78,6 +88,22 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
     read: (path) => repo.read(path),
     agent,
     ...(options.prepare !== undefined ? { prepare: options.prepare } : {}),
+    ...(options.leg !== undefined
+      ? {
+          leg: {
+            push: async () => {
+              const refusal = options.leg?.push?.(++pushCalls)
+              if (refusal === undefined) pushes.push(repo.subjects().at(-1)!)
+              return refusal
+            },
+            handBack: () => {
+              const last = repo.messages().findLast((message) => message.includes("\nGtd-Leg: "))
+              const message = handBackMessage(last ?? "", options.leg!.id)
+              if (message !== undefined) repo.commit(message)
+            },
+          },
+        }
+      : {}),
     judge: async (document) => {
       if (options.judge === undefined) throw new Error("no judge in memory")
       return options.judge(document)
@@ -139,6 +165,7 @@ export const driveTwin = (repo: TestRepo, options: DriveTwinOptions = {}): Drive
     published: () => published,
     opened,
     restarts,
+    pushes,
     lock,
   }
 }
