@@ -8,6 +8,7 @@ import {
 } from "../workspace/index.js"
 import type { Launch } from "./Drivers.js"
 import type { Placement } from "./Drives.js"
+import { legWorktree } from "./Links.js"
 import { boxMachine, machineOf, placement } from "./Machines.js"
 
 /** What gtd's core does in a box worktree to send its process away on a leg. */
@@ -155,7 +156,7 @@ export const legLaunch = (deps: LegDeps): Launch => {
           [LEG_ENV]: id,
           [LEG_SKILLS_ENV]: skillsThere,
           [SUPERVISOR_ENV]: paths.supervisorSocket,
-          [SUPERVISOR_WORKTREE_ENV]: worktree,
+          [SUPERVISOR_WORKTREE_ENV]: legWorktree(worktree, id),
         },
         failed: (error) => {
           legs.handBack(worktree, id)

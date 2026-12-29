@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import { supervisorLink } from "../platform/index.js"
-import { serveLinks } from "./Links.js"
+import { legWorktree, serveLinks } from "./Links.js"
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -20,7 +20,7 @@ it("ignores a released leg that reconnects after a restart, and takes its replac
       () => () => {},
     )
   const connect = (path: string, leg: string, title: string) => {
-    const link = supervisorLink(path, "/w", leg)
+    const link = supervisorLink(path, legWorktree("/w", leg))
     cleanups.push(link.close)
     link.send({ record: { state: "working", title } })
     return link
@@ -41,4 +41,23 @@ it("ignores a released leg that reconnects after a restart, and takes its replac
   old.send({ record: { state: "working", title: "old again" } })
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(second.status("/w")?.record?.title).toBe("new")
+})
+
+it("ignores the connection of a released leg that does not name itself", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gtd-links-"))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  const links = await serveLinks(
+    dir,
+    () => {},
+    () => () => {},
+  )
+  cleanups.push(links.close)
+  const old = supervisorLink(links.path, "/w")
+  cleanups.push(old.close)
+  old.send({ record: { state: "working" } })
+  await vi.waitFor(() => expect(links.status("/w")).toBeDefined())
+  links.release("/w", "leg-1")
+  old.send({ record: { state: "working", title: "old again" } })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(links.status("/w")).toBeUndefined()
 })

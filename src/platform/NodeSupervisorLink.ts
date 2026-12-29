@@ -18,16 +18,15 @@ const MAX_RETRY_MS = 2_000
 /**
  * Keeps a connection to the supervisor at `path` open while the driver runs.
  * The open connection is the driver's liveness; a supervisor that restarts
- * gets the whole state again once the driver reconnects. `leg` is the leg the
- * driver runs as, if any.
+ * gets the whole state again once the driver reconnects.
  */
-export const supervisorLink = (path: string, worktree: string, leg?: string): SupervisorLink => {
+export const supervisorLink = (path: string, worktree: string): SupervisorLink => {
   let state: LinkState = {}
   let socket: Socket | undefined
   let closed = false
   let retry = FIRST_RETRY_MS
   let timer: NodeJS.Timeout | undefined
-  const line = (): string => `${JSON.stringify({ worktree, leg, ...state })}\n`
+  const line = (): string => `${JSON.stringify({ worktree, ...state })}\n`
   const open = (): void => {
     if (closed) return
     const s = connect(path)

@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { isDeepStrictEqual } from "node:util"
 import { supervisorLink } from "../../../../src/platform/index.js"
-import { LEG_ENV, SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../../../../src/wire/index.js"
+import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../../../../src/wire/index.js"
 import { stateDirectory } from "../../../../src/supervisor/index.js"
 import { settle } from "../../../../src/twins/index.js"
 import type { StatusRecord } from "../../../../src/workspace/index.js"
@@ -143,8 +143,8 @@ When("the leg of {string} connects to the supervisor", async (world: GtdWorld, r
   const b = bench(world)
   const socket = join(stateDirectory(b.stateHome, b.root), "drivers.sock")
   const handle = await b.paneOf(ref)
-  const leg = b.terminal.panes().find((p) => p.handle === handle)?.env[LEG_ENV]
-  const link = supervisorLink(socket, await b.pathOf(ref), leg)
+  const pane = b.terminal.panes().find((p) => p.handle === handle)!
+  const link = supervisorLink(socket, pane.env[SUPERVISOR_WORKTREE_ENV]!)
   link.send({ record: { state: "working" } as StatusRecord })
   b.links.set(ref, link)
   await delay(100)

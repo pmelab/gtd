@@ -177,7 +177,7 @@ describe("legLaunch", () => {
       "-S unix:///mbp --autostart=false session ls --json",
       "-S unix:///mbp --autostart=false new app --window wt --json --keep-open --interactive -c / -- " +
         "env -- GTD_LEG=<leg> GTD_LEG_SKILLS=~/.local/share/gtd/skills/<key> " +
-        "GTD_SUPERVISOR=~/.local/state/gtd/supervisor.sock GTD_SUPERVISOR_WORKTREE=<worktree> " +
+        "GTD_SUPERVISOR=~/.local/state/gtd/supervisor.sock GTD_SUPERVISOR_WORKTREE=<worktree>#<leg> " +
         `mise exec npm:@pmelab/gtd@1.2.3 -- gtd drive --box ${URL} ` +
         "--mirror ~/.local/share/gtd/mirrors/app.git --branch feat",
     ])
@@ -199,7 +199,7 @@ describe("legLaunch", () => {
       expect.arrayContaining([
         expect.stringMatching(/^GTD_LEG=leg-[0-9a-f]{8}$/),
         "GTD_SUPERVISOR=~/.local/state/gtd/supervisor.sock",
-        `GTD_SUPERVISOR_WORKTREE=${t.worktree}`,
+        expect.stringMatching(/^GTD_SUPERVISOR_WORKTREE=.*#leg-[0-9a-f]{8}$/),
       ]),
     )
     expect(t.queued).toEqual([])

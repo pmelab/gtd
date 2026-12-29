@@ -28,6 +28,14 @@ export interface Links {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null
 
+/**
+ * What a leg's driver reports for. The engine is the one its process is pinned to, and every
+ * release sends this value back unchanged: a field of its own would be missing from older pins.
+ */
+export const legWorktree = (worktree: string, leg: string): string => `${worktree}#${leg}`
+
+const LEG_WORKTREE = /^(.*)#(leg-[0-9a-f]+)$/s
+
 const parse = (
   line: string,
 ): { worktree: string; leg?: string; record?: StatusRecord } | undefined => {
@@ -38,10 +46,11 @@ const parse = (
     return undefined
   }
   if (!isRecord(value) || typeof value["worktree"] !== "string") return undefined
-  const { worktree, leg, record } = value
+  const { record } = value
+  const [, worktree = value["worktree"], leg] = LEG_WORKTREE.exec(value["worktree"]) ?? []
   return {
     worktree,
-    ...(typeof leg === "string" ? { leg } : {}),
+    ...(leg !== undefined ? { leg } : {}),
     ...(isRecord(record) && typeof record["state"] === "string"
       ? { record: record as unknown as StatusRecord }
       : {}),
@@ -173,7 +182,9 @@ export const serveLinks = async (
       released.add(leg)
       writeFileSync(releasedFile, `${JSON.stringify([...released])}\n`, { mode: 0o600 })
       const link = connected.get(worktree)
-      if (link !== undefined && link.leg !== leg) return
+      if (link?.leg !== undefined && link.leg !== leg) return
+      // A leg started by a supervisor that did not name legs yet: only its connection tells it.
+      link?.socket.removeAllListeners("data").resume()
       connected.delete(worktree)
       expected.delete(worktree)
       write()
