@@ -26,8 +26,6 @@ export const legStack = (settings: LegStackSettings, kit: string | undefined): L
         ...(kit === undefined || template === undefined ? {} : { template: join(kit, template) }),
       },
     },
-    // Below every other config of the worktree, and trusted without asking.
-    ...(kit === undefined ? {} : { env: { MISE_SYSTEM_CONFIG_FILE: join(kit, "mise.toml") } }),
   })
   return {
     up: async (worktree) => {

@@ -19,8 +19,6 @@ export interface PitchforkOptions {
   readonly setupTask?: string
   /** The mise task run before a worktree detaches, when the project defines it. */
   readonly teardownTask?: string
-  /** Set in the environment of every `pitchfork` and `mise` command. */
-  readonly env?: Readonly<Record<string, string>>
 }
 
 export interface PitchforkProject {
@@ -29,7 +27,10 @@ export interface PitchforkProject {
    * place of its own: an absolute path, or one that starts with `~/`.
    */
   readonly template?: string
-  /** The project's kit, written as `template` is: the template and the tasks get its path as `GTD_KIT`. */
+  /**
+   * The project's kit, written as `template` is: its `mise.toml` can define the
+   * tasks, and the template and the tasks get its path as `GTD_KIT`.
+   */
   readonly kit?: string
 }
 
@@ -66,7 +67,7 @@ interface Ran {
   readonly stderr: string
 }
 
-const runIn = (
+const run = (
   command: string,
   args: readonly string[],
   cwd: string,
@@ -166,18 +167,17 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     throw new Error(`pitchfork: publicPort must be an integer from 1 to 65535, got ${publicPort}`)
   }
   const stackOf = (project: string): PitchforkProject | undefined => options.projects?.[project]
-  const run = (command: string, args: readonly string[], cwd: string): Promise<Ran> =>
-    runIn(command, args, cwd, options.env)
   const kitOf = (project: string): string | undefined => {
     const kit = stackOf(project)?.kit
     return kit === undefined ? undefined : atHome(kit)
   }
-  const runTask = (project: string, task: string, worktree: string): Promise<Ran> => {
+  const mise = (project: string, args: readonly string[], worktree: string): Promise<Ran> => {
     const kit = kitOf(project)
-    return runIn(miseBin, ["run", task], worktree, {
-      ...options.env,
-      ...(kit === undefined ? {} : { [KIT_ENV]: kit }),
-    })
+    if (kit === undefined) return run(miseBin, args, worktree)
+    // As the system config, the kit's is below every other config of the worktree, and trusted
+    // without asking.
+    const env = { [KIT_ENV]: kit, MISE_SYSTEM_CONFIG_FILE: join(kit, "mise.toml") }
+    return run(miseBin, args, worktree, env)
   }
 
   const pf = async (op: string, args: readonly string[], cwd: string): Promise<string> => {
@@ -321,8 +321,8 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
     )
   }
 
-  const defines = async (task: string, worktree: string): Promise<boolean> =>
-    (await run(miseBin, ["tasks", "info", task], worktree)).status === 0
+  const defines = async (project: string, task: string, worktree: string): Promise<boolean> =>
+    (await mise(project, ["tasks", "info", task], worktree)).status === 0
 
   return {
     list: async (project, worktree) => {
@@ -349,8 +349,8 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
       if (!here.main && stackOf(project)?.template !== undefined) {
         await attach("up", project, worktree, here.gitDir, false)
       }
-      if (await defines(setupTask, worktree)) {
-        const ran = await runTask(project, setupTask, worktree)
+      if (await defines(project, setupTask, worktree)) {
+        const ran = await mise(project, ["run", setupTask], worktree)
         if (ran.status !== 0) {
           throw failure("up", `mise run ${setupTask} failed in ${worktree}`, ran.stderr.trim())
         }
@@ -361,7 +361,9 @@ export const pitchfork = (options: PitchforkOptions = {}): ServicesAdapter => {
         await pf("down", ["stop", "--local"], worktree)
         return
       }
-      if (await defines(teardownTask, worktree)) await runTask(project, teardownTask, worktree)
+      if (await defines(project, teardownTask, worktree)) {
+        await mise(project, ["run", teardownTask], worktree)
+      }
       await stopRunning("down", project, worktree)
       const here = await located("down", worktree)
       await rm(join(here.gitDir, HOLD), { force: true })

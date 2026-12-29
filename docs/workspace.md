@@ -1201,10 +1201,12 @@ For a project with a stack:
 fails `up`. A project without `services` works as before: `up` and `down` start
 and stop the daemons of its `pitchfork.toml`, and `idle` does nothing.
 
-When the project has a `kit`, the setup and teardown tasks have its absolute
-path in `GTD_KIT`, and gtd writes that path in place of `$GTD_KIT` and
-`${GTD_KIT}` in the template: a daemon can run `bash "$GTD_KIT/postgres.sh"`.
-Daemons do not have `GTD_KIT` in their environment.
+When the project has a `kit`, its `mise.toml` can define the setup and teardown
+tasks: mise reads it as its system config, in place of `/etc/mise/config.toml`,
+so the worktree's own config wins. The tasks have the kit's absolute path in
+`GTD_KIT`, and gtd writes that path in place of `$GTD_KIT` and `${GTD_KIT}` in
+the template: a daemon can run `bash "$GTD_KIT/postgres.sh"`. Daemons do not
+have `GTD_KIT` in their environment.
 
 `publicPort` replaces the port of every service URL that has one, for a proxy
 that is reachable on another port than pitchfork binds. The port drops when it

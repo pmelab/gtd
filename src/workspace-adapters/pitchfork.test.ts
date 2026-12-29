@@ -300,6 +300,25 @@ describe("the pitchfork adapter's service stacks", () => {
     expect(readFileSync(join(fakes, "kit"), "utf8")).toBe("/kits/demo\n")
   })
 
+  it("finds and runs the tasks that only the kit's mise.toml defines", async () => {
+    const kit = join(dir, "kit")
+    mkdirSync(kit)
+    writeFileSync(join(kit, "mise.toml"), "")
+    writeFileSync(
+      join(fakes, "mise"),
+      `#!/bin/sh\n[ "$MISE_SYSTEM_CONFIG_FILE" = '${kit}/mise.toml' ] || exit 1\necho "$*" >> '${fakes}/mise.log'\n`,
+    )
+    const services = adapter({ demo: { template, kit } })
+    await services.up("demo", feat)
+    await services.down("demo", feat)
+    expect(calls("mise")).toEqual([
+      "tasks info bench:setup",
+      "run bench:setup",
+      "tasks info bench:teardown",
+      "run bench:teardown",
+    ])
+  })
+
   it("registers the main checkout with the project's label", async () => {
     await adapter({ demo: {} }).up("demo", feat)
     expect(calls("pitchfork")).toEqual([
