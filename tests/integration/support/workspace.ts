@@ -476,7 +476,8 @@ export class WorkspaceBench {
       .panes()
       .filter((p) => p.worktree === worktree)
       .at(-1)
-    if (pane === undefined) return false
+    // A leg's driver listens on its machine, not in the worktree.
+    if (pane === undefined || "GTD_LEG" in pane.env) return false
     return (await this.terminal.adapter.status(pane.handle))?.alive === true
   }
 

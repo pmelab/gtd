@@ -247,6 +247,71 @@ export const RestartButton = ({
   )
 }
 
+/** Take back: one confirmation, then the box closes the leg's lease; shown only while a leg holds the process. */
+export const TakeBackButton = ({
+  project,
+  worktree,
+}: {
+  readonly project: string
+  readonly worktree: WorktreeView
+}) => {
+  const [confirm, setConfirm] = useState<readonly string[] | undefined>(undefined)
+  const utils = workspaceTrpc.useUtils()
+  const takeBack = workspaceTrpc.takeBack.useMutation({
+    onSuccess: (answer) => setConfirm("confirm" in answer ? answer.confirm : undefined),
+    onSettled: () => utils.projects.invalidate(),
+  })
+  const { leg } = worktree
+  if (leg === undefined) return null
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-card p-4"
+      data-testid="take-back-zone"
+    >
+      <p className="max-w-prose text-sm text-muted-foreground">
+        Ends the leg on {leg.machine}. The process rests at the last commit the leg pushed.
+      </p>
+      {confirm !== undefined && (
+        <div className="text-sm" role="alert" data-testid="take-back-confirm">
+          <p className="font-medium">This loses:</p>
+          <ul className="list-disc pl-5">
+            {confirm.map((loss) => (
+              <li key={loss}>{loss}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="danger"
+          className={confirm === undefined ? "self-start" : DESTRUCTIVE}
+          disabled={takeBack.isPending}
+          onClick={() =>
+            takeBack.mutate({
+              project,
+              worktree: worktree.path,
+              leg: leg.id,
+              confirmed: confirm !== undefined,
+            })
+          }
+        >
+          {confirm === undefined ? "Take back" : "Take back anyway"}
+        </Button>
+        {confirm !== undefined && (
+          <Button variant="ghost" onClick={() => setConfirm(undefined)}>
+            Keep
+          </Button>
+        )}
+      </div>
+      {takeBack.error !== null && (
+        <span className="text-sm text-destructive" data-testid="take-back-error">
+          {takeBack.error.message}
+        </span>
+      )}
+    </section>
+  )
+}
+
 /** Hold: keeps the worktree's services up until Release; shown when the services adapter holds. */
 export const HoldButton = ({
   project,

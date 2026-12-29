@@ -111,6 +111,11 @@ export interface Drivers {
   readonly panes: (worktree: string) => readonly string[]
   /** Lets go of the worktree's driver pane, once the worktree is gone. */
   readonly forget: (worktree: string) => void
+  /**
+   * Lets go of a leg that may still run but holds the process no more: its panes and its
+   * connection are not the worktree's.
+   */
+  readonly release: (worktree: string, leg: string) => void
   /** Lets go of the panes of every worktree `keep` does not name. */
   readonly prune?: (keep: (worktree: string) => boolean) => void
   /** The worktree whose driver pane has this handle. */
@@ -124,7 +129,7 @@ export interface Drivers {
 export const drivers = (
   terminal: TerminalAdapter,
   panes: DriverPanes,
-  links?: Pick<Links, "path" | "status" | "ready">,
+  links?: Pick<Links, "path" | "status" | "ready" | "release">,
   launch: Launch = async () => "here",
 ): Drivers => {
   const read = async (handle: string): Promise<DriverState> => {
@@ -246,6 +251,10 @@ export const drivers = (
     },
     panes: panes.all,
     forget: panes.delete,
+    release: (worktree, leg) => {
+      links?.release(worktree, leg)
+      panes.delete(worktree)
+    },
     prune: panes.prune,
     owner: panes.owner,
     ...(terminal.watch !== undefined ? { watch: terminal.watch.bind(terminal) } : {}),

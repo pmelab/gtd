@@ -19,6 +19,7 @@ import { listServices, type ServicesView } from "./Services.js"
 import { activityOf, driversRunning, holdsDrive, type Activity } from "./Drives.js"
 import {
   DRIVE_GRACE_MS,
+  driverKnownRuns,
   driverRuns,
   isOrphan,
   noDriver,
@@ -307,11 +308,25 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     return now() - seen.since >= DRIVE_GRACE_MS ? noDriver(status) : status
   }
 
+  // Since when each worktree's leg cannot be reached.
+  const unreachable = new Map<string, { readonly leg: string; readonly since: number }>()
+  const reached = (path: string, driver: DriverState, status: WorktreeStatus): WorktreeStatus => {
+    const { leg } = status
+    if (leg === undefined || driverKnownRuns(driver)) {
+      unreachable.delete(path)
+      return status
+    }
+    const known = unreachable.get(path)
+    const since = known?.leg === leg.id ? known.since : now()
+    unreachable.set(path, { leg: leg.id, since })
+    return { ...status, leg: { ...leg, unreachableSince: since } }
+  }
+
   // The wait's HEAD, by worktree, where a `timeout` woke a drive that only polls.
   const polling = new Map<string, string>()
   const statusOf = (project: Kept, path: string): WorktreeStatus => {
     const { next, driver } = project.seen.get(path)!
-    const status = worktreeStatus(next, driver)
+    const status = reached(path, driver, worktreeStatus(next, driver))
     const mark = polling.get(path)
     if (mark === undefined) return status
     const head = project.worktrees.find((w) => w.path === path)?.head

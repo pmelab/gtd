@@ -157,6 +157,12 @@ const removeWorktreeInput = (value: unknown) => ({
   confirmed: (value as Record<string, unknown>)["confirmed"] === true,
 })
 
+const takeBackInput = (value: unknown) => ({
+  ...removeWorktreeInput(value),
+  /** The id of the leg the person saw. */
+  leg: text(value, "leg"),
+})
+
 const holdServicesInput = (value: unknown) => {
   const { held } = (value ?? {}) as Record<string, unknown>
   if (typeof held !== "boolean")
@@ -390,6 +396,20 @@ export const workspaceRouter = t.router({
     .mutation(({ ctx, input }) =>
       refusals(() =>
         ctx.worktreeChanges.restart(input.project, input.worktree, input.confirmed, ctx.caller),
+      ),
+    ),
+  /** Take back: `{ confirm }` asks once; `{ takenBack: true }` once the leg's lease is closed on the box. */
+  takeBack: t.procedure
+    .input(takeBackInput)
+    .mutation(({ ctx, input }) =>
+      refusals(() =>
+        ctx.worktreeChanges.takeBack(
+          input.project,
+          input.worktree,
+          input.leg,
+          input.confirmed,
+          ctx.caller,
+        ),
       ),
     ),
   /** Holds a worktree's services up, or releases the hold. */

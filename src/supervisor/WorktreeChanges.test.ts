@@ -41,6 +41,7 @@ describe("the end of a process", () => {
   }
 
   const setup = (worktree: Partial<Worktree> = {}, unpushed = false) => {
+    let lease: { id: string } | undefined = { id: "leg-1" }
     const idle = worktree.dirty !== true
     const log: string[] = []
     const panes = driverPanes(mkdtempSync(join(tmpdir(), "gtd-end-")))
@@ -61,6 +62,7 @@ describe("the end of a process", () => {
     }
     const opened = { of: () => [{ handle: "action1" }], forget: () => {} }
     const notes: string[] = []
+    const audited: unknown[] = []
     const changes = worktreeChanges({
       worktrees: adapter,
       services: {
@@ -70,6 +72,13 @@ describe("the end of a process", () => {
       },
       terminal,
       drivers: driverRuns,
+      legs: {
+        open: async () => lease,
+        handBack: (path, id) => {
+          log.push(`hand back ${path} ${id}`)
+          lease = undefined
+        },
+      },
       lifecycle: lifecycle({
         next: async () => ({
           status: 0,
@@ -83,10 +92,10 @@ describe("the end of a process", () => {
       panes: opened,
       noteError: (_path, message) => void notes.push(message),
       refresh: async () => {},
-      audit: { write: () => {} } as never,
+      audit: { write: (line) => void audited.push(line) },
       now: () => 0,
     })
-    return { log, notes, changes, driverRuns }
+    return { log, notes, audited, changes, driverRuns }
   }
 
   it("removes an owned worktree with its branch, and closes every tab; a new driver run closes the finished one first", async () => {
@@ -102,6 +111,23 @@ describe("the end of a process", () => {
       "close action1",
       "remove /w force=true keepBranch=undefined",
     ])
+  })
+
+  it("hands a leg back only once confirmed, lets go of its pane and audits it", async () => {
+    const { log, audited, changes, driverRuns } = setup()
+    const caller = { identity: "a@b", endpoint: "/trpc/takeBack" }
+    await driverRuns.start("p", "/w", [])
+    expect(await changes.takeBack("p", "/w", "leg-1", false, caller)).toEqual({
+      confirm: ["the work the leg did not push"],
+    })
+    expect([log, audited]).toEqual([[], []])
+    expect(await changes.takeBack("p", "/w", "leg-1", true, caller)).toEqual({ takenBack: true })
+    expect(log).toEqual(["hand back /w leg-1"])
+    expect(driverRuns.panes("/w")).toEqual([])
+    expect(audited).toMatchObject([{ ...caller, action: "takeBack", outcome: "accepted" }])
+    await expect(changes.takeBack("p", "/w", "leg-1", true, caller)).rejects.toMatchObject({
+      reason: "protected",
+    })
   })
 
   it("keeps a worktree gtd does not own, and its tabs", async () => {

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { boxLegs, type BoxLegs } from "../platform/index.js"
-import { handBackMessage, leaseMessage, parseCommitMessage } from "../replay/index.js"
+import { handBackMessage, leaseMessage, openLease, parseCommitMessage } from "../replay/index.js"
 import type { WorkspaceSettings } from "../workspace/index.js"
 import { rex } from "../workspace-adapters/index.js"
 import { driverPanes, drivers } from "./index.js"
@@ -51,6 +51,8 @@ interface Setup {
   readonly pin?: string
   readonly legs?: Partial<BoxLegs>
   readonly process?: Awaited<ReturnType<LegDeps["process"]>>
+  /** The machine of each placement, in order; `mbp` after them. */
+  readonly places?: string[]
 }
 
 /** A process on `gtd/feat` in a box worktree, the supervisor's driver start, and `rex` and `mise` faked on `PATH`. */
@@ -108,9 +110,17 @@ esac`,
     leaseMessage,
     handBackMessage,
   })
-  const openLease = () => {
-    const { leg } = parseCommitMessage(git(worktree, "log", "-1", "--format=%B"))
-    return leg?.kind === "lease" ? { leg } : {}
+  /** The leg whose lease replay finds open. */
+  const leased = () => {
+    const commits = git(worktree, "rev-list", "--reverse", "HEAD").split("\n")
+    const found = openLease(
+      commits.map((hash) => ({
+        hash,
+        leg: parseCommitMessage(git(worktree, "log", "-1", "--format=%B", hash)).leg,
+      })),
+    )
+    if ("fault" in found) throw new Error(found.fault)
+    return found.lease === undefined ? {} : { leg: found.lease }
   }
   const terminal = rex()
   const queued: Parameters<LegDeps["queue"]>[1][] = []
@@ -119,8 +129,8 @@ esac`,
     legs: { ...live, ...options.legs },
     version: "1.2.3",
     terminal,
-    process: async () => options.process ?? openLease(),
-    place: async () => ({ machine: "mbp" }),
+    process: async () => options.process ?? leased(),
+    place: async () => ({ machine: options.places?.shift() ?? "mbp" }),
     queue: (_, entry) => void queued.push(entry),
   })
   const runs = drivers(terminal, driverPanes(at("state")), undefined, launch)
@@ -129,6 +139,13 @@ esac`,
   return {
     worktree,
     queued,
+    leased,
+    panes: () => runs.panes(worktree),
+    /** What Take back does to the process and its driver. */
+    takeBack: (leg: string) => {
+      live.handBack(worktree, leg)
+      runs.release(worktree, leg)
+    },
     lines,
     start: (...args: string[]) => runs.start("app", worktree, args),
     head: () => git(worktree, "rev-parse", "HEAD"),
@@ -160,7 +177,7 @@ describe("legLaunch", () => {
       "-S unix:///mbp --autostart=false session ls --json",
       "-S unix:///mbp --autostart=false new app --window wt --json --keep-open --interactive -c / -- " +
         "env -- GTD_LEG=<leg> GTD_LEG_SKILLS=~/.local/share/gtd/skills/<key> " +
-        "GTD_SUPERVISOR=~/.local/state/gtd/supervisor.sock GTD_SUPERVISOR_WORKTREE=<worktree> " +
+        "GTD_SUPERVISOR=~/.local/state/gtd/supervisor.sock GTD_SUPERVISOR_WORKTREE=<worktree>#<leg> " +
         `mise exec npm:@pmelab/gtd@1.2.3 -- gtd drive --box ${URL} ` +
         "--mirror ~/.local/share/gtd/mirrors/app.git --branch feat",
     ])
@@ -182,7 +199,7 @@ describe("legLaunch", () => {
       expect.arrayContaining([
         expect.stringMatching(/^GTD_LEG=leg-[0-9a-f]{8}$/),
         "GTD_SUPERVISOR=~/.local/state/gtd/supervisor.sock",
-        `GTD_SUPERVISOR_WORKTREE=${t.worktree}`,
+        expect.stringMatching(/^GTD_SUPERVISOR_WORKTREE=.*#leg-[0-9a-f]{8}$/),
       ]),
     )
     expect(t.queued).toEqual([])
@@ -273,6 +290,21 @@ describe("legLaunch", () => {
       "gtd(check): mbp → leg",
       "gtd(check): leg → mbp",
     ])
+  })
+
+  it("leaves no open lease after Take back, and the next wake places the process again, also on the box", async () => {
+    const t = setup({
+      settings: { ...SETTINGS, projects: { app: { needs: [] } } },
+      places: ["mbp", "workbench"],
+    })
+    expect(await t.start("--wait")).toBe(true)
+    const { id } = t.leased().leg!
+    t.takeBack(id)
+    expect(t.leased()).toEqual({})
+    expect(t.panes()).toEqual([])
+    expect(await t.start("--wait")).toBe(true)
+    expect(t.calls().at(-1)).toContain("-c <worktree> -- env -- gtd drive --wait")
+    expect(t.subjects()).toEqual(["gtd(check): mbp → leg", "gtd(check): leg → mbp", "init"])
   })
 
   it("starts nothing while a leg holds the process", async () => {

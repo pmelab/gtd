@@ -20,13 +20,25 @@ export interface Links {
   readonly status: (worktree: string) => PaneStatus | undefined
   /** Resolves once every driver connected to the last supervisor is back, or after a grace period. */
   readonly ready: () => Promise<void>
+  /** Ignores the leg's connections from now on, also after a restart: it may still run, but holds the process no more. */
+  readonly release: (worktree: string, leg: string) => void
   readonly close: () => Promise<void>
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null
 
-const parse = (line: string): { worktree: string; record?: StatusRecord } | undefined => {
+/**
+ * What a leg's driver reports for. The engine is the one its process is pinned to, and every
+ * release sends this value back unchanged: a field of its own would be missing from older pins.
+ */
+export const legWorktree = (worktree: string, leg: string): string => `${worktree}#${leg}`
+
+const LEG_WORKTREE = /^(.*)#(leg-[0-9a-f]+)$/s
+
+const parse = (
+  line: string,
+): { worktree: string; leg?: string; record?: StatusRecord } | undefined => {
   let value: unknown
   try {
     value = JSON.parse(line)
@@ -34,10 +46,15 @@ const parse = (line: string): { worktree: string; record?: StatusRecord } | unde
     return undefined
   }
   if (!isRecord(value) || typeof value["worktree"] !== "string") return undefined
-  const record = value["record"]
-  return isRecord(record) && typeof record["state"] === "string"
-    ? { worktree: value["worktree"], record: record as unknown as StatusRecord }
-    : { worktree: value["worktree"] }
+  const { record } = value
+  const [, worktree = value["worktree"], leg] = LEG_WORKTREE.exec(value["worktree"]) ?? []
+  return {
+    worktree,
+    ...(leg !== undefined ? { leg } : {}),
+    ...(isRecord(record) && typeof record["state"] === "string"
+      ? { record: record as unknown as StatusRecord }
+      : {}),
+  }
 }
 
 export const serveLinks = async (
@@ -48,25 +65,36 @@ export const serveLinks = async (
   const path = join(directory, "drivers.sock")
   // The worktrees whose driver was connected: after a restart, these are expected back.
   const file = join(directory, "links.json")
-  const readExpected = (): Set<string> => {
+  const releasedFile = join(directory, "released-legs.json")
+  const readSet = (from: string): Set<string> => {
     try {
-      return new Set(JSON.parse(readFileSync(file, "utf8")) as string[])
+      return new Set(JSON.parse(readFileSync(from, "utf8")) as string[])
     } catch {
       return new Set()
     }
   }
-  const expected = readExpected()
+  const expected = readSet(file)
+  const released = readSet(releasedFile)
   const write = (): void =>
     writeFileSync(file, `${JSON.stringify([...expected])}\n`, { mode: 0o600 })
-  const connected = new Map<string, { socket: Socket; record?: StatusRecord }>()
+  const connected = new Map<string, { socket: Socket; leg?: string; record?: StatusRecord }>()
   const sockets = new Set<Socket>()
   const rereads = new Set<() => void>()
   let closing = false
   let waiting: (() => void) | undefined
   const allBack = (): boolean => [...expected].every((w) => connected.has(w))
 
-  const take = (socket: Socket, worktree: string, record: StatusRecord | undefined): void => {
-    connected.set(worktree, { socket, ...(record !== undefined ? { record } : {}) })
+  const take = (
+    socket: Socket,
+    worktree: string,
+    leg: string | undefined,
+    record: StatusRecord | undefined,
+  ): void => {
+    connected.set(worktree, {
+      socket,
+      ...(leg !== undefined ? { leg } : {}),
+      ...(record !== undefined ? { record } : {}),
+    })
     if (!expected.has(worktree)) {
       expected.add(worktree)
       write()
@@ -90,8 +118,9 @@ export const serveLinks = async (
         buffer = buffer.slice(end + 1)
         if (message === undefined || (worktree !== undefined && message.worktree !== worktree))
           continue
+        if (message.leg !== undefined && released.has(message.leg)) continue
         worktree = message.worktree
-        take(socket, worktree, message.record)
+        take(socket, worktree, message.leg, message.record)
       }
       if (buffer.length > MAX_LINE_BYTES) socket.destroy()
     })
@@ -147,6 +176,17 @@ export const serveLinks = async (
       }
       // A driver that did not come back has ended: the terminal tells how.
       for (const w of expected) if (!connected.has(w)) expected.delete(w)
+      write()
+    },
+    release: (worktree, leg) => {
+      released.add(leg)
+      writeFileSync(releasedFile, `${JSON.stringify([...released])}\n`, { mode: 0o600 })
+      const link = connected.get(worktree)
+      if (link?.leg !== undefined && link.leg !== leg) return
+      // A leg started by a supervisor that did not name legs yet: only its connection tells it.
+      link?.socket.removeAllListeners("data").resume()
+      connected.delete(worktree)
+      expected.delete(worktree)
       write()
     },
     close: () =>

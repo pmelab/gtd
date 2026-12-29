@@ -15,7 +15,7 @@ import { Retrospective } from "./Retrospective.js"
 import { PressButton, Refused, Waiting } from "./Press.js"
 import { ServiceChips } from "./ServiceChips.js"
 import { LegBadge, StatusBadge, WorkflowBadge } from "./Status.js"
-import { HoldButton, RemoveButton, RestartButton } from "./WorktreeChanges.js"
+import { HoldButton, RemoveButton, RestartButton, TakeBackButton } from "./WorktreeChanges.js"
 import {
   reasonText,
   worktreeBranch,
@@ -271,6 +271,7 @@ export const Detail = ({
             </p>
           )}
           <ActionPicker project={project.id} worktree={worktree} />
+          <TakeBackButton project={project.id} worktree={worktree} />
           <RestartButton project={project.id} worktree={worktree} onRestarted={onClose} />
           <RemoveButton project={project.id} worktree={worktree} onRemoved={onClose} />
         </TabsContent>

@@ -2,7 +2,7 @@ import { Given, Then, When, type DataTable } from "quickpickle"
 import assert from "node:assert"
 import { settle } from "../../../../src/twins/index.js"
 import type { GtdWorld } from "../world.js"
-import { bench } from "./workspace.steps.js"
+import { bench, worktreeView } from "./workspace.steps.js"
 
 const results = new WeakMap<GtdWorld, unknown>()
 
@@ -95,6 +95,28 @@ const restart = async (world: GtdWorld, ref: string, confirmed: boolean) => {
 When("I restart {string}", (world: GtdWorld, ref: string) => restart(world, ref, false))
 
 When("I restart {string} and confirm", (world: GtdWorld, ref: string) => restart(world, ref, true))
+
+/** As the dashboard does, with the leg it shows; `leg` stands for one that a stale page still shows. */
+const takeBack = async (world: GtdWorld, ref: string, confirmed: boolean, leg?: string) => {
+  const b = bench(world)
+  const input = {
+    project: split(ref)[0],
+    worktree: await b.pathOf(ref),
+    leg: leg ?? (await worktreeView(b, ref))?.leg?.id ?? "none",
+    confirmed,
+  }
+  results.set(world, await b.call("takeBack", input, "mutation"))
+}
+
+When("I take back {string}", (world: GtdWorld, ref: string) => takeBack(world, ref, false))
+
+When("I take back {string} and confirm", (world: GtdWorld, ref: string) =>
+  takeBack(world, ref, true),
+)
+
+When("I take back {string} from leg {string}", (world: GtdWorld, ref: string, leg: string) =>
+  takeBack(world, ref, true, leg),
+)
 
 Given("gtd owns the worktree {string}", (world: GtdWorld, ref: string) => {
   bench(world).worktrees.own(...split(ref))

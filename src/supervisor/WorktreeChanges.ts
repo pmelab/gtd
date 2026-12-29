@@ -37,7 +37,12 @@ export interface WorktreeChangesDeps {
   readonly worktrees: WorktreesAdapter
   readonly services: ServicesAdapter
   readonly terminal: Pick<TerminalAdapter, "close">
-  readonly drivers: Pick<Drivers, "forget">
+  readonly drivers: Pick<Drivers, "forget" | "release">
+  /** The open lease of the worktree's process, and its hand-back on the box. */
+  readonly legs: {
+    readonly open: (worktree: string) => Promise<{ readonly id: string } | undefined>
+    readonly handBack: (worktree: string, id: string) => void
+  }
   /** Why gtd keeps a worktree, and its live panes. */
   readonly lifecycle: Pick<Lifecycle, "removable" | "panes" | "starting" | "actionRuns">
   /** The shell panes gtd opened in the worktree. */
@@ -72,6 +77,8 @@ export type RestartResult = RemoveResult
 
 export type RemoveResult = { readonly removed: true } | { readonly confirm: readonly string[] }
 
+export type TakeBackResult = { readonly takenBack: true } | { readonly confirm: readonly string[] }
+
 export interface WorktreeChanges {
   /** The new worktree's path, and why its services did not start. */
   readonly create: (
@@ -97,6 +104,17 @@ export interface WorktreeChanges {
     confirmed: boolean,
     caller: Caller,
   ) => Promise<RestartResult>
+  /**
+   * Take back: hands the process back from the leg `leg` to the box. `{ confirm }` asks once;
+   * the process then rests at the last commit the leg pushed.
+   */
+  readonly takeBack: (
+    project: string,
+    worktree: string,
+    leg: string,
+    confirmed: boolean,
+    caller: Caller,
+  ) => Promise<TakeBackResult>
   /**
    * The end of a process: removes the worktree and its branch if gtd owns it,
    * whatever the branch's merge state, and closes every pane gtd opened in it.
@@ -245,6 +263,21 @@ export const worktreeChanges = (deps: WorktreeChangesDeps): WorktreeChanges => {
       audited(caller, project, nameOf(worktree), "restartWorktree")
       await deps.refresh(project)
       return { removed: true }
+    },
+
+    takeBack: async (project, path, leg, confirmed, caller) => {
+      const worktree =
+        (await listed(project)).find((w) => w.path === path) ??
+        refuse("notFound", `no worktree ${path} in ${project}`)
+      // The leg may have handed back, or another one started, since the page loaded.
+      if ((await deps.legs.open(path))?.id !== leg)
+        refuse("protected", `${project}/${nameOf(worktree)} is not on leg ${leg} any more`)
+      if (!confirmed) return { confirm: ["the work the leg did not push"] }
+      deps.legs.handBack(path, leg)
+      deps.drivers.release(path, leg)
+      audited(caller, project, nameOf(worktree), "takeBack")
+      await deps.refresh(project)
+      return { takenBack: true }
     },
 
     end: async (project, path) => {

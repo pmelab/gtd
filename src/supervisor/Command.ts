@@ -254,12 +254,14 @@ export const runWorkspaceCommand = (
       const queued = pressQueue()
       // The snapshot restarts orphans before `dispatch` exists: those of a leg wait in the queue for it.
       let placeOnceStarted: Dispatcher["place"] | undefined
+      const processIn = async (path: string) =>
+        worktreeStatus(await reads.next(path), { kind: "none" })
       const launch = legLaunch({
         settings: config,
         legs: command.legs,
         version: command.version,
         terminal,
-        process: async (path) => worktreeStatus(await reads.next(path), { kind: "none" }),
+        process: processIn,
         place: async (...leg) => placeOnceStarted?.(...leg) ?? { waits: "gtd starts" },
         queue: (path, entry) => {
           if (queued.entries.get(path)?.reason !== entry.reason)
@@ -561,6 +563,10 @@ export const runWorkspaceCommand = (
         services: listedUp,
         terminal,
         drivers: driverRuns,
+        legs: {
+          open: async (path) => (await processIn(path)).leg,
+          handBack: command.legs.handBack,
+        },
         lifecycle: facts,
         panes: opened,
         refresh: snapshot.refresh,

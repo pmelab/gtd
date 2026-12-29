@@ -289,3 +289,231 @@ Feature: each wake of a process is placed on a machine that has its needs
     Then gtd opened these leg panes:
       | worktree    | rex         | branch | proceed |
       | portal/plan | unix:///mbp | plan   | <lease> |
+
+  Scenario: Take back asks once, closes the lease, and the next press places the process again
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the terminal cannot tell whether the driver in "portal/plan" runs
+    And the clock advances "60s"
+    And I take back "portal/plan"
+    Then gtd asks to confirm:
+      """
+      the work the leg did not push
+      """
+    And the Projects view shows a leg on "mbp" for "portal/plan"
+    When I take back "portal/plan" and confirm
+    Then the Projects view shows no leg for "portal/plan"
+    And the Projects view shows "portal/plan" as "waiting" with "Install"
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+    When I press Proceed on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   | <lease> |
+
+  Scenario: Take back leaves a leg that still runs without the process
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the leg of "portal/plan" connects to the supervisor
+    And I take back "portal/plan" and confirm
+    Then the Projects view shows no leg for "portal/plan"
+    When I press Proceed on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   | <lease> |
+    When the driver in "portal/plan" exits 1
+    Then the Projects view shows "portal/plan" as "error" with "Install"
+    When I press Retry on "portal/plan"
+    Then gtd accepts the press
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   | <lease> |
+      | portal/plan | unix:///mbp | plan   |         |
+
+  Scenario: a process taken back waits in the queue while no machine has a free slot for it
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And the worktrees adapter reports these worktrees:
+      | project | branch |
+      | portal  | plan   |
+      | portal  | zoom   |
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    And gtd next --json in "portal/zoom" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And I take back "portal/plan" and confirm
+    And the clock advances "30s"
+    And I press Proceed on "portal/plan"
+    Then gtd accepts the press
+    When I open the Now view and press ""
+    Then the Now view shows:
+      """
+      Nothing needs you.
+      Waiting for a slot (1)
+        1. portal / plan: mbp is full
+      1 working
+      """
+
+  Scenario: Take back is refused where no lease is open, or another leg holds it
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And I take back "portal/plan" from leg "leg-0"
+    Then gtd refuses the worktree change with:
+      """
+      portal/plan is not on leg leg-0 any more
+      """
+    And the Projects view shows a leg on "mbp" for "portal/plan"
+    When I take back "portal/main" from leg "leg-0"
+    Then gtd refuses the worktree change with:
+      """
+      portal/main is not on leg leg-0 any more
+      """
+
+  Scenario: a leg with no link and no readable pane shows since when it is unreachable
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the leg of "portal/plan" connects to the supervisor
+    And the terminal cannot tell whether the driver in "portal/plan" runs
+    Then the Projects view shows the leg of "portal/plan" as "reachable"
+    When the leg of "portal/plan" loses its connection
+    Then the Projects view shows the leg of "portal/plan" as "unreachable since 2026-01-01T00:00:00.000Z"
+    And the Projects view shows "portal/plan" as "working" with "Install"
+    When the clock advances "10m"
+    Then the Projects view shows the leg of "portal/plan" as "unreachable since 2026-01-01T00:00:00.000Z"
+    When the leg of "portal/plan" connects to the supervisor
+    Then the Projects view shows the leg of "portal/plan" as "reachable"
+    And the Projects view shows a leg on "mbp" for "portal/plan"
+
+  Scenario: a leg whose pane is gone with no hand-back is unreachable
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the driver pane of "portal/plan" is gone
+    And the clock advances "60s"
+    Then the Projects view shows the leg of "portal/plan" as "unreachable since 2026-01-01T00:00:00.000Z"
+    And the Projects view shows "portal/plan" as "working" with "Install"
+
+  Scenario: a leg that crashed with no hand-back is unreachable while its pane is still there
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the driver in "portal/plan" exits 1
+    And the clock advances "60s"
+    Then the Projects view shows the leg of "portal/plan" as "unreachable since 2026-01-01T00:00:00.000Z"
+    And the Projects view shows "portal/plan" as "error" with "Install"
