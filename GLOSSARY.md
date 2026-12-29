@@ -355,16 +355,10 @@ dashboard), site
 reads every worktree, serves the dashboard and the gate pages, and dispatches.
 It decides nothing about a process. _Avoid_: daemon, server, orchestrator
 
-**Machine**: A computer that spaces run on or that drives processes, as
-`machines` names it. The box is the one the supervisor runs on: the machine
-`box` names, else the first one without `ssh` or `command`. _Avoid_: node,
-remote, server
-
-**Capability**: What a machine offers to drive a process, such as `xcode`; each
-machine's own name is one too. _Avoid_: feature, tag
-
-**Need**: A capability that a project or one of its workflows requires of the
-machine that drives its processes. _Avoid_: requirement, constraint
+**Machine**: A computer that runs legs, as `machines` names it, and may hold
+spaces. The box is the one the supervisor runs on: the machine `box` names, else
+the first one without `ssh` or `command`. Another machine may hold no space and
+run only the legs placed on it. _Avoid_: node, remote, server, runner
 
 **Space**: A named group of projects that one space process serves, on the
 machine it names, as `spaces` names it. Several spaces may share a machine. The
@@ -375,6 +369,25 @@ only a rex server is one), machine (a space is not one), node
 projects to the supervisor: a child process of the supervisor on the box, over
 ssh or the machine's `command` elsewhere. A space is online while its space
 process answers. _Avoid_: host process, agent, daemon, proxy
+
+**Leg**: One driver of one process on one machine, from a wake (dispatch, a
+signal, a Proceed) to the next rest that needs no driver (a human gate, a wait,
+idle, an error), where it hands back to the box. _Avoid_: remote drive, job, run
+
+**Lease**: The commit in a process's history that names the one leg allowed to
+drive the process, until a hand-back commit follows it. _Avoid_: lock, claim (an
+item held by a worktree)
+
+**Hand-back**: The end of a leg: the commit after its lease that gives the
+process back to the box, written by the leg at its rest or on the box when the
+person takes the leg back. _Avoid_: release, return
+
+**Capability**: Something a machine offers that a leg may need, such as `xcode`
+or `ios-device`. A machine's own name is one too. _Avoid_: tag, label, feature
+
+**Need**: A capability that every leg of a project's processes, or of one
+workflow's processes, requires. A leg runs only on a machine that has all its
+needs. _Avoid_: constraint, requirement, affinity
 
 **Gate page**: The web page where a person reads and answers the steering file
 of a worktree that rests at a [gate](#gate), and presses Proceed. Only the
