@@ -54,7 +54,7 @@ export interface ControlDeps {
 }
 
 /** A drive that waits for a slot or a machine: a press's, or one gtd starts itself. */
-interface Queued {
+export interface Queued {
   readonly action: PressAction
   readonly project: string
   readonly argv: readonly string[]
@@ -161,8 +161,9 @@ export const controls = (deps: ControlDeps): Controls => {
   // A start that fails keeps the entry at its place, so a later drain tries again.
   const startQueued = async (worktree: string, queued: Queued): Promise<string | undefined> => {
     try {
-      await deps.drivers.start(queued.project, worktree, queued.argv, queued.env)
-      deps.queue.entries.delete(worktree)
+      // A start that queued itself again, with its own reason, keeps that entry.
+      if (await deps.drivers.start(queued.project, worktree, queued.argv, queued.env))
+        deps.queue.entries.delete(worktree)
       await deps.refreshDriver(worktree)
       return undefined
     } catch (error) {

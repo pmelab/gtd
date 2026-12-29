@@ -8,3 +8,4 @@ export {
   type DriveEngine,
   type Landed,
 } from "./Loop.js"
+export { answersGate, needOf, OPENING } from "./Gate.js"

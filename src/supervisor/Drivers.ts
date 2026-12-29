@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { TerminalAdapter } from "../workspace/index.js"
+import type { PaneSpace, TerminalAdapter } from "../workspace/index.js"
 import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
 import type { Links } from "./Links.js"
 import { driverKnownRuns, type DriverState } from "./Status.js"
@@ -69,11 +69,35 @@ export const driverPanes = (stateDirectory: string): DriverPanes => {
   }
 }
 
+/** A driver on another machine than its worktree's. */
+export interface LegStart {
+  readonly argv: readonly string[]
+  readonly env: Readonly<Record<string, string>>
+  readonly space: PaneSpace
+  /** A directory the machine has. */
+  readonly cwd: string
+  /** The pane did not open: takes the process back. */
+  readonly failed: (error: unknown) => void
+}
+
+/**
+ * Where a driver starts: `here` in the worktree, or on a leg. `none`: the process needs no driver
+ * now; `queued`: its start waits in the queue.
+ */
+export type Launch = (
+  project: string,
+  worktree: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>>,
+  /** The terminal reports that the worktree's last driver pane has ended. */
+  ended: boolean,
+) => Promise<"here" | "none" | "queued" | LegStart>
+
 export interface Drivers {
   readonly state: (worktree: string) => Promise<DriverState>
   /**
    * Opens a pane running `gtd drive <args>`, unless the worktree's driver runs
-   * or is starting.
+   * or is starting; false when the start waits in the queue.
    */
   readonly start: (
     project: string,
@@ -101,6 +125,7 @@ export const drivers = (
   terminal: TerminalAdapter,
   panes: DriverPanes,
   links?: Pick<Links, "path" | "status" | "ready">,
+  launch: Launch = async () => "here",
 ): Drivers => {
   const read = async (handle: string): Promise<DriverState> => {
     try {
@@ -168,7 +193,15 @@ export const drivers = (
     env: Readonly<Record<string, string>>,
   ): Promise<boolean> => {
     // A second driver the terminal could not tell of exits on the worktree's drive lock.
-    if (driverKnownRuns(await state(worktree))) return true
+    const driver = await state(worktree)
+    if (driverKnownRuns(driver)) return true
+    const at = await launch(project, worktree, args, env, driver.kind === "pane")
+    if (at === "none") {
+      // No new run closes the ended pane, and its crash would hide the rest.
+      panes.drop(worktree, (await settle(panes.all(worktree))).gone)
+      return true
+    }
+    if (at === "queued") return false
     const all = panes.all(worktree)
     const { gone, untold } = await settle(all)
     const kept = all.filter((h) => !gone.has(h) && !untold.has(h))
@@ -176,10 +209,21 @@ export const drivers = (
       links === undefined
         ? {}
         : { [SUPERVISOR_ENV]: links.path, [SUPERVISOR_WORKTREE_ENV]: worktree }
-    const handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], {
-      ...env,
-      ...linking,
-    })
+    let handle: string
+    if (at === "here") {
+      handle = await terminal.run(project, worktree, ["gtd", "drive", ...args], {
+        ...env,
+        ...linking,
+      })
+    } else {
+      try {
+        const { argv, space, cwd } = at
+        handle = await terminal.run(project, worktree, argv, at.env, { space, cwd })
+      } catch (error) {
+        at.failed(error)
+        return false
+      }
+    }
     panes.delete(worktree)
     // A driver the terminal could not tell of stays the newest: the new one exits on its lock while it runs.
     for (const k of [...kept, handle, ...all.filter((h) => untold.has(h))]) panes.set(worktree, k)

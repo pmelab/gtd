@@ -12,11 +12,21 @@ import { branchProblem } from "./Branch.js"
 import type { Drivers } from "./Drivers.js"
 import type { FeedRunner } from "./Feeds.js"
 import type { Lifecycle } from "./Lifecycle.js"
-import { placement } from "./Machines.js"
+import { boxMachine, machineOf, placement } from "./Machines.js"
 import type { PauseScope } from "./Pauses.js"
 import type { ProjectView } from "./Scan.js"
 import { nameBy, ownedWorktree, userBranch, worktreeOn } from "./OwnedWorktree.js"
-import { drivesIn, drivesOf, holdsDrive, limitedAtAll, total, waitReason } from "./Drives.js"
+import {
+  drivesIn,
+  drivesOf,
+  holdsDrive,
+  limitedAtAll,
+  placeLeg,
+  total,
+  waitReason,
+  type LegMachines,
+  type Placement,
+} from "./Drives.js"
 import { driverRuns } from "./Status.js"
 
 export interface DispatchDeps {
@@ -68,6 +78,13 @@ export interface Dispatcher {
   readonly pass: () => Promise<void>
   /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
   readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
+  /** The machine the worktree's next drive goes to: one with a free slot, else, for a start no limit holds, one that fits. */
+  readonly place: (
+    project: string,
+    worktree: string,
+    workflow: string | undefined,
+    lastMachine: string | undefined,
+  ) => Promise<Placement>
   /** Runs `run` between passes, so its slot check and start never race a pass's. */
   readonly serial: <T>(run: () => Promise<T>) => Promise<T>
   /** As the snapshot last saw the drivers: the dashboard asks every few seconds. */
@@ -88,7 +105,11 @@ const branchOf = (item: InboxItem): string =>
 
 export const dispatcher = (deps: DispatchDeps): Dispatcher => {
   // The items being started, by id: the worktree is known once it exists.
-  const starts = new Map<string, { readonly project: string; worktree?: string }>()
+  // `machine`: the one away from the box its leg will go to, which holds the slot there meanwhile.
+  const starts = new Map<
+    string,
+    { readonly project: string; readonly worktree?: string; readonly machine?: string }
+  >()
   // Why an item waits, by id.
   const waits = new Map<string, string>()
   // What `nameWorktree` made of an item: asked once.
@@ -147,6 +168,50 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     return new Map(listed)
   }
 
+  // The machines of the starting items' legs, keyed as `startingIn` names them.
+  const reserved = (): LegMachines =>
+    new Map(
+      [...starts].flatMap(([id, s]) =>
+        s.machine === undefined ? [] : [[s.worktree ?? id, s.machine] as const],
+      ),
+    )
+
+  const legs = (starting: LegMachines): LegMachines =>
+    new Map([
+      ...starting,
+      ...deps
+        .projects()
+        .flatMap((p) =>
+          p.worktrees.flatMap((w) =>
+            w.leg === undefined ? [] : [[w.path, w.leg.machine] as const],
+          ),
+        ),
+    ])
+
+  // The worktree's own start holds no slot against itself.
+  const place: Dispatcher["place"] = async (project, worktree, workflow, lastMachine) => {
+    const starting = startingIn().filter(([, w]) => w !== worktree)
+    const held = reserved()
+    const last = held.get(worktree) ?? lastMachine
+    const others = [...(await running())].map(
+      ([p, paths]) => [p, paths.filter((w) => w !== worktree)] as const,
+    )
+    const inUse = drivesOf(new Map(others), starting)
+    const placed = placeLeg(deps.settings(), project, workflow, inUse, last, legs(held))
+    return "waits" in placed
+      ? placeLeg(deps.settings(), project, workflow, new Map(), last)
+      : placed
+  }
+
+  // The machine an item's leg will go to; none when it drives where its project's space is.
+  const awayMachine = async (item: InboxItem): Promise<string | undefined> => {
+    const settings = deps.settings()
+    const box = boxMachine(settings).name
+    if (machineOf(settings, item.project) !== box) return undefined
+    const placed = await place(item.project, idOf(item.feed, item.key), item.workflow, undefined)
+    return "waits" in placed || placed.machine === box ? undefined : placed.machine
+  }
+
   // Why the limits or the process's needs hold a drive of the project now; none when it may start.
   // The drives are counted at each check: an item dispatched before may have started its driver.
   // The starting items are read first: one that starts meanwhile then counts by its driver.
@@ -159,8 +224,9 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       )
     if (!counts) return waitReason(settings, project, workflow, new Map())
     const starting = startingIn()
+    const held = reserved()
     const inUse = drivesOf(await running(), starting)
-    return waitReason(deps.settings(), project, workflow, inUse)
+    return waitReason(deps.settings(), project, workflow, inUse, legs(held))
   }
 
   // Still unclaimed: a poll may have dropped the item, or a claim may have come in, while the pass awaited.
@@ -217,8 +283,10 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     item: InboxItem,
     branch: string,
     reuse: string | undefined,
+    machine: string | undefined,
   ): Promise<void> => {
-    starts.set(id, { project: item.project, ...(reuse !== undefined ? { worktree: reuse } : {}) })
+    const start = { project: item.project, ...(machine !== undefined ? { machine } : {}) }
+    starts.set(id, { ...start, ...(reuse !== undefined ? { worktree: reuse } : {}) })
     let made: { path: string; failure?: string }
     try {
       made = await ownedWorktree(deps, item.project, branch, {
@@ -234,7 +302,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       return
     }
     const { path, failure } = made
-    starts.set(id, { project: item.project, worktree: path })
+    starts.set(id, { ...start, worktree: path })
     logged.delete(id)
     try {
       await deps.refresh(item.project)
@@ -309,18 +377,19 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     if (deps.worktrees.claim === undefined)
       return hold(item, "the worktrees adapter writes no claims")
     try {
+      const machine = await awayMachine(item)
       if (item.main === true) {
         const main = await mainFor(item)
         if (main === undefined) return
         waits.delete(id)
         deps.feeds.taken(item.feed, item.key)
-        return await begin(id, item, main.branch, main.path)
+        return await begin(id, item, main.branch, main.path, machine)
       }
       const { branch } = await nameOf(item)
       const reuse = await worktreeFor(item, branch)
       if (reuse === undefined) return
       waits.delete(id)
-      await begin(id, item, branch, reuse ?? undefined)
+      await begin(id, item, branch, reuse ?? undefined, machine)
     } catch (error) {
       hold(item, messageOf(error))
       logFailure(id, messageOf(error))
@@ -376,6 +445,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
     claimed,
     pass,
     limited,
+    place,
     serial,
     drives: () => {
       const max = deps.settings().limits?.maxDrives

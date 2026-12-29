@@ -411,7 +411,7 @@ Then(
 
 // ── change detection ──
 
-const worktreeView = async (b: WorkspaceBench, ref: string) => {
+export const worktreeView = async (b: WorkspaceBench, ref: string) => {
   const [project, branch] = ref.split("/")
   return (await b.projects())
     .filter((p) => p.id === project)

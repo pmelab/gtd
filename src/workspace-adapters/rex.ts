@@ -1,6 +1,8 @@
 import { execFile, spawn, type ChildProcessByStdio } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import type { Readable } from "node:stream"
-import { basename } from "node:path"
+import { basename, join } from "node:path"
 import {
   AdapterError,
   type PaneStatus,
@@ -388,7 +390,7 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
       return fail(op, { ...outcome, stderr: `not JSON: ${outcome.stdout}` })
     }
   }
-  const terminalFlags = (cwd: string): string[] => [
+  const terminalFlags = (worktree: string, cwd = worktree): string[] => [
     "--json",
     "--keep-open",
     "--interactive",
@@ -430,12 +432,12 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
   }
 
   return {
-    run: async (project, worktree, argv, env, runOptions) => {
-      const server = serverOf(runOptions?.space)
+    run: async (project, worktree, argv, env, runOptions = {}) => {
+      const server = serverOf(runOptions.space)
       // Only the adapter's own server may autostart: rex falls back to it when a space's server is down.
       const call = (args: readonly string[], autostart = false): Promise<Outcome> =>
         callOn(args, autostart && server === options.server, server)
-      const command = ["--", ...withEnv(argv, env)]
+      const command = [...terminalFlags(worktree, runOptions.cwd), "--", ...withEnv(argv, env)]
       const label = await displayName(worktree, runOptions)
       const { sessions } = json<{ sessions: readonly { label: string }[] }>(
         "run",
@@ -445,39 +447,33 @@ export const rex = (options: RexOptions = {}): TerminalAdapter => {
       if (exists) {
         const created = json<{ block_ids?: readonly string[] }>(
           "run",
-          await call(
-            [
-              "run",
-              "-s",
-              project,
-              "--focus=false",
-              "--label",
-              label,
-              ...terminalFlags(worktree),
-              ...command,
-            ],
-            true,
-          ),
+          await call(["run", "-s", project, "--focus=false", "--label", label, ...command], true),
         )
         const block = created.block_ids?.[0] ?? noBlockId()
         await nameWindow(call, project, block, label)
-        return opened(handleOf(block, runOptions?.space?.rex))
+        return opened(handleOf(block, runOptions.space?.rex))
       }
       const created = json<{
         initial_windows?: readonly { block_ids?: readonly string[] }[]
-      }>(
-        "run",
-        await call(
-          ["new", project, "--window", label, ...terminalFlags(worktree), ...command],
-          true,
-        ),
-      )
+      }>("run", await call(["new", project, "--window", label, ...command], true))
       return opened(
         handleOf(
           created.initial_windows?.[0]?.block_ids?.[0] ?? noBlockId(),
-          runOptions?.space?.rex,
+          runOptions.space?.rex,
         ),
       )
+    },
+    copy: async (space, from, to, marker) => {
+      const cp = (...args: string[]): Promise<Outcome> => callOn(["cp", ...args], false, space.rex)
+      const scratch = mkdtempSync(join(tmpdir(), "gtd-rex-cp-"))
+      try {
+        // rex has no test for a file: only one that is there copies back.
+        if ((await cp(`:${to}/${marker}`, join(scratch, marker))).code === 0) return
+      } finally {
+        rmSync(scratch, { recursive: true, force: true })
+      }
+      const outcome = await cp("-r", from, `:${to}`)
+      if (outcome.code !== 0) fail("copy", outcome)
     },
     status: (handle) => {
       const known = statuses.get(handle)

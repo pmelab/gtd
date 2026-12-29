@@ -36,7 +36,9 @@ the driver moves.
 5. **A working copy per leg.** Each project has a persistent bare mirror on a
    machine. Each leg adds its own worktree from that mirror and removes it at
    the hand-back. The box's worktree stays and follows every commit that the leg
-   pushes.
+   pushes: the supervisor sets `receive.denyCurrentBranch=updateInstead` in the
+   box's repository when it commits the lease, so git itself moves the
+   worktree's files, index and HEAD with the ref.
 6. **A git channel without ssh.** The box serves git on a Unix socket that it
    forwards to the machine. A leased driver pushes after each landing, with
    `--atomic --force-with-lease`: the process branch, the user branch and
@@ -79,6 +81,12 @@ the driver moves.
   that only one driver runs.
 - **A shared remote (GitHub) as the exchange for a leg's commits**: ADR 0011
   forbids a pushed ref that names gtd.
+- **A detached box worktree during a leg**: a push could then never be refused
+  for a change in that worktree, but the supervisor would have to move the
+  worktree after each push and put it back on its branch at the hand-back, and
+  `gtd next` reads the process from the branch that is checked out.
+  `updateInstead` refuses a push while the worktree has uncommitted changes,
+  which protects a person's edit there.
 - **ssh from the machine to the box with a `git-shell` key**: simpler, but a
   second transport beside rex.
 - **A copy of the workspace on each machine**: the machine should know nothing

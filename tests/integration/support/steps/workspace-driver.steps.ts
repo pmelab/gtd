@@ -10,7 +10,7 @@ import { stateDirectory } from "../../../../src/supervisor/index.js"
 import { settle } from "../../../../src/twins/index.js"
 import type { StatusRecord } from "../../../../src/workspace/index.js"
 import type { GtdWorld } from "../world.js"
-import { bench } from "./workspace.steps.js"
+import { bench, worktreeView } from "./workspace.steps.js"
 
 Given(
   "a driver that an earlier supervisor started runs in {string}",
@@ -97,6 +97,43 @@ Then("gtd opened these driver panes:", async (world: GtdWorld, table: DataTable)
   )
   assert.deepStrictEqual(opened, table.hashes())
 })
+
+Then("gtd opened these leg panes:", async (world: GtdWorld, table: DataTable) => {
+  const b = bench(world)
+  const legs = b.terminal.panes().filter((pane) => "GTD_LEG" in pane.env)
+  const opened = await Promise.all(
+    legs.map(async ({ worktree, rex, argv }) => ({
+      worktree: await b.refOf(worktree),
+      rex,
+      branch: argv[argv.indexOf("--branch") + 1],
+      proceed: argv.includes("--proceed") ? argv.at(-1) : "",
+    })),
+  )
+  assert.deepStrictEqual(opened, table.hashes())
+})
+
+Then(
+  "the Projects view shows a leg on {string} for {string}",
+  async (world: GtdWorld, machine: string, ref: string) => {
+    assert.strictEqual((await worktreeView(bench(world), ref))?.leg?.machine, machine)
+  },
+)
+
+Then("the Projects view shows no leg for {string}", async (world: GtdWorld, ref: string) => {
+  assert.strictEqual((await worktreeView(bench(world), ref))?.leg, undefined)
+})
+
+When(
+  "the leg of {string} hands back, and gtd next --json there prints:",
+  async (world: GtdWorld, ref: string, stdout: string) => {
+    const b = bench(world)
+    const [project = "", branch = ""] = ref.split("/")
+    b.answer(await b.pathOf(ref), { status: 0, stdout, stderr: "" })
+    b.worktrees.commit(project, branch)
+    b.terminal.exit(await b.paneOf(ref), 11)
+    await settle()
+  },
+)
 
 Then("these driver panes are open:", async (world: GtdWorld, table: DataTable) => {
   const b = bench(world)

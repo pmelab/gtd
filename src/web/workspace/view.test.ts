@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  legText,
   noteText,
   filterCounts,
   filterProjects,
@@ -52,6 +53,14 @@ const projects: readonly ProjectView[] = [
 
 const names = (entries: readonly { project: ProjectView; worktree: WorktreeView }[]) =>
   entries.map((e) => `${e.project.id}/${worktreeName(e.worktree)}`)
+
+describe("legText", () => {
+  it("names the machine of the leg, and nothing without one", () => {
+    const leg = { id: "leg-1", machine: "mbp" }
+    expect(legText(worktree("plan", { status: "working", leg }))).toBe("leg on mbp")
+    expect(legText(worktree("plan", { status: "working" }))).toBeUndefined()
+  })
+})
 
 describe("nowView", () => {
   it("lists only the gates and errors across all projects as needing attention", () => {

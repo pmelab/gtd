@@ -365,6 +365,28 @@ exit 0
   }
   const lines = (log: string): string[] => readFileSync(log, "utf8").trim().split("\n")
 
+  it("copies only from a machine's own server, which it never starts", async () => {
+    const fake = fakeRex("")
+    const space = { name: "mbp", machine: "mbp", rex: "unix:///mbp" }
+    const adapter = rex({ bin: fake.bin, server: "unix:///s" })
+    const script = (body: string): void =>
+      writeFileSync(fake.bin, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${fake.log}\n${body}\n`)
+    script('case "$*" in *"cp -r"*) ;; *) exit 1 ;; esac')
+    await adapter.copy!(space, "/box/from", "~/to", "mark")
+    expect(lines(fake.log)).toEqual([
+      expect.stringMatching(/^-S unix:\/\/\/mbp --autostart=false cp :~\/to\/mark \/.*\/mark$/),
+      "-S unix:///mbp --autostart=false cp -r /box/from :~/to",
+    ])
+    script("")
+    await adapter.copy!(space, "/box/from", "~/to", "mark")
+    expect(lines(fake.log)).toHaveLength(3)
+    script("echo 'no route' >&2; exit 1")
+    await expect(adapter.copy!(space, "/box/from", "~/to", "mark")).rejects.toMatchObject({
+      op: "copy",
+      message: "rex: no route",
+    })
+  })
+
   it("drops the caller's Rex scope and keeps the server flags on every call", async () => {
     const fake = scripted(clients)
     await withEnv({ REX_SESSION: "A", REX_BLOCK: "x" }, async () => {

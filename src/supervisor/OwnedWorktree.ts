@@ -141,6 +141,7 @@ export const titledTerminal = (
       worktree: string,
       argv: readonly string[],
       env: Readonly<Record<string, string>>,
+      options: Parameters<TerminalAdapter["run"]>[4] = {},
     ) => {
       const listed = await worktrees.list(project).catch(() => [])
       const title = listed.find((w) => w.path === worktree)?.description
@@ -150,6 +151,8 @@ export const titledTerminal = (
         ...(space?.rex === undefined
           ? {}
           : { space: { name: space.name, machine: space.machine, rex: space.rex } }),
+        // A leg's pane opens on its own machine.
+        ...options,
       })
     },
   })

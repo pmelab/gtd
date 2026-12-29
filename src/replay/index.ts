@@ -28,6 +28,7 @@ export {
   bookendAt,
   boundsEpisode,
   handBackMessage,
+  leaseMessage,
   isGtdActor,
   isPinCommit,
   openLease,

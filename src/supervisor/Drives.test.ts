@@ -100,6 +100,23 @@ describe("holdsDrive", () => {
       false,
     ],
     ["no driver", { kind: "none" } as const, working, false],
+    [
+      "a leg whose driver crashed",
+      quit,
+      {
+        status: "error",
+        errorKind: "crashed",
+        label: "Build",
+        leg: { id: "leg-1", machine: "mbp" },
+      } as const,
+      false,
+    ],
+    [
+      "a leg whose driver is not seen",
+      { kind: "none" } as const,
+      { ...working, leg: { id: "leg-1", machine: "mbp" } },
+      true,
+    ],
   ])("%s", (_, driver, status, expected) => {
     expect(holdsDrive(driver, status)).toBe(expected)
   })
@@ -261,18 +278,28 @@ describe("placeLeg", () => {
     })
   })
 
+  it("counts a leg on the machine it drives on, not on its project's", () => {
+    const one = drivesOf(new Map([["portal", ["/p/1", "/p/2"]]]))
+    const legs = new Map([["/p/1", "mbp"]])
+    expect(placeLeg(settings, "leyden", undefined, one, undefined, legs)).toEqual({
+      waits: "mbp is full",
+    })
+    expect(waitReason(settings, "leyden", undefined, one, legs)).toBe("mbp is full")
+    expect(placeLeg(settings, "portal", undefined, one, undefined, legs)).toEqual({
+      machine: "workbench",
+    })
+  })
+
   it("names the limit as before when only the box fits", () => {
     expect(placeLeg(settings, "portal", undefined, boxFull)).toEqual({
       waits: "workbench: 2 of 2 drives in use (machines.workbench.maxDrives)",
     })
   })
 
-  it("starts a drive on the box or on the machine of the project's space only", () => {
+  it("starts a drive of a project of the box on any machine that fits", () => {
     expect(waitReason(settings, "portal", undefined, none)).toBeUndefined()
     expect(waitReason(settings, "swift", undefined, none)).toBeUndefined()
-    expect(waitReason(settings, "leyden", undefined, none)).toBe(
-      "placed on mbp: gtd cannot start a drive there yet",
-    )
+    expect(waitReason(settings, "leyden", undefined, none)).toBeUndefined()
   })
 
   describe("for a project whose space is on another machine than the box", () => {

@@ -208,9 +208,10 @@ The one reserved export, made with `defineWorkspace`. Every key is optional.
   `~/`: `gitSocket` (the box's git socket forwarded there, default
   `~/.local/state/gtd/git.sock`), `supervisorSocket` (the supervisor's socket
   forwarded there, default `~/.local/state/gtd/supervisor.sock`) and `root` (the
-  project mirrors in `mirrors/<project>.git` and the leg worktrees in
-  `legs/<project>/<branch>`, default `~/.local/share/gtd`). See [Legs](#legs).
-  Names that start with `gtd:` are reserved for gtd, here and in `spaces`.
+  project mirrors in `mirrors/<project>.git`, the leg worktrees in
+  `mirrors/<project>.git.legs/<leg>` and the skills in `skills/<key>`, default
+  `~/.local/share/gtd`). See [Legs](#legs). Names that start with `gtd:` are
+  reserved for gtd, here and in `spaces`.
 - **`box`**: the key of `machines` that is the box, such as `"workbench"`. It
   must have no `ssh` or `command`. Without `box`, the box is the first machine
   without `ssh` or `command`, else a machine gtd names `gtd:box`. Set it when
@@ -1095,21 +1096,26 @@ checkouts. A project added after the supervisor started is found by the next
 
 ### `terminal`
 
-- **`run(project, worktree, argv, env, { title, space })`**: opens a new pane in
-  the worktree with `argv` as the pane's own top process, and returns a handle
-  (a string). `argv` gets the environment of your login shell, with `env`
+- **`run(project, worktree, argv, env, { title, space, cwd })`**: opens a new
+  pane in the worktree with `argv` as the pane's own top process, and returns a
+  handle (a string). `argv` gets the environment of your login shell, with `env`
   applied after the shell's startup files. The pane stays open after `argv`
   exits. `title` is the worktree's description (that of `<b>` for a worktree on
   `gtd/<b>`), when it has one. `space` is `{ name, machine, rex }`: the
   project's space, its machine and the space's `rex`, else the machine's, when
-  either is configured.
+  either is configured; for a [leg](#legs) away from the box, its machine. `cwd`
+  is the directory to open the pane in instead of the worktree, which such a
+  machine does not have.
 - **`status(handle)`**: `{ record, alive, busy, exit }`, or `undefined` when the
   pane is gone. `record` is the root OSC 7501 record (`state`, `kind`, `title`,
   `msg`). `exit` is `{ code }` once `argv` has ended (`128 + n` for signal `n`),
   else `null`.
 - **`close(handle)`**, and optionally **`focus(handle)`** (brings the pane to
-  the front of the person's terminal; `gtd workspace now` calls it) and
-  **`watch()`** (hints, each a handle whose status may have changed).
+  the front of the person's terminal; `gtd workspace now` and the dashboard's
+  **Open pane** call it), **`watch()`** (hints, each a handle whose status may
+  have changed) and **`copy(space, from, to, marker)`** (copies a directory to a
+  machine, whole or not at all, unless `to` has the file `marker` there; without
+  it no leg leaves the box).
 
 `rex({ server, shell })` opens one Rex session per project id and one window per
 pane. `server` is a Rex server address as `rex -S` takes it; `shell` is the
@@ -1421,13 +1427,43 @@ the box after each landing and exits at a human gate; its rest closes the lease
 with a hand-back commit. `gtd next` and the dashboard show both commits, but
 they are no steps.
 
+Before the lease, the supervisor copies the skills that the workflow pins to the
+machine with `rex cp`, when it does not have them. The leg runs the supervisor's
+own gtd version with `mise exec`. The supervisor never starts a machine's Rex
+server. When the machine does not answer, or the pane does not open, the process
+stays in the queue with the reason.
+
+Set up on each machine that runs legs:
+
+- a running Rex server that the box reaches at the machine's `rex`, and `mise`,
+  `git` and `socat` on the `PATH` of its panes;
+- the supervisor's socket (`drivers.sock` in its state directory), forwarded to
+  `leg.supervisorSocket`;
+- a git socket of the box, forwarded to `leg.gitSocket`. The box must serve the
+  `git daemon` protocol there, with pushes on and with absolute paths, only to
+  you:
+
+  ```bash
+  socat UNIX-LISTEN:$HOME/.local/state/gtd/git.sock,fork,mode=600 \
+    EXEC:"git daemon --inetd --export-all --enable=receive-pack --base-path=/"
+  ```
+
+The supervisor sets `receive.denyCurrentBranch` to `updateInstead` in the box's
+repository: the box's worktree then has the files and the HEAD of each commit
+that the leg pushes. git refuses a push while that worktree has uncommitted
+changes, so do not edit there during a leg.
+
 A leg's pane opens on its machine's `rex`, and the dashboard shows `leg on mbp`
-with a link to it. While the machine sleeps, the leg pauses and the dashboard
-shows `leg on mbp, unreachable since …`; there is no timeout. **Take back** on
-the dashboard writes the hand-back on the box: the process rests at the last
-commit the leg pushed, and the leg's later pushes are refused. A pin built
-before leases cannot drive a leased process, so the supervisor never places a
-leg of a process with such a pin away from the box.
+with **Open pane** beside it, which brings that pane to the front. When the
+leg's pane ended in an error without a hand-back, for example because the
+machine could not install gtd or reach the box, Retry writes the hand-back on
+the box and places the process again from the last commit the leg pushed. While
+the machine sleeps, the leg pauses and the dashboard shows
+`leg on mbp, unreachable since …`; there is no timeout. **Take back** on the
+dashboard writes the hand-back on the box: the process rests at the last commit
+the leg pushed, and the leg's later pushes are refused. A pin built before
+leases cannot drive a leased process, so the supervisor never places a leg of a
+process with such a pin away from the box.
 
 ## Security
 

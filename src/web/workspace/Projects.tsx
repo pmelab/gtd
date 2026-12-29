@@ -5,7 +5,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/colla
 import { NoteLine } from "./NoteLine.js"
 import { Refused } from "./Press.js"
 import { ServicesFailure } from "./ServiceChips.js"
-import { StatusBadge, WorkflowBadge } from "./Status.js"
+import { LegBadge, StatusBadge, WorkflowBadge } from "./Status.js"
 import { NewWorktree } from "./WorktreeChanges.js"
 import {
   attentionCount,
@@ -94,6 +94,7 @@ const Row = ({
         <span>
           <span className="font-semibold">{worktreeTitle(worktree)}</span>
           <WorkflowBadge worktree={worktree} className="ml-2" />
+          <LegBadge worktree={worktree} className="ml-2" />
           {offline !== undefined && <OfflineBadge space={offline} />}
           {worktreeBranch(worktree) !== undefined && (
             <span className="pl-2 text-xs text-muted-foreground">{worktreeBranch(worktree)}</span>

@@ -28,6 +28,7 @@ import { dispatcher, type Dispatcher } from "./Dispatch.js"
 import { driverPanes, drivers } from "./Drivers.js"
 import { serveLinks } from "./Links.js"
 import { gateOf, isGatePath } from "./Gate.js"
+import { legLaunch, type BoxLegs } from "./Legs.js"
 import { lifecycle } from "./Lifecycle.js"
 import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner, type FeedView } from "./Feeds.js"
@@ -69,6 +70,7 @@ export interface WorkspaceCommand {
   readonly stateHome: string
   readonly version: string
   readonly loadModule: (path: string) => Promise<Readonly<Record<string, unknown>>>
+  readonly legs: BoxLegs
 }
 
 const TRPC = "/trpc"
@@ -249,7 +251,23 @@ export const runWorkspaceCommand = (
         catch: asUiError,
       })
       closeLinks = links.close
-      const driverRuns = drivers(terminal, panes, links)
+      const queued = pressQueue()
+      // The snapshot restarts orphans before `dispatch` exists: those of a leg wait in the queue for it.
+      let placeOnceStarted: Dispatcher["place"] | undefined
+      const launch = legLaunch({
+        settings: config,
+        legs: command.legs,
+        version: command.version,
+        terminal,
+        process: async (path) => worktreeStatus(await reads.next(path), { kind: "none" }),
+        place: async (...leg) => placeOnceStarted?.(...leg) ?? { waits: "gtd starts" },
+        queue: (path, entry) => {
+          if (queued.entries.get(path)?.reason !== entry.reason)
+            log(`${path} queued: ${entry.reason}\n`)
+          queued.entries.set(path, { action: "proceed", ...entry })
+        },
+      })
+      const driverRuns = drivers(terminal, panes, links, launch)
       const store = openStore(directory)
       const audit = auditLog(directory)
       // `changes` and `dispatch` are built after the snapshot starts, which already
@@ -293,7 +311,6 @@ export const runWorkspaceCommand = (
         audit,
         now: clock.now,
       })
-      const queued = pressQueue()
       const unfit = (project: string, workflow?: string) => unfitReason(config(), project, workflow)
       // Queues a drive gtd starts itself, which no limit holds, while no machine fits its process.
       const park = (
@@ -564,6 +581,8 @@ export const runWorkspaceCommand = (
         now: clock.now,
       })
       wired()
+      placeOnceStarted = dispatch.place
+      if (queued.entries.size > 0) void dispatch.serial(control.drain).catch(() => {})
       const handleControl = controlHandler({
         noted,
         control,
@@ -682,6 +701,15 @@ export const runWorkspaceCommand = (
               banners,
               actions,
               feeds,
+              focusPane: async (worktree) => {
+                const pane = driverRuns.pane(worktree)
+                if (pane === undefined) return "gtd knows no pane of this worktree's driver"
+                if (terminal.focus === undefined) return `the terminal cannot show pane ${pane}`
+                return terminal.focus(pane).then(
+                  () => undefined,
+                  (error: unknown) => (error instanceof Error ? error.message : String(error)),
+                )
+              },
               continueWaiting: (worktree, note) => continueWaiting(worktree, note, caller),
               press: (action, input) =>
                 control.press({
