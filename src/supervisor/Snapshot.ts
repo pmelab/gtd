@@ -54,6 +54,8 @@ export interface SnapshotDeps extends ScanDeps {
   readonly committedAt?: (worktree: string) => Promise<number | undefined>
   /** The project's space, when it is offline. */
   readonly offlineSpace?: (project: string) => string | undefined
+  /** Queues an orphan's drive when no machine fits its process; false when it may start. */
+  readonly park?: (project: string, worktree: string, workflow: string | undefined) => boolean
   /** Called after a worktree status may have changed. */
   readonly changed?: () => void
   readonly now?: () => number
@@ -322,7 +324,11 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       : status
   }
 
-  const orphans: { readonly project: string; readonly path: string }[] = []
+  const orphans: {
+    readonly project: string
+    readonly path: string
+    readonly workflow: string | undefined
+  }[] = []
   const look = async (
     project: string,
     path: string,
@@ -330,7 +336,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     next: SpawnOutcome,
   ): Promise<Seen> => {
     const driver = await deps.drivers.state(path)
-    if (restart && isOrphan(next, driver)) orphans.push({ project, path })
+    if (restart && isOrphan(next, driver))
+      orphans.push({ project, path, workflow: worktreeStatus(next, driver).workflow })
     const gate = await gateFacts(path, next, deps.readFile)
     const since = actorOf(next) === "signal" ? await deps.committedAt?.(path) : undefined
     return {
@@ -345,7 +352,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     const found = orphans
       .splice(0)
       .sort((a, b) => a.project.localeCompare(b.project) || a.path.localeCompare(b.path))
-    for (const { project, path } of found) {
+    for (const { project, path, workflow } of found) {
+      if (deps.park?.(project, path, workflow) === true) continue
       if (!(await deps.drivers.start(project, path, ["--wait"]))) continue
       const driver = await deps.drivers.state(path)
       const seen = kept.get(project)?.seen

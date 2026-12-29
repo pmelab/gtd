@@ -179,6 +179,9 @@ describe("waitText", () => {
     expect(waitText("mbp: 3 of 3 drives in use (machines.mbp.maxDrives)")).toBe(
       "3 of 3 drives in use — the limit of machine mbp",
     )
+    expect(waitText("waiting for a machine with xcode, linux")).toBe(
+      "No machine offers xcode, linux",
+    )
     expect(waitText("paused")).toBeUndefined()
   })
 })

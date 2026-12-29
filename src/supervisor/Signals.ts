@@ -52,8 +52,10 @@ export interface SignalDeps {
   readonly refreshDriver: (worktree: string) => Promise<void>
   /** Why a pause holds signals of the feed; none when no pause does. */
   readonly holds: (scope: { readonly project: string; readonly feed: string }) => string | undefined
-  /** Why `limits.maxDrives`, a space's `maxDrives` or a `wip` limit holds a new drive in the project; none when it may start. */
-  readonly limited: (project: string) => Promise<string | undefined>
+  /** Why a new drive of the project, of a process of `workflow`, waits now: a limit, or no machine fits; none when it may start. */
+  readonly limited: (project: string, workflow?: string) => Promise<string | undefined>
+  /** As `limited`, but only the process's needs count. */
+  readonly unfit?: (project: string, workflow?: string) => string | undefined
   /** A `timeout` was delivered to the wait at `head`: its drive only polls. */
   readonly polls: (worktree: string, head: string) => void
   readonly now: () => number
@@ -118,9 +120,13 @@ export const signals = (deps: SignalDeps): Signals => {
       ? undefined
       : `${viewOf(worktree)?.head ?? ""}\0${delivery.kind}\0${delivery.fingerprint}`
 
-  // A timeout's drive only polls: it takes no drive slot.
-  const limitOf = async (project: string, delivery: Delivery) =>
-    delivery.kind === "timeout" ? undefined : deps.limited(project)
+  // A timeout's drive only polls: it takes no drive slot, but it runs only where its needs are met.
+  const limitOf = async (project: string, worktree: string, delivery: Delivery) => {
+    const workflow = viewOf(worktree)?.workflow
+    return delivery.kind === "timeout"
+      ? deps.unfit?.(project, workflow)
+      : deps.limited(project, workflow)
+  }
   const markPolls = (worktree: string, delivery: Delivery) => {
     const head = viewOf(worktree)?.head
     if (delivery.kind === "timeout" && head !== undefined) deps.polls(worktree, head)
@@ -133,7 +139,7 @@ export const signals = (deps: SignalDeps): Signals => {
     delivery: Delivery,
   ): Promise<boolean | string> => {
     // The signal stays undelivered, and the wait keeps waiting, until a drive is free.
-    const limit = await limitOf(project, delivery)
+    const limit = await limitOf(project, worktree, delivery)
     if (limit !== undefined) return limit
     const key = deliveryKey(worktree, delivery)
     if (key !== undefined && answered.get(worktree) === key) return false
@@ -235,7 +241,8 @@ export const signals = (deps: SignalDeps): Signals => {
   const startDelivered = async (): Promise<void> => {
     for (const project of deps.projects())
       for (const w of project.worktrees) {
-        if (w.delivered !== true || (await deps.limited(project.id)) !== undefined) continue
+        if (w.delivered !== true || (await deps.limited(project.id, w.workflow)) !== undefined)
+          continue
         // A failed start, say on a space gone offline, is retried on a later tick.
         try {
           await deps.drivers.start(project.id, w.path, ["--wait"])

@@ -7,6 +7,9 @@ import {
   holdsDrive,
   limitedAtAll,
   limitReason,
+  placeLeg,
+  unfitReason,
+  waitReason,
   idleWorktrees,
   type Activity,
   total,
@@ -194,6 +197,119 @@ describe("limitReason", () => {
   it("counts the projects without a space against the box's maxDrives", () => {
     const machines = { box: { rex: "unix:///box", maxDrives: 3 } }
     expect(limits({ machines })).toBe("box: 3 of 3 drives in use (machines.box.maxDrives)")
+  })
+})
+
+describe("placeLeg", () => {
+  const settings: WorkspaceSettings = {
+    box: "workbench",
+    machines: {
+      workbench: { rex: "unix:///box", maxDrives: 2 },
+      mbp: { rex: "unix:///mbp", maxDrives: 1, capabilities: ["xcode"] },
+      mini: { rex: "unix:///mini", capabilities: ["linux"] },
+      air: { ssh: "me@air", rex: "unix:///air", maxDrives: 1, capabilities: ["swift"] },
+    },
+    spaces: { travel: { machine: "air" } },
+    projects: {
+      any: { needs: [] },
+      leyden: { needs: ["xcode"], workflows: { cross: { needs: ["linux"] } } },
+      swift: { space: "travel", needs: ["swift"] },
+    },
+  }
+  const none = drivesOf(new Map())
+  const boxFull = drivesOf(new Map([["portal", ["/p/1", "/p/2"]]]))
+  const airFull = drivesOf(new Map([["swift", ["/s/1"]]]))
+
+  it("takes only a machine with every need", () => {
+    expect(placeLeg(settings, "portal", undefined, none)).toEqual({ machine: "workbench" })
+    expect(placeLeg(settings, "leyden", "lean", none)).toEqual({ machine: "mbp" })
+  })
+
+  it("waits for a machine with the needs when none has them all", () => {
+    expect(placeLeg(settings, "leyden", "cross", none)).toEqual({
+      waits: "waiting for a machine with xcode, linux",
+    })
+  })
+
+  it("prefers the machine of the last leg, then the box, then any other", () => {
+    expect(placeLeg(settings, "any", undefined, none, "mini")).toEqual({ machine: "mini" })
+    expect(placeLeg(settings, "any", undefined, none)).toEqual({ machine: "workbench" })
+    expect(placeLeg(settings, "any", undefined, boxFull)).toEqual({ machine: "mbp" })
+  })
+
+  it("leaves a last machine that no longer fits or is full", () => {
+    expect(placeLeg(settings, "portal", undefined, none, "mbp")).toEqual({ machine: "workbench" })
+    expect(placeLeg(settings, "any", undefined, airFull, "air")).toEqual({ machine: "workbench" })
+  })
+
+  it("names the machines that fit when each is full", () => {
+    expect(placeLeg(settings, "swift", undefined, airFull)).toEqual({ waits: "air is full" })
+    const { mini: _, mbp: __, ...machines } = settings.machines!
+    expect(
+      placeLeg(
+        { ...settings, machines },
+        "any",
+        undefined,
+        drivesOf(new Map([...boxFull, ...airFull].map(([p, w]) => [p, [...w]]))),
+      ),
+    ).toEqual({ waits: "workbench and air are full" })
+  })
+
+  it("keeps the limits of the workspace and the project on every machine", () => {
+    expect(placeLeg({ ...settings, limits: { maxDrives: 2 } }, "any", undefined, boxFull)).toEqual({
+      waits: "2 of 2 drives in use (limits.maxDrives)",
+    })
+  })
+
+  it("names the limit as before when only the box fits", () => {
+    expect(placeLeg(settings, "portal", undefined, boxFull)).toEqual({
+      waits: "workbench: 2 of 2 drives in use (machines.workbench.maxDrives)",
+    })
+  })
+
+  it("starts a drive on the box or on the machine of the project's space only", () => {
+    expect(waitReason(settings, "portal", undefined, none)).toBeUndefined()
+    expect(waitReason(settings, "swift", undefined, none)).toBeUndefined()
+    expect(waitReason(settings, "leyden", undefined, none)).toBe(
+      "placed on mbp: gtd cannot start a drive there yet",
+    )
+  })
+
+  describe("for a project whose space is on another machine than the box", () => {
+    const away = (
+      project: NonNullable<WorkspaceSettings["projects"]>[string],
+    ): WorkspaceSettings => ({
+      box: "workbench",
+      machines: {
+        workbench: { rex: "unix:///box", capabilities: ["xcode"] },
+        mbp: { rex: "unix:///mbp", capabilities: ["swift"] },
+        air: { ssh: "me@air", rex: "unix:///air", maxDrives: 1, capabilities: ["swift"] },
+      },
+      spaces: { travel: { machine: "air" } },
+      projects: { p: { space: "travel", ...project } },
+    })
+    const notOnBox = "placed on workbench: gtd cannot start a drive there yet"
+
+    it("starts no drive when only the box has the declared needs", () => {
+      expect(waitReason(away({ needs: ["xcode"] }), "p", undefined, none)).toBe(notOnBox)
+      const install = away({ workflows: { install: { needs: ["xcode"] } } })
+      expect(waitReason(install, "p", "install", none)).toBe(notOnBox)
+      expect(waitReason(install, "p", "feature", none)).toBeUndefined()
+    })
+
+    it("starts a drive there though another machine that fits comes first in the config", () => {
+      const swift = away({ needs: ["swift"] })
+      expect(waitReason(swift, "p", undefined, none)).toBeUndefined()
+      expect(waitReason(swift, "p", undefined, drivesOf(new Map([["p", ["/p/1"]]])))).toBe(
+        "placed on mbp: gtd cannot start a drive there yet",
+      )
+    })
+  })
+
+  it("counts only the needs for a start that no limit holds", () => {
+    expect(waitReason(settings, "swift", undefined, airFull)).toBe("air is full")
+    expect(unfitReason(settings, "swift", undefined)).toBeUndefined()
+    expect(unfitReason(settings, "leyden", "cross")).toBe("waiting for a machine with xcode, linux")
   })
 })
 
