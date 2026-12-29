@@ -43,6 +43,7 @@ Inspect:
   workspace resume [project [feed]]
                             Resume dispatch
   workspace paused          List the dispatch pauses
+  workspace status          Print the status of every worktree
   workspace now             Show the Now view in the terminal
   workspace serve           Serve a space of a workspace to its supervisor
 
@@ -815,6 +816,44 @@ empty list.
 Options:
   --json[=<path>]     Print one entry of the array (--json=0), nothing past its
                       end
+  --config=<path>     Use this gtd.workspace.ts instead of the innermost one
+                      from the current directory
+  -v, --verbose       Narrate on stderr what gtd resolved
+```
+
+### `gtd workspace status`
+
+```
+Usage: gtd workspace status [options]
+
+Print every worktree of every project, one line each: project, branch, status,
+workflow and the rest's label. Then one line for each feed whose last poll
+failed. It changes nothing.
+
+--json prints one JSON document instead:
+
+  { "projects": [ { "id", "name", "space"?, "offline"?, "failure"?,
+      "worktrees": [ { "path", "branch"?, "main", "status", "label",
+        "workflow"?, "state"?, "gate"?, "errorKind"?, "claim"?,
+        "queued"?: { "position", "reason" } } ] } ],
+    "feeds": [ { "feed", "project", "every", "failing"? } ],
+    "paused": [ { "project"?, "feed"? } ] }
+
+status is one of needsYou, working, error, idle, waiting and queued. space is
+absent for a project on the box; offline is true while its space is offline, and
+its worktrees are the last ones listed. gate is the gate kind, such as Review,
+while the process rests at a gate. errorKind is one of stalled, crashed, driver
+and note. claim is the <feed>/<key> of the item the worktree holds. paused is as
+`gtd workspace paused --json` prints it. A field marked ? is absent when it does
+not apply.
+
+It reads the running supervisor of the workspace whose gtd.workspace.ts is
+innermost from the current directory, or the one --config names, through a unix
+socket only you may open. It exits 1 when no supervisor runs.
+
+Options:
+  --json[=<path>]     Print the status document, or with --json=<path> one field
+                      of it (e.g. --json=paused)
   --config=<path>     Use this gtd.workspace.ts instead of the innermost one
                       from the current directory
   -v, --verbose       Narrate on stderr what gtd resolved

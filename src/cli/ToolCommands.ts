@@ -28,9 +28,29 @@ interface PauseScope {
   readonly feed?: string
 }
 
+/** `gtd workspace status --json`: the fields its plain listing reads. */
+export interface WorkspaceStatus {
+  readonly projects: readonly {
+    readonly id: string
+    readonly worktrees: readonly {
+      readonly path: string
+      readonly branch?: string
+      readonly status: string
+      readonly label: string
+      readonly workflow?: string
+    }[]
+  }[]
+  readonly feeds: readonly {
+    readonly feed: string
+    readonly project: string
+    readonly failing?: string
+  }[]
+}
+
 /** What the running supervisor answers to a control request it accepts. */
-interface WorkspaceControlReply {
+export interface WorkspaceControlReply {
   readonly paused?: readonly PauseScope[]
+  readonly status?: WorkspaceStatus
   /** `new`: the worktree's path, and why its services did not start. */
   readonly path?: string
   readonly failure?: string
@@ -55,7 +75,7 @@ export interface WorkspaceControlRequest {
           readonly notify?: boolean
         } | null
       }
-    | { readonly command: "paused" }
+    | { readonly command: "paused" | "status" }
     | { readonly command: "new"; readonly project: string; readonly text: string }
     | {
         readonly command: "pause" | "resume"

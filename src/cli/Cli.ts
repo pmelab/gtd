@@ -165,7 +165,8 @@ const FLAGS: readonly FlagRow[] = [
     name: "--json",
     arity: "optional",
     repeatable: false,
-    scope: (kind, token) => JSON_KINDS.has(kind) || token === "workspace paused",
+    scope: (kind, token) =>
+      JSON_KINDS.has(kind) || token === "workspace paused" || token === "workspace status",
     decode: ([raw]) => Result.succeed(raw ?? ""),
     scopeError:
       "gtd: --json is only valid for `gtd next`/`gtd land`, the commands that make a git write, and the listings whose help names it (e.g. `gtd strays`) — " +
@@ -179,6 +180,8 @@ const FLAGS: readonly FlagRow[] = [
     },
     helpForToken: {
       "workspace paused": "Print one entry of the array (--json=0), nothing past its end",
+      "workspace status":
+        "Print the status document, or with --json=<path> one field of it (e.g. --json=paused)",
     },
   },
   {
@@ -727,6 +730,27 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
     details: `List every pause the running supervisor holds, one line each: workspace for the workspace pause, <project> for a project, <project> <feed> for a feed, in that order. A project or feed line pastes after \`gtd workspace resume\`. Nothing paused prints nothing and exits 0. --json prints a bare array of { project?, feed? }: {} is the workspace pause, [] means none. It changes nothing.
 
 It reaches the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. It exits 1 when no supervisor runs, never 0 with an empty list.`,
+  },
+  {
+    token: "workspace status",
+    kind: "workspaceControl",
+    arity: "none",
+    group: "Inspect",
+    summary: "Print the status of every worktree",
+    details: `Print every worktree of every project, one line each: project, branch, status, workflow and the rest's label. Then one line for each feed whose last poll failed. It changes nothing.
+
+--json prints one JSON document instead:
+
+  { "projects": [ { "id", "name", "space"?, "offline"?, "failure"?,
+      "worktrees": [ { "path", "branch"?, "main", "status", "label",
+        "workflow"?, "state"?, "gate"?, "errorKind"?, "claim"?,
+        "queued"?: { "position", "reason" } } ] } ],
+    "feeds": [ { "feed", "project", "every", "failing"? } ],
+    "paused": [ { "project"?, "feed"? } ] }
+
+status is one of needsYou, working, error, idle, waiting and queued. space is absent for a project on the box; offline is true while its space is offline, and its worktrees are the last ones listed. gate is the gate kind, such as Review, while the process rests at a gate. errorKind is one of stalled, crashed, driver and note. claim is the <feed>/<key> of the item the worktree holds. paused is as \`gtd workspace paused --json\` prints it. A field marked ? is absent when it does not apply.
+
+It reads the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. It exits 1 when no supervisor runs.`,
   },
   {
     token: "workspace now",
@@ -1557,12 +1581,12 @@ export const parseArgv = (argv: readonly string[]): CliPlan => {
     return buildNoteCommand(restPositionals, bag, json, verbose, jsonSeen)
   }
 
-  if (row.token === "workspace paused") {
+  if (row.token === "workspace paused" || row.token === "workspace status") {
     return {
       kind: "command",
       command: {
         kind: "workspaceControl",
-        command: "paused",
+        command: row.token === "workspace paused" ? "paused" : "status",
         ...(bag["--config"] !== undefined ? { config: bag["--config"] } : {}),
       },
       json,

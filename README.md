@@ -415,8 +415,8 @@ The `gtd` bin's commands — `next`, `drive`, `land`, `triage`, `resolve`,
 `history branch`, `history show`, `history fetch`, `strays`, the tools
 `workspace` (`workspace new`, `workspace proceed`, `workspace retry`,
 `workspace note`, `workspace pause`, `workspace resume`, `workspace paused`,
-`workspace now`, `workspace serve`), `lsp`, `judge` (`judge answer`) — are
-listed in the
+`workspace status`, `workspace now`, `workspace serve`), `lsp`, `judge`
+(`judge answer`) — are listed in the
 [CLI reference](https://github.com/pmelab/gtd/blob/main/docs/cli.md). Every
 command that writes takes `--json`, and `--` ends the options.
 

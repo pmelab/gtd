@@ -76,7 +76,12 @@ import {
 import { formatFinding, parseWidgets, serialize } from "../steering/internal.js"
 import { unpinScript, repinScript } from "../emit/index.js"
 import { GTD_VERSION } from "../install/index.js"
-import { ToolCommands, type WorkspaceControlRequest } from "./ToolCommands.js"
+import {
+  ToolCommands,
+  type WorkspaceControlReply,
+  type WorkspaceControlRequest,
+  type WorkspaceStatus,
+} from "./ToolCommands.js"
 import type { WorktreeFilter } from "../workspace/internal.js"
 import {
   SelectorUsageError,
@@ -155,6 +160,11 @@ export type Command =
   | {
       readonly kind: "workspaceControl"
       readonly command: "paused"
+      readonly config?: string
+    }
+  | {
+      readonly kind: "workspaceControl"
+      readonly command: "status"
       readonly config?: string
     }
   | {
@@ -1090,7 +1100,7 @@ const stateHomeOf = (host: HostOps, paths: Path.Path): string =>
 type ControlCommand = Extract<Command, { kind: "workspaceControl" }>
 
 const controlRequestOf = (
-  command: Exclude<ControlCommand, { command: "now" | "paused" | "serve" }>,
+  command: Exclude<ControlCommand, { command: "now" | "paused" | "status" | "serve" }>,
 ): WorkspaceControlRequest["request"] => {
   switch (command.command) {
     case "note":
@@ -1142,22 +1152,60 @@ const runWorkspaceControlCliCommand = (
       })
       return
     }
-    if (command.command === "paused") {
-      const reply = yield* tools.workspaceControl({ request: { command: "paused" }, ...where })
-      const paused = reply?.paused
-      if (yield* writeJson(json, out, paused)) return
-      out.write(
-        (paused ?? [])
-          .map(
-            ({ project, feed }) => `${[project ?? "workspace", feed].filter(Boolean).join(" ")}\n`,
-          )
-          .join(""),
+    if (command.command === "paused" || command.command === "status") {
+      yield* printListing(
+        command.command,
+        yield* tools.workspaceControl({ request: { command: command.command }, ...where }),
+        json,
+        out,
       )
       return
     }
     const reply = yield* tools.workspaceControl({ request: controlRequestOf(command), ...where })
     if (command.command === "new") yield* printNewWorktree(reply, out)
   })
+
+/** `gtd workspace paused|status`: the document under --json, else plain lines. */
+const printListing = (
+  command: "paused" | "status",
+  reply: WorkspaceControlReply | undefined,
+  json: JsonMode,
+  out: ArtifactOut,
+): Effect.Effect<void, Error> =>
+  Effect.gen(function* () {
+    const document = command === "paused" ? reply?.paused : reply?.status
+    if (yield* writeJson(json, out, document)) return
+    out.write(command === "paused" ? pausedLines(reply?.paused) : statusTable(reply?.status))
+  })
+
+const pausedLines = (paused: WorkspaceControlReply["paused"]): string =>
+  (paused ?? [])
+    .map(({ project, feed }) => `${[project ?? "workspace", feed].filter(Boolean).join(" ")}\n`)
+    .join("")
+
+/** `gtd workspace status`: one line per worktree, then each failing feed. */
+const statusTable = (status: WorkspaceStatus | undefined): string => {
+  const rows = (status?.projects ?? []).flatMap((project) =>
+    project.worktrees.map((w) => [
+      project.id,
+      w.branch ?? w.path,
+      w.status,
+      w.workflow ?? "-",
+      w.label,
+    ]),
+  )
+  const widths = [0, 1, 2, 3].map((i) => Math.max(0, ...rows.map((row) => row[i]?.length ?? 0)))
+  const lines = rows.map((row) =>
+    row
+      .map((cell, i) => (i < widths.length ? cell.padEnd(widths[i] ?? 0) : cell))
+      .join("  ")
+      .trimEnd(),
+  )
+  const feeds = (status?.feeds ?? []).flatMap(({ feed, project, failing }) =>
+    failing === undefined ? [] : [`feed ${project} ${feed} failing: ${failing}`],
+  )
+  return [...lines, ...feeds].map((line) => `${line}\n`).join("")
+}
 
 /** `gtd workspace new`: only the path on stdout, so a script can capture it. */
 const printNewWorktree = (
