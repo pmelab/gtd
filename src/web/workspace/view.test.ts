@@ -60,6 +60,14 @@ describe("legText", () => {
     expect(legText(worktree("plan", { status: "working", leg }))).toBe("leg on mbp")
     expect(legText(worktree("plan", { status: "working" }))).toBeUndefined()
   })
+
+  it("says since when the leg is unreachable", () => {
+    const since = Date.UTC(2026, 0, 2, 3, 4)
+    const leg = { id: "leg-1", machine: "mbp", unreachableSince: since }
+    expect(legText(worktree("plan", { status: "working", leg }))).toBe(
+      `leg on mbp, unreachable since ${new Date(since).toLocaleString()}`,
+    )
+  })
 })
 
 describe("nowView", () => {

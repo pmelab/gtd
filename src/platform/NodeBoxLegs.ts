@@ -40,7 +40,7 @@ export interface BoxLegs {
   readonly skills: (worktree: string) => LegSkills
   /** Commits the lease, and makes the worktree follow what is pushed to its branch; the lease commit. */
   readonly lease: (worktree: string, leg: { id: string; machine: string }) => string
-  /** Closes the lease of a leg that never started. */
+  /** Closes the lease of leg `id`, if it is still open. */
   readonly handBack: (worktree: string, id: string) => void
   readonly head: (worktree: string) => string
 }

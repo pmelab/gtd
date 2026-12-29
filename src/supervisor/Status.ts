@@ -36,7 +36,12 @@ export interface WorktreeStatus {
   /** The workflow the running process was started with; absent when none runs. */
   readonly workflow?: string
   /** The leg that drives the process on another machine, until it hands back. */
-  readonly leg?: { readonly id: string; readonly machine: string }
+  readonly leg?: {
+    readonly id: string
+    readonly machine: string
+    /** The leg has no link to the supervisor and its pane cannot be read: since when, in ms since the epoch. */
+    readonly unreachableSince?: number
+  }
 }
 
 /** What gtd knows of a worktree's driver pane. */

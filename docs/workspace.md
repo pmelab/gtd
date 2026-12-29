@@ -1459,11 +1459,14 @@ leg's pane ended in an error without a hand-back, for example because the
 machine could not install gtd or reach the box, Retry writes the hand-back on
 the box and places the process again from the last commit the leg pushed. While
 the machine sleeps, the leg pauses and the dashboard shows
-`leg on mbp, unreachable since …`; there is no timeout. **Take back** on the
-dashboard writes the hand-back on the box: the process rests at the last commit
-the leg pushed, and the leg's later pushes are refused. A pin built before
-leases cannot drive a leased process, so the supervisor never places a leg of a
-process with such a pin away from the box.
+`leg on mbp, unreachable since …`, as it does when the leg crashed and its pane
+is gone; there is no timeout. The time is when the running supervisor first
+could not reach the leg. **Take back**, in the Actions tab while a leg holds the
+process, asks for confirmation, then writes the hand-back on the box: the
+process rests at the last commit the leg pushed, and the next Proceed or Retry
+places it again. The leg's later pushes are refused, and it ends. A pin built
+before leases cannot drive a leased process, so the supervisor never places a
+leg of a process with such a pin away from the box.
 
 ## Security
 
@@ -1485,8 +1488,8 @@ the subscribed devices. gtd keeps no item there: the claims are on the
 worktrees' branches, and the next polls offer every item again.
 
 These state changes add one JSON line: Proceed, Retry, New worktree, Remove,
-Note, Pause and Resume, and each removal at the end of a process. A run of an
-action adds none. The lines go to `audit.log` in that directory, with `time`,
-`identity` (the tailnet login, `-` when unknown), `endpoint`, `project`,
+Take back, Note, Pause and Resume, and each removal at the end of a process. A
+run of an action adds none. The lines go to `audit.log` in that directory, with
+`time`, `identity` (the tailnet login, `-` when unknown), `endpoint`, `project`,
 `worktree`, `action` and `outcome`. It never holds the values of fields. When
 the log reaches 1 MiB, it moves to `audit.log.1`, replacing the older one.

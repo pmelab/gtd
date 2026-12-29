@@ -45,6 +45,14 @@ Given(
   },
 )
 
+Given(
+  "the terminal can tell again whether the driver in {string} runs",
+  async (world: GtdWorld, ref: string) => {
+    const b = bench(world)
+    b.untold.delete(await b.paneOf(ref))
+  },
+)
+
 Given("the driver in {string} reports:", async (world: GtdWorld, ref: string, record: string) => {
   const b = bench(world)
   b.terminal.report(await b.paneOf(ref), JSON.parse(record) as StatusRecord)
@@ -118,6 +126,34 @@ Then(
     assert.strictEqual((await worktreeView(bench(world), ref))?.leg?.machine, machine)
   },
 )
+
+Then(
+  "the Projects view shows the leg of {string} as {string}",
+  async (world: GtdWorld, ref: string, text: string) => {
+    const since = (await worktreeView(bench(world), ref))?.leg?.unreachableSince
+    assert.strictEqual(
+      since === undefined ? "reachable" : `unreachable since ${new Date(since).toISOString()}`,
+      text,
+    )
+  },
+)
+
+// A leg's own path to the socket is the forwarded one on its machine; here both ends are one host.
+When("the leg of {string} connects to the supervisor", async (world: GtdWorld, ref: string) => {
+  const b = bench(world)
+  const socket = join(stateDirectory(b.stateHome, b.root), "drivers.sock")
+  const link = supervisorLink(socket, await b.pathOf(ref))
+  link.send({ record: { state: "working" } as StatusRecord })
+  b.links.set(ref, link)
+  await delay(100)
+  await settle()
+})
+
+When("the leg of {string} loses its connection", async (world: GtdWorld, ref: string) => {
+  bench(world).links.get(ref)?.close()
+  await delay(100)
+  await settle()
+})
 
 Then("the Projects view shows no leg for {string}", async (world: GtdWorld, ref: string) => {
   assert.strictEqual((await worktreeView(bench(world), ref))?.leg, undefined)

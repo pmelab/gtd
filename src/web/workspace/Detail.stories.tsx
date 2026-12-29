@@ -683,3 +683,44 @@ export const LegNamesItsMachine: Story = {
     )
   },
 }
+
+const mbpLeg = statusWorktrees.leg!
+
+/** Take back asks once, then sends the leg the person saw. */
+export const TakeBackConfirms: Story = {
+  args: { entry: { project: portal, worktree: mbpLeg } },
+  decorators: withApi({
+    takeBack: (input) => {
+      calls.push({ procedure: "takeBack", input })
+      return (input as { confirmed: boolean }).confirmed
+        ? { takenBack: true }
+        : { confirm: ["the work the leg did not push"] }
+    },
+  }),
+  play: async ({ canvasElement }) => {
+    calls.length = 0
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole("tab", { name: "Actions" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Take back" }))
+    await expect(await canvas.findByTestId("take-back-confirm")).toHaveTextContent(
+      "the work the leg did not push",
+    )
+    await userEvent.click(canvas.getByRole("button", { name: "Take back anyway" }))
+    await waitFor(() => expect(canvas.queryByTestId("take-back-confirm")).toBeNull())
+    const input = { project: portal.id, worktree: mbpLeg.path, leg: "leg-1" }
+    await expect(calls.filter((c) => c.procedure === "takeBack")).toEqual([
+      { procedure: "takeBack", input: { ...input, confirmed: false } },
+      { procedure: "takeBack", input: { ...input, confirmed: true } },
+    ])
+  },
+}
+
+export const NoTakeBackWithoutALeg: Story = {
+  args: { entry: { project: portal, worktree: statusWorktrees.working! } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole("tab", { name: "Actions" }))
+    await canvas.findByTestId("actions-tab")
+    await expect(canvas.queryByTestId("take-back-zone")).toBeNull()
+  },
+}
