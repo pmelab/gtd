@@ -31,6 +31,8 @@ export type PressOutcome =
 export interface ControlDeps {
   readonly worktrees: WorktreesAdapter
   readonly drivers: Drivers
+  /** The leg that drove the worktree's process last, once it handed back. */
+  readonly handedBack: (project: string, worktree: string) => string | undefined
   /** The worktree statuses as the dashboard shows them. */
   readonly projects: () => readonly ProjectView[]
   /** Reads a worktree the snapshot does not know yet; false when none exists. */
@@ -311,10 +313,11 @@ export const controls = (deps: ControlDeps): Controls => {
     }
     let result = await send(["gtd", "drive", press.action, press.commit], press.worktree)
     if (result.status === 2) {
-      const running = driverRuns(await deps.drivers.state(press.worktree))
-      if (!running) {
-        return startOrQueue(press, project, view)
-      }
+      const driver = await deps.drivers.state(press.worktree)
+      const leg = driver.kind === "unknown" ? deps.handedBack(project, press.worktree) : undefined
+      // Its machine is away, but the leg is over: its unreadable pane must not hold the next drive.
+      if (leg !== undefined) deps.drivers.release(press.worktree, leg)
+      if (leg !== undefined || !driverRuns(driver)) return startOrQueue(press, project, view)
       // A driver that was just started answers 2 until it listens: send the press again.
       for (let attempt = 0; attempt < LISTEN_ATTEMPTS && result.status === 2; attempt++) {
         await new Promise<void>((resolve) => void deps.after(LISTEN_WAIT_MS, resolve))

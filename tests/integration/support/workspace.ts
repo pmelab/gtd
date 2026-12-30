@@ -220,6 +220,8 @@ export class WorkspaceBench {
   terminalStopped = false
   /** Pane handles whose status the terminal adapter cannot tell. */
   readonly untold = new Set<string>()
+  /** The rex servers of the machines that are away. */
+  readonly offlineRex = new Set<string>()
   /** The supervisor connection of each driver a step connected, by `project/branch`. */
   readonly links = new Map<string, SupervisorLink>()
   /** The handle of each status read the supervisor made, in order. */
@@ -409,6 +411,11 @@ export class WorkspaceBench {
     }
   }
 
+  private offlinePane(handle: string): boolean {
+    const pane = this.terminal.panes().find((p) => p.handle === handle)
+    return this.offlineRex.has(pane?.rex ?? "")
+  }
+
   private loggedTerminal(): TerminalAdapter {
     const adapter = this.terminal.adapter
     return {
@@ -417,9 +424,13 @@ export class WorkspaceBench {
         this.statusReads.push(handle)
         return this.terminalStopped
           ? new Promise(() => {})
-          : this.untold.has(handle)
+          : this.untold.has(handle) || this.offlinePane(handle)
             ? Promise.reject(new Error("the terminal cannot tell"))
             : adapter.status(handle)
+      },
+      copy: async (space, ...paths) => {
+        if (this.offlineRex.has(space.rex ?? "")) throw new Error("rex timed out")
+        await adapter.copy!(space, ...paths)
       },
       close: async (handle) => {
         const pane = this.terminal.panes().find((p) => p.handle === handle)
@@ -705,8 +716,11 @@ export class WorkspaceBench {
   /** gtd's core in a box worktree, over the scripted `gtd next`: a lease shows there, and moves HEAD. */
   private legs(): Parameters<typeof runWorkspaceCommand>[0]["legs"] {
     const refs = new Map<string, readonly [string, string]>()
+    const last = new Map<string, string>()
     return {
       lastMachine: () => undefined,
+      handedBack: (path) =>
+        "lease" in JSON.parse(this.answers.get(path)?.stdout || "{}") ? undefined : last.get(path),
       prepare: async (path, args) => {
         const ref = await this.refOf(path)
         const slash = ref.indexOf("/")
@@ -716,6 +730,7 @@ export class WorkspaceBench {
       },
       skills: () => ({ key: "none", directory: this.root, dispose: () => {} }),
       lease: (path, lease) => {
+        last.set(path, lease.id)
         const answer = this.answers.get(path)
         const next = JSON.parse(answer?.stdout || "{}") as object
         this.answers.set(path, {

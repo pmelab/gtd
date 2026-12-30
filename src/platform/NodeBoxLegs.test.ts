@@ -79,7 +79,7 @@ esac
     workflowModule: "gtd.config.ts",
     pinSource: (bytes) => Buffer.from(bytes).toString(),
     pinState: "gtd:pin",
-    machineIn: (message) => parseCommitMessage(message).leg?.machine,
+    legIn: (message) => parseCommitMessage(message).leg,
     leaseMessage,
     handBackMessage,
   })
@@ -112,7 +112,9 @@ describe("lease", () => {
   it("commits the lease with no change to the files, and names its machine after the hand-back too", () => {
     const { worktree, legs, subjects } = setup()
     expect(legs.lastMachine(worktree)).toBeUndefined()
+    expect(legs.handedBack(worktree)).toBeUndefined()
     const lease = legs.lease(worktree, LEG)
+    expect(legs.handedBack(worktree)).toBeUndefined()
     expect(lease).toBe(git(worktree, "rev-parse", "HEAD"))
     expect(git(worktree, "diff", "HEAD~1", "HEAD")).toBe("")
     legs.handBack(worktree, LEG.id)
@@ -120,6 +122,8 @@ describe("lease", () => {
     legs.handBack(worktree, LEG.id)
     expect(subjects()).toEqual(["gtd(check): mbp → leg", "gtd(check): leg → mbp"])
     expect(legs.lastMachine(worktree)).toBe("mbp")
+    git(worktree, "commit", "-q", "--allow-empty", "-m", "a person's fix")
+    expect(legs.handedBack(worktree)).toBe(LEG.id)
   })
 
   it("refuses a machine name no commit can carry", () => {

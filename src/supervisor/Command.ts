@@ -34,7 +34,7 @@ import { acquireLock, stateDirectory } from "./Lock.js"
 import { feedRunner, type FeedView } from "./Feeds.js"
 import { statusDocument } from "./StatusDocument.js"
 import { servedWorkspace } from "./Spaces.js"
-import { machineOf, servedSpaces } from "./Machines.js"
+import { boxMachine, machineOf, servedSpaces } from "./Machines.js"
 import { SupervisorClock, SupervisorHost, UserlandTools } from "./Ports.js"
 import { announceUrl, linkBase, loopbackLine, pushRoutes, startNotifications } from "./Push.js"
 import { openStore } from "./Store.js"
@@ -410,6 +410,11 @@ export const runWorkspaceCommand = (
       const control = controls({
         worktrees,
         drivers: driverRuns,
+        // Only a process whose worktree is on the box goes on a leg.
+        handedBack: (project, path) =>
+          machineOf(config(), project) === boxMachine(config()).name
+            ? command.legs.handedBack(path)
+            : undefined,
         projects: () => noted.withNotes(snapshot.projects()),
         discover: snapshot.discover,
         oneShot: reads.oneShot,

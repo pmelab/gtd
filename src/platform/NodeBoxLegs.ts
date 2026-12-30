@@ -32,6 +32,8 @@ export interface LegSkills {
 export interface BoxLegs {
   /** The machine of the process's last leg away from the box. */
   readonly lastMachine: (worktree: string) => string | undefined
+  /** The process's last leg, once its hand-back is committed. */
+  readonly handedBack: (worktree: string) => string | undefined
   /**
    * Brings the process to a commit a leg can start from: runs its pin beat, and lands the answer
    * or signal that waits uncommitted, since a leg sees commits only.
@@ -58,8 +60,10 @@ export interface BoxLegsOptions {
   readonly pinSource: (bytes: Uint8Array) => string
   /** The state a process rests at until it is pinned. */
   readonly pinState: string
-  /** The machine a lease or hand-back message names. */
-  readonly machineIn: (message: string) => string | undefined
+  /** What a lease or hand-back message names. */
+  readonly legIn: (
+    message: string,
+  ) => { readonly kind: "lease" | "handback"; id: string; machine: string } | undefined
   readonly leaseMessage: (leg: { id: string; machine: string }) => string
   readonly handBackMessage: (last: string, id: string) => string | undefined
 }
@@ -144,7 +148,11 @@ export const boxLegs = (options: BoxLegsOptions): BoxLegs => {
 
   return {
     head,
-    lastMachine: (worktree) => options.machineIn(lastLegMessage(worktree, env, "HEAD")),
+    lastMachine: (worktree) => options.legIn(lastLegMessage(worktree, env, "HEAD"))?.machine,
+    handedBack: (worktree) => {
+      const leg = options.legIn(lastLegMessage(worktree, env, "HEAD"))
+      return leg?.kind === "handback" ? leg.id : undefined
+    },
     prepare: async (worktree, args) => {
       const { doc, proceed } = await landHere(worktree, args)
       if (rests(doc, proceed)) return { kind: "rests" }
@@ -191,7 +199,7 @@ export const boxLegs = (options: BoxLegsOptions): BoxLegs => {
     },
     lease: (worktree, leg) => {
       const message = options.leaseMessage(leg)
-      if (options.machineIn(message) !== leg.machine)
+      if (options.legIn(message)?.machine !== leg.machine)
         throw new GtdError(`a lease cannot name the machine "${leg.machine}"`)
       git(worktree, env, "config", "receive.denyCurrentBranch", "updateInstead")
       return commitOn(worktree, env, headRef(worktree), message)

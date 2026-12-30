@@ -53,6 +53,14 @@ Given(
   },
 )
 
+When("the machine with the rex server {string} goes offline", (world: GtdWorld, rex: string) => {
+  bench(world).offlineRex.add(rex)
+})
+
+When("the machine with the rex server {string} is back", (world: GtdWorld, rex: string) => {
+  bench(world).offlineRex.delete(rex)
+})
+
 Given("the driver in {string} reports:", async (world: GtdWorld, ref: string, record: string) => {
   const b = bench(world)
   b.terminal.report(await b.paneOf(ref), JSON.parse(record) as StatusRecord)

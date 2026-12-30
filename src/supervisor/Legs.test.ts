@@ -107,7 +107,7 @@ esac`,
     workflowModule: "gtd.config.ts",
     pinSource: (bytes) => Buffer.from(bytes).toString(),
     pinState: "gtd:pin",
-    machineIn: (message) => parseCommitMessage(message).leg?.machine,
+    legIn: (message) => parseCommitMessage(message).leg,
     leaseMessage,
     handBackMessage,
   })

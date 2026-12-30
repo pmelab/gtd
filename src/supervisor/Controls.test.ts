@@ -15,6 +15,7 @@ const harness = (
     maxDrives,
     driver = { kind: "none" },
     seen,
+    handedBack,
   }: {
     humanRest?: boolean
     paths?: string[]
@@ -23,9 +24,12 @@ const harness = (
     driver?: { kind: string }
     /** The view the snapshot shows until a refresh, when it lags behind HEAD. */
     seen?: { head: string; status: string; humanRest: boolean }
+    /** The leg whose hand-back is committed. */
+    handedBack?: string
   } = {},
 ) => {
   const starts: (readonly string[])[] = []
+  const released: (readonly string[])[] = []
   const started: string[] = []
   const logs: string[] = []
   let chain: Promise<unknown> = Promise.resolve()
@@ -36,7 +40,12 @@ const harness = (
     worktrees: {
       list: async () => paths.map((path) => ({ path, head: commit })),
     },
+    handedBack: () => handedBack,
     drivers: {
+      release: (path: string, leg: string) => {
+        released.push([path, leg])
+        driver = { kind: "none" }
+      },
       state: async () => (running ? { kind: "pane", pane: { alive: true } } : driver),
       start: async (_p: string, w: string, args: readonly string[]) => {
         if (failStarts > 0) {
@@ -99,6 +108,7 @@ const harness = (
     drain: control.drain,
     queue,
     starts,
+    released,
     started,
     sent,
     argvs,
@@ -124,6 +134,32 @@ describe("controls press", () => {
   it("does not accept a press a running driver never answered", async () => {
     const h = harness(Array(100).fill(2), true)
     expect((await h.press(proceed)).outcome).toBe("refused")
+  })
+
+  it("lands the gate and lets go of a handed-back leg whose pane cannot be read", async () => {
+    const h = harness([2, 0], false, {}, { driver: { kind: "unknown" }, handedBack: "leg-1" })
+    expect(await h.press(proceed)).toEqual({ outcome: "accepted" })
+    expect(h.argvs).toEqual([
+      ["gtd", "drive", "proceed", commit],
+      ["gtd", "land"],
+    ])
+    expect(h.released).toEqual([[worktree, "leg-1"]])
+    expect(h.starts).toEqual([["--wait"]])
+  })
+
+  it("lands nothing while a driver that cannot be read may hold the process", async () => {
+    const h = harness(Array(100).fill(2), false, {}, { driver: { kind: "unknown" } })
+    expect((await h.press(proceed)).outcome).toBe("refused")
+    expect(h.argvs.filter((argv) => argv[1] === "land")).toEqual([])
+    expect(h.released).toEqual([])
+    expect(h.starts).toEqual([])
+  })
+
+  it("keeps the pane of a running driver after an earlier leg's hand-back", async () => {
+    const h = harness([2, 0], true, {}, { handedBack: "leg-1" })
+    expect(await h.press(proceed)).toEqual({ outcome: "accepted" })
+    expect(h.released).toEqual([])
+    expect(h.starts).toEqual([])
   })
 
   it("lands a person's gate, then starts a driver that waits, when none runs", async () => {

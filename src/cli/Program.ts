@@ -1186,7 +1186,7 @@ const runWorkspaceCliCommand = (
           workflowModule: WORKFLOW_MODULE,
           pinState: PIN_STATES.add,
           pinSource: (bytes) => readPin(bytes).source,
-          machineIn: (message) => parseCommitMessage(message).leg?.machine,
+          legIn: (message) => parseCommitMessage(message).leg,
           leaseMessage,
           handBackMessage,
         }),
