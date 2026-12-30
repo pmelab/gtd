@@ -26,6 +26,7 @@ import { boxMachine, machineOf, placement } from "./Machines.js"
 /** What gtd's core does in a box worktree to send its process away on a leg. */
 export interface BoxLegs {
   readonly lastMachine: (worktree: string) => string | undefined
+  readonly handedBack: (worktree: string) => string | undefined
   readonly prepare: (
     worktree: string,
     args: readonly string[],

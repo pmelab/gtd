@@ -194,6 +194,92 @@ Feature: each wake of a process is placed on a machine that has its needs
       | portal/plan | unix:///mbp | plan   |         |
       | portal/plan | unix:///mbp | plan   |         |
 
+  Scenario: Proceed at a handed-back gate lands it while the leg's machine is offline, and the next leg waits
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the clock advances "30s"
+    And the leg of "portal/plan" hands back, and gtd next --json there prints:
+      """
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Try it" }
+      """
+    And the machine with the rex server "unix:///mbp" goes offline
+    And the clock advances "60s"
+    Then the Projects view shows "portal/plan" as "needsYou" with "Try it"
+    Given gtd next --json in "portal/plan" prints, once gtd land ran there:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Fix it" }
+      """
+    When I press Proceed on "portal/plan"
+    Then gtd accepts the press
+    And the driver one-shots ran:
+      | worktree    | argv                                                       |
+      | portal/plan | gtd drive proceed 0000000000000000000000000000000000000003 |
+      | portal/plan | gtd land                                                   |
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+    When I open the Now view and press ""
+    Then the Now view shows:
+      """
+      Nothing needs you.
+      Waiting for a slot (1)
+        1. portal / plan: leg on mbp: rex timed out
+      0 working
+      """
+    When the machine with the rex server "unix:///mbp" is back
+    And the clock advances "60s"
+    Then gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+      | portal/plan | unix:///mbp | plan   |         |
+
+  Scenario: a leg that still holds the process keeps it while its machine is offline
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({
+        box: "workbench",
+        machines: {
+          workbench: { rex: "unix:///box" },
+          mbp: { rex: "unix:///mbp", capabilities: ["xcode"], maxDrives: 1 },
+        },
+        projects: { portal: { needs: ["xcode"] } },
+      })
+      """
+    And gtd next --json in "portal/plan" prints:
+      """
+      { "kind": "prompt", "actor": "agent", "idle": false, "label": "Install" }
+      """
+    When I start gtd workspace
+    And the clock advances "30s"
+    And the machine with the rex server "unix:///mbp" goes offline
+    And the clock advances "60s"
+    And I press Proceed on "portal/plan"
+    Then gtd refuses the press with "Proceed is for a worktree that needs you; this one is working"
+    And the Projects view shows a leg on "mbp" for "portal/plan"
+    And the driver one-shots ran:
+      | worktree | argv |
+    And gtd opened these leg panes:
+      | worktree    | rex         | branch | proceed |
+      | portal/plan | unix:///mbp | plan   |         |
+
   Scenario: a restart queues an orphan that no machine fits, and Start now does not override its needs
     Given gtd next --json in "portal/plan" prints:
       """
