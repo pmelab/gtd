@@ -116,7 +116,17 @@ interface GateFacts {
 interface Seen {
   readonly gate: GateFacts
   readonly next: SpawnOutcome
+  /** When the read of `next` and `gate` began, in read order. */
+  readonly nextRead: number
   readonly driver: DriverState
+  readonly driverRead: number
+}
+
+/** Reads overlap and end in any order: of each half, the read that began last is current. */
+const latest = (kept: Seen, read: Seen): Seen => {
+  const { next, gate, nextRead } = kept.nextRead > read.nextRead ? kept : read
+  const { driver, driverRead } = kept.driverRead > read.driverRead ? kept : read
+  return { next, gate, nextRead, driver, driverRead }
 }
 
 interface Kept {
@@ -344,20 +354,31 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     readonly path: string
     readonly workflow: string | undefined
   }[] = []
+  let reads = 0
+  const driverOf = async (
+    path: string,
+    head: string | undefined,
+  ): Promise<Pick<Seen, "driver" | "driverRead">> => {
+    const driverRead = ++reads
+    return { driver: await deps.drivers.state(path, head), driverRead }
+  }
   const look = async (
     project: string,
-    path: string,
+    { path, head }: Worktree,
     restart: boolean,
     next: SpawnOutcome,
+    nextRead: number,
   ): Promise<Seen> => {
-    const driver = await deps.drivers.state(path)
+    const { driver, driverRead } = await driverOf(path, head)
     if (restart && isOrphan(next, driver))
       orphans.push({ project, path, workflow: worktreeStatus(next, driver).workflow })
     const gate = await gateFacts(path, next, deps.readFile)
     const since = actorOf(next) === "signal" ? await deps.committedAt?.(path) : undefined
     return {
       next,
+      nextRead,
       driver,
+      driverRead,
       gate: since === undefined ? gate : { ...gate, waitingSince: since },
     }
   }
@@ -370,10 +391,7 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
     for (const { project, path, workflow } of found) {
       if (deps.park?.(project, path, workflow) === true) continue
       if (!(await deps.drivers.start(project, path, ["--wait"]))) continue
-      const driver = await deps.drivers.state(path)
-      const seen = kept.get(project)?.seen
-      const before = seen?.get(path)
-      if (before !== undefined) seen!.set(path, { ...before, driver })
+      await readDriver(path)
     }
     if (found.length > 0) deps.changed?.()
   }
@@ -385,31 +403,30 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
 
   const refreshDriver = async (path: string): Promise<void> => {
     // A driver that prints no status record is judged by `gtd next` too.
+    const nextRead = ++reads
     const owner = [...kept].find(([, p]) => p.seen.has(path))
     const w = owner && (await relisted(owner[0], owner[1], path))
-    const seen = w && (await look(owner![0], path, false, await deps.lifecycle.next(w)))
-    const driver = seen?.driver ?? (await deps.drivers.state(path))
+    const seen = w && (await look(owner![0], w, false, await deps.lifecycle.next(w), nextRead))
+    const read = seen ?? (await driverOf(path, undefined))
     for (const [id, project] of kept) {
       const before = project.seen.get(path)
       if (before === undefined) continue
-      project.seen.set(path, { ...before, ...seen, driver })
-      const worktrees = project.worktrees.map((l) => (l.path === path ? (w ?? l) : l))
+      project.seen.set(path, latest(before, { ...before, ...read }))
+      const current = before.nextRead > nextRead ? undefined : w
+      const worktrees = project.worktrees.map((l) => (l.path === path ? (current ?? l) : l))
       kept.set(id, { ...project, worktrees })
     }
     deps.changed?.()
   }
 
   const readDriver = async (path: string): Promise<void> => {
-    const befores = [...kept].flatMap(([id, p]) => {
-      const before = p.seen.get(path)
-      return before === undefined ? [] : [[id, before] as const]
-    })
-    if (befores.length === 0) return
-    const driver = await deps.drivers.state(path)
-    for (const [id, before] of befores) {
-      // A recheck may have replaced the project meanwhile: write into what is kept now.
-      const seen = kept.get(id)?.seen
-      if (seen?.get(path)?.next === before.next) seen.set(path, { ...before, driver })
+    const owner = [...kept.values()].find((p) => p.seen.has(path))
+    if (owner === undefined) return
+    const read = await driverOf(path, owner.worktrees.find((w) => w.path === path)?.head)
+    // A recheck may have replaced the project meanwhile: write into what is kept now.
+    for (const { seen } of kept.values()) {
+      const before = seen.get(path)
+      if (before !== undefined) seen.set(path, latest(before, { ...before, ...read }))
     }
   }
 
@@ -510,9 +527,25 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
       }
   }
 
+  /** A read of one worktree that ended while its project was rechecked is not undone. */
+  const keepNewer = (
+    current: Kept,
+    listed: Worktree[],
+    seen: Map<string, Seen>,
+    nextRead: number,
+  ): void => {
+    for (const [i, w] of listed.entries()) {
+      const now = current.seen.get(w.path)
+      if (now === undefined) continue
+      if (now.nextRead > nextRead) listed[i] = current.worktrees.find((l) => l.path === w.path) ?? w
+      seen.set(w.path, latest(now, seen.get(w.path)!))
+    }
+  }
+
   const recheckProject = async (id: string, want: Want): Promise<void> => {
     const before = kept.get(id)
     const started = ++tick
+    const nextRead = ++reads
     let listed: Worktree[]
     try {
       listed = [...(await deps.worktrees.list(id))].sort(byPath)
@@ -533,14 +566,15 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
           const status = before?.seen.get(w.path)
           return [
             w.path,
-            status?.next === next ? status : await look(id, w.path, want.restart, next),
+            status?.next === next ? status : await look(id, w, want.restart, next, nextRead),
           ] as const
         }),
       ),
     )
+    const current = kept.get(id)
+    if (current !== undefined) keepNewer(current, listed, seen, nextRead)
     const extra = added.get(id)
     if (extra !== undefined) {
-      const current = kept.get(id)
       for (const [path, { w, at }] of extra) {
         if (started > at || listed.some((l) => l.path === path)) extra.delete(path)
         else if (current?.seen.has(path)) {
@@ -561,7 +595,8 @@ export const liveSnapshot = (deps: SnapshotDeps): Snapshot => {
   /** Reads only the new worktree and keeps it, also through a recheck that listed before it. */
   const adopt = async (id: string, w: Worktree): Promise<boolean> => {
     if (kept.get(id)?.seen.has(w.path)) return true
-    const seen = await look(id, w.path, false, await deps.lifecycle.next(w))
+    const nextRead = ++reads
+    const seen = await look(id, w, false, await deps.lifecycle.next(w), nextRead)
     const now = kept.get(id)
     if (closed || now === undefined) return false
     if (!now.worktrees.some((k) => k.path === w.path)) {

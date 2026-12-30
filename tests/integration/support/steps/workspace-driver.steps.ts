@@ -4,12 +4,13 @@ import { connect } from "node:net"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { isDeepStrictEqual } from "node:util"
-import { supervisorLink } from "../../../../src/platform/index.js"
+import { supervisorLink, type SupervisorLink } from "../../../../src/platform/index.js"
 import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../../../../src/wire/index.js"
 import { stateDirectory } from "../../../../src/supervisor/index.js"
 import { settle } from "../../../../src/twins/index.js"
 import type { StatusRecord } from "../../../../src/workspace/index.js"
 import type { GtdWorld } from "../world.js"
+import { filled } from "./workspace-notify.steps.js"
 import { bench, worktreeView } from "./workspace.steps.js"
 
 Given(
@@ -209,6 +210,18 @@ Given(
     const link = supervisorLink(path, pane.env[SUPERVISOR_WORKTREE_ENV] ?? pane.worktree)
     link.send({ record: JSON.parse(record) as StatusRecord })
     b.links.set(ref, link)
+  },
+)
+
+When(
+  "the connected driver in {string} sends:",
+  async (world: GtdWorld, ref: string, state: string) => {
+    const b = bench(world)
+    b.links
+      .get(ref)!
+      .send(JSON.parse(await filled(b, state)) as Parameters<SupervisorLink["send"]>[0])
+    await delay(50)
+    await settle()
   },
 )
 

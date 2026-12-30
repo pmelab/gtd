@@ -99,3 +99,55 @@ Feature: a driver the supervisor starts tells it its state over a connection
       | project | worktree | status  | label |
       | portal  | main     | idle    | Idle  |
       | portal  | build    | working | Build |
+
+  Scenario: an old gate report does not ask for a person while the driver works
+    Given a workspace file "gtd.workspace.ts" with:
+      """
+      import { defineWorkspace } from "@pmelab/gtd/workspace"
+
+      export const workspace = defineWorkspace({ autotriage: 1 })
+      """
+    When I start gtd workspace
+    And the driver in "portal/build" connects to the supervisor, reporting:
+      """
+      { "state": "working", "title": "Build" }
+      """
+    And a commit lands on "portal/build"
+    And the connected driver in "portal/build" sends:
+      """
+      { "record": { "state": "working", "title": "Build" }, "phase": "working", "commit": "<HEAD of portal/build>" }
+      """
+    And the driver in "portal/build" reports:
+      """
+      { "state": "working", "title": "Build" }
+      """
+    And the connected driver in "portal/build" sends:
+      """
+      { "record": { "state": "blocked", "title": "gate" }, "phase": "gate", "commit": "0ld" }
+      """
+    Then the Projects view shows "portal/build" as "working" with "Build"
+    When I run the action "gtd:triage" in "portal/build"
+    Then gtd refuses the action with:
+      """
+      gtd:triage is not offered while the worktree is working
+      """
+    When 30 seconds pass
+    Then the Projects view shows "portal/build" as "working" with "Build"
+    And the command "gtd triage Build" ran 0 times
+    And gtd sent no notification
+    And the supervisor printed:
+      """
+      from the link (phase gate, commit 0ld): out of date, the pane says working
+      """
+
+  Scenario: a gate at the current commit asks for a person
+    When I start gtd workspace
+    And the driver in "portal/build" connects to the supervisor, reporting:
+      """
+      { "state": "working", "title": "Build" }
+      """
+    And the connected driver in "portal/build" sends:
+      """
+      { "record": { "state": "blocked", "title": "interrupted Build" }, "phase": "gate", "commit": "<HEAD of portal/build>" }
+      """
+    Then the Projects view shows "portal/build" as "needsYou" with "interrupted Build"

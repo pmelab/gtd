@@ -6,7 +6,7 @@ import { bench } from "./workspace.steps.js"
 
 // `<HEAD of portal/plan>` stands for that worktree's HEAD commit, and
 // `<path of portal/plan>` for its path, URL-encoded.
-const filled = async (b: WorkspaceBench, cell: string): Promise<string> => {
+export const filled = async (b: WorkspaceBench, cell: string): Promise<string> => {
   let text = cell
   for (const [placeholder, what, ref] of cell.matchAll(/<(HEAD|path) of ([^>]+)>/g)) {
     const path = await b.pathOf(ref!)

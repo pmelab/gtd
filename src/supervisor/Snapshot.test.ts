@@ -387,3 +387,57 @@ describe("liveSnapshot driver status", () => {
     })
   })
 })
+
+describe("liveSnapshot reads that overlap", () => {
+  const pane = (state: string) => ({
+    kind: "pane",
+    pane: { record: { state }, alive: true, busy: false, exit: null },
+  })
+  const held = <A>() => {
+    let give = (_value: A): void => {}
+    const value = new Promise<A>((resolve) => (give = resolve))
+    return { value, give }
+  }
+  const driversOf = (state: () => unknown) => ({
+    state: async () => state(),
+    start: async () => false,
+    pane: () => undefined,
+    forget: () => undefined,
+  })
+  const statusIn = (snapshot: ReturnType<typeof snapshotOf>) =>
+    snapshot.projects()[0]!.worktrees[0]!.status
+
+  it("drops a driver read that ends after a later one", async () => {
+    let answer: unknown = pane("blocked")
+    const snapshot = snapshotOf([worktree("/w/a")], { drivers: driversOf(() => answer) })
+    await snapshot.start()
+    const slow = held<unknown>()
+    answer = slow.value
+    const first = snapshot.refreshDriver("/w/a")
+    await new Promise((r) => setTimeout(r, 10))
+    answer = pane("working")
+    await snapshot.refreshDriver("/w/a")
+    slow.give(pane("blocked"))
+    await first
+    snapshot.close()
+    expect(statusIn(snapshot)).toBe("working")
+  })
+
+  it("keeps the driver and HEAD read while a slower recheck of the project ran", async () => {
+    let answer = pane("blocked")
+    let list: () => Promise<readonly Worktree[]> = async () => [worktree("/w/a")]
+    const snapshot = snapshotOf([], { list: () => list(), drivers: driversOf(() => answer) })
+    await snapshot.start()
+    const slow = held<readonly Worktree[]>()
+    list = () => slow.value
+    const recheck = snapshot.refresh("p")
+    list = async () => [{ ...worktree("/w/a"), head: "def" }]
+    answer = pane("working")
+    await snapshot.refreshDriver("/w/a")
+    slow.give([worktree("/w/a")])
+    await recheck
+    snapshot.close()
+    expect(statusIn(snapshot)).toBe("working")
+    expect(snapshot.projects()[0]!.worktrees[0]!.head).toBe("def")
+  })
+})
