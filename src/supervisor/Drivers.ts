@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { PaneSpace, TerminalAdapter } from "../workspace/index.js"
+import type { PaneSpace, PaneStatus, TerminalAdapter } from "../workspace/index.js"
 import { SUPERVISOR_ENV, SUPERVISOR_WORKTREE_ENV } from "../wire/index.js"
-import type { Links } from "./Links.js"
+import type { LinkReport, Links } from "./Links.js"
 import { driverKnownRuns, type DriverState } from "./Status.js"
 
 /**
@@ -94,7 +94,8 @@ export type Launch = (
 ) => Promise<"here" | "none" | "queued" | LegStart>
 
 export interface Drivers {
-  readonly state: (worktree: string) => Promise<DriverState>
+  /** With the worktree's `head`, a connected driver's report from an earlier commit is not taken as its state. */
+  readonly state: (worktree: string, head?: string) => Promise<DriverState>
   /**
    * Opens a pane running `gtd drive <args>`, unless the worktree's driver runs
    * or is starting; false when the start waits in the queue.
@@ -126,11 +127,29 @@ export interface Drivers {
   readonly ready?: () => Promise<void>
 }
 
+/** A driver at a gate reports the gate phase and the HEAD it waits at: any other `blocked` is out of date. */
+const outdated = ({ record, phase, commit }: LinkReport, head: string | undefined): boolean =>
+  record?.state === "blocked" &&
+  phase !== undefined &&
+  (phase !== "gate" || (head !== undefined && head !== "" && commit !== head))
+
+const recordOf = (driver: DriverState): PaneStatus["record"] =>
+  driver.kind === "pane" ? driver.pane.record : undefined
+
+const running = (record: PaneStatus["record"]): DriverState => ({
+  kind: "pane",
+  pane: { record, alive: true, busy: false, exit: null },
+})
+
+const linkSource = ({ phase, commit }: LinkReport): string =>
+  `the link (phase ${phase ?? "-"}, commit ${commit || "-"})`
+
 export const drivers = (
   terminal: TerminalAdapter,
   panes: DriverPanes,
   links?: Pick<Links, "path" | "status" | "ready" | "release">,
   launch: Launch = async () => "here",
+  log: (line: string) => void = () => {},
 ): Drivers => {
   const read = async (handle: string): Promise<DriverState> => {
     try {
@@ -181,13 +200,43 @@ export const drivers = (
     followed.set(worktree, chosen.handle)
     return chosen.driver
   }
-  const state = async (worktree: string): Promise<DriverState> => {
-    // A connected driver runs: the terminal is not asked.
+  // The last `blocked` logged of each worktree: every read finds it again while it lasts.
+  const logged = new Map<string, string>()
+  const logBlocked = (worktree: string, head: string, text: string | undefined): void => {
+    if (text === undefined) return void logged.delete(worktree)
+    const line = `driver ${worktree}: blocked at HEAD ${head}, from ${text}\n`
+    if (logged.get(worktree) === line) return
+    logged.set(worktree, line)
+    log(line)
+  }
+  /** The driver's state, and which report it comes from. */
+  const observe = async (
+    worktree: string,
+    head: string | undefined,
+  ): Promise<{ readonly driver: DriverState; readonly source: string; readonly old?: true }> => {
     const linked = links?.status(worktree)
-    if (linked === undefined) return fromPanes(worktree)
+    if (linked === undefined) return { driver: await fromPanes(worktree), source: "the pane" }
+    const source = linkSource(linked)
+    if (outdated(linked, head)) {
+      const seen = await fromPanes(worktree)
+      const record = driverKnownRuns(seen) ? recordOf(seen) : undefined
+      const says = record?.state ?? "nothing"
+      return {
+        driver: running(record),
+        source: `${source}: out of date, the pane says ${says}`,
+        old: true,
+      }
+    }
+    // A connected driver runs: the terminal is not asked.
     const newest = panes.get(worktree)
     if (newest !== undefined) followed.set(worktree, newest)
-    return { kind: "pane", pane: linked }
+    return { driver: running(linked.record), source }
+  }
+  const state = async (worktree: string, head?: string): Promise<DriverState> => {
+    const { driver, source, old } = await observe(worktree, head)
+    const blocked = old === true || recordOf(driver)?.state === "blocked"
+    if (head !== undefined) logBlocked(worktree, head, blocked ? source : undefined)
+    return driver
   }
   // Two presses that both found no driver share one start.
   const starting = new Map<string, Promise<boolean>>()

@@ -165,7 +165,7 @@ export const dispatcher = (deps: DispatchDeps): Dispatcher => {
       deps.projects().map(async (project) => {
         const runs = await Promise.all(
           project.worktrees.map(async (w) => {
-            const driver = await deps.drivers.state(w.path)
+            const driver = await deps.drivers.state(w.path, w.head)
             return any ? driverRuns(driver) : holdsDrive(driver, w)
           }),
         )

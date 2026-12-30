@@ -270,7 +270,7 @@ export const runWorkspaceCommand = (
           queued.entries.set(path, { action: "proceed", ...entry })
         },
       })
-      const driverRuns = drivers(terminal, panes, links, launch)
+      const driverRuns = drivers(terminal, panes, links, launch, log)
       const store = openStore(directory)
       const audit = auditLog(directory)
       // `changes` and `dispatch` are built after the snapshot starts, which already
@@ -339,7 +339,10 @@ export const runWorkspaceCommand = (
         status: async (worktree) =>
           noted.withNote(
             worktree.path,
-            worktreeStatus(await facts.next(worktree), await driverRuns.state(worktree.path)),
+            worktreeStatus(
+              await facts.next(worktree),
+              await driverRuns.state(worktree.path, worktree.head),
+            ),
           ),
       })
       const builtInReactions = (named: ReadonlyMap<string, Reaction>) =>

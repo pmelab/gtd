@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import type { PaneStatus } from "../workspace/index.js"
 import { driverPanes, drivers } from "./index.js"
+import type { LinkReport } from "./Links.js"
 
 describe("drivers start", () => {
   it("starts no second driver while one is known to run, and reports it started", async () => {
@@ -154,5 +155,78 @@ describe("drivers state", () => {
     expect(driverRuns.pane("/w")).toBe("tab1")
     await driverRuns.start("p", "/w", [])
     expect(driverRuns.pane("/w")).toBe("tab2")
+  })
+})
+
+describe("drivers state of a connected driver", () => {
+  const blocked = { state: "blocked", title: "gate" }
+  const setup = (report: LinkReport, pane: PaneStatus["record"]) => {
+    const reads: string[] = []
+    const lines: string[] = []
+    const panes = driverPanes(mkdtempSync(join(tmpdir(), "gtd-drivers-")))
+    panes.set("/w", "tab1")
+    const driverRuns = drivers(
+      {
+        run: async () => "tab2",
+        status: async (handle) => {
+          reads.push(handle)
+          return { record: pane, alive: true, busy: false, exit: null }
+        },
+        close: async () => {},
+      },
+      panes,
+      { path: "", status: () => report, ready: async () => {}, release: () => {} },
+      undefined,
+      (line) => lines.push(line),
+    )
+    const record = async (head?: string) => {
+      const state = await driverRuns.state("/w", head)
+      return state.kind === "pane" ? state.pane.record : state.kind
+    }
+    return { reads, lines, record }
+  }
+
+  it("takes a gate at HEAD from the connection, without a read of the pane", async () => {
+    const { reads, record } = setup(
+      { record: blocked, phase: "gate", commit: "new" },
+      { state: "working" },
+    )
+    expect(await record("new")).toEqual(blocked)
+    expect(await record()).toEqual(blocked)
+    expect(reads).toEqual([])
+  })
+
+  it("reads the pane when the gate is at another commit, or the driver works", async () => {
+    const working = { state: "working", title: "implement" }
+    for (const report of [
+      { record: blocked, phase: "gate", commit: "old" },
+      { record: blocked, phase: "working", commit: "new" },
+    ] as const)
+      expect(await setup(report, working).record("new")).toEqual(working)
+  })
+
+  it("keeps an approval request that the pane still shows", async () => {
+    const approval = { state: "blocked", kind: "permission" }
+    const { record } = setup({ record: blocked, phase: "gate", commit: "old" }, approval)
+    expect(await record("new")).toEqual(approval)
+  })
+
+  it("has no record when the pane has none either", async () => {
+    const { record } = setup({ record: blocked, phase: "gate", commit: "old" }, undefined)
+    expect(await record("new")).toBeUndefined()
+  })
+
+  it("logs once which source said blocked, with its phase and commit", async () => {
+    const { lines, record } = setup(
+      { record: blocked, phase: "gate", commit: "old" },
+      { state: "working" },
+    )
+    await record("new")
+    await record("new")
+    await record("old")
+    expect(lines).toEqual([
+      "driver /w: blocked at HEAD new, from the link (phase gate, commit old): out of date, the pane says working\n",
+      "driver /w: blocked at HEAD old, from the link (phase gate, commit old)\n",
+    ])
   })
 })

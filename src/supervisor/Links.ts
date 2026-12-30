@@ -1,13 +1,21 @@
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type Socket } from "node:net"
 import { join } from "node:path"
-import type { PaneStatus, StatusRecord } from "../workspace/index.js"
+import type { StatusRecord } from "../workspace/index.js"
 
 // Drivers retry at most every 2 s: this is how long a restarted supervisor waits for them.
 const GRACE_MS = 3_000
 const MAX_LINE_BYTES = 64 * 1024
 // The socket can close before the terminal records the driver's exit: read the pane again then.
 const REREAD_MS = [1_000, 5_000]
+
+/** What a connected driver last reported; a driver without `phase` is taken at its record. */
+export interface LinkReport {
+  readonly record?: StatusRecord
+  readonly phase?: "working" | "gate"
+  /** The HEAD the driver works or waits at. */
+  readonly commit?: string
+}
 
 /**
  * The drivers connected to the supervisor. A driver that connects keeps its
@@ -16,8 +24,8 @@ const REREAD_MS = [1_000, 5_000]
 export interface Links {
   /** The socket a driver connects to. */
   readonly path: string
-  /** The connected driver of the worktree, as a running pane; `undefined` when none is connected. */
-  readonly status: (worktree: string) => PaneStatus | undefined
+  /** The last report of the worktree's connected driver; `undefined` when none is connected. */
+  readonly status: (worktree: string) => LinkReport | undefined
   /** Resolves once every driver connected to the last supervisor is back, or after a grace period. */
   readonly ready: () => Promise<void>
   /** Ignores the leg's connections from now on, also after a restart: it may still run, but holds the process no more. */
@@ -36,9 +44,17 @@ export const legWorktree = (worktree: string, leg: string): string => `${worktre
 
 const LEG_WORKTREE = /^(.*)#(leg-[0-9a-f]+)$/s
 
+const reportOf = ({ record, phase, commit }: Record<string, unknown>): LinkReport => ({
+  ...(isRecord(record) && typeof record["state"] === "string"
+    ? { record: record as unknown as StatusRecord }
+    : {}),
+  ...(phase === "working" || phase === "gate" ? { phase } : {}),
+  ...(typeof commit === "string" ? { commit } : {}),
+})
+
 const parse = (
   line: string,
-): { worktree: string; leg?: string; record?: StatusRecord } | undefined => {
+): { worktree: string; leg?: string; report: LinkReport } | undefined => {
   let value: unknown
   try {
     value = JSON.parse(line)
@@ -46,14 +62,11 @@ const parse = (
     return undefined
   }
   if (!isRecord(value) || typeof value["worktree"] !== "string") return undefined
-  const { record } = value
   const [, worktree = value["worktree"], leg] = LEG_WORKTREE.exec(value["worktree"]) ?? []
   return {
     worktree,
     ...(leg !== undefined ? { leg } : {}),
-    ...(isRecord(record) && typeof record["state"] === "string"
-      ? { record: record as unknown as StatusRecord }
-      : {}),
+    report: reportOf(value),
   }
 }
 
@@ -77,7 +90,11 @@ export const serveLinks = async (
   const released = readSet(releasedFile)
   const write = (): void =>
     writeFileSync(file, `${JSON.stringify([...expected])}\n`, { mode: 0o600 })
-  const connected = new Map<string, { socket: Socket; leg?: string; record?: StatusRecord }>()
+  const connected = new Map<
+    string,
+    { socket: Socket; opened: number; leg?: string; report: LinkReport }
+  >()
+  let connections = 0
   const sockets = new Set<Socket>()
   const rereads = new Set<() => void>()
   let closing = false
@@ -86,15 +103,14 @@ export const serveLinks = async (
 
   const take = (
     socket: Socket,
+    opened: number,
     worktree: string,
     leg: string | undefined,
-    record: StatusRecord | undefined,
+    report: LinkReport,
   ): void => {
-    connected.set(worktree, {
-      socket,
-      ...(leg !== undefined ? { leg } : {}),
-      ...(record !== undefined ? { record } : {}),
-    })
+    // A newer connection is the worktree's current driver: what an older one still sends is late.
+    if ((connected.get(worktree)?.opened ?? 0) > opened) return
+    connected.set(worktree, { socket, opened, ...(leg !== undefined ? { leg } : {}), report })
     if (!expected.has(worktree)) {
       expected.add(worktree)
       write()
@@ -104,6 +120,7 @@ export const serveLinks = async (
   }
 
   const serve = (socket: Socket): void => {
+    const opened = ++connections
     let worktree: string | undefined
     let buffer = ""
     sockets.add(socket)
@@ -120,7 +137,7 @@ export const serveLinks = async (
           continue
         if (message.leg !== undefined && released.has(message.leg)) continue
         worktree = message.worktree
-        take(socket, worktree, message.leg, message.record)
+        take(socket, opened, worktree, message.leg, message.report)
       }
       if (buffer.length > MAX_LINE_BYTES) socket.destroy()
     })
@@ -157,12 +174,7 @@ export const serveLinks = async (
 
   return {
     path,
-    status: (worktree) => {
-      const link = connected.get(worktree)
-      return link === undefined
-        ? undefined
-        : { record: link.record, alive: true, busy: false, exit: null }
-    },
+    status: (worktree) => connected.get(worktree)?.report,
     ready: async () => {
       if (!allBack()) {
         await new Promise<void>((resolve) => {
