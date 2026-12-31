@@ -471,6 +471,9 @@ export class WorkspaceBench {
     await settle()
   }
 
+  /** Worktrees whose `gtd next` is a real run, not a scripted answer. */
+  readonly realNext = new Map<string, () => Promise<SpawnOutcome>>()
+
   private async runNext(path: string): Promise<SpawnOutcome> {
     this.nextRuns.push(path)
     if (this.running.has(path)) this.overlapped.add(path)
@@ -478,8 +481,12 @@ export class WorkspaceBench {
     const waiting = this.held.get(path)
     if (waiting !== undefined) await new Promise<void>((resume) => waiting.push(resume))
     this.running.delete(path)
+    return this.answerOf(path)
+  }
+
+  private async answerOf(path: string): Promise<SpawnOutcome> {
     await this.takeLaterAnswer(path)
-    return this.nextIn(path)
+    return this.realNext.get(path)?.() ?? this.nextIn(path)
   }
 
   private async takeLaterAnswer(path: string): Promise<void> {

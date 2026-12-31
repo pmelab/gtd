@@ -41,7 +41,7 @@ Feature: Pin and unpin beats — a process commits the engine and workflow it ru
     And stdout contains "\"pin\":\"add\""
     And stdout contains "\"state\":\"gtd:pin\""
     And stdout contains "\"actor\":\"check\""
-    And stdout contains "gtd bundle >'.gtd/process.gtdpin'"
+    And stdout contains "gtd bundle >'.gtd/process.gtdpin.new'"
 
   Scenario: the pin beat commits the pin alone, and the process rests at its step
     When I run gtd land
