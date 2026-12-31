@@ -36,7 +36,7 @@ Feature: every project is served by its space's gtd workspace serve
       | shop    | main   |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And the actions adapter offers these actions:
       """
@@ -145,7 +145,7 @@ Feature: every project is served by its space's gtd workspace serve
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And the .gtd files of "portal/plan" change on its space
     And 0.5 seconds pass
@@ -228,11 +228,11 @@ Feature: every project is served by its space's gtd workspace serve
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "shop/cart" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And the .gtd files of "portal/plan" change on its space
     And a commit lands on "shop/cart"
@@ -497,7 +497,7 @@ Feature: every project is served by its space's gtd workspace serve
     When I start gtd workspace
     And gtd next --json in "shop/review" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "shop/review"
     And 1 second passes
@@ -582,7 +582,7 @@ Feature: every project is served by its space's gtd workspace serve
       | shop    | main   |
     And gtd next --json in "shop/main" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     When I start gtd workspace
     Then the Projects view lists:
@@ -816,7 +816,7 @@ Feature: every project is served by its space's gtd workspace serve
     Scenario: an owned worktree on a space is removed there after gtd abandon at a human wait
       Given gtd next --json in "portal/login" prints:
         """
-        { "kind": "message", "actor": "human", "idle": false, "label": "Nothing needs you" }
+        { "kind": "message", "actor": "human", "idle": false, "label": "Nothing needs you", "file": ".gtd/PLAN.md" }
         """
       And a driver that an earlier supervisor started on the rex server "unix:///mbp" runs in "portal/login"
       When I start gtd workspace

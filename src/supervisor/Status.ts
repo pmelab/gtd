@@ -18,7 +18,7 @@ export interface WorktreeStatus {
   readonly message?: string
   /** The rest names a steering file, so its gate page has its own Proceed. */
   readonly gated?: boolean | undefined
-  /** The process rests on a person: the gate page has something to act on. */
+  /** The next move is a person's: a drive waits there, and only Proceed lands it. */
   readonly humanRest?: boolean
   /** The process rests at a wait step: the signal kinds it accepts and its timeout. */
   readonly signal?: {
@@ -85,6 +85,10 @@ const signalDelivered = (next: NextFields): boolean =>
 
 const driven = (next: NextFields): boolean =>
   DRIVEN_ACTORS.has(next.actor) || (next.actor === "signal" && signalDelivered(next))
+
+/** A person's rest the gate page can show, or a judge's questions. A text-only stop asks nothing. */
+const offersDecision = (next: NextFields): boolean =>
+  next.actor !== "human" || (typeof next.file === "string" && next.file !== "")
 
 const signalOf = (next: NextFields): WorktreeStatus["signal"] =>
   typeof next.signal === "object" && next.signal !== null
@@ -160,6 +164,25 @@ const legStatus = (
     : { status: "working", label: status.label, leg }
 }
 
+/** A person's rest no driver asks about: idle before a process starts, a gate, or a stall. */
+const personRest = (
+  next: NextFields,
+  label: string,
+  reported: string | undefined,
+): WorktreeStatus => {
+  // `initial` without `idle`: local changes that no process has captured.
+  if (next.initial === true) return { status: "idle", label, humanRest: true }
+  if (offersDecision(next)) return { status: "needsYou", label, humanRest: true }
+  const message = reported || firstLine(next.content)
+  return {
+    status: "error",
+    errorKind: "stalled",
+    label,
+    ...(message ? { message } : {}),
+    humanRest: true,
+  }
+}
+
 // fallow-ignore-next-line complexity
 const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
   const label =
@@ -211,7 +234,10 @@ const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
   const live = driverRuns(driver)
   if (live && record?.state === "working")
     return { status: "working", label: record.title ?? label }
-  if (live && record?.state === "blocked") {
+  // A driver at a text-only stop reports blocked too, with no kind: only a kind is a question.
+  const asks =
+    record?.kind !== undefined || driven(next) || (next.initial !== true && offersDecision(next))
+  if (live && record?.state === "blocked" && asks) {
     return {
       status: "needsYou",
       label: record.title ?? label,
@@ -220,7 +246,7 @@ const restStatus = (next: NextFields, driver: DriverState): WorktreeStatus => {
       ...(driven(next) ? {} : { humanRest: true }),
     }
   }
-  if (!driven(next)) return { status: "needsYou", label, humanRest: true }
+  if (!driven(next)) return personRest(next, label, live ? record?.msg : undefined)
   if (live) return { status: "working", label }
   return { status: "waiting", label, message: "waits for a drive", awaitsDrive: true }
 }

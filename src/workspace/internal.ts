@@ -17,6 +17,7 @@ export {
   worktreeBranch,
   worktreeSubtitle,
   worktreeTitle,
+  takesProceed,
   type NowEntry,
   DIMENSIONS,
   NO_WORKFLOW,

@@ -28,7 +28,7 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/ask" prints:
       """
@@ -75,7 +75,7 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       | portal  | plan   |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "portal/plan"
     And the driver in "portal/plan" reports:
@@ -101,7 +101,7 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/stuck" prints:
       """
@@ -206,7 +206,7 @@ Feature: gtd workspace starts drivers in their own panes and reads their status
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/busy" prints:
       """

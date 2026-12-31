@@ -14,7 +14,7 @@ Feature: gtd workspace now shows the Now view in the terminal
       | portal  | plan   |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
   Scenario: the view lists the gates that need you and jumps to the pane of one
     And a driver that an earlier supervisor started runs in "portal/plan"
@@ -45,15 +45,15 @@ Feature: gtd workspace now shows the Now view in the terminal
       | api     | fix    |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "workflow": "lean" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "workflow": "lean", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "api/review" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Review", "workflow": "pr-review" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Review", "workflow": "pr-review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "api/fix" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Fix it" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Fix it", "file": ".gtd/PLAN.md" }
       """
     When I start gtd workspace
     And I run "gtd workspace now --kind review --kind none" and press ""

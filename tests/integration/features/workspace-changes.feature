@@ -22,13 +22,13 @@ Feature: gtd workspace keeps worktree statuses current
       | api     | main   |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
   Scenario: commits in quick succession recheck the project once, after a short wait
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the review" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the review", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 0.2 seconds pass
@@ -64,7 +64,7 @@ Feature: gtd workspace keeps worktree statuses current
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the review" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the review", "file": ".gtd/PLAN.md" }
       """
     And the .gtd files of "portal/plan" change
     And 1 second passes

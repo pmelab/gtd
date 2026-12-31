@@ -116,6 +116,7 @@ describe("worktreeStatus", () => {
         actor: "human",
         idle: false,
         label: "Plan",
+        file: ".gtd/PLAN.md",
       }),
       stderr: "",
     }
@@ -147,6 +148,76 @@ describe("worktreeStatus", () => {
         },
       }).humanRest,
     ).toBeUndefined()
+  })
+
+  describe("a person's rest", () => {
+    const none: DriverState = { kind: "none" }
+    const at = (fields: Record<string, unknown>) => ({
+      status: 0,
+      stdout: JSON.stringify({
+        kind: "message",
+        actor: "human",
+        idle: false,
+        initial: false,
+        label: "Stuck",
+        state: "needs-you",
+        content: "The ticket is missing.\nAdd it.",
+        ...fields,
+      }),
+      stderr: "",
+    })
+    const blocked = (record: Partial<StatusRecord>): DriverState => ({
+      kind: "pane",
+      pane: { record: { state: "blocked", ...record }, alive: true, busy: true, exit: null },
+    })
+    const stalled = {
+      status: "error",
+      errorKind: "stalled",
+      label: "Stuck",
+      state: "needs-you",
+      message: "The ticket is missing.",
+      humanRest: true,
+    }
+
+    it.each([
+      ["no driver", none],
+      ["a driver that only waits there", blocked({ title: "Stuck" })],
+      ["a driver that quit", quitWith(130, { state: "blocked", kind: "question" })],
+    ])("is a stall with its reason when it is text only, with %s", (_, driver) => {
+      expect(worktreeStatus(at({}), driver)).toEqual(stalled)
+      expect(worktreeStatus(at({ file: "" }), driver)).toMatchObject({ status: "error" })
+    })
+
+    it("says why the driver could not land at a text-only stop", () => {
+      expect(worktreeStatus(at({}), blocked({ msg: "gtd land: refused" }))).toEqual({
+        ...stalled,
+        message: "gtd land: refused",
+      })
+    })
+
+    it.each([
+      ["a steering file", { file: ".gtd/REVIEW.md" }, none],
+      ["a judge's questions", { actor: "judge" }, none],
+      ["a live question in the terminal", {}, blocked({ kind: "question" })],
+      ["a live permission in the terminal", {}, blocked({ kind: "permission" })],
+    ])("needs you with %s", (_, fields, driver: DriverState) => {
+      expect(worktreeStatus(at(fields), driver)).toMatchObject({
+        status: "needsYou",
+        humanRest: true,
+      })
+    })
+
+    it.each([
+      ["no driver", {}, none],
+      ["a steering file", { file: ".gtd/TODO.md" }, none],
+      ["a driver that only waits there", {}, blocked({ title: "Idle" })],
+    ])("is idle before a process starts, with local changes and %s", (_, fields, driver) => {
+      const next = at({ kind: "capture", initial: true, label: "Idle", state: "idle", ...fields })
+      expect(worktreeStatus(next, driver as DriverState)).toMatchObject({
+        status: "idle",
+        label: "Idle",
+      })
+    })
   })
 
   describe("a wait step", () => {

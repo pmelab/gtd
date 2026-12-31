@@ -1,5 +1,6 @@
 import { basename } from "node:path"
 import type { ExecResult, WorktreesAdapter } from "../workspace/index.js"
+import { takesProceed } from "../workspace/internal.js"
 import type { AuditLog } from "./Audit.js"
 import type { Drivers } from "./Drivers.js"
 import type { ProjectView, WorktreeView } from "./Scan.js"
@@ -112,10 +113,6 @@ export interface Controls {
 
 const LISTEN_ATTEMPTS = 20
 const LISTEN_WAIT_MS = 250
-const WANTED: Record<PressAction, WorktreeView["status"]> = {
-  proceed: "needsYou",
-  retry: "error",
-}
 const STATUS_WORDS: Record<WorktreeView["status"], string> = {
   needsYou: "needs you",
   working: "is working",
@@ -129,9 +126,8 @@ const PURPOSE: Record<PressAction, string> = {
   retry: "Retry is for a worktree in error",
 }
 
-// Proceed also starts the drive a gtd step waits for.
 const wanted = (action: PressAction, view: WorktreeView): boolean =>
-  view.status === WANTED[action] || (action === "proceed" && view.awaitsDrive === true)
+  action === "proceed" ? takesProceed(view) : view.status === "error"
 
 const firstLine = (text: string): string => text.trim().split("\n")[0] ?? ""
 

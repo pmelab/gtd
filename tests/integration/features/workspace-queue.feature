@@ -160,15 +160,15 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web     | merge  |
     And gtd next --json in "web/one" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "web/two" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "web/three" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "web/merge" prints:
       """
@@ -328,7 +328,7 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web     | merge  |
     And gtd next --json in "web/gate" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "web/merge" prints:
       """
@@ -382,52 +382,52 @@ Feature: gtd starts unclaimed items in rank order within the limits
       | web     | m3     |
     And gtd next --json in "web/gate1" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate1"
     And gtd next --json in "web/gate2" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate2"
     And gtd next --json in "web/gate3" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate3"
     And gtd next --json in "web/gate4" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate4"
     And gtd next --json in "web/gate5" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate5"
     And gtd next --json in "web/gate6" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate6"
     And gtd next --json in "web/gate7" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate7"
     And gtd next --json in "web/gate8" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate8"
     And gtd next --json in "web/gate9" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate9"
     And gtd next --json in "web/gate10" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction" }
+      { "kind": "message", "actor": "human", "idle": false, "state": "reproduction", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "web/gate10"
     And the driver in "web/gate1" reports:

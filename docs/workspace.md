@@ -656,14 +656,14 @@ The supervisor runs `gtd next --json` in each worktree, so a process that was
 handed over runs on its own pin. It also reads the status that the worktree's
 driver reports in its terminal pane.
 
-| Status    | When                                                                                                                                                                                                                          |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| needs you | The process waits for a person or a judge, or the driver reports that it is blocked.                                                                                                                                          |
-| working   | The driver reports that it works, or it runs while the process waits for an agent or check.                                                                                                                                   |
-| error     | The driver reports an error, the driver crashed, the process stalled, `gtd next` failed, an error note is on the worktree, or the process waited 2 minutes for an agent or a check with no driver running ("no driver runs"). |
-| waiting   | The process rests at a wait step, or it waits for an agent or a check and its drive is not up yet ("waits for a drive"). Proceed starts the drive.                                                                            |
-| idle      | The process has ended, or the worktree has none.                                                                                                                                                                              |
-| queued    | Proceed or Retry was pressed, and its drive waits for a free drive ("Queued: <reason>"). See [Proceed and Retry](#proceed-and-retry).                                                                                         |
+| Status    | When                                                                                                                                                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| needs you | The process waits at a gate: a step with a steering file, or a judge's questions. Or the driver asks for something in its terminal, such as a permission.                                                                                                                                                                |
+| working   | The driver reports that it works, or it runs while the process waits for an agent or check.                                                                                                                                                                                                                              |
+| error     | The driver reports an error, the driver crashed, the process stalled, `gtd next` failed, an error note is on the worktree, or the process waited 2 minutes for an agent or a check with no driver running ("no driver runs"). A person's step with no steering file is a stall: the status shows its text as the reason. |
+| waiting   | The process rests at a wait step, or it waits for an agent or a check and its drive is not up yet ("waits for a drive"). Proceed starts the drive.                                                                                                                                                                       |
+| idle      | The process has ended, or the worktree has none. Local changes with no process leave it idle.                                                                                                                                                                                                                            |
+| queued    | Proceed or Retry was pressed, and its drive waits for a free drive ("Queued: <reason>"). See [Proceed and Retry](#proceed-and-retry).                                                                                                                                                                                    |
 
 The supervisor starts `gtd drive` in its own terminal pane. The driver outlives
 the supervisor. When the supervisor starts, it starts `gtd drive --wait` in each
@@ -709,16 +709,19 @@ chips show no running state.
 
 ## Proceed and Retry
 
-A worktree that needs you has Proceed. A worktree in error has Retry. Each sends
-the HEAD commit that the page showed. gtd refuses the press when the worktree's
-status no longer fits the button, or when its HEAD is now a different commit.
-Else, when a driver runs in the worktree, it runs `gtd drive proceed <commit>`
-or `gtd drive retry <commit>` there. When no driver runs, it starts
-`gtd drive --proceed <commit>` or `gtd drive --retry <commit>` in a pane of the
-worktree; at a person's rest it starts `gtd drive --wait` instead: Proceed has
-landed the gate first, and Retry's driver waits at the gate. A refusal shows on
-the worktree, with the first line of its stderr, until the next accepted press
-or a new HEAD.
+A worktree that needs you has Proceed. A worktree in error has Retry. A process
+stalled at a person's step with no steering file, and an idle worktree with
+local changes, have Proceed too: it lands the step, or captures the changes.
+Retry never lands a person's step, and [Triage](#triage-and-resolve) looks at a
+stall without a landing. Each sends the HEAD commit that the page showed. gtd
+refuses the press when the worktree's status no longer fits the button, or when
+its HEAD is now a different commit. Else, when a driver runs in the worktree, it
+runs `gtd drive proceed <commit>` or `gtd drive retry <commit>` there. When no
+driver runs, it starts `gtd drive --proceed <commit>` or
+`gtd drive --retry <commit>` in a pane of the worktree; at a person's rest it
+starts `gtd drive --wait` instead: Proceed has landed the gate first, and
+Retry's driver waits at the gate. A refusal shows on the worktree, with the
+first line of its stderr, until the next accepted press or a new HEAD.
 
 A press where no driver runs starts a new drive. Proceed at a person's gate
 first runs `gtd land` in the worktree, so the decision is recorded and HEAD

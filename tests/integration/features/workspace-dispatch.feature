@@ -300,19 +300,19 @@ Feature: gtd starts the workflow of each unclaimed item
     And I stop gtd workspace
     And gtd next --json in "portal/board/1" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "portal/board/2" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "portal/board/3" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "portal/board/4" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And gtd next --json in "portal/board/5" prints:
       """

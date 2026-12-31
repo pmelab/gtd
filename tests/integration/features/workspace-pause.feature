@@ -202,7 +202,7 @@ Feature: pause and resume dispatch
   Scenario: pause --wait waits for a driver resting at a human gate
     Given gtd next --json in "portal/login" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And a driver that an earlier supervisor started runs in "portal/login"
     When I start gtd workspace

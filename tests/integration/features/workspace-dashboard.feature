@@ -18,7 +18,7 @@ Feature: the dashboard
       | portal  | build  |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
   Scenario: a worktree resting on a human is flagged, one resting on the agent is not
     Given gtd next --json in "portal/build" prints:
@@ -67,7 +67,7 @@ Feature: the dashboard
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "workflow": "lean" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "workflow": "lean", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/build" prints:
       """
