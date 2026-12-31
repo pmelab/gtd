@@ -145,6 +145,11 @@ describe("pressFor", () => {
     expect(pressFor(worktree("a", { status: "error" }))).toBe("retry")
     expect(pressFor(worktree("a", { status: "working" }))).toBeUndefined()
     expect(pressFor(worktree("a", { status: "idle" }))).toBeUndefined()
+    expect(pressFor(worktree("a", { status: "idle", humanRest: true }))).toBe("proceed")
+    const rests = { status: "error", humanRest: true } as const
+    expect(pressFor(worktree("a", { ...rests, errorKind: "stalled" }))).toBe("proceed")
+    expect(pressFor(worktree("a", { ...rests, errorKind: "crashed" }))).toBe("retry")
+    expect(pressFor(worktree("a", { status: "error", errorKind: "stalled" }))).toBe("retry")
     expect(pressFor(worktree("a", { status: "waiting", awaitsDrive: true }))).toBe("proceed")
     expect(pressFor(worktree("a", { status: "waiting" }))).toBeUndefined()
     expect(pressFor(worktree("a", { status: "queued", awaitsDrive: true }))).toBe("start")

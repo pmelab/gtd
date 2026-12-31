@@ -90,7 +90,7 @@ Feature: the dashboard creates and removes worktrees
   Scenario: Remove keeps a worktree whose process has not ended
     Given gtd next --json in "portal/login" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     When I start gtd workspace
     And I remove "portal/login" and confirm
@@ -343,7 +343,7 @@ Feature: the dashboard creates and removes worktrees
     And I stop gtd workspace
     And gtd next --json in "web/board/7" prints:
       """
-      { "kind": "message", "actor": "human", "idle": false, "label": "Review" }
+      { "kind": "message", "actor": "human", "idle": false, "label": "Review", "file": ".gtd/REVIEW.md" }
       """
     And I start gtd workspace
     And I restart "web/board/7" and confirm

@@ -514,6 +514,21 @@ export const DetailErrorStalled: Story = detailOf(
   "Stalled",
   "the process cannot go on",
 )
+/** A person's step with only a text has nothing to show in a gate: Actions opens, with Proceed kept. */
+export const DetailStalledAtAPerson: Story = {
+  args: {
+    entry: { project: shop, worktree: { ...statusWorktrees.stalled!, humanRest: true } },
+    onClose: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole("tab", { name: "Gate" }).hasAttribute("disabled")).toBe(true)
+    await expect(canvas.getByRole("tab", { name: "Actions" }).getAttribute("aria-selected")).toBe(
+      "true",
+    )
+    await expect(canvas.getByRole("button", { name: "Proceed" })).toBeTruthy()
+  },
+}
 export const DetailErrorCrashed: Story = detailOf(
   "crashed",
   "error (crashed)",

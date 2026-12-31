@@ -26,7 +26,7 @@ Feature: Proceed and Retry from the dashboard
       | portal  | build  |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/build" prints:
       """

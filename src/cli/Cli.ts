@@ -787,12 +787,12 @@ It reaches the running supervisor of the workspace whose gtd.workspace.ts is inn
 
   { "projects": [ { "id", "name", "space"?, "offline"?, "failure"?,
       "worktrees": [ { "path", "branch"?, "main", "status", "label",
-        "workflow"?, "state"?, "gate"?, "errorKind"?, "claim"?,
+        "message"?, "workflow"?, "state"?, "gate"?, "errorKind"?, "claim"?,
         "queued"?: { "position", "reason" } } ] } ],
     "feeds": [ { "feed", "project", "every", "failing"? } ],
     "paused": [ { "project"?, "feed"? } ] }
 
-status is one of needsYou, working, error, idle, waiting and queued. space is absent for a project on the box; offline is true while its space is offline, and its worktrees are the last ones listed. gate is the gate kind, such as Review, while the process rests at a gate. errorKind is one of stalled, crashed, driver and note. claim is the <feed>/<key> of the item the worktree holds. paused is as \`gtd workspace paused --json\` prints it. A field marked ? is absent when it does not apply.
+status is one of needsYou, working, error, idle, waiting and queued. space is absent for a project on the box; offline is true while its space is offline, and its worktrees are the last ones listed. gate is the gate kind, such as Review, while the process rests at a gate. errorKind is one of stalled, crashed, driver and note. message is the reason, such as why a process stalled. claim is the <feed>/<key> of the item the worktree holds. paused is as \`gtd workspace paused --json\` prints it. A field marked ? is absent when it does not apply.
 
 It reads the running supervisor of the workspace whose gtd.workspace.ts is innermost from the current directory, or the one --config names, through a unix socket only you may open. It exits 1 when no supervisor runs.`,
   },

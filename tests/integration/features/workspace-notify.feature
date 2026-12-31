@@ -25,7 +25,7 @@ Feature: gtd workspace sends notifications
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -113,7 +113,7 @@ Feature: gtd workspace sends notifications
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "state": "plan", "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "state": "plan", "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -133,7 +133,7 @@ Feature: gtd workspace sends notifications
       | portal  | plan     | waiting | rest  |
     When gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "state": "plan", "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "state": "plan", "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -278,7 +278,7 @@ Feature: gtd workspace sends notifications
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -293,7 +293,7 @@ Feature: gtd workspace sends notifications
     And I stop gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And I start gtd workspace
@@ -314,7 +314,7 @@ Feature: gtd workspace sends notifications
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     When I start gtd workspace
     And the clock advances "5m"
@@ -411,7 +411,7 @@ Feature: gtd workspace sends notifications
     When I start gtd workspace with "--http --port 7490"
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes

@@ -32,7 +32,7 @@ Feature: Proceed and Retry from the command line
       | portal  | plan   |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "portal/plan"
     When I start gtd workspace
@@ -71,7 +71,7 @@ Feature: Proceed and Retry from the command line
       | portal  | plan   |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "portal/plan"
     When I start gtd workspace
@@ -108,7 +108,7 @@ Feature: Proceed and Retry from the command line
 
     Examples:
       | action  | next                                                                              |
-      | proceed | { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" } |
+      | proceed | { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" } |
       | retry   | { "kind": "stalled", "actor": "agent", "idle": false, "label": "Stalled" }         |
 
   @inmem
@@ -121,7 +121,7 @@ Feature: Proceed and Retry from the command line
     And the worktrees adapter adds the worktree "portal/fresh"
     And gtd next --json in "portal/fresh" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "portal/fresh"
     And I run "gtd workspace proceed portal.wt/fresh <HEAD of portal/fresh>" in the workspace
@@ -143,7 +143,7 @@ Feature: Proceed and Retry from the command line
     And the worktrees adapter adds the worktree "portal/fresh"
     And gtd next --json in "portal/fresh" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a driver that an earlier supervisor started runs in "portal/fresh"
     And I run "gtd workspace proceed portal.wt/fresh <HEAD of portal/fresh>" in the workspace

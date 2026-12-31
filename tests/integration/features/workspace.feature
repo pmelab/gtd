@@ -41,7 +41,7 @@ Feature: gtd workspace lists every worktree with its worktree status
       | api     | broken |
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/build" prints:
       """

@@ -29,7 +29,7 @@ Feature: a Proceed or Retry press waits for a free drive
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/plan" prints, once gtd land ran there:
       """
@@ -75,7 +75,7 @@ Feature: a Proceed or Retry press waits for a free drive
   Scenario: a driver a press started holds its drive, so a second press waits
     Given gtd next --json in "portal/main" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the spec" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the spec", "file": ".gtd/PLAN.md" }
       """
     When I start gtd workspace
     And the driver in "portal/busy" exits 0

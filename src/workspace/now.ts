@@ -3,6 +3,10 @@ export interface NowWorktree {
   readonly status: "needsYou" | "working" | "error" | "idle" | "waiting" | "queued"
   readonly kind?: string | undefined
   readonly errorKind?: string | undefined
+  /** The next move is a person's. */
+  readonly humanRest?: boolean | undefined
+  /** The next step is gtd's, and no driver runs it yet. */
+  readonly awaitsDrive?: true | undefined
   readonly label?: string | undefined
   readonly message?: string | undefined
   readonly branch?: string | undefined
@@ -47,6 +51,15 @@ export const nowView = <P extends NowProject<NowWorktree>>(
       .sort((a, b) => (a.worktree.queued?.position ?? 0) - (b.worktree.queued?.position ?? 0)),
   }
 }
+
+/**
+ * Whether Proceed is taken: at a gate, for a step that waits for its drive, and where only a
+ * person can move on without being asked to (a text-only stall, uncaptured changes at idle).
+ */
+export const takesProceed = (w: NowWorktree): boolean =>
+  w.status === "needsYou" ||
+  (w.status === "waiting" && w.awaitsDrive === true) ||
+  (w.humanRest === true && (w.status === "idle" || w.errorKind === "stalled"))
 
 export const worktreeName = (w: NowWorktree): string =>
   w.branch ?? w.path.split("/").at(-1) ?? w.path

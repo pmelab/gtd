@@ -8,6 +8,7 @@ export interface WorktreeStatusEntry {
   readonly main: boolean
   readonly status: WorktreeView["status"]
   readonly label: string
+  readonly message?: string
   readonly workflow?: string
   readonly state?: string
   readonly gate?: string
@@ -37,12 +38,14 @@ export interface StatusDocument {
   readonly paused: readonly PauseScope[]
 }
 
+// fallow-ignore-next-line complexity
 const worktreeEntry = (w: WorktreeView): WorktreeStatusEntry => ({
   path: w.path,
   ...(w.branch !== undefined ? { branch: w.branch } : {}),
   main: w.main,
   status: w.status,
   label: w.label,
+  ...(w.message !== undefined ? { message: w.message } : {}),
   ...(w.workflow !== undefined ? { workflow: w.workflow } : {}),
   ...(w.state !== undefined ? { state: w.state } : {}),
   ...(w.gated === true ? { gate: w.gateKind ?? "gate" } : {}),

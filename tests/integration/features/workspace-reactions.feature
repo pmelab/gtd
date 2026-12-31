@@ -67,7 +67,7 @@ Feature: gtd workspace runs reactions on worktree status changes
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -95,7 +95,7 @@ Feature: gtd workspace runs reactions on worktree status changes
     And I stop gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And I start gtd workspace
@@ -117,7 +117,7 @@ Feature: gtd workspace runs reactions on worktree status changes
     And I stop gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And I delete the supervisor's state directory
@@ -141,7 +141,7 @@ Feature: gtd workspace runs reactions on worktree status changes
       """
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -169,13 +169,13 @@ Feature: gtd workspace runs reactions on worktree status changes
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
     And gtd next --json in "portal/build" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Review the build" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Review the build", "file": ".gtd/REVIEW.md" }
       """
     And a commit lands on "portal/build"
     And 1 second passes
@@ -208,7 +208,7 @@ Feature: gtd workspace runs reactions on worktree status changes
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes
@@ -278,7 +278,7 @@ Feature: gtd workspace runs reactions on worktree status changes
     When I start gtd workspace
     And gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer the plan", "file": ".gtd/PLAN.md" }
       """
     And a commit lands on "portal/plan"
     And 1 second passes

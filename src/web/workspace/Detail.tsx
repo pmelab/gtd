@@ -226,7 +226,8 @@ export const Detail = ({
   readonly opened?: number
 }) => {
   const { project, worktree } = entry
-  const atGate = worktree.humanRest === true
+  // A text-only stall has no gate page to show: Actions has Triage.
+  const atGate = worktree.humanRest === true && worktree.errorKind !== "stalled"
   const [tab, pick] = useTab(atGate, opened)
   return (
     <section

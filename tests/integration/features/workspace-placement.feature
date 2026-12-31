@@ -178,7 +178,7 @@ Feature: each wake of a process is placed on a machine that has its needs
     And the Projects view shows a leg on "mbp" for "portal/plan"
     When the leg of "portal/plan" hands back, and gtd next --json there prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Try it" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Try it", "file": ".gtd/PLAN.md" }
       """
     And the clock advances "30s"
     Then the Projects view shows "portal/plan" as "needsYou" with "Try it"
@@ -216,7 +216,7 @@ Feature: each wake of a process is placed on a machine that has its needs
     And the clock advances "30s"
     And the leg of "portal/plan" hands back, and gtd next --json there prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Try it" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Try it", "file": ".gtd/PLAN.md" }
       """
     And the machine with the rex server "unix:///mbp" goes offline
     And the clock advances "60s"
@@ -305,7 +305,7 @@ Feature: each wake of a process is placed on a machine that has its needs
   Scenario: Proceed lands the gate and queues the drive, also with Start now
     Given gtd next --json in "portal/plan" prints:
       """
-      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer", "workflow": "install" }
+      { "kind": "capture", "actor": "human", "idle": false, "label": "Answer", "workflow": "install", "file": ".gtd/PLAN.md" }
       """
     And gtd next --json in "portal/plan" prints, once gtd land ran there:
       """

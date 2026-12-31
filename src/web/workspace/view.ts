@@ -39,7 +39,13 @@ export {
   type FilterDimension,
 } from "../../workspace/internal.js"
 
-import { DIMENSIONS, isFiltered, noFilter, type WorktreeFilter } from "../../workspace/internal.js"
+import {
+  DIMENSIONS,
+  isFiltered,
+  noFilter,
+  takesProceed,
+  type WorktreeFilter,
+} from "../../workspace/internal.js"
 export { DIMENSIONS, isFiltered, noFilter, type WorktreeFilter }
 
 /** The worktree's note, when the status message does not already say it. */
@@ -57,7 +63,7 @@ export const legText = ({ leg }: WorktreeView): string | undefined => {
 
 /** The control a worktree's status offers, if any. */
 export const pressFor = (w: WorktreeView): "proceed" | "retry" | "start" | undefined =>
-  w.status === "needsYou" || (w.status === "waiting" && w.awaitsDrive === true)
+  takesProceed(w)
     ? "proceed"
     : w.status === "error"
       ? "retry"
