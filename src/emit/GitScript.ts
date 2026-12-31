@@ -26,19 +26,21 @@ export const recordExitScript = (body: string, logPath: string): string =>
     body,
   ].join("\n")
 
-/** A pin beat's script. A failed `gtd bundle` leaves no half-written pin behind. */
-export const pinScript = (path: string): string => {
-  const p = shellQuote(path)
-  const slash = path.lastIndexOf("/")
-  const mkdir = slash === -1 ? "" : `mkdir -p ${shellQuote(path.slice(0, slash))}\n`
-  return `${mkdir}gtd bundle >${p} || { rm -f -- ${p}; exit 1; }`
-}
-
-/** `gtd repin`'s pin write: a failed `gtd bundle` leaves the committed pin in place. */
+/**
+ * `gtd repin`'s pin write. Other processes run what is at `path` at any moment, so
+ * only a complete pin is renamed there; a failed `gtd bundle` leaves `path` as it was.
+ */
 export const repinScript = (path: string): string => {
   const p = shellQuote(path)
   const next = shellQuote(`${path}.new`)
   return `gtd bundle >${next} || { rm -f -- ${next}; exit 1; }\nmv -f -- ${next} ${p}`
+}
+
+/** A pin beat's script: `repinScript`, where the directory may not exist yet. */
+export const pinScript = (path: string): string => {
+  const slash = path.lastIndexOf("/")
+  const mkdir = slash === -1 ? "" : `mkdir -p ${shellQuote(path.slice(0, slash))}\n`
+  return `${mkdir}${repinScript(path)}`
 }
 
 /** An unpin beat's script, and `gtd abandon`'s removal of the pin. */
