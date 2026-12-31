@@ -2,6 +2,7 @@ import { ExternalLink, File, FileDiff } from "lucide-react"
 import { createContext, useContext, useState, type ReactNode } from "react"
 import type { InlineNode } from "../../steering/index.js"
 import { findRefs, type PathRef } from "../../steering/internal.js"
+import { isVideo, MediaBaseContext, mediaSrc } from "../media.js"
 
 /** The reference a whole link target is, or `undefined`: same rule as plain-text references. */
 export const refOfHref = (href: string): PathRef | undefined => {
@@ -85,7 +86,7 @@ const WithRefs = ({ value, code }: { readonly value: string; readonly code?: boo
 }
 
 /**
- * One projected `image`'s own rendering — its own component (not a case
+ * One projected `image`'s own rendering, a `<video>` for a video file — its own component (not a case
  * inline in `InlineRun`) because it needs its own `useState`: `onError`
  * swaps the element for its alt text, which is load-bearing, not cosmetic
  * (R5) — the UI is served over TLS in every real path, so a plain `http://`
@@ -94,9 +95,23 @@ const WithRefs = ({ value, code }: { readonly value: string; readonly code?: boo
  * aspect box: a loaded image reflows the prose column once, which is
  * accepted.
  */
-const ProseImage = ({ src, alt }: { readonly src: string; readonly alt: string }) => {
+const ProseMedia = ({ src: written, alt }: { readonly src: string; readonly alt: string }) => {
   const [failed, setFailed] = useState(false)
-  if (failed) return <>{alt}</>
+  const src = mediaSrc(written, useContext(MediaBaseContext))
+  if (failed || src === undefined) return <>{alt}</>
+  if (isVideo(src)) {
+    return (
+      <video
+        src={src}
+        aria-label={alt}
+        className="h-auto max-w-full"
+        controls
+        playsInline
+        preload="metadata"
+        onError={() => setFailed(true)}
+      />
+    )
+  }
   return (
     <img
       src={src}
@@ -153,7 +168,7 @@ const INLINE_RENDERERS: {
       </InLinkContext.Provider>
     </Link>
   ),
-  image: (node, key) => <ProseImage key={key} src={node.src} alt={node.alt} />,
+  image: (node, key) => <ProseMedia key={key} src={node.src} alt={node.alt} />,
 }
 
 /**

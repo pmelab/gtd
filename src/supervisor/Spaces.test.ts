@@ -950,6 +950,7 @@ describe("servedWorkspace", () => {
           "ui.headSha": "abc",
           "ui.readLocalGtdVersion": "1.0.0",
           "ui.readFile": { kind: "content", content: "on space" },
+          "ui.readMedia": { size: 1, base64: "eA==" },
           "ui.writeFile": null,
         }),
       })
@@ -999,6 +1000,7 @@ describe("servedWorkspace", () => {
         headSha: nowhere,
         readLocalGtdVersion: nowhere,
         readFile: nowhere,
+        readMedia: nowhere,
         writeFile: nowhere,
         isPidAlive: () => true,
       } as unknown as UiHostOps
@@ -1012,6 +1014,10 @@ describe("servedWorkspace", () => {
         kind: "content",
         content: "on space",
       })
+      await expect(ui.readMedia("/h/w", "a.png", 0, 1)).resolves.toEqual({
+        size: 1,
+        base64: "eA==",
+      })
       await ui.writeFile("/h/w/.gtd/f", "x")
       expect(ui.isPidAlive).toBe(here.isPidAlive)
       expect(links[0]!.kinds().slice(2)).toEqual([
@@ -1019,6 +1025,7 @@ describe("servedWorkspace", () => {
         "ui.headSha",
         "ui.readLocalGtdVersion",
         "ui.readFile",
+        "ui.readMedia",
         "ui.writeFile",
       ])
     })
@@ -1031,6 +1038,7 @@ describe("servedWorkspace", () => {
         spawnError: "space mbp is offline",
       })
       await expect(ui.headSha("/h/w")).resolves.toBeUndefined()
+      await expect(ui.readMedia("/h/w", "a.png", 0, 1)).resolves.toBeUndefined()
       await expect(ui.readFile("/h/w/f")).resolves.toEqual({
         kind: "unreadable",
       })

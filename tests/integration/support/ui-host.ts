@@ -96,6 +96,18 @@ const shell = (tailnet: FakeTailnet, scratch: Map<string, string>) =>
     }),
   )
 
+export const mediaSlice = (
+  content: string,
+  start: number,
+  length: number,
+): { readonly size: number; readonly base64: string } => {
+  const bytes = Buffer.from(content)
+  return {
+    size: bytes.length,
+    base64: bytes.subarray(start, start + length).toString("base64"),
+  }
+}
+
 let scratchDirs = 0
 
 /**
@@ -148,6 +160,10 @@ export const inMemoryUiHost = (
       const content = repo.readFile(local(absPath))
       if (content !== undefined) return { kind: "content", content }
       return repo.hasPath(local(absPath)) ? { kind: "unreadable" } : { kind: "absent" }
+    },
+    readMedia: async (path, file, start, length) => {
+      const content = repo.readFile(local(join(path, file)))
+      return content === undefined ? undefined : mediaSlice(content, start, length)
     },
     writeFile: async (absPath, content) => repo.writeFile(local(absPath), content),
     networkInterfaces: () => ({}),

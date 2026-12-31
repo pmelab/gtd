@@ -48,7 +48,7 @@ export interface SpaceReads {
 /** What a gate page reads and writes in a worktree. */
 export type SpaceUi = Pick<
   UiHostOps,
-  "run" | "headSha" | "readLocalGtdVersion" | "readFile" | "writeFile"
+  "run" | "headSha" | "readLocalGtdVersion" | "readFile" | "readMedia" | "writeFile"
 >
 
 /** What `gtd workspace serve` serves, made once `hello` names the roots. */

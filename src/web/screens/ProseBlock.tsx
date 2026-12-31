@@ -235,12 +235,13 @@ const ProseBlock = ({
               onDoubleClick: (event: React.MouseEvent) => {
                 // A link inside the block is its own gesture — double-tapping
                 // one must not also open the note sheet behind the page the
-                // link is opening.
-                if ((event.target as HTMLElement).closest("a") !== null) return
+                // link is opening. So are a video's controls.
+                if ((event.target as HTMLElement).closest("a, video") !== null) return
                 onOpenNote(node)
               },
               onKeyDown: (event: React.KeyboardEvent) => {
                 if (event.key !== "Enter" && event.key !== " ") return
+                if ((event.target as HTMLElement).closest("video") !== null) return
                 event.preventDefault()
                 onOpenNote(node)
               },

@@ -360,6 +360,16 @@ Then("gtd workspace answers {int}", (world: GtdWorld, status: number) => {
   assert.strictEqual(bench(world).lastStatus, status)
 })
 
+Then("the answer has these headers:", (world: GtdWorld, table: DataTable) => {
+  for (const { header, value } of table.hashes()) {
+    assert.strictEqual(bench(world).lastResponse!.headers.get(header!), value, header)
+  }
+})
+
+Then("the answer's body is {string}", async (world: GtdWorld, body: string) => {
+  assert.strictEqual(await bench(world).lastResponse!.text(), body)
+})
+
 const savedAt = new WeakMap<GtdWorld, number>()
 
 When(

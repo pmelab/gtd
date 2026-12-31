@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import * as https from "node:https"
 import { isIP } from "node:net"
 import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
+import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import { Context, Effect, FileSystem, Layer } from "effect"
 import { pickBindHost } from "./Bind.js"
 import { guard, type Exposure } from "./Guard.js"
@@ -200,7 +202,12 @@ const viaNode =
     void handler(request, (callback) => res.once("finish", callback), peer).then(
       async (response) => {
         res.writeHead(response.status, Object.fromEntries(response.headers))
-        res.end(Buffer.from(await response.arrayBuffer()))
+        if (response.body === null) {
+          res.end()
+          return
+        }
+        // Rejects when the client leaves early, as a seeking video player does; `res` is closed then.
+        await pipeline(Readable.fromWeb(response.body as NodeReadableStream), res).catch(() => {})
       },
       () => {
         res.writeHead(500)

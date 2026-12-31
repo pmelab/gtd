@@ -983,6 +983,15 @@ branch changes or the HEAD is detached. A `/` in the project id is written
 `%2F`. The page shows the rest the worktree is at now. An edit made on a gate
 page rechecks the status of that worktree at once.
 
+An image in the shown file (`![before](ui-review/before.png)`) shows on the
+page, and one that names an `mp4`, `webm` or `mov` file shows as a video with
+controls. A relative path starts at the folder of the shown file, so
+`ui-review/before.png` in `.gtd/UI_REVIEW.md` is `.gtd/ui-review/before.png`.
+The page serves these files at `/<project>/<worktree>/gate/file/<path>`, with
+`Range` support, and only `png`, `jpg`, `jpeg`, `gif`, `webp`, `mp4`, `webm` and
+`mov` files whose real path is inside the worktree; any other path answers 404,
+and the page shows the image's alt text.
+
 The page runs the checks of `gtd land` on the steering file as it is now. It
 shows each problem, with its line, below the section it belongs to, and disables
 Proceed until the file can land. A prose edit or an annotation sends the file
@@ -1366,9 +1375,10 @@ JSON message per line on stdout:
   `worktrees`, `services` or `actions` adapter, one of the reads `next`,
   `branchHistory`, `fingerprint`, `readFile`, `isPidAlive` and `oneShot`,
   `signal` (`[worktree, { kind, fingerprint?, data? }]`), a gate page's
-  `ui.run`, `ui.headSha`, `ui.readLocalGtdVersion`, `ui.readFile` and
-  `ui.writeFile`, or one of the subscriptions `worktrees.watch` and `watchFile`.
-  `unwatch` with a subscription's request id ends that subscription.
+  `ui.run`, `ui.headSha`, `ui.readLocalGtdVersion`, `ui.readFile`,
+  `ui.readMedia` and `ui.writeFile`, or one of the subscriptions
+  `worktrees.watch` and `watchFile`. `unwatch` with a subscription's request id
+  ends that subscription.
 - **reply**: `{ "id": 1, "ok": true, "value": … }` or
   `{ "id": 1, "ok": false, "error": { "message": "…", "adapter": "…", "op": "…" } }`.
   A line that is no request gets a reply with `"id": null`.

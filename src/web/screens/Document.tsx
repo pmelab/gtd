@@ -25,6 +25,7 @@ import type {
 import { gateKind } from "../../steering/index.js"
 import { Button } from "../Button.js"
 import { cn } from "../cn.js"
+import { MediaBaseContext } from "../media.js"
 import { Notice } from "../Notice.js"
 import { NoteSheet } from "../NoteSheet.js"
 import { messageForReadRefusal, SaveIndicator, useSaveIndicatorProps } from "../Refusal.js"
@@ -1169,10 +1170,13 @@ export const Document = ({
   inline = false,
   idle = false,
   onMovedOn = () => {},
+  media,
 }: {
   readonly filePath: string
   readonly context?: GateContext
   readonly inline?: boolean
+  /** The path that serves the worktree's images and videos. */
+  readonly media?: string | undefined
   /** An idle worktree's page has no Proceed. */
   readonly idle?: boolean
   readonly onMovedOn?: () => void
@@ -1188,16 +1192,20 @@ export const Document = ({
   }
   return (
     <WriteStoreProvider tokens={query.data} refetchTokens={refetchTokens}>
-      <DocumentInner
-        filePath={filePath}
-        context={context}
-        inline={inline}
-        data={query.data}
-        isLoading={query.isLoading}
-        error={query.error}
-        idle={idle}
-        onMovedOn={onMovedOn}
-      />
+      <MediaBaseContext.Provider
+        value={media === undefined ? undefined : { route: media, filePath }}
+      >
+        <DocumentInner
+          filePath={filePath}
+          context={context}
+          inline={inline}
+          data={query.data}
+          isLoading={query.isLoading}
+          error={query.error}
+          idle={idle}
+          onMovedOn={onMovedOn}
+        />
+      </MediaBaseContext.Provider>
     </WriteStoreProvider>
   )
 }

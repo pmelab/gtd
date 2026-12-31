@@ -63,7 +63,13 @@ import type {
   WorktreesAdapter,
 } from "../../../src/workspace/index.js"
 import { noFilter, type WorktreeFilter } from "../../../src/workspace/internal.js"
-import { fakeTailnet, inMemoryUiLayers, TAILNET_OWNER, TAILNET_PEER } from "./ui-host.js"
+import {
+  fakeTailnet,
+  inMemoryUiLayers,
+  mediaSlice,
+  TAILNET_OWNER,
+  TAILNET_PEER,
+} from "./ui-host.js"
 
 type ToolWorkspace = NonNullable<NonNullable<Parameters<typeof makeCapturingCliIo>[2]>["workspace"]>
 
@@ -243,6 +249,7 @@ export class WorkspaceBench {
   private handler: UiHandler | undefined
   private listening: (() => void) | undefined
   lastRun: CapturedCliResult | undefined
+  lastResponse: Response | undefined
   lastStatus: number | undefined
   lastSignal: { code: number | null; signal: NodeJS.Signals | null } | undefined
   /** The last `gtd workspace proceed|retry` run beside the supervisor. */
@@ -709,6 +716,10 @@ export class WorkspaceBench {
         const content = this.files.get(path)
         return content === undefined ? { kind: "absent" } : { kind: "content", content }
       },
+      readMedia: async (root, path, start, length) => {
+        const content = this.files.get(join(root, path))
+        return content === undefined ? undefined : mediaSlice(content, start, length)
+      },
       writeFile: async (path, content) => void this.files.set(path, content),
     }
   }
@@ -973,6 +984,7 @@ export class WorkspaceBench {
       TAILNET_PEER,
     )
     this.lastStatus = response.status
+    this.lastResponse = response
     return response
   }
 

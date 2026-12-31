@@ -876,3 +876,26 @@ export const ANoteOpenedDuringADismissStaysOpen: StoryObj<typeof Document> = {
     await expect(sheet.getByTestId("note-sheet-save")).toBeInTheDocument()
   },
 }
+
+const UI_REVIEW = "![a](ui-review/a.png)\n\n![v](ui-review/v.mp4)\n\n![out](../../out.png)\n"
+
+export const ShowsTheWorktreesImagesAndVideos: StoryObj<typeof Document> = {
+  render: (args) => (
+    <TrpcTestProvider resolvers={noteServer({ content: UI_REVIEW })}>
+      <Document {...args} />
+    </TrpcTestProvider>
+  ),
+  args: { filePath: ".gtd/UI_REVIEW.md", media: "/portal/plan/gate/file/" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // Nothing serves the files here, so each element soon gives way to its alt text: take both at once.
+    const image = await canvas.findByAltText("a")
+    const video = canvas.getByLabelText<HTMLVideoElement>("v")
+    await expect(image).toHaveAttribute("src", "/portal/plan/gate/file/.gtd/ui-review/a.png")
+    await expect(video.tagName).toBe("VIDEO")
+    await expect(video).toHaveAttribute("src", "/portal/plan/gate/file/.gtd/ui-review/v.mp4")
+    await expect(video.controls).toBe(true)
+    await expect(video.autoplay).toBe(false)
+    await expect(canvas.getByText("out")).toBeInTheDocument()
+  },
+}
