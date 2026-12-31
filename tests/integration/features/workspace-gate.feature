@@ -99,6 +99,7 @@ Feature: gtd workspace serves every worktree's gate page
       | request                          |
       | GET /portal/plan/gate            |
       | GET /portal/plan/gate/trpc/step  |
+      | GET /portal/plan/gate/file/a.png |
       | POST /portal/plan/gate/trpc/proceed |
 
   Scenario Outline: a gate page takes only same-origin JSON POSTs
@@ -118,6 +119,45 @@ Feature: gtd workspace serves every worktree's gate page
       | application/json | cross-site  | 403    |
       | text/plain       | same-origin | 415    |
       | application/json | same-origin | 400    |
+
+  Scenario: a gate page serves the worktree's images and videos
+    Given the file ".gtd/ui-review/v.mp4" in "portal/plan" reads:
+      """
+      0123456789
+      """
+    When I start gtd workspace
+    And "owner@example.com" sends this request to gtd workspace:
+      """
+      GET /portal/plan/gate/file/.gtd/ui-review/v.mp4
+      range: bytes=2-5
+      """
+    Then gtd workspace answers 206
+    And the answer has these headers:
+      | header         | value        |
+      | content-type   | video/mp4    |
+      | content-length | 4            |
+      | content-range  | bytes 2-5/11 |
+    And the answer's body is "2345"
+
+  Scenario Outline: a gate page serves no other file of the machine
+    Given the file "notes.txt" in "portal/plan" reads:
+      """
+      private
+      """
+    When I start gtd workspace
+    And "owner@example.com" sends this request to gtd workspace:
+      """
+      GET /portal/plan/gate/file/<path>
+      """
+    Then gtd workspace answers 404
+
+    Examples:
+      | path                   |
+      | ../../etc/passwd       |
+      | ..%2F..%2Fetc%2Fpasswd |
+      | /etc/passwd            |
+      | notes.txt              |
+      | missing.png            |
 
   Scenario: a note saved through a gate page rechecks that worktree at once
     When I start gtd workspace

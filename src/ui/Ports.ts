@@ -56,6 +56,12 @@ export type ReadFileResult =
   | { readonly kind: "absent" }
   | { readonly kind: "unreadable" }
 
+/** Bytes of an image or video, in base64 because a space sends them as JSON; `size` is the whole file's. */
+export interface MediaSlice {
+  readonly size: number
+  readonly base64: string
+}
+
 /** The ownership record published alongside a live serve mapping, so teardown/orphan-checks touch only a mapping THIS instance published. `worktree` is plumbed through verbatim — the caller (Task 3/4) decides what path it holds. */
 export interface ServeRecord {
   readonly pid: number
@@ -91,6 +97,17 @@ export interface UiHostOps {
   /** The `@pmelab/gtd` version installed in `worktree`, if any. */
   readonly readLocalGtdVersion: (worktree: string) => Promise<string | undefined>
   readonly readFile: (absPath: string) => Promise<ReadFileResult>
+  /**
+   * Up to `length` bytes from `start` of the image or video at `path` in the
+   * worktree `root`; `undefined` for any other file, or one whose real path is
+   * outside the worktree.
+   */
+  readonly readMedia: (
+    root: string,
+    path: string,
+    start: number,
+    length: number,
+  ) => Promise<MediaSlice | undefined>
   /** Creates the file's directory first. */
   readonly writeFile: (absPath: string, content: string) => Promise<void>
   readonly networkInterfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>

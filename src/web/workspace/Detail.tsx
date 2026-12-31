@@ -4,6 +4,7 @@ import { httpBatchLink } from "@trpc/client"
 import { Component, useState, type ReactNode } from "react"
 import { trpc as gateTrpc } from "../api.js"
 import { App } from "../App.js"
+import { mediaRoute } from "../media.js"
 import { Notice } from "../Notice.js"
 import { Button } from "../Button.js"
 import { cn } from "../cn.js"
@@ -99,7 +100,7 @@ const InlineGate = ({ gate }: { readonly gate: string }) => {
   return (
     <gateTrpc.Provider client={client} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <App inline />
+        <App inline media={mediaRoute(`${gate}/trpc`)} />
       </QueryClientProvider>
     </gateTrpc.Provider>
   )

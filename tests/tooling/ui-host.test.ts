@@ -109,6 +109,14 @@ for (const make of [live, inMemory]) {
       })
     })
 
+    it("reads a slice of an image with the size of the whole, and none of an absent one", async () => {
+      t = make()
+      await t.host.writeFile(join(t.root, "shots/a.png"), "0123456789")
+      const slice = await t.host.readMedia(t.root, "shots/a.png", 8, 5)
+      expect(slice).toEqual({ size: 10, base64: Buffer.from("89").toString("base64") })
+      expect(await t.host.readMedia(t.root, "shots/b.png", 0, 5)).toBeUndefined()
+    })
+
     it("runs gtd in the worktree", async () => {
       t = make()
       const next = await t.host.run(t.root, "gtd next --json")

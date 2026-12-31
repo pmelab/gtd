@@ -3,6 +3,7 @@ import { networkInterfaces, tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Layer } from "effect"
 import { liveHeadSha, liveRunInWorktree, readLocalGtdVersionAt } from "./Beat.js"
+import { liveReadMedia } from "./Media.js"
 import { UiHost } from "./Ports.js"
 import { deleteServeRecord, readServeRecord, writeServeRecord } from "./Serve.js"
 import { liveReadFile, liveWriteFile } from "./Write.js"
@@ -12,6 +13,7 @@ export const liveUiHost: Layer.Layer<UiHost> = Layer.succeed(UiHost, {
   headSha: liveHeadSha,
   readLocalGtdVersion: readLocalGtdVersionAt,
   readFile: liveReadFile,
+  readMedia: liveReadMedia,
   writeFile: liveWriteFile,
   networkInterfaces: () => networkInterfaces(),
   serveRecords: {

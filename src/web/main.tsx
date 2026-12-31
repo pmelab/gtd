@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import { trpc, trpcUrl } from "./api.js"
 import { App } from "./App.js"
 import { isDashboard, workspaceTrpc } from "./workspace/api.js"
+import { mediaRoute } from "./media.js"
 import { Dashboard } from "./workspace/Dashboard.js"
 
 /** Server state goes through React Query; the tRPC link is created once per app instance and points at the API path the server put in the page. */
@@ -27,7 +28,7 @@ const page = (): ReactNode => {
   return (
     <trpc.Provider client={client} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <App />
+        <App media={mediaRoute(trpcUrl(document))} />
       </QueryClientProvider>
     </trpc.Provider>
   )

@@ -2,6 +2,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch"
 import generatedClientHtml from "./client.generated.html"
 import { readStep, type BeatDeps, type StepRead } from "./Beat.js"
 import { resolveDiff } from "./Diff.js"
+import { mediaResponse } from "./Media.js"
 import type { UiHandler, UiHostOps } from "./Ports.js"
 import { shellQuote } from "./Quote.js"
 import { readSteeringFile } from "./ReadSteeringFile.js"
@@ -19,7 +20,7 @@ import {
 export interface GateOptions {
   readonly root: string
   readonly host: UiHostOps
-  /** The path of the page's tRPC API. Every other path serves the page. */
+  /** The path of the page's tRPC API, `<gate>/trpc`. `<gate>/file/` serves media; every other path, the page. */
   readonly endpoint: string
   readonly clientHtml?: string
   readonly readStep: () => Promise<StepRead>
@@ -244,6 +245,7 @@ const committedFile = async (
 
 export const gateHandler = (options: GateOptions): UiHandler => {
   const { root, host, endpoint } = options
+  const mediaRoute = endpoint.replace(/\/trpc$/, "/file/")
   const page = withTrpcEndpoint(options.clientHtml ?? generatedClientHtml, endpoint)
   const writeDeps = {
     headSha: host.headSha,
@@ -289,6 +291,9 @@ export const gateHandler = (options: GateOptions): UiHandler => {
   }
   return (request) => {
     const path = new URL(request.url).pathname
+    if (path.startsWith(mediaRoute)) {
+      return mediaResponse(host, root, path.slice(mediaRoute.length), request)
+    }
     if (path !== endpoint && !path.startsWith(`${endpoint}/`)) {
       return Promise.resolve(
         new Response(page, {

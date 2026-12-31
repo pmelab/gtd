@@ -47,7 +47,14 @@ const NOTICE = "mx-auto max-w-2xl"
  * nothing.
  */
 // fallow-ignore-next-line complexity
-export const App = ({ inline = false }: { readonly inline?: boolean }) => {
+export const App = ({
+  inline = false,
+  media,
+}: {
+  readonly inline?: boolean
+  /** The path that serves the worktree's images and videos. */
+  readonly media?: string
+}) => {
   const query = trpc.step.useQuery()
   const step = query.data
   const [proceeded, setProceeded] = useState(false)
@@ -132,6 +139,7 @@ export const App = ({ inline = false }: { readonly inline?: boolean }) => {
       <Document
         inline={inline}
         filePath={step.file}
+        media={media}
         idle={step.idle}
         onMovedOn={() => setProceeded(true)}
         context={{ repo: step.repo, branch: step.branch, label: step.label }}

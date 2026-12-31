@@ -630,6 +630,7 @@ export const servedWorkspace = (deps: {
         readFile: perPath("ui.readFile", 0, () => ({
           kind: "unreadable" as const,
         })),
+        readMedia: perPath("ui.readMedia", 0, () => undefined),
         writeFile: perPath("ui.writeFile", 0),
       }
       return { ...here, ...routed }

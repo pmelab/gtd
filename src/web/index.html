@@ -14,6 +14,8 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
+    <!-- A `<video>` has no referrerpolicy of its own: a remote one must not learn this host. -->
+    <meta name="referrer" content="same-origin" />
     <title>gtd</title>
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32x32.png" />
